@@ -118,6 +118,8 @@ Later checks:
   pressure, and the mass-constrained stationarity residual
   `mu_l + beta lambda_1 l = constant`; these are the first residual pieces for
   a later I-N coexistence root solve.
+- Pressure-matched residuals separate the trivial ideal-density pressure scale
+  from the remaining length-dependent chemical-potential mismatch.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.

@@ -35,6 +35,16 @@ class TwoPhaseResidual:
     osmotic_pressure_difference: float
 
 
+@dataclass(frozen=True)
+class PressureMatchedResidual:
+    """Chemical-potential residual after matching ideal aggregate pressure."""
+
+    aggregate_chemical_potential_differences: np.ndarray
+    max_chemical_potential_difference: float
+    osmotic_pressure_difference: float
+    pressure_scale_factor: float
+
+
 def _validate_log_factors(
     distribution: IsotropicDistribution,
     log_factors: Optional[np.ndarray],
@@ -120,4 +130,38 @@ def two_phase_residual(
         aggregate_chemical_potential_differences=chemical_potential_differences,
         max_chemical_potential_difference=float(np.max(np.abs(chemical_potential_differences))),
         osmotic_pressure_difference=second.osmotic_pressure - first.osmotic_pressure,
+    )
+
+
+def pressure_matched_residual(
+    reference: PhaseDiagnostic,
+    candidate: PhaseDiagnostic,
+) -> PressureMatchedResidual:
+    """Compare phases after scaling the candidate pressure to the reference.
+
+    In the current ideal-aggregate diagnostic, scaling every `n_l` in one phase
+    by a common factor scales the reduced osmotic pressure by the same factor
+    and shifts every aggregate chemical potential by `log(scale)`. This removes
+    the trivial density offset and leaves the length-dependent mismatch.
+    """
+
+    if reference.lengths.shape != candidate.lengths.shape or not np.allclose(
+        reference.lengths,
+        candidate.lengths,
+    ):
+        raise ValueError("phase diagnostics must use the same length grid")
+    if reference.osmotic_pressure <= 0 or candidate.osmotic_pressure <= 0:
+        raise ValueError("osmotic pressures must be positive")
+
+    scale = reference.osmotic_pressure / candidate.osmotic_pressure
+    chemical_potential_differences = (
+        candidate.aggregate_chemical_potentials
+        + np.log(scale)
+        - reference.aggregate_chemical_potentials
+    )
+    return PressureMatchedResidual(
+        aggregate_chemical_potential_differences=chemical_potential_differences,
+        max_chemical_potential_difference=float(np.max(np.abs(chemical_potential_differences))),
+        osmotic_pressure_difference=0.0,
+        pressure_scale_factor=float(scale),
     )

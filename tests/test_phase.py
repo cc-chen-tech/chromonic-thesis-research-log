@@ -58,3 +58,61 @@ def test_two_phase_residual_is_zero_for_identical_phase_diagnostics():
     assert residual.max_chemical_potential_difference == 0.0
     assert residual.osmotic_pressure_difference == 0.0
     assert np.allclose(residual.aggregate_chemical_potential_differences, np.zeros(8))
+
+
+def test_pressure_matched_residual_removes_uniform_density_scale_difference():
+    from chromonic.phase import phase_diagnostic, pressure_matched_residual
+
+    reference_dist = stack_only_distribution(
+        total_molecules=1000.0,
+        beta=1.0,
+        stacking_energy=1.4,
+        lmax=8,
+    )
+    lower_density_dist = stack_only_distribution(
+        total_molecules=250.0,
+        beta=1.0,
+        stacking_energy=1.4,
+        lmax=8,
+    )
+
+    residual = pressure_matched_residual(
+        phase_diagnostic(reference_dist),
+        phase_diagnostic(lower_density_dist),
+    )
+
+    assert np.isclose(residual.pressure_scale_factor, 4.0)
+    assert residual.osmotic_pressure_difference == 0.0
+    assert residual.max_chemical_potential_difference < 1e-12
+
+
+def test_pressure_matched_residual_keeps_length_dependent_mismatch():
+    from chromonic.phase import phase_diagnostic, pressure_matched_residual
+
+    reference_dist = stack_only_distribution(
+        total_molecules=1000.0,
+        beta=1.0,
+        stacking_energy=1.4,
+        lmax=8,
+    )
+    lengths = np.arange(1, 9, dtype=float)
+    log_factors = -0.03 * lengths**2
+    candidate_dist = log_factor_stack_distribution(
+        total_molecules=500.0,
+        beta=1.0,
+        stacking_energy=1.4,
+        log_factors=log_factors,
+    )
+
+    raw_reference = phase_diagnostic(reference_dist)
+    raw_candidate = phase_diagnostic(candidate_dist, log_factors=log_factors)
+    residual = pressure_matched_residual(raw_reference, raw_candidate)
+    expected = (
+        raw_candidate.aggregate_chemical_potentials
+        + np.log(raw_reference.osmotic_pressure / raw_candidate.osmotic_pressure)
+        - raw_reference.aggregate_chemical_potentials
+    )
+
+    assert residual.osmotic_pressure_difference == 0.0
+    assert np.allclose(residual.aggregate_chemical_potential_differences, expected)
+    assert residual.max_chemical_potential_difference > 0.1

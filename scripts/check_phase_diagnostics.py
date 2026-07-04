@@ -5,7 +5,7 @@ import numpy as np
 from chromonic.coupled import solve_chapter5_coupled_fixed_point
 from chromonic.isotropic import stack_only_distribution
 from chromonic.odf import axisymmetric_grid, boltzmann_odf, legendre_p2
-from chromonic.phase import phase_diagnostic, two_phase_residual
+from chromonic.phase import phase_diagnostic, pressure_matched_residual, two_phase_residual
 
 
 def main() -> None:
@@ -46,6 +46,7 @@ def main() -> None:
         log_factors=nematic.log_factors,
     )
     residual = two_phase_residual(iso_diag, nem_diag)
+    matched = pressure_matched_residual(iso_diag, nem_diag)
 
     print("reduced_phase_diagnostics")
     print(f"beta={beta:.6f} stacking_energy={stacking_energy:.6f} lmax={lmax}")
@@ -72,6 +73,17 @@ def main() -> None:
     )
     print("length\tdelta_mu_l")
     for length, delta_mu in zip(iso_diag.lengths, residual.aggregate_chemical_potential_differences):
+        print(f"{length:.0f}\t{delta_mu:.12f}")
+    print()
+    print("pressure_matched_residual")
+    print("pressure_scale_factor\tmax_delta_mu_l\tdelta_osmotic_pressure")
+    print(
+        f"{matched.pressure_scale_factor:.12f}\t"
+        f"{matched.max_chemical_potential_difference:.12f}\t"
+        f"{matched.osmotic_pressure_difference:.12f}"
+    )
+    print("length\tpressure_matched_delta_mu_l")
+    for length, delta_mu in zip(iso_diag.lengths, matched.aggregate_chemical_potential_differences):
         print(f"{length:.0f}\t{delta_mu:.12f}")
 
 
