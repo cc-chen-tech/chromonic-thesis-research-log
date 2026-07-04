@@ -187,6 +187,10 @@ Later checks:
 - Simulated distribution summaries should only combine rows from one simulation
   condition. The weighted average length is a derived observable from cluster
   counts, not a substitute for preserving the underlying distribution rows.
+- A simulated distribution summary may become a scalar `AggregateLengthObservable`
+  only through an explicit gate: the corresponding simulation extraction task
+  must be `numeric_target_ready`, target `aggregate_distribution`, and point to
+  the validated distribution artifact.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.

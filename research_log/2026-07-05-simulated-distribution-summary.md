@@ -46,3 +46,40 @@ This creates a bridge from future cluster-count distributions to scalar
 diagnostics, while keeping the raw distribution as the primary artifact. The
 weighted average length can later feed calibration only after real simulation or
 digitized distribution rows are present.
+
+## Observable Conversion Gate
+
+The final conversion to a scalar `AggregateLengthObservable` is:
+
+```python
+simulated_summary_to_aggregate_length_observable(
+    summary,
+    task,
+    phase,
+    uncertainty,
+    notes,
+)
+```
+
+The helper refuses conversion unless the extraction task is:
+
+```text
+status = numeric_target_ready
+task_type = simulation_generation
+target_observable = aggregate_distribution
+```
+
+The gate command is:
+
+```bash
+PYTHONPATH=src python3 scripts/check_simulated_summary_observable_gate.py
+```
+
+The current committed schema has no distribution rows, and the Soft Matter task
+is still non-numeric, so the expected current result is:
+
+```text
+task_status=simulation_protocol_mapped_not_numeric
+record_count=0
+conversion_status=no_records
+```

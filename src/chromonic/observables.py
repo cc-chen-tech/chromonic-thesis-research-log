@@ -243,6 +243,42 @@ def summarize_simulated_aggregate_length_distribution(
     )
 
 
+def simulated_summary_to_aggregate_length_observable(
+    summary: SimulatedAggregateLengthSummary,
+    task: LengthObservableExtractionTask,
+    phase: str,
+    uncertainty: Optional[float],
+    notes: str,
+) -> AggregateLengthObservable:
+    """Convert a numeric-ready simulated summary into a scalar length observable."""
+
+    if not task.is_numeric_target_ready:
+        raise ValueError("simulation task must be numeric_target_ready before conversion")
+    if task.task_type != "simulation_generation":
+        raise ValueError("simulation task must have task_type simulation_generation")
+    if task.target_observable != "aggregate_distribution":
+        raise ValueError("simulation task must target aggregate_distribution")
+
+    summary_notes = (
+        f"total_clusters={summary.total_clusters}; "
+        f"total_molecules={summary.total_molecules}; "
+        f"max_cluster_length={summary.max_cluster_length}; "
+        f"frame_ns={summary.frame_start_ns:g}-{summary.frame_end_ns:g}"
+    )
+    combined_notes = summary_notes if not notes else f"{summary_notes}; {notes}"
+
+    return AggregateLengthObservable(
+        label=summary.label,
+        system=summary.system,
+        method=f"simulation:{summary.model}",
+        phase=phase,
+        average_length=summary.weighted_average_length,
+        uncertainty=uncertainty,
+        source=task.expected_artifact,
+        notes=combined_notes,
+    )
+
+
 def _optional_float(value: str) -> Optional[float]:
     stripped = value.strip()
     if stripped == "":

@@ -403,3 +403,94 @@ def test_summarize_simulated_aggregate_length_distribution_rejects_mixed_conditi
 
     with pytest.raises(ValueError, match="same simulation condition"):
         summarize_simulated_aggregate_length_distribution(records)
+
+
+def test_simulated_summary_to_observable_requires_numeric_ready_task():
+    from chromonic.observables import (
+        LengthObservableExtractionTask,
+        SimulatedAggregateLengthSummary,
+        simulated_summary_to_aggregate_length_observable,
+    )
+
+    summary = SimulatedAggregateLengthSummary(
+        label="soft_matter_trial",
+        system="TP6EO2M",
+        model="MARTINI_N1a",
+        concentration_wt_percent=26.1,
+        temperature_K=300.0,
+        total_clusters=5,
+        total_molecules=18,
+        weighted_average_length=3.6,
+        max_cluster_length=10,
+        frame_start_ns=100.0,
+        frame_end_ns=500.0,
+    )
+    task = LengthObservableExtractionTask(
+        task_id="generate-soft-matter-cg-distribution",
+        source_label="soft_matter_2020_cg",
+        task_type="simulation_generation",
+        status="simulation_protocol_mapped_not_numeric",
+        target_observable="aggregate_distribution",
+        expected_artifact="data/observables/extraction_notes/soft_matter_2020_cg_distribution.md",
+        next_action="Reproduce trajectories",
+        notes="",
+    )
+
+    with pytest.raises(ValueError, match="numeric_target_ready"):
+        simulated_summary_to_aggregate_length_observable(
+            summary,
+            task,
+            phase="nematic",
+            uncertainty=None,
+            notes="fixture conversion",
+        )
+
+
+def test_simulated_summary_to_observable_converts_numeric_ready_task():
+    from chromonic.observables import (
+        LengthObservableExtractionTask,
+        SimulatedAggregateLengthSummary,
+        simulated_summary_to_aggregate_length_observable,
+    )
+
+    summary = SimulatedAggregateLengthSummary(
+        label="soft_matter_trial",
+        system="TP6EO2M",
+        model="MARTINI_N1a",
+        concentration_wt_percent=26.1,
+        temperature_K=300.0,
+        total_clusters=5,
+        total_molecules=18,
+        weighted_average_length=3.6,
+        max_cluster_length=10,
+        frame_start_ns=100.0,
+        frame_end_ns=500.0,
+    )
+    task = LengthObservableExtractionTask(
+        task_id="generate-soft-matter-cg-distribution",
+        source_label="soft_matter_2020_cg",
+        task_type="simulation_generation",
+        status="numeric_target_ready",
+        target_observable="aggregate_distribution",
+        expected_artifact="data/observables/simulated_soft_matter_distribution.csv",
+        next_action="Use validated summary",
+        notes="",
+    )
+
+    observable = simulated_summary_to_aggregate_length_observable(
+        summary,
+        task,
+        phase="nematic",
+        uncertainty=0.4,
+        notes="fixture conversion",
+    )
+
+    assert observable.label == "soft_matter_trial"
+    assert observable.system == "TP6EO2M"
+    assert observable.method == "simulation:MARTINI_N1a"
+    assert observable.phase == "nematic"
+    assert observable.average_length == 3.6
+    assert observable.uncertainty == 0.4
+    assert observable.source == "data/observables/simulated_soft_matter_distribution.csv"
+    assert "total_clusters=5" in observable.notes
+    assert "fixture conversion" in observable.notes
