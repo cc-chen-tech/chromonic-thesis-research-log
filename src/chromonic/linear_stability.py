@@ -27,6 +27,20 @@ class Chapter5P2IsotropicBranchDiagnostic:
         return self.p2_gain > 1.0
 
 
+@dataclass(frozen=True)
+class Chapter5CriticalP2Diagnostic:
+    """Critical d_rho diagnostic for the Chapter 5 isotropic P2 instability."""
+
+    beta: float
+    stacking_energy: float
+    lmax: int
+    d_rho: float
+    branch: Chapter5P2IsotropicBranchDiagnostic
+    lower_branch: Chapter5P2IsotropicBranchDiagnostic
+    upper_branch: Chapter5P2IsotropicBranchDiagnostic
+    gain_residual: float
+
+
 def _logsumexp(values: np.ndarray) -> float:
     offset = float(np.max(values))
     return offset + float(np.log(np.sum(np.exp(values - offset))))
@@ -124,4 +138,60 @@ def diagnose_chapter5_p2_isotropic_branch(
         mean_length=mean_length,
         second_length_moment=second_length_moment,
         p2_gain=p2_gain,
+    )
+
+
+def solve_chapter5_critical_p2_d_rho(
+    beta: float,
+    stacking_energy: float,
+    lmax: int,
+    tolerance: float = 1e-12,
+) -> Chapter5CriticalP2Diagnostic:
+    """Solve for the d_rho where the isotropic branch has P2 gain one."""
+
+    beta = float(beta)
+    stacking_energy = float(stacking_energy)
+    tol = float(tolerance)
+    if not np.isfinite(beta) or beta <= 0.0:
+        raise ValueError("beta must be finite and positive")
+    if not np.isfinite(stacking_energy):
+        raise ValueError("stacking_energy must be finite")
+    if lmax < 1:
+        raise ValueError("lmax must be at least 1")
+    if not np.isfinite(tol) or tol <= 0.0:
+        raise ValueError("tolerance must be finite and positive")
+
+    lo = 0.0
+    lower = diagnose_chapter5_p2_isotropic_branch(beta, stacking_energy, lo, lmax)
+    hi = 1.0
+    upper = diagnose_chapter5_p2_isotropic_branch(beta, stacking_energy, hi, lmax)
+    while upper.p2_gain <= 1.0:
+        lo = hi
+        lower = upper
+        hi *= 2.0
+        upper = diagnose_chapter5_p2_isotropic_branch(beta, stacking_energy, hi, lmax)
+
+    branch = upper
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        branch = diagnose_chapter5_p2_isotropic_branch(beta, stacking_energy, mid, lmax)
+        residual = branch.p2_gain - 1.0
+        if abs(residual) < tol:
+            break
+        if residual > 0.0:
+            hi = mid
+            upper = branch
+        else:
+            lo = mid
+            lower = branch
+
+    return Chapter5CriticalP2Diagnostic(
+        beta=beta,
+        stacking_energy=stacking_energy,
+        lmax=lmax,
+        d_rho=branch.d_rho,
+        branch=branch,
+        lower_branch=lower,
+        upper_branch=upper,
+        gain_residual=branch.p2_gain - 1.0,
     )

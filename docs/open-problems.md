@@ -41,12 +41,15 @@ Current progress:
 - `research_log/2026-07-05-chapter5-p2-isotropic-gain-check.md` turns that
   condition into a numerical isotropic-branch diagnostic that reports
   `alpha`, `H_0`, `m_1`, `m_2`, and `P_2` gain.
+- `research_log/2026-07-05-chapter5-critical-p2-threshold.md` solves the
+  critical excluded-volume scale where the isotropic branch reaches
+  `P_2` gain equal to one.
 
 Next step:
 
-- Solve for the critical `d rho` where the isotropic branch reaches
-  `P_2` gain equal to one, then use it as a benchmark for the nonlinear
-  `H(mu), lambda_1` solver.
+- Use the critical `d rho` as a regression target for the nonlinear
+  `H(mu), lambda_1` solver: below threshold a small `P_2` perturbation should
+  decay, while above threshold it should grow under the linearized update.
 
 ## P2. Compute I-N Coexistence and Length Fractionation
 

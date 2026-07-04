@@ -1,6 +1,9 @@
 """Print Chapter 5 isotropic-branch P2 gain diagnostics."""
 
-from chromonic.linear_stability import diagnose_chapter5_p2_isotropic_branch
+from chromonic.linear_stability import (
+    diagnose_chapter5_p2_isotropic_branch,
+    solve_chapter5_critical_p2_d_rho,
+)
 
 
 def main() -> None:
@@ -13,6 +16,20 @@ def main() -> None:
     print(f"beta={beta}")
     print(f"stacking_energy={stacking_energy}")
     print(f"lmax={lmax}")
+    print()
+    critical = solve_chapter5_critical_p2_d_rho(
+        beta=beta,
+        stacking_energy=stacking_energy,
+        lmax=lmax,
+    )
+    print("critical_p2")
+    print(f"d_rho={critical.d_rho:.12g}")
+    print(f"alpha={critical.branch.alpha:.12g}")
+    print(f"beta_lambda_1={critical.branch.beta_lambda_1:.12g}")
+    print(f"H0={critical.branch.isotropic_field:.12g}")
+    print(f"m1={critical.branch.mean_length:.12g}")
+    print(f"m2={critical.branch.second_length_moment:.12g}")
+    print(f"p2_gain={critical.branch.p2_gain:.12g}")
     print()
     print("d_rho\talpha\tbeta_lambda_1\tH0\tm1\tm2\tp2_gain\tis_p2_unstable")
     for d_rho in d_rho_values:

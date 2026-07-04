@@ -41,3 +41,29 @@ def test_chapter5_isotropic_p2_gain_rejects_invalid_inputs():
         diagnose_chapter5_p2_isotropic_branch(beta=1.0, stacking_energy=1.0, d_rho=-0.1, lmax=5)
     with pytest.raises(ValueError, match="lmax"):
         diagnose_chapter5_p2_isotropic_branch(beta=1.0, stacking_energy=1.0, d_rho=0.4, lmax=0)
+
+
+def test_chapter5_critical_p2_d_rho_brackets_stability_boundary():
+    from chromonic.linear_stability import solve_chapter5_critical_p2_d_rho
+
+    critical = solve_chapter5_critical_p2_d_rho(
+        beta=1.0,
+        stacking_energy=1.4,
+        lmax=12,
+    )
+
+    assert np.isclose(critical.branch.p2_gain, 1.0)
+    assert abs(critical.gain_residual) < 1e-10
+    assert critical.lower_branch.p2_gain < 1.0
+    assert critical.upper_branch.p2_gain > 1.0
+    assert critical.lower_branch.d_rho < critical.d_rho < critical.upper_branch.d_rho
+    assert 3.0 < critical.d_rho < 4.0
+
+
+def test_chapter5_critical_p2_d_rho_rejects_invalid_inputs():
+    from chromonic.linear_stability import solve_chapter5_critical_p2_d_rho
+
+    with pytest.raises(ValueError, match="beta"):
+        solve_chapter5_critical_p2_d_rho(beta=0.0, stacking_energy=1.4, lmax=12)
+    with pytest.raises(ValueError, match="lmax"):
+        solve_chapter5_critical_p2_d_rho(beta=1.0, stacking_energy=1.4, lmax=0)
