@@ -55,8 +55,8 @@ The Chapter 3 reproduction currently includes:
 - Section 3.1: stacking-only isotropic distribution.
 - Section 3.2: stacking plus translation-energy isotropic distribution.
 - Section 3.3: stacking plus translation plus rotation-energy isotropic distribution.
-- Chapter 4: finite bordered-Hessian check for the translation-energy isotropic
-  free energy.
+- Chapter 4: finite bordered-Hessian checks for the stack-only, translation,
+  and rotation isotropic free energies.
 
 ## Source PDF
 

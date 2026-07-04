@@ -89,7 +89,8 @@ Layer 0 checks:
 Later checks:
 
 - For Chapter 4, finite bordered-Hessian leading principal minors from order 3
-  onward should be negative for the one-constraint minimum criterion.
+  onward should be negative for the one-constraint minimum criterion across the
+  stack-only, translation, and rotation isotropic baselines.
 - The unbordered free-energy Hessian should be positive on the tangent space
   `sum_l l delta n_l = 0`.
 - Isotropic ODF gives nematic order parameter near zero.

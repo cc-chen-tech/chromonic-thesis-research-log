@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Tuple
+from typing import Dict, Mapping, Tuple
 
 import numpy as np
 
@@ -92,3 +92,15 @@ def bordered_hessian_check(distribution: IsotropicDistribution, tolerance: float
         tangent_eigenvalues=tangent_values,
         is_minimum=is_minimum,
     )
+
+
+def compare_hessian_checks(
+    distributions: Mapping[str, IsotropicDistribution],
+    tolerance: float = 1e-10,
+) -> Dict[str, BorderedHessianCheck]:
+    """Run the Chapter 4 bordered-Hessian check for named distributions."""
+
+    return {
+        name: bordered_hessian_check(distribution, tolerance=tolerance)
+        for name, distribution in distributions.items()
+    }
