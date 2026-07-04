@@ -148,3 +148,51 @@ def test_rotation_average_length_decreases_with_gamma_for_baseline_parameters():
     )
 
     assert low_gamma.average_length > high_gamma.average_length
+
+
+def test_stack_only_derivative_identity_matches_chapter_3_112():
+    identity = isotropic.derivative_identity(
+        model="stack",
+        beta=1.0,
+        stacking_energy=1.4,
+        total_molecules=1000.0,
+        lmax=500,
+    )
+
+    assert np.isclose(identity.left_hand_side, 1.4, rtol=1e-5)
+    assert abs(identity.residual) < 1e-5
+
+
+def test_translation_derivative_identity_matches_chapter_3_113():
+    beta = 1.0
+    stacking_energy = 1.4
+    identity = isotropic.derivative_identity(
+        model="translation",
+        beta=beta,
+        stacking_energy=stacking_energy,
+        total_molecules=1000.0,
+        theta=0.1,
+        lmax=500,
+    )
+
+    expected = stacking_energy + 1.5 / beta
+    assert np.isclose(identity.left_hand_side, expected, rtol=1e-5)
+    assert abs(identity.residual) < 1e-5
+
+
+def test_rotation_derivative_identity_matches_chapter_3_114():
+    beta = 1.0
+    stacking_energy = 1.4
+    identity = isotropic.derivative_identity(
+        model="rotation",
+        beta=beta,
+        stacking_energy=stacking_energy,
+        total_molecules=1000.0,
+        theta=0.01,
+        gamma=0.5,
+        lmax=500,
+    )
+
+    expected = stacking_energy + 3.0 / beta
+    assert np.isclose(identity.left_hand_side, expected, rtol=1e-5)
+    assert abs(identity.residual) < 1e-5

@@ -46,6 +46,19 @@ class IsotropicDistribution:
         return self.aggregate_counts / self.total_aggregates
 
 
+@dataclass(frozen=True)
+class DerivativeIdentity:
+    """Numerical check for Chapter 3 derivative identities."""
+
+    model: str
+    beta: float
+    left_hand_side: float
+    right_hand_side: float
+    residual: float
+    derivative_beta_lambda: float
+    average_length: float
+
+
 def _stack_only_log_residual(lambda_1: float, beta: float, stacking_energy: float, lmax: int) -> float:
     lengths = np.arange(1, lmax + 1, dtype=float)
     logs = -beta * (stacking_energy + lambda_1 * lengths)
@@ -313,3 +326,84 @@ def infinite_cutoff_average_length(beta: float, stacking_energy: float) -> float
     """Large-cutoff benchmark from the thesis for stacking-only aggregation."""
 
     return float(1.0 + np.exp(beta * stacking_energy))
+
+
+def _distribution_for_model(
+    model: str,
+    total_molecules: float,
+    beta: float,
+    stacking_energy: float,
+    theta: Optional[float],
+    gamma: Optional[float],
+    lmax: int,
+) -> IsotropicDistribution:
+    if model == "stack":
+        return stack_only_distribution(total_molecules, beta, stacking_energy, lmax)
+    if model == "translation":
+        if theta is None:
+            raise ValueError("theta is required for the translation model")
+        return translation_distribution(total_molecules, beta, stacking_energy, theta, lmax)
+    if model == "rotation":
+        if theta is None or gamma is None:
+            raise ValueError("theta and gamma are required for the rotation model")
+        return rotation_distribution(total_molecules, beta, stacking_energy, theta, gamma, lmax)
+    raise ValueError(f"unknown isotropic model: {model}")
+
+
+def _chapter3_identity_left_hand_side(model: str, beta: float, stacking_energy: float) -> float:
+    if model == "stack":
+        return stacking_energy
+    if model == "translation":
+        return stacking_energy + 1.5 / beta
+    if model == "rotation":
+        return stacking_energy + 3.0 / beta
+    raise ValueError(f"unknown isotropic model: {model}")
+
+
+def derivative_identity(
+    model: str,
+    beta: float,
+    stacking_energy: float,
+    total_molecules: float,
+    lmax: int,
+    theta: Optional[float] = None,
+    gamma: Optional[float] = None,
+    step: float = 1e-4,
+) -> DerivativeIdentity:
+    """Check Eq. 3.112-3.114 with a central finite difference.
+
+    The checked form is
+
+        left = - d(beta lambda_1) / d beta * <l>.
+
+    `k_B` is set to 1, so `T = 1 / beta`.
+    """
+
+    if beta <= step:
+        raise ValueError("beta must be larger than the finite-difference step")
+
+    center = _distribution_for_model(
+        model, total_molecules, beta, stacking_energy, theta, gamma, lmax
+    )
+    lower = _distribution_for_model(
+        model, total_molecules, beta - step, stacking_energy, theta, gamma, lmax
+    )
+    upper = _distribution_for_model(
+        model, total_molecules, beta + step, stacking_energy, theta, gamma, lmax
+    )
+
+    lower_beta_lambda = (beta - step) * lower.lambda_1
+    upper_beta_lambda = (beta + step) * upper.lambda_1
+    derivative = (upper_beta_lambda - lower_beta_lambda) / (2.0 * step)
+    right_hand_side = -derivative * center.average_length
+    left_hand_side = _chapter3_identity_left_hand_side(model, beta, stacking_energy)
+
+    return DerivativeIdentity(
+        model=model,
+        beta=beta,
+        left_hand_side=left_hand_side,
+        right_hand_side=right_hand_side,
+        residual=right_hand_side - left_hand_side,
+        derivative_beta_lambda=derivative,
+        average_length=center.average_length,
+    )

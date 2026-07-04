@@ -83,6 +83,8 @@ Layer 0 checks:
   The effect of `gamma` must be interpreted together with the self-consistent
   shift in `lambda_1`; for the baseline parameters used in tests, increasing
   `gamma` decreases average length.
+- The reduced-free-energy derivative identities from Eq. 3.112-3.114 are
+  checked numerically with central differences on `beta lambda_1`.
 
 Later checks:
 

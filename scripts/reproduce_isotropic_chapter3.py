@@ -1,6 +1,7 @@
 """Print Chapter 3 isotropic reproduction tables."""
 
 from chromonic.isotropic import (
+    derivative_identity,
     infinite_cutoff_average_length,
     rotation_distribution,
     stack_only_distribution,
@@ -75,10 +76,47 @@ def print_rotation_table() -> None:
         )
 
 
+def print_derivative_identity_table() -> None:
+    beta = 1.0
+    stacking_energy = 1.4
+    total_molecules = 1000.0
+    lmax = 500
+
+    cases = [
+        ("stack", {}),
+        ("translation", {"theta": 0.1}),
+        ("rotation", {"theta": 0.01, "gamma": 0.5}),
+    ]
+
+    print()
+    print("Chapter 3 derivative identities, Eq. 3.112-3.114")
+    print(f"beta={beta}, J={stacking_energy}, total_molecules={total_molecules}, lmax={lmax}")
+    print("model\tleft\tright\tresidual\td(beta_lambda)/d beta\taverage_length")
+
+    for model, kwargs in cases:
+        identity = derivative_identity(
+            model=model,
+            beta=beta,
+            stacking_energy=stacking_energy,
+            total_molecules=total_molecules,
+            lmax=lmax,
+            **kwargs,
+        )
+        print(
+            f"{model}\t"
+            f"{identity.left_hand_side:.8f}\t"
+            f"{identity.right_hand_side:.8f}\t"
+            f"{identity.residual:.3e}\t"
+            f"{identity.derivative_beta_lambda:.8f}\t"
+            f"{identity.average_length:.8f}"
+        )
+
+
 def main() -> None:
     print_stack_only_table()
     print_translation_table()
     print_rotation_table()
+    print_derivative_identity_table()
 
 
 if __name__ == "__main__":
