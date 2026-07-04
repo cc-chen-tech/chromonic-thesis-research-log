@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Tuple
+from typing import Optional, Tuple
 
 import numpy as np
 
@@ -26,6 +26,9 @@ class CoupledChapter5Result:
     length_distribution: IsotropicDistribution
     distributions: np.ndarray
     log_factors: np.ndarray
+    orientational_log_factors: np.ndarray
+    external_log_factors: np.ndarray
+    total_log_factors: np.ndarray
     lambda_history: Tuple[float, ...]
     average_length_history: Tuple[float, ...]
     outer_residual_history: Tuple[float, ...]
@@ -44,6 +47,20 @@ def _normalize_initial_distributions(
     if initial_distributions.shape != (lmax, len(grid.nodes)):
         raise ValueError("initial_distributions must have shape (lmax, num_grid_points)")
     return np.vstack([normalize_odf(grid, row) for row in initial_distributions])
+
+
+def _validate_external_log_factors(
+    external_log_factors: Optional[np.ndarray],
+    lmax: int,
+) -> np.ndarray:
+    if external_log_factors is None:
+        return np.zeros(lmax, dtype=float)
+    external_log_factors = np.asarray(external_log_factors, dtype=float)
+    if external_log_factors.shape != (lmax,):
+        raise ValueError("external_log_factors must have shape (lmax,)")
+    if not np.all(np.isfinite(external_log_factors)):
+        raise ValueError("external_log_factors must be finite")
+    return external_log_factors
 
 
 def _damped_distribution(
@@ -83,6 +100,7 @@ def solve_chapter5_coupled_fixed_point(
     max_outer_iterations: int = 100,
     max_inner_iterations: int = 400,
     azimuth_points: int = 192,
+    external_log_factors: Optional[np.ndarray] = None,
 ) -> CoupledChapter5Result:
     """Solve the first coupled Chapter 5 fixed point numerically.
 
@@ -102,6 +120,7 @@ def solve_chapter5_coupled_fixed_point(
         raise ValueError("tolerances must be positive")
     if max_outer_iterations < 1 or max_inner_iterations < 1:
         raise ValueError("iteration counts must be at least 1")
+    external_log_factors = _validate_external_log_factors(external_log_factors, lmax)
 
     current_distribution = stack_only_distribution(
         total_molecules=total_molecules,
@@ -116,7 +135,8 @@ def solve_chapter5_coupled_fixed_point(
     outer_residual_history = []
     inner_residual_history = []
     order_parameter_history = []
-    log_factors = np.zeros(lmax, dtype=float)
+    orientational_log_factors = np.zeros(lmax, dtype=float)
+    total_log_factors = external_log_factors.copy()
 
     converged = False
     for _ in range(max_outer_iterations):
@@ -141,17 +161,18 @@ def solve_chapter5_coupled_fixed_point(
             previous_weights,
             azimuth_points=azimuth_points,
         )
-        log_factors = log_orientational_partition_factors(
+        orientational_log_factors = log_orientational_partition_factors(
             grid,
             current_distribution.lengths,
             field,
             concentration=concentration,
         )
+        total_log_factors = orientational_log_factors + external_log_factors
         candidate_distribution = log_factor_stack_distribution(
             total_molecules=total_molecules,
             beta=beta,
             stacking_energy=stacking_energy,
-            log_factors=log_factors,
+            log_factors=total_log_factors,
         )
         updated_distribution = _damped_distribution(
             current_distribution,
@@ -181,7 +202,10 @@ def solve_chapter5_coupled_fixed_point(
     return CoupledChapter5Result(
         length_distribution=current_distribution,
         distributions=current_odfs,
-        log_factors=log_factors,
+        log_factors=total_log_factors,
+        orientational_log_factors=orientational_log_factors,
+        external_log_factors=external_log_factors,
+        total_log_factors=total_log_factors,
         lambda_history=tuple(lambda_history),
         average_length_history=tuple(average_length_history),
         outer_residual_history=tuple(outer_residual_history),

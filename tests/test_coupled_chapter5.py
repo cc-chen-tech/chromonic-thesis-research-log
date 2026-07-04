@@ -39,3 +39,54 @@ def test_coupled_chapter5_fixed_point_conserves_mass_and_records_outer_history()
     assert len(result.lambda_history) == len(result.outer_residual_history)
     assert len(result.order_parameter_history) == len(result.outer_residual_history)
     assert average_lengths[-1] > 0.0
+
+
+def test_coupled_chapter5_external_log_factors_enter_length_update():
+    from chromonic.coupled import solve_chapter5_coupled_fixed_point
+    from chromonic.odf import axisymmetric_grid, boltzmann_odf, legendre_p2
+
+    grid = axisymmetric_grid(num_points=32)
+    seed = boltzmann_odf(grid, -1.0 * legendre_p2(grid.nodes))
+    initial_distributions = np.vstack([seed for _ in range(5)])
+    baseline = solve_chapter5_coupled_fixed_point(
+        grid=grid,
+        total_molecules=1000.0,
+        beta=1.0,
+        stacking_energy=1.4,
+        lmax=5,
+        concentration=2.0,
+        initial_distributions=initial_distributions,
+        odf_damping=0.25,
+        length_damping=0.5,
+        outer_tolerance=1e-7,
+        inner_tolerance=1e-7,
+        max_outer_iterations=80,
+        max_inner_iterations=300,
+        azimuth_points=96,
+    )
+    lengths = np.arange(1, 6, dtype=float)
+    external_log_factors = 0.05 * lengths * lengths
+    biased = solve_chapter5_coupled_fixed_point(
+        grid=grid,
+        total_molecules=1000.0,
+        beta=1.0,
+        stacking_energy=1.4,
+        lmax=5,
+        concentration=2.0,
+        initial_distributions=initial_distributions,
+        external_log_factors=external_log_factors,
+        odf_damping=0.25,
+        length_damping=0.5,
+        outer_tolerance=1e-7,
+        inner_tolerance=1e-7,
+        max_outer_iterations=80,
+        max_inner_iterations=300,
+        azimuth_points=96,
+    )
+
+    assert biased.converged
+    assert biased.length_distribution.average_length > baseline.length_distribution.average_length
+    assert np.allclose(
+        biased.total_log_factors,
+        biased.orientational_log_factors + external_log_factors,
+    )

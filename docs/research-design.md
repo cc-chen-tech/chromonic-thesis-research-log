@@ -132,6 +132,9 @@ Later checks:
 - Explicit length-dependent corrections can be tested as post-hoc log-factor
   biases before adding a full solvent/crowding model; these scans identify the
   shape and scale of the missing term.
+- External length-dependent log factors should also be tested inside the
+  coupled Chapter 5 fixed point, because nonlinear corrections change the
+  length distribution and ODF weights rather than only the diagnostic residual.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.
