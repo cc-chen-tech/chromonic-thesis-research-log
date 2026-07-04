@@ -167,6 +167,9 @@ Later checks:
 - Target-length maps should be used before fitting a physical correction:
   different observed average aggregate lengths select different effective
   mechanisms even on the same residual objective.
+- Aggregate-length observables should enter through a small auditable CSV
+  schema before calibration; scenario rows must be labeled as scenarios and not
+  confused with literature measurements.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.

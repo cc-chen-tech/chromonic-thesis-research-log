@@ -1,0 +1,4 @@
+label,system,method,phase,average_length,uncertainty,source,notes
+short_scenario,DSCG,scenario,nematic,3.0,0.5,scenario,"Synthetic short-length target for testing the calibration data path."
+mid_scenario,DSCG,scenario,nematic,3.5,0.5,scenario,"Synthetic mid-length target for testing the calibration data path."
+long_scenario,DSCG,scenario,nematic,3.9,0.5,scenario,"Synthetic long-length target for testing the calibration data path."
