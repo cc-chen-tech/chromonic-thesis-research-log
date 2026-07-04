@@ -164,6 +164,9 @@ Later checks:
 - Calibration scans should report the residual target and the aggregate-length
   target together; without an external length observable, the preferred
   correction basis is not unique.
+- Target-length maps should be used before fitting a physical correction:
+  different observed average aggregate lengths select different effective
+  mechanisms even on the same residual objective.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.

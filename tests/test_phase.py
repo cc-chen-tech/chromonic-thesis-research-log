@@ -290,3 +290,43 @@ def test_constrained_calibration_score_validates_scales_and_weights():
             length_tolerance=0.5,
             length_weight=-1.0,
         )
+
+
+def test_select_best_constrained_calibration_candidate_returns_lowest_score():
+    from chromonic.phase import select_best_constrained_calibration_candidate
+
+    candidates = [
+        {"label": "short", "linear_coefficient": 0.2, "average_length": 2.0, "projection_residual": 0.0},
+        {"label": "near", "linear_coefficient": 0.4, "average_length": 3.1, "projection_residual": 0.0},
+        {"label": "far", "linear_coefficient": 0.1, "average_length": 4.5, "projection_residual": 0.0},
+    ]
+
+    best = select_best_constrained_calibration_candidate(
+        candidates,
+        target_average_length=3.0,
+        linear_scale=1.0,
+        length_tolerance=0.5,
+    )
+
+    assert best.candidate["label"] == "near"
+    assert np.isclose(best.score.linear_error, 0.4)
+    assert np.isclose(best.score.length_error, 0.2)
+
+
+def test_select_best_constrained_calibration_candidate_validates_inputs():
+    from chromonic.phase import select_best_constrained_calibration_candidate
+
+    with np.testing.assert_raises(ValueError):
+        select_best_constrained_calibration_candidate(
+            [],
+            target_average_length=3.0,
+            linear_scale=1.0,
+            length_tolerance=0.5,
+        )
+    with np.testing.assert_raises(KeyError):
+        select_best_constrained_calibration_candidate(
+            [{"linear_coefficient": 1.0, "projection_residual": 0.0}],
+            target_average_length=3.0,
+            linear_scale=1.0,
+            length_tolerance=0.5,
+        )

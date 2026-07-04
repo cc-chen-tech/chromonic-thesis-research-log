@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional, Tuple
+from typing import Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -82,6 +82,14 @@ class ConstrainedCalibrationScore:
     length_error: float
     projection_error: float
     total_score: float
+
+
+@dataclass(frozen=True)
+class ScoredCalibrationCandidate:
+    """A candidate row paired with its constrained calibration score."""
+
+    candidate: Mapping[str, object]
+    score: ConstrainedCalibrationScore
 
 
 def _validate_log_factors(
@@ -363,3 +371,42 @@ def constrained_calibration_score(
         projection_error=float(projection_error),
         total_score=float(total_score),
     )
+
+
+def select_best_constrained_calibration_candidate(
+    candidates: Sequence[Mapping[str, object]],
+    target_average_length: float,
+    linear_scale: float,
+    length_tolerance: float,
+    target_linear_coefficient: float = 0.0,
+    projection_residual_scale: float = 1.0,
+    length_weight: float = 1.0,
+    projection_weight: float = 0.0,
+) -> ScoredCalibrationCandidate:
+    """Return the lowest-score calibration candidate for one length target."""
+
+    if len(candidates) == 0:
+        raise ValueError("candidates must be nonempty")
+
+    best: Optional[ScoredCalibrationCandidate] = None
+    for candidate in candidates:
+        linear_coefficient = float(candidate["linear_coefficient"])
+        average_length = float(candidate["average_length"])
+        projection_residual = float(candidate.get("projection_residual", 0.0))
+        score = constrained_calibration_score(
+            linear_coefficient=linear_coefficient,
+            average_length=average_length,
+            target_average_length=target_average_length,
+            linear_scale=linear_scale,
+            length_tolerance=length_tolerance,
+            target_linear_coefficient=target_linear_coefficient,
+            projection_residual=projection_residual,
+            projection_residual_scale=projection_residual_scale,
+            length_weight=length_weight,
+            projection_weight=projection_weight,
+        )
+        scored = ScoredCalibrationCandidate(candidate=candidate, score=score)
+        if best is None or scored.score.total_score < best.score.total_score:
+            best = scored
+
+    return best
