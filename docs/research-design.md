@@ -114,6 +114,10 @@ Later checks:
 - The first coupled Chapter 5 fixed point alternates between length-dependent
   ODF convergence and orientational partition-factor updates until both the
   molecular length weights and inner ODF residual are below tolerance.
+- Reduced phase diagnostics report aggregate chemical potentials, osmotic
+  pressure, and the mass-constrained stationarity residual
+  `mu_l + beta lambda_1 l = constant`; these are the first residual pieces for
+  a later I-N coexistence root solve.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.

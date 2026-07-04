@@ -44,6 +44,13 @@ Deliverable:
 - A check that longer aggregates preferentially enter the nematic phase, or a
   clear explanation of when that statement fails.
 
+First scaffold:
+
+- Compute reduced aggregate chemical potentials, osmotic pressure, and
+  stationarity residuals for any finite length distribution.
+- Compare isotropic and nematic diagnostics without yet claiming coexistence;
+  the nonzero residuals define the target for the later binodal/root solve.
+
 ## P3. Replace Aligned-Cylinder Mixing Entropy
 
 Thesis location: Chapter 6.
