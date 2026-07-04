@@ -76,6 +76,57 @@ def test_power_law_length_log_factors_zeroes_affine_shapes_when_gauge_free():
     )
 
 
+def test_bounded_gauge_free_power_law_log_factors_normalize_max_abs():
+    from chromonic.aggregate_corrections import (
+        affine_length_projection,
+        bounded_gauge_free_power_law_log_factors,
+    )
+
+    lengths = np.arange(1, 6, dtype=float)
+
+    values = bounded_gauge_free_power_law_log_factors(
+        lengths,
+        exponent=3.0,
+        max_abs_log_factor=0.75,
+    )
+
+    assert np.isclose(np.max(np.abs(values)), 0.75)
+    assert np.allclose(affine_length_projection(lengths, values).coefficients, np.zeros(2), atol=1e-12)
+
+
+def test_bounded_gauge_free_power_law_log_factors_handles_zero_and_affine_shapes():
+    from chromonic.aggregate_corrections import bounded_gauge_free_power_law_log_factors
+
+    lengths = np.arange(1, 6, dtype=float)
+
+    assert np.allclose(
+        bounded_gauge_free_power_law_log_factors(lengths, exponent=3.0, max_abs_log_factor=0.0),
+        np.zeros_like(lengths),
+    )
+    assert np.allclose(
+        bounded_gauge_free_power_law_log_factors(lengths, exponent=1.0, max_abs_log_factor=1.0),
+        np.zeros_like(lengths),
+    )
+
+
+def test_bounded_gauge_free_power_law_log_factors_validate_inputs():
+    from chromonic.aggregate_corrections import bounded_gauge_free_power_law_log_factors
+
+    with pytest.raises(ValueError):
+        bounded_gauge_free_power_law_log_factors(np.array([1.0, 0.0]), exponent=2.0, max_abs_log_factor=1.0)
+    with pytest.raises(ValueError):
+        bounded_gauge_free_power_law_log_factors(np.array([1.0, 2.0]), exponent=np.nan, max_abs_log_factor=1.0)
+    with pytest.raises(ValueError):
+        bounded_gauge_free_power_law_log_factors(np.array([1.0, 2.0]), exponent=2.0, max_abs_log_factor=-1.0)
+    with pytest.raises(ValueError):
+        bounded_gauge_free_power_law_log_factors(
+            np.array([1.0, 2.0]),
+            exponent=2.0,
+            max_abs_log_factor=1.0,
+            length_scale=0.0,
+        )
+
+
 def test_power_law_length_log_factors_validate_inputs():
     from chromonic.aggregate_corrections import power_law_length_log_factors
 

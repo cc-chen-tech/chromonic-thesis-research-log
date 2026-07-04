@@ -90,3 +90,40 @@ def power_law_length_log_factors(
     if remove_affine_gauge:
         return remove_affine_length_gauge(lengths, values)
     return values
+
+
+def bounded_gauge_free_power_law_log_factors(
+    lengths: np.ndarray,
+    exponent: float,
+    max_abs_log_factor: float,
+    length_scale: float = 1.0,
+) -> np.ndarray:
+    """Return a gauge-free power-law shape scaled to a maximum absolute value.
+
+    This parameterization separates shape from magnitude. It is useful for
+    scans where unconstrained amplitudes can create enormous log-factor swings
+    and collapse the aggregate distribution.
+    """
+
+    max_abs_log_factor = float(max_abs_log_factor)
+    if not np.isfinite(max_abs_log_factor) or max_abs_log_factor < 0.0:
+        raise ValueError("max_abs_log_factor must be finite and nonnegative")
+    if max_abs_log_factor == 0.0:
+        lengths = np.asarray(lengths, dtype=float)
+        if lengths.ndim != 1 or len(lengths) < 2:
+            raise ValueError("lengths must contain at least two one-dimensional entries")
+        if not np.all(np.isfinite(lengths)) or np.any(lengths <= 0.0):
+            raise ValueError("lengths must be finite and positive")
+        return np.zeros_like(lengths)
+
+    shape = power_law_length_log_factors(
+        lengths,
+        amplitude=1.0,
+        exponent=exponent,
+        length_scale=length_scale,
+        remove_affine_gauge=True,
+    )
+    max_abs_shape = float(np.max(np.abs(shape)))
+    if max_abs_shape <= 1e-12:
+        return np.zeros_like(shape)
+    return max_abs_log_factor * shape / max_abs_shape

@@ -148,6 +148,9 @@ Later checks:
   from real nonlinear curvature; constant and linear terms can be absorbed by
   pressure or `lambda_1`-like shifts, while strong gauge-free curvature can
   destabilize the aggregate-length distribution if extrapolated too far.
+- Bounded gauge-free curvature scans should report both residual improvement
+  and average-length distortion; reducing the residual without preserving a
+  plausible aggregate-length distribution is not a valid closure.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.
