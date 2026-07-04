@@ -165,3 +165,30 @@ def test_pressure_matched_residual_can_be_projected_to_low_order_targets():
     assert projection.coefficients.shape == (2,)
     assert projection.basis_names == ("1", "l")
     assert projection.max_reconstruction_residual > 0.0
+
+
+def test_projection_control_fit_recovers_linear_response_of_selected_coefficient():
+    from chromonic.phase import fit_projection_coefficient_vs_control
+
+    controls = np.array([1.0, 2.0, 3.0])
+    coefficient_rows = np.array(
+        [
+            [0.1, 3.5],
+            [0.2, 3.0],
+            [0.3, 2.5],
+        ]
+    )
+
+    fit = fit_projection_coefficient_vs_control(
+        control_values=controls,
+        coefficient_rows=coefficient_rows,
+        coefficient_index=1,
+        control_name="concentration",
+    )
+
+    assert fit.control_name == "concentration"
+    assert fit.coefficient_index == 1
+    assert np.isclose(fit.intercept, 4.0)
+    assert np.isclose(fit.slope, -0.5)
+    assert np.isclose(fit.estimated_zero_control, 8.0)
+    assert fit.max_fit_residual < 1e-12

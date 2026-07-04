@@ -123,6 +123,9 @@ Later checks:
 - Low-order length projections compress pressure-matched `delta_mu_l` into
   finite-dimensional targets such as constant and linear-in-length residuals
   before attempting a full binodal solve.
+- Control scans track how low-order residual coefficients move under candidate
+  root-solve parameters; a useful control direction should move the target
+  coefficient toward zero in a physically admissible range.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.

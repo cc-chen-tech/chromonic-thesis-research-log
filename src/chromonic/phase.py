@@ -58,6 +58,22 @@ class LengthResidualProjection:
     max_reconstruction_residual: float
 
 
+@dataclass(frozen=True)
+class ProjectionControlFit:
+    """Linear response of a projection coefficient to a scalar control."""
+
+    control_name: str
+    coefficient_index: int
+    control_values: np.ndarray
+    target_values: np.ndarray
+    intercept: float
+    slope: float
+    estimated_zero_control: float
+    fitted_values: np.ndarray
+    fit_residuals: np.ndarray
+    max_fit_residual: float
+
+
 def _validate_log_factors(
     distribution: IsotropicDistribution,
     log_factors: Optional[np.ndarray],
@@ -217,4 +233,43 @@ def project_length_residual(
         reconstructed=reconstructed,
         residuals=reconstruction_residuals,
         max_reconstruction_residual=float(np.max(np.abs(reconstruction_residuals))),
+    )
+
+
+def fit_projection_coefficient_vs_control(
+    control_values: np.ndarray,
+    coefficient_rows: np.ndarray,
+    coefficient_index: int,
+    control_name: str = "control",
+) -> ProjectionControlFit:
+    """Fit one projection coefficient as affine in a scalar control."""
+
+    control_values = np.asarray(control_values, dtype=float)
+    coefficient_rows = np.asarray(coefficient_rows, dtype=float)
+    if control_values.ndim != 1 or len(control_values) < 2:
+        raise ValueError("control_values must contain at least two values")
+    if coefficient_rows.ndim != 2 or coefficient_rows.shape[0] != len(control_values):
+        raise ValueError("coefficient_rows must have one row per control value")
+    if not 0 <= coefficient_index < coefficient_rows.shape[1]:
+        raise ValueError("coefficient_index is out of range")
+    if not np.all(np.isfinite(control_values)) or not np.all(np.isfinite(coefficient_rows)):
+        raise ValueError("control values and coefficients must be finite")
+
+    target_values = coefficient_rows[:, coefficient_index]
+    basis = np.vstack([np.ones_like(control_values), control_values]).T
+    intercept, slope = np.linalg.lstsq(basis, target_values, rcond=None)[0]
+    fitted_values = intercept + slope * control_values
+    fit_residuals = target_values - fitted_values
+    estimated_zero = float("inf") if abs(slope) < 1e-15 else float(-intercept / slope)
+    return ProjectionControlFit(
+        control_name=control_name,
+        coefficient_index=coefficient_index,
+        control_values=control_values.copy(),
+        target_values=target_values.copy(),
+        intercept=float(intercept),
+        slope=float(slope),
+        estimated_zero_control=estimated_zero,
+        fitted_values=fitted_values,
+        fit_residuals=fit_residuals,
+        max_fit_residual=float(np.max(np.abs(fit_residuals))),
     )
