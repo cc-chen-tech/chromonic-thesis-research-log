@@ -52,6 +52,29 @@ class Chapter5SinglePhaseRootResult:
     converged: bool
 
 
+@dataclass(frozen=True)
+class Chapter5BranchPoint:
+    """One point on a continued Chapter 5 single-phase branch."""
+
+    d_rho: float
+    field: np.ndarray
+    beta_lambda_1: float
+    residual_norm: float
+    scalar_residual: float
+    p2_amplitude: float
+    anisotropy_norm: float
+    iterations: int
+    converged: bool
+
+
+@dataclass(frozen=True)
+class Chapter5BranchContinuationResult:
+    """Natural-parameter continuation record for Chapter 5 root solves."""
+
+    points: Tuple[Chapter5BranchPoint, ...]
+    converged: bool
+
+
 def _validate_field(grid: AngularGrid, field: np.ndarray) -> np.ndarray:
     field = np.asarray(field, dtype=float)
     if field.shape != grid.nodes.shape:
@@ -329,6 +352,67 @@ def solve_chapter5_single_phase_root(
         anisotropy_norm=_anisotropy_norm(grid, field),
         iterations=len(residual_norm_history),
         converged=converged,
+    )
+
+
+def solve_chapter5_single_phase_branch(
+    grid: AngularGrid,
+    beta: float,
+    stacking_energy: float,
+    d_rho_values: Tuple[float, ...],
+    lmax: int,
+    initial_field: np.ndarray,
+    initial_beta_lambda_1: Optional[float] = None,
+    max_root_iterations: int = 16,
+    tolerance: float = 1e-8,
+    jacobian_step: float = 1e-6,
+    azimuth_points: int = 192,
+) -> Chapter5BranchContinuationResult:
+    """Continue single-phase Chapter 5 roots over prescribed d_rho values."""
+
+    if len(d_rho_values) == 0:
+        raise ValueError("d_rho_values must not be empty")
+    field = _validate_field(grid, initial_field).copy()
+    beta_lambda = initial_beta_lambda_1
+    points = []
+
+    for d_rho in d_rho_values:
+        root = solve_chapter5_single_phase_root(
+            grid=grid,
+            beta=beta,
+            stacking_energy=stacking_energy,
+            d_rho=float(d_rho),
+            lmax=lmax,
+            initial_field=field,
+            initial_beta_lambda_1=beta_lambda,
+            max_iterations=max_root_iterations,
+            tolerance=tolerance,
+            jacobian_step=jacobian_step,
+            azimuth_points=azimuth_points,
+        )
+        residual_norm = root.residual_norm_history[-1]
+        scalar_residual = root.scalar_residual_history[-1]
+        points.append(
+            Chapter5BranchPoint(
+                d_rho=float(d_rho),
+                field=root.field,
+                beta_lambda_1=root.beta_lambda_1,
+                residual_norm=residual_norm,
+                scalar_residual=scalar_residual,
+                p2_amplitude=root.p2_amplitude,
+                anisotropy_norm=root.anisotropy_norm,
+                iterations=root.iterations,
+                converged=root.converged,
+            )
+        )
+        if not root.converged:
+            break
+        field = root.field
+        beta_lambda = root.beta_lambda_1
+
+    return Chapter5BranchContinuationResult(
+        points=tuple(points),
+        converged=len(points) == len(d_rho_values) and all(point.converged for point in points),
     )
 
 

@@ -61,13 +61,14 @@ Current progress:
 - `research_log/2026-07-05-chapter5-root-branch.md` solves the full finite
   residual at one above-critical nonconstant point, closing `H(mu)` and
   `beta lambda_1` simultaneously to residual tolerance.
+- `research_log/2026-07-05-chapter5-branch-continuation.md` traces a short
+  above-critical nonconstant branch by natural continuation in `d rho`.
 
 Next step:
 
-- Trace the above-critical nonconstant branch by continuation in `d rho`, then
-  compute single-phase free energies along the isotropic and nematic branches.
-  This is the needed input before formulating the I-N coexistence and
-  fractionation root problem.
+- Add a definition-consistent single-phase free-energy diagnostic for the
+  isotropic and nematic branches. This is the needed input before formulating
+  the I-N coexistence and fractionation root problem.
 
 ## P2. Compute I-N Coexistence and Length Fractionation
 

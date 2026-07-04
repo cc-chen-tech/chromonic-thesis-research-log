@@ -195,3 +195,44 @@ def test_chapter5_root_solver_finds_nonconstant_above_critical_branch():
     assert abs(result.scalar_residual_history[-1]) < 5e-9
     assert result.anisotropy_norm > 0.02
     assert result.p2_amplitude > 0.02
+
+
+def test_chapter5_branch_continuation_tracks_above_critical_nonconstant_roots():
+    from chromonic.chapter5_residual import solve_chapter5_single_phase_branch
+    from chromonic.linear_stability import diagnose_chapter5_p2_isotropic_branch, solve_chapter5_critical_p2_d_rho
+    from chromonic.odf import axisymmetric_grid, legendre_p2
+
+    grid = axisymmetric_grid(num_points=24)
+    critical = solve_chapter5_critical_p2_d_rho(beta=1.0, stacking_energy=1.4, lmax=12)
+    d_rho_values = tuple(factor * critical.d_rho for factor in (1.2, 1.3, 1.4, 1.5))
+    first_branch = diagnose_chapter5_p2_isotropic_branch(
+        beta=1.0,
+        stacking_energy=1.4,
+        d_rho=d_rho_values[0],
+        lmax=12,
+    )
+    initial_field = first_branch.isotropic_field + 0.04 * legendre_p2(grid.nodes)
+
+    continuation = solve_chapter5_single_phase_branch(
+        grid=grid,
+        beta=1.0,
+        stacking_energy=1.4,
+        d_rho_values=d_rho_values,
+        lmax=12,
+        initial_field=initial_field,
+        initial_beta_lambda_1=first_branch.beta_lambda_1,
+        max_root_iterations=16,
+        tolerance=5e-9,
+        azimuth_points=128,
+    )
+
+    assert continuation.converged
+    assert tuple(point.d_rho for point in continuation.points) == d_rho_values
+    assert all(point.converged for point in continuation.points)
+    assert all(point.residual_norm < 5e-9 for point in continuation.points)
+    assert all(abs(point.scalar_residual) < 5e-9 for point in continuation.points)
+
+    p2_values = [point.p2_amplitude for point in continuation.points]
+    anisotropy_values = [point.anisotropy_norm for point in continuation.points]
+    assert all(later > earlier for earlier, later in zip(p2_values, p2_values[1:]))
+    assert all(later > earlier for earlier, later in zip(anisotropy_values, anisotropy_values[1:]))
