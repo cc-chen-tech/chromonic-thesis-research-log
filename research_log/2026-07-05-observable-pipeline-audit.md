@@ -28,7 +28,7 @@ task_file=data/observables/length_extraction_tasks.csv
 source_count=3
 task_count=3
 numeric_ready_task_count=0
-pending_task_count=3
+pending_task_count=2
 sources_without_tasks=
 tasks_without_sources=
 has_orphans=False
@@ -37,7 +37,9 @@ has_orphans=False
 ## Interpretation
 
 The current post-2019 source list is covered by extraction tasks, but no task is
-yet marked as a numeric target. This means the scenario length targets remain
-useful for algorithmic calibration tests, while the literature sources remain
-evidence candidates until their extraction steps produce explicit numeric
-artifacts.
+yet marked as a numeric target. The DSCG/D2O source has been inspected and
+marked `extracted_not_numeric`, because it constrains solvent/counterion
+physics rather than direct average aggregate length. The scenario length targets
+remain useful for algorithmic calibration tests, while the remaining literature
+sources stay as evidence candidates until their extraction steps produce
+explicit numeric artifacts.
