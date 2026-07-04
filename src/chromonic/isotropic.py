@@ -67,6 +67,17 @@ def _stack_only_log_residual(lambda_1: float, beta: float, stacking_energy: floa
     return log_sum
 
 
+def _log_factor_stack_residual(
+    lambda_1: float,
+    beta: float,
+    stacking_energy: float,
+    log_factors: np.ndarray,
+) -> float:
+    lengths = np.arange(1, len(log_factors) + 1, dtype=float)
+    logs = log_factors - beta * (stacking_energy + lambda_1 * lengths)
+    return _logsumexp(logs)
+
+
 def _logsumexp(values: np.ndarray) -> float:
     offset = float(np.max(values))
     return offset + float(np.log(np.sum(np.exp(values - offset))))
@@ -95,6 +106,43 @@ def solve_lambda_stack_only(beta: float, stacking_energy: float, lmax: int) -> f
     for _ in range(200):
         mid = 0.5 * (lo + hi)
         value = _stack_only_log_residual(mid, beta, stacking_energy, lmax)
+        if abs(value) < 1e-13:
+            return mid
+        if value > 0:
+            lo = mid
+        else:
+            hi = mid
+
+    return 0.5 * (lo + hi)
+
+
+def solve_lambda_log_factor_stack(beta: float, stacking_energy: float, log_factors: np.ndarray) -> float:
+    """Solve the stacking constraint with finite length-dependent log factors.
+
+    The constraint is
+
+        sum_l exp[log_factor_l - beta (J + lambda_1 l)] = 1.
+    """
+
+    log_factors = np.asarray(log_factors, dtype=float)
+    if beta <= 0:
+        raise ValueError("beta must be positive")
+    if log_factors.ndim != 1 or len(log_factors) < 1:
+        raise ValueError("log_factors must be a nonempty one-dimensional array")
+    if not np.all(np.isfinite(log_factors)):
+        raise ValueError("log_factors must be finite")
+
+    lo = -abs(stacking_energy) - 10.0 / beta - 10.0
+    hi = abs(stacking_energy) + 10.0 / beta + 10.0
+
+    while _log_factor_stack_residual(lo, beta, stacking_energy, log_factors) < 0:
+        lo *= 2.0
+    while _log_factor_stack_residual(hi, beta, stacking_energy, log_factors) > 0:
+        hi *= 2.0
+
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        value = _log_factor_stack_residual(mid, beta, stacking_energy, log_factors)
         if abs(value) < 1e-13:
             return mid
         if value > 0:
@@ -239,6 +287,36 @@ def stack_only_distribution(
     mean_length_per_aggregate = float(np.sum(lengths * weights) / np.sum(weights))
     total_aggregates = total_molecules / mean_length_per_aggregate
     aggregate_counts = total_aggregates * weights / np.sum(weights)
+
+    return IsotropicDistribution(
+        lengths=lengths,
+        aggregate_counts=aggregate_counts,
+        lambda_1=lambda_1,
+        beta=beta,
+        stacking_energy=stacking_energy,
+    )
+
+
+def log_factor_stack_distribution(
+    total_molecules: float,
+    beta: float,
+    stacking_energy: float,
+    log_factors: np.ndarray,
+) -> IsotropicDistribution:
+    """Compute a stack distribution with external length-dependent log factors."""
+
+    if total_molecules <= 0:
+        raise ValueError("total_molecules must be positive")
+
+    log_factors = np.asarray(log_factors, dtype=float)
+    lambda_1 = solve_lambda_log_factor_stack(beta, stacking_energy, log_factors)
+    lengths = np.arange(1, len(log_factors) + 1, dtype=float)
+    log_weights = log_factors - beta * (stacking_energy + lambda_1 * lengths)
+    log_norm = _logsumexp(log_weights)
+    probabilities = np.exp(log_weights - log_norm)
+    mean_length_per_aggregate = float(np.sum(lengths * probabilities))
+    total_aggregates = total_molecules / mean_length_per_aggregate
+    aggregate_counts = total_aggregates * probabilities
 
     return IsotropicDistribution(
         lengths=lengths,

@@ -205,3 +205,19 @@ def test_solve_length_dependent_onsager_odf_records_convergent_history():
     assert residuals[-1] < 1e-8
     assert len(result.order_parameter_history) == len(result.residual_history)
     assert np.all(np.diff(final_orders) > 0)
+
+
+def test_log_orientational_partition_factors_match_constant_field():
+    odf = odf_module()
+    grid = odf.axisymmetric_grid(num_points=32)
+    lengths = np.array([1.0, 2.0, 5.0])
+    field = np.full_like(grid.nodes, 0.75)
+
+    log_factors = odf.log_orientational_partition_factors(
+        grid,
+        lengths,
+        field,
+        concentration=1.2,
+    )
+
+    assert np.allclose(log_factors, -2.0 * 1.2 * lengths * 0.75)

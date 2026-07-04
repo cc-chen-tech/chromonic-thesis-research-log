@@ -2,14 +2,16 @@
 
 import numpy as np
 
-from chromonic.isotropic import translation_distribution
+from chromonic.isotropic import log_factor_stack_distribution, translation_distribution
 from chromonic.odf import (
     axisymmetric_grid,
     boltzmann_odf,
     integrate,
     length_dependent_onsager_step,
     length_dependent_order_parameters,
+    length_dependent_onsager_field,
     legendre_p2,
+    log_orientational_partition_factors,
     molecular_length_weights,
     nematic_order_parameter,
     onsager_free_energy,
@@ -138,6 +140,40 @@ def main() -> None:
     print("length\tfinal_S_l")
     for length, order in zip(dist.lengths, final_orders):
         print(f"{length:.0f}\t{order:.12f}")
+
+    final_field = length_dependent_onsager_field(
+        grid,
+        length_converged.distributions,
+        molecular_weights,
+        azimuth_points=192,
+    )
+    log_factors = log_orientational_partition_factors(
+        grid,
+        dist.lengths,
+        final_field,
+        concentration=2.0,
+    )
+    feedback_distribution = log_factor_stack_distribution(
+        total_molecules=1000.0,
+        beta=1.0,
+        stacking_energy=1.4,
+        log_factors=log_factors,
+    )
+    print()
+    print("orientational_feedback_to_length_distribution")
+    print("lambda_1\taverage_length\ttotal_aggregates")
+    print(
+        f"{feedback_distribution.lambda_1:.12f}\t"
+        f"{feedback_distribution.average_length:.12f}\t"
+        f"{feedback_distribution.total_aggregates:.12f}"
+    )
+    print("length\tlog_Z_l\taggregate_count")
+    for length, log_factor, count in zip(
+        feedback_distribution.lengths,
+        log_factors,
+        feedback_distribution.aggregate_counts,
+    ):
+        print(f"{length:.0f}\t{log_factor:.12f}\t{count:.12f}")
 
 
 if __name__ == "__main__":

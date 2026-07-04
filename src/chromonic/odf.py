@@ -393,3 +393,31 @@ def solve_length_dependent_onsager_odf(
         iterations=len(residuals) - 1,
         converged=converged,
     )
+
+
+def log_orientational_partition_factors(
+    grid: AngularGrid,
+    lengths: np.ndarray,
+    field: np.ndarray,
+    concentration: float,
+) -> np.ndarray:
+    """Return log Z_l for factors Z_l = integral exp[-2 c l H(mu)] dmu."""
+
+    lengths = np.asarray(lengths, dtype=float)
+    field = np.asarray(field, dtype=float)
+    if lengths.ndim != 1 or len(lengths) < 1:
+        raise ValueError("lengths must be a nonempty one-dimensional array")
+    if np.any(lengths <= 0):
+        raise ValueError("lengths must be positive")
+    if field.shape != grid.nodes.shape:
+        raise ValueError("field must have the same shape as grid.nodes")
+    if concentration < 0:
+        raise ValueError("concentration must be nonnegative")
+
+    factors = []
+    log_weights = np.log(grid.weights)
+    for length in lengths:
+        values = log_weights - 2.0 * concentration * length * field
+        offset = float(np.max(values))
+        factors.append(offset + float(np.log(np.sum(np.exp(values - offset)))))
+    return np.array(factors, dtype=float)

@@ -109,6 +109,8 @@ Later checks:
   stronger ordering for longer rods in the tested baseline.
 - The length-dependent Onsager ODF solver records residual and `S_l` histories
   and reaches the tested fixed-point tolerance for fixed Chapter 3 `n_l`.
+- Converged length-dependent ODFs can be converted into orientational partition
+  factors `log Z_l` and fed into a modified finite-cutoff `lambda_1` equation.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.

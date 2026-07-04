@@ -42,6 +42,40 @@ def test_average_length_increases_with_stacking_energy():
     assert high.average_length > low.average_length
 
 
+def test_log_factor_stack_distribution_recovers_stack_only_with_zero_factors():
+    baseline = stack_only_distribution(1000.0, beta=1.0, stacking_energy=1.4, lmax=12)
+    coupled = isotropic.log_factor_stack_distribution(
+        total_molecules=1000.0,
+        beta=1.0,
+        stacking_energy=1.4,
+        log_factors=np.zeros(12),
+    )
+
+    assert np.isclose(coupled.lambda_1, baseline.lambda_1)
+    assert np.allclose(coupled.aggregate_counts, baseline.aggregate_counts)
+    assert np.isclose(coupled.average_length, baseline.average_length)
+
+
+def test_increasing_log_factors_shift_length_distribution_to_longer_rods():
+    baseline = stack_only_distribution(1000.0, beta=1.0, stacking_energy=1.4, lmax=12)
+    lengths = np.arange(1, 13, dtype=float)
+    log_factors = 0.015 * lengths * lengths
+    coupled = isotropic.log_factor_stack_distribution(
+        total_molecules=1000.0,
+        beta=1.0,
+        stacking_energy=1.4,
+        log_factors=log_factors,
+    )
+
+    constraint = np.sum(
+        np.exp(log_factors - coupled.beta * (coupled.stacking_energy + coupled.lambda_1 * coupled.lengths))
+    )
+
+    assert np.isclose(coupled.total_molecules, 1000.0)
+    assert np.isclose(constraint, 1.0)
+    assert coupled.average_length > baseline.average_length
+
+
 def test_translation_distribution_conserves_total_molecules():
     dist = isotropic.translation_distribution(
         total_molecules=1000.0,
