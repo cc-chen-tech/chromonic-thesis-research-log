@@ -28,7 +28,7 @@ task_file=data/observables/length_extraction_tasks.csv
 source_count=3
 task_count=3
 numeric_ready_task_count=0
-pending_task_count=2
+pending_task_count=1
 sources_without_tasks=
 tasks_without_sources=
 has_orphans=False
@@ -39,7 +39,8 @@ has_orphans=False
 The current post-2019 source list is covered by extraction tasks, but no task is
 yet marked as a numeric target. The DSCG/D2O source has been inspected and
 marked `extracted_not_numeric`, because it constrains solvent/counterion
-physics rather than direct average aggregate length. The scenario length targets
-remain useful for algorithmic calibration tests, while the remaining literature
-sources stay as evidence candidates until their extraction steps produce
-explicit numeric artifacts.
+physics rather than direct average aggregate length. The Mrad crowding source
+has been mapped to a future `chi_eff(c_PEG)` or phase-separation morphology
+control, not to `<l>`. The scenario length targets remain useful for algorithmic
+calibration tests, while the remaining simulation source stays as an evidence
+candidate until its extraction step produces explicit numeric artifacts.
