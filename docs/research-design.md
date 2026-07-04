@@ -144,6 +144,10 @@ Later checks:
   separately from nonlinear length-dependent corrections; by itself it behaves
   like an effective concentration increase and is not guaranteed to reduce the
   low-order coexistence residual.
+- Length-dependent aggregate corrections should separate affine gauge pieces
+  from real nonlinear curvature; constant and linear terms can be absorbed by
+  pressure or `lambda_1`-like shifts, while strong gauge-free curvature can
+  destabilize the aggregate-length distribution if extrapolated too far.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.
