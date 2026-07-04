@@ -115,3 +115,47 @@ def test_chapter5_fixed_point_step_matches_below_above_p2_benchmark():
             assert result.p2_amplitude_history[1] > result.p2_amplitude_history[0]
         else:
             assert result.p2_amplitude_history[1] < result.p2_amplitude_history[0]
+
+
+def test_chapter5_fixed_point_multistep_separates_stable_and_unstable_isotropic_branch():
+    from chromonic.chapter5_residual import solve_chapter5_single_phase_fixed_point
+    from chromonic.linear_stability import diagnose_chapter5_p2_isotropic_branch, solve_chapter5_critical_p2_d_rho
+    from chromonic.odf import axisymmetric_grid, legendre_p2
+
+    grid = axisymmetric_grid(num_points=48)
+    critical = solve_chapter5_critical_p2_d_rho(beta=1.0, stacking_energy=1.4, lmax=12)
+    initial_amplitude = 1e-3
+    outcomes = {}
+    for label, factor in (("below", 0.95), ("above", 1.05)):
+        d_rho = factor * critical.d_rho
+        branch = diagnose_chapter5_p2_isotropic_branch(
+            beta=1.0,
+            stacking_energy=1.4,
+            d_rho=d_rho,
+            lmax=12,
+        )
+        initial_field = branch.isotropic_field + initial_amplitude * legendre_p2(grid.nodes)
+        result = solve_chapter5_single_phase_fixed_point(
+            grid=grid,
+            beta=1.0,
+            stacking_energy=1.4,
+            d_rho=d_rho,
+            lmax=12,
+            initial_field=initial_field,
+            damping=1.0,
+            max_iterations=40,
+            tolerance=1e-12,
+            azimuth_points=192,
+        )
+
+        assert len(result.p2_amplitude_history) == result.iterations + 1
+        assert len(result.anisotropy_norm_history) == result.iterations + 1
+        assert result.anisotropy_norm_history[0] > 0.0
+        outcomes[label] = result
+
+    assert abs(outcomes["below"].p2_amplitude_history[-1]) < 0.5 * initial_amplitude
+    assert outcomes["below"].anisotropy_norm_history[-1] < 0.5 * outcomes["below"].anisotropy_norm_history[0]
+
+    assert abs(outcomes["above"].p2_amplitude_history[-1]) > 2.0 * initial_amplitude
+    assert outcomes["above"].anisotropy_norm_history[-1] > 2.0 * outcomes["above"].anisotropy_norm_history[0]
+    assert not outcomes["above"].converged

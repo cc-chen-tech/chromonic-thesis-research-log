@@ -55,13 +55,16 @@ Current progress:
   scalar residual at each field update and checking that a small `P_2`
   perturbation contracts below the critical excluded-volume scale and expands
   above it.
+- `research_log/2026-07-05-chapter5-fixed-point-multistep.md` iterates the
+  same closed map for 40 steps and records that the field anisotropy contracts
+  below the `P_2` threshold and grows above it.
 
 Next step:
 
-- Run multi-step damped iterations from the same finite residual: below the
-  critical point the path should return toward the isotropic fixed point; above
-  it the path should leave the isotropic neighborhood and require a nonlinear
-  nematic branch solve.
+- Replace plain fixed-point iteration with a root or continuation method for
+  the coupled residuals `R_H(H, beta lambda_1; d rho) = 0` and
+  `R_lambda(H, beta lambda_1; d rho) = 0`, targeting a nonconstant solution
+  above the critical point with both residuals below tolerance.
 
 ## P2. Compute I-N Coexistence and Length Fractionation
 

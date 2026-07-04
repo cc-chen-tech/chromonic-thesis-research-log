@@ -32,6 +32,7 @@ class Chapter5SinglePhaseFixedPointResult:
     scalar_residual_history: Tuple[float, ...]
     beta_lambda_history: Tuple[float, ...]
     p2_amplitude_history: Tuple[float, ...]
+    anisotropy_norm_history: Tuple[float, ...]
     iterations: int
     converged: bool
 
@@ -48,6 +49,11 @@ def _validate_field(grid: AngularGrid, field: np.ndarray) -> np.ndarray:
 def _p2_amplitude(grid: AngularGrid, field: np.ndarray) -> float:
     p2 = legendre_p2(grid.nodes)
     return integrate(grid, field * p2) / integrate(grid, p2 * p2)
+
+
+def _anisotropy_norm(grid: AngularGrid, field: np.ndarray) -> float:
+    mean_field = integrate(grid, field)
+    return float(np.max(np.abs(field - mean_field)))
 
 
 def evaluate_chapter5_single_phase_residual(
@@ -184,6 +190,7 @@ def solve_chapter5_single_phase_fixed_point(
     scalar_residual_history = []
     beta_lambda_history = []
     p2_amplitude_history = [_p2_amplitude(grid, field)]
+    anisotropy_norm_history = [_anisotropy_norm(grid, field)]
     converged = False
 
     for _ in range(max_iterations):
@@ -216,6 +223,7 @@ def solve_chapter5_single_phase_fixed_point(
             break
         field = (1.0 - damping) * field + damping * residual.field_update
         p2_amplitude_history.append(_p2_amplitude(grid, field))
+        anisotropy_norm_history.append(_anisotropy_norm(grid, field))
 
     return Chapter5SinglePhaseFixedPointResult(
         field=field,
@@ -224,6 +232,7 @@ def solve_chapter5_single_phase_fixed_point(
         scalar_residual_history=tuple(scalar_residual_history),
         beta_lambda_history=tuple(beta_lambda_history),
         p2_amplitude_history=tuple(p2_amplitude_history),
+        anisotropy_norm_history=tuple(anisotropy_norm_history),
         iterations=len(residual_norm_history),
         converged=converged,
     )
