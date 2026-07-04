@@ -53,6 +53,7 @@ The Chapter 3 reproduction currently includes:
 
 - Section 3.1: stacking-only isotropic distribution.
 - Section 3.2: stacking plus translation-energy isotropic distribution.
+- Section 3.3: stacking plus translation plus rotation-energy isotropic distribution.
 
 ## Source PDF
 

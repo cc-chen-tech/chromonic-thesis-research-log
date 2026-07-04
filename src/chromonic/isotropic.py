@@ -27,6 +27,7 @@ class IsotropicDistribution:
     beta: float
     stacking_energy: float
     theta: Optional[float] = None
+    gamma: Optional[float] = None
 
     @property
     def total_molecules(self) -> float:
@@ -139,6 +140,75 @@ def solve_lambda_translation(beta: float, stacking_energy: float, theta: float, 
     return 0.5 * (lo + hi)
 
 
+def _rotation_log_weight_terms(lambda_1: float, beta: float, gamma: float, lmax: int) -> np.ndarray:
+    lengths = np.arange(1, lmax + 1, dtype=float)
+    log_terms = np.empty_like(lengths)
+    log_terms[0] = -beta * lambda_1
+    tail = lengths[1:]
+    log_terms[1:] = (
+        float(np.log(gamma))
+        + 3.0 * np.log(tail)
+        + 2.0 * np.log(tail - 1.0)
+        - beta * lambda_1 * tail
+    )
+    return log_terms
+
+
+def _rotation_log_residual(
+    lambda_1: float,
+    beta: float,
+    stacking_energy: float,
+    theta: float,
+    gamma: float,
+    lmax: int,
+) -> float:
+    return (
+        float(np.log(theta))
+        - 3.0 * float(np.log(beta))
+        - beta * stacking_energy
+        + _logsumexp(_rotation_log_weight_terms(lambda_1, beta, gamma, lmax))
+    )
+
+
+def solve_lambda_rotation(
+    beta: float,
+    stacking_energy: float,
+    theta: float,
+    gamma: float,
+    lmax: int,
+) -> float:
+    """Solve the Chapter 3.3 translation-plus-rotation constraint."""
+
+    if beta <= 0:
+        raise ValueError("beta must be positive")
+    if theta <= 0:
+        raise ValueError("theta must be positive")
+    if gamma <= 0:
+        raise ValueError("gamma must be positive")
+    if lmax < 2:
+        raise ValueError("lmax must be at least 2 for the rotation model")
+
+    lo = -abs(stacking_energy) - 10.0 / beta - 10.0
+    hi = abs(stacking_energy) + 10.0 / beta + 10.0
+
+    while _rotation_log_residual(lo, beta, stacking_energy, theta, gamma, lmax) < 0:
+        lo *= 2.0
+    while _rotation_log_residual(hi, beta, stacking_energy, theta, gamma, lmax) > 0:
+        hi *= 2.0
+
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        value = _rotation_log_residual(mid, beta, stacking_energy, theta, gamma, lmax)
+        if abs(value) < 1e-13:
+            return mid
+        if value > 0:
+            lo = mid
+        else:
+            hi = mid
+
+    return 0.5 * (lo + hi)
+
+
 def stack_only_distribution(
     total_molecules: float,
     beta: float,
@@ -199,6 +269,43 @@ def translation_distribution(
         beta=beta,
         stacking_energy=stacking_energy,
         theta=theta,
+    )
+
+
+def rotation_distribution(
+    total_molecules: float,
+    beta: float,
+    stacking_energy: float,
+    theta: float,
+    gamma: float,
+    lmax: int,
+) -> IsotropicDistribution:
+    """Compute the Chapter 3.3 distribution with translation and rotation energy.
+
+    `theta` is the temperature-independent prefactor. The full prefactor in
+    Eq. 3.88 is `theta * beta^(-3)` when `k_B = 1`.
+    """
+
+    if total_molecules <= 0:
+        raise ValueError("total_molecules must be positive")
+
+    lambda_1 = solve_lambda_rotation(beta, stacking_energy, theta, gamma, lmax)
+    lengths = np.arange(1, lmax + 1, dtype=float)
+    log_weights = _rotation_log_weight_terms(lambda_1, beta, gamma, lmax)
+    log_norm = _logsumexp(log_weights)
+    probabilities = np.exp(log_weights - log_norm)
+    mean_length_per_aggregate = float(np.sum(lengths * probabilities))
+    total_aggregates = total_molecules / mean_length_per_aggregate
+    aggregate_counts = total_aggregates * probabilities
+
+    return IsotropicDistribution(
+        lengths=lengths,
+        aggregate_counts=aggregate_counts,
+        lambda_1=lambda_1,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        theta=theta,
+        gamma=gamma,
     )
 
 

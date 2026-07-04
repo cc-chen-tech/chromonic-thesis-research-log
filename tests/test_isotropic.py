@@ -87,3 +87,64 @@ def test_translation_average_length_decreases_with_theta():
     high_theta = isotropic.translation_distribution(1000.0, beta, stacking_energy=2.0, theta=0.5, lmax=300)
 
     assert low_theta.average_length > high_theta.average_length
+
+
+def test_rotation_distribution_conserves_total_molecules():
+    dist = isotropic.rotation_distribution(
+        total_molecules=1000.0,
+        beta=1.0,
+        stacking_energy=2.0,
+        theta=0.01,
+        gamma=0.5,
+        lmax=300,
+    )
+
+    assert np.isclose(dist.total_molecules, 1000.0, rtol=1e-12)
+    assert dist.total_aggregates > 0
+    assert np.all(dist.aggregate_counts >= 0)
+
+
+def test_rotation_distribution_satisfies_chapter_3_3_constraint():
+    beta = 1.2
+    stacking_energy = 1.7
+    theta = 0.03
+    gamma = 0.4
+    dist = isotropic.rotation_distribution(
+        total_molecules=1000.0,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        theta=theta,
+        gamma=gamma,
+        lmax=400,
+    )
+
+    ltail = dist.lengths[1:]
+    weighted_sum = np.exp(-beta * dist.lambda_1) + gamma * np.sum(
+        ltail**3 * (ltail - 1.0) ** 2 * np.exp(-beta * dist.lambda_1 * ltail)
+    )
+    lhs = theta * beta**-3.0 * np.exp(-beta * stacking_energy) * weighted_sum
+    assert np.isclose(lhs, 1.0, rtol=1e-11)
+
+
+def test_rotation_average_length_increases_with_stacking_energy():
+    beta = 1.0
+    low = isotropic.rotation_distribution(
+        1000.0, beta, stacking_energy=0.5, theta=0.01, gamma=0.5, lmax=300
+    )
+    high = isotropic.rotation_distribution(
+        1000.0, beta, stacking_energy=2.0, theta=0.01, gamma=0.5, lmax=300
+    )
+
+    assert high.average_length > low.average_length
+
+
+def test_rotation_average_length_decreases_with_gamma_for_baseline_parameters():
+    beta = 1.0
+    low_gamma = isotropic.rotation_distribution(
+        1000.0, beta, stacking_energy=2.0, theta=0.01, gamma=0.1, lmax=300
+    )
+    high_gamma = isotropic.rotation_distribution(
+        1000.0, beta, stacking_energy=2.0, theta=0.01, gamma=2.0, lmax=300
+    )
+
+    assert low_gamma.average_length > high_gamma.average_length

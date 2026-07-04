@@ -76,6 +76,13 @@ Layer 0 checks:
   `theta beta^(-3/2) exp(-beta J) sum_l l^(3/2) exp(-beta lambda l) = 1`.
 - In the translation-energy model, average length increases with `J` and
   decreases with the reduced translational prefactor `theta`.
+- The rotation-energy Chapter 3.3 constraint is near zero:
+  `theta beta^(-3) exp(-beta J) [exp(-beta lambda) + gamma sum_{l>=2}
+  l^3(l-1)^2 exp(-beta lambda l)] = 1`.
+- In the baseline rotation-energy model, average length increases with `J`.
+  The effect of `gamma` must be interpreted together with the self-consistent
+  shift in `lambda_1`; for the baseline parameters used in tests, increasing
+  `gamma` decreases average length.
 
 Later checks:
 
