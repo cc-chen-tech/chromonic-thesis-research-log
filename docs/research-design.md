@@ -126,6 +126,9 @@ Later checks:
 - Control scans track how low-order residual coefficients move under candidate
   root-solve parameters; a useful control direction should move the target
   coefficient toward zero in a physically admissible range.
+- Effective-parameter scans should record both direction and scale: a parameter
+  may move the residual in the right direction but still require an implausible
+  extrapolation before it can be used alone for coexistence closure.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.
