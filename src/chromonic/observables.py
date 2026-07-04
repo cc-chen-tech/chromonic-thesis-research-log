@@ -39,6 +39,33 @@ class AggregateLengthObservable:
         return float(self.uncertainty if self.uncertainty is not None else default)
 
 
+@dataclass(frozen=True)
+class LengthObservableSourceCandidate:
+    """Literature or simulation source that may yield a length observable."""
+
+    label: str
+    system: str
+    method: str
+    observable_kind: str
+    extraction_status: str
+    source_url: str
+    notes: str
+
+    def __post_init__(self) -> None:
+        if not self.label:
+            raise ValueError("label is required")
+        if not self.observable_kind:
+            raise ValueError("observable_kind is required")
+        if not self.extraction_status:
+            raise ValueError("extraction_status is required")
+        if not self.source_url:
+            raise ValueError("source_url is required")
+
+    @property
+    def is_direct_average_length(self) -> bool:
+        return self.observable_kind == "average_length" and self.extraction_status == "direct_numeric"
+
+
 def _optional_float(value: str) -> Optional[float]:
     stripped = value.strip()
     if stripped == "":
@@ -79,3 +106,36 @@ def load_aggregate_length_observables_csv(path: Union[str, Path]) -> List[Aggreg
                 )
             )
     return observables
+
+
+def load_length_observable_source_candidates_csv(path: Union[str, Path]) -> List[LengthObservableSourceCandidate]:
+    """Load candidate sources for future aggregate-length observables."""
+
+    csv_path = Path(path)
+    candidates: List[LengthObservableSourceCandidate] = []
+    with csv_path.open(newline="", encoding="utf-8") as handle:
+        reader = csv.DictReader(handle)
+        required = {
+            "label",
+            "system",
+            "method",
+            "observable_kind",
+            "extraction_status",
+            "source_url",
+            "notes",
+        }
+        if reader.fieldnames is None or not required.issubset(reader.fieldnames):
+            raise ValueError(f"candidate source CSV must contain columns: {sorted(required)}")
+        for row in reader:
+            candidates.append(
+                LengthObservableSourceCandidate(
+                    label=row["label"].strip(),
+                    system=row["system"].strip(),
+                    method=row["method"].strip(),
+                    observable_kind=row["observable_kind"].strip(),
+                    extraction_status=row["extraction_status"].strip(),
+                    source_url=row["source_url"].strip(),
+                    notes=row["notes"].strip(),
+                )
+            )
+    return candidates

@@ -73,3 +73,41 @@ def test_aggregate_length_observable_target_tolerance_prefers_uncertainty():
 
     assert with_uncertainty.target_tolerance(default=0.5) == 0.25
     assert without_uncertainty.target_tolerance(default=0.5) == 0.5
+
+
+def test_load_length_observable_source_candidates_csv(tmp_path: Path):
+    from chromonic.observables import load_length_observable_source_candidates_csv
+
+    csv_path = tmp_path / "candidate_sources.csv"
+    csv_path.write_text(
+        "\n".join(
+            [
+                "label,system,method,observable_kind,extraction_status,source_url,notes",
+                "dscg_d2o,DSCG,SAXS,correlation_length,not_direct_average_length,https://arxiv.org/abs/2409.05097,X-ray candidate",
+                "cg_model,chromonic,CG,aggregate_distribution,extractable_from_simulation,https://example.test,simulation candidate",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    rows = load_length_observable_source_candidates_csv(csv_path)
+
+    assert [row.label for row in rows] == ["dscg_d2o", "cg_model"]
+    assert rows[0].is_direct_average_length is False
+    assert rows[1].observable_kind == "aggregate_distribution"
+
+
+def test_length_observable_source_candidate_rejects_empty_status():
+    from chromonic.observables import LengthObservableSourceCandidate
+
+    with pytest.raises(ValueError, match="extraction_status"):
+        LengthObservableSourceCandidate(
+            label="bad",
+            system="DSCG",
+            method="SAXS",
+            observable_kind="correlation_length",
+            extraction_status="",
+            source_url="https://example.test",
+            notes="",
+        )
