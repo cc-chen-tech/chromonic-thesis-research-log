@@ -135,6 +135,8 @@ Later checks:
 - External length-dependent log factors should also be tested inside the
   coupled Chapter 5 fixed point, because nonlinear corrections change the
   length distribution and ODF weights rather than only the diagnostic residual.
+- Any fitted effective-parameter zero should be re-evaluated by a fresh coupled
+  fixed-point solve before treating the fitted value as a viable closure target.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.
