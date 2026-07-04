@@ -140,6 +140,10 @@ Later checks:
 - The first Parsons-Lee finite-density scaffold maps the excess scale
   `G(phi) - 1` onto the already tested nonlinear length correction; this is a
   bridge toward a full excluded-volume free-energy term, not yet the full term.
+- The true multiplicative Parsons-Lee excluded-volume scale must be tracked
+  separately from nonlinear length-dependent corrections; by itself it behaves
+  like an effective concentration increase and is not guaranteed to reduce the
+  low-order coexistence residual.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.

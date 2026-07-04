@@ -90,3 +90,53 @@ def test_coupled_chapter5_external_log_factors_enter_length_update():
         biased.total_log_factors,
         biased.orientational_log_factors + external_log_factors,
     )
+
+
+def test_coupled_chapter5_excluded_volume_scale_matches_rescaled_concentration():
+    from chromonic.coupled import solve_chapter5_coupled_fixed_point
+    from chromonic.odf import axisymmetric_grid, boltzmann_odf, legendre_p2
+
+    grid = axisymmetric_grid(num_points=24)
+    seed = boltzmann_odf(grid, -1.0 * legendre_p2(grid.nodes))
+    initial_distributions = np.vstack([seed for _ in range(4)])
+    scaled = solve_chapter5_coupled_fixed_point(
+        grid=grid,
+        total_molecules=1000.0,
+        beta=1.0,
+        stacking_energy=1.4,
+        lmax=4,
+        concentration=2.0,
+        excluded_volume_scale=1.25,
+        initial_distributions=initial_distributions,
+        odf_damping=0.25,
+        length_damping=0.5,
+        outer_tolerance=1e-7,
+        inner_tolerance=1e-7,
+        max_outer_iterations=80,
+        max_inner_iterations=300,
+        azimuth_points=80,
+    )
+    rescaled_concentration = solve_chapter5_coupled_fixed_point(
+        grid=grid,
+        total_molecules=1000.0,
+        beta=1.0,
+        stacking_energy=1.4,
+        lmax=4,
+        concentration=2.5,
+        initial_distributions=initial_distributions,
+        odf_damping=0.25,
+        length_damping=0.5,
+        outer_tolerance=1e-7,
+        inner_tolerance=1e-7,
+        max_outer_iterations=80,
+        max_inner_iterations=300,
+        azimuth_points=80,
+    )
+
+    assert scaled.converged
+    assert rescaled_concentration.converged
+    assert np.allclose(
+        scaled.length_distribution.aggregate_counts,
+        rescaled_concentration.length_distribution.aggregate_counts,
+    )
+    assert np.allclose(scaled.total_log_factors, rescaled_concentration.total_log_factors)

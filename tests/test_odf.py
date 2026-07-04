@@ -102,6 +102,52 @@ def test_damped_onsager_natural_iteration_does_not_increase_free_energy():
     assert after <= before
 
 
+def test_onsager_free_energy_excluded_volume_scale_matches_rescaled_concentration():
+    odf = odf_module()
+    grid = odf.axisymmetric_grid(num_points=48)
+    distribution = odf.boltzmann_odf(grid, -1.0 * odf.legendre_p2(grid.nodes))
+
+    scaled = odf.onsager_free_energy(
+        grid,
+        distribution,
+        concentration=2.0,
+        excluded_volume_scale=1.5,
+        azimuth_points=160,
+    )
+    rescaled_concentration = odf.onsager_free_energy(
+        grid,
+        distribution,
+        concentration=3.0,
+        azimuth_points=160,
+    )
+
+    assert np.isclose(scaled, rescaled_concentration)
+
+
+def test_onsager_natural_iteration_excluded_volume_scale_matches_rescaled_concentration():
+    odf = odf_module()
+    grid = odf.axisymmetric_grid(num_points=48)
+    initial = odf.boltzmann_odf(grid, -1.0 * odf.legendre_p2(grid.nodes))
+
+    scaled = odf.onsager_natural_iteration_step(
+        grid,
+        initial,
+        concentration=2.0,
+        excluded_volume_scale=1.5,
+        damping=0.25,
+        azimuth_points=160,
+    )
+    rescaled_concentration = odf.onsager_natural_iteration_step(
+        grid,
+        initial,
+        concentration=3.0,
+        damping=0.25,
+        azimuth_points=160,
+    )
+
+    assert np.allclose(scaled, rescaled_concentration)
+
+
 def test_solve_onsager_odf_records_convergent_history():
     odf = odf_module()
     grid = odf.axisymmetric_grid(num_points=48)
@@ -174,6 +220,37 @@ def test_length_dependent_onsager_update_normalizes_each_length_and_orders_longe
     assert np.all(np.diff(order_parameters) > 0)
 
 
+def test_length_dependent_onsager_update_excluded_volume_scale_matches_rescaled_concentration():
+    odf = odf_module()
+    grid = odf.axisymmetric_grid(num_points=48)
+    lengths = np.array([1.0, 2.0, 4.0])
+    molecular_weights = np.array([0.3, 0.3, 0.4])
+    shared_seed = odf.boltzmann_odf(grid, -1.2 * odf.legendre_p2(grid.nodes))
+    distributions = np.vstack([shared_seed, shared_seed, shared_seed])
+
+    scaled = odf.length_dependent_onsager_step(
+        grid,
+        lengths,
+        distributions,
+        molecular_weights,
+        concentration=2.0,
+        excluded_volume_scale=1.5,
+        damping=0.25,
+        azimuth_points=160,
+    )
+    rescaled_concentration = odf.length_dependent_onsager_step(
+        grid,
+        lengths,
+        distributions,
+        molecular_weights,
+        concentration=3.0,
+        damping=0.25,
+        azimuth_points=160,
+    )
+
+    assert np.allclose(scaled, rescaled_concentration)
+
+
 def test_solve_length_dependent_onsager_odf_records_convergent_history():
     odf = odf_module()
     grid = odf.axisymmetric_grid(num_points=48)
@@ -221,3 +298,26 @@ def test_log_orientational_partition_factors_match_constant_field():
     )
 
     assert np.allclose(log_factors, -2.0 * 1.2 * lengths * 0.75)
+
+
+def test_log_orientational_partition_factors_use_excluded_volume_scale():
+    odf = odf_module()
+    grid = odf.axisymmetric_grid(num_points=32)
+    lengths = np.array([1.0, 2.0, 5.0])
+    field = 0.4 + 0.2 * grid.nodes
+
+    scaled = odf.log_orientational_partition_factors(
+        grid,
+        lengths,
+        field,
+        concentration=2.0,
+        excluded_volume_scale=1.5,
+    )
+    rescaled_concentration = odf.log_orientational_partition_factors(
+        grid,
+        lengths,
+        field,
+        concentration=3.0,
+    )
+
+    assert np.allclose(scaled, rescaled_concentration)

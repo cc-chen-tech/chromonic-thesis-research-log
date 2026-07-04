@@ -101,6 +101,7 @@ def solve_chapter5_coupled_fixed_point(
     max_inner_iterations: int = 400,
     azimuth_points: int = 192,
     external_log_factors: Optional[np.ndarray] = None,
+    excluded_volume_scale: float = 1.0,
 ) -> CoupledChapter5Result:
     """Solve the first coupled Chapter 5 fixed point numerically.
 
@@ -116,6 +117,8 @@ def solve_chapter5_coupled_fixed_point(
         raise ValueError("lmax must be at least 1")
     if concentration < 0:
         raise ValueError("concentration must be nonnegative")
+    if not np.isfinite(excluded_volume_scale) or excluded_volume_scale < 0:
+        raise ValueError("excluded_volume_scale must be finite and nonnegative")
     if outer_tolerance <= 0 or inner_tolerance <= 0:
         raise ValueError("tolerances must be positive")
     if max_outer_iterations < 1 or max_inner_iterations < 1:
@@ -150,6 +153,7 @@ def solve_chapter5_coupled_fixed_point(
             current_odfs,
             previous_weights,
             concentration=concentration,
+            excluded_volume_scale=excluded_volume_scale,
             damping=odf_damping,
             tolerance=inner_tolerance,
             max_iterations=max_inner_iterations,
@@ -166,6 +170,7 @@ def solve_chapter5_coupled_fixed_point(
             current_distribution.lengths,
             field,
             concentration=concentration,
+            excluded_volume_scale=excluded_volume_scale,
         )
         total_log_factors = orientational_log_factors + external_log_factors
         candidate_distribution = log_factor_stack_distribution(

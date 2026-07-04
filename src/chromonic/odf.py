@@ -155,24 +155,28 @@ def onsager_free_energy(
     grid: AngularGrid,
     distribution: np.ndarray,
     concentration: float,
+    excluded_volume_scale: float = 1.0,
     azimuth_points: int = 192,
 ) -> float:
     """Compute a dimensionless one-species Onsager ODF free-energy functional."""
 
     if concentration < 0:
         raise ValueError("concentration must be nonnegative")
+    if not np.isfinite(excluded_volume_scale) or excluded_volume_scale < 0:
+        raise ValueError("excluded_volume_scale must be finite and nonnegative")
 
     normalized = normalize_odf(grid, distribution)
     entropy = orientational_entropy(grid, normalized)
     field = onsager_field(grid, normalized, azimuth_points=azimuth_points)
     interaction = integrate(grid, normalized * field)
-    return entropy + concentration * interaction
+    return entropy + concentration * excluded_volume_scale * interaction
 
 
 def onsager_natural_iteration_step(
     grid: AngularGrid,
     distribution: np.ndarray,
     concentration: float,
+    excluded_volume_scale: float = 1.0,
     damping: float = 1.0,
     azimuth_points: int = 192,
 ) -> np.ndarray:
@@ -180,12 +184,14 @@ def onsager_natural_iteration_step(
 
     if concentration < 0:
         raise ValueError("concentration must be nonnegative")
+    if not np.isfinite(excluded_volume_scale) or excluded_volume_scale < 0:
+        raise ValueError("excluded_volume_scale must be finite and nonnegative")
     if not 0.0 < damping <= 1.0:
         raise ValueError("damping must be in (0, 1]")
 
     normalized = normalize_odf(grid, distribution)
     field = onsager_field(grid, normalized, azimuth_points=azimuth_points)
-    candidate = boltzmann_odf(grid, 2.0 * concentration * field)
+    candidate = boltzmann_odf(grid, 2.0 * concentration * excluded_volume_scale * field)
     return normalize_odf(grid, (1.0 - damping) * normalized + damping * candidate)
 
 
@@ -193,6 +199,7 @@ def solve_onsager_odf(
     grid: AngularGrid,
     initial_distribution: np.ndarray,
     concentration: float,
+    excluded_volume_scale: float = 1.0,
     damping: float = 0.25,
     tolerance: float = 1e-8,
     max_iterations: int = 200,
@@ -211,6 +218,7 @@ def solve_onsager_odf(
             grid,
             current,
             concentration=concentration,
+            excluded_volume_scale=excluded_volume_scale,
             azimuth_points=azimuth_points,
         )
     ]
@@ -223,6 +231,7 @@ def solve_onsager_odf(
             grid,
             current,
             concentration=concentration,
+            excluded_volume_scale=excluded_volume_scale,
             damping=damping,
             azimuth_points=azimuth_points,
         )
@@ -233,6 +242,7 @@ def solve_onsager_odf(
                 grid,
                 current,
                 concentration=concentration,
+                excluded_volume_scale=excluded_volume_scale,
                 azimuth_points=azimuth_points,
             )
         )
@@ -309,6 +319,7 @@ def length_dependent_onsager_step(
     distributions: np.ndarray,
     molecular_weights: np.ndarray,
     concentration: float,
+    excluded_volume_scale: float = 1.0,
     damping: float = 1.0,
     azimuth_points: int = 192,
 ) -> np.ndarray:
@@ -322,6 +333,8 @@ def length_dependent_onsager_step(
         raise ValueError("lengths must be positive")
     if concentration < 0:
         raise ValueError("concentration must be nonnegative")
+    if not np.isfinite(excluded_volume_scale) or excluded_volume_scale < 0:
+        raise ValueError("excluded_volume_scale must be finite and nonnegative")
     if not 0.0 < damping <= 1.0:
         raise ValueError("damping must be in (0, 1]")
 
@@ -333,7 +346,10 @@ def length_dependent_onsager_step(
     )
     updated = []
     for length, distribution in zip(lengths, normalized):
-        candidate = boltzmann_odf(grid, 2.0 * concentration * length * field)
+        candidate = boltzmann_odf(
+            grid,
+            2.0 * concentration * excluded_volume_scale * length * field,
+        )
         updated.append(normalize_odf(grid, (1.0 - damping) * distribution + damping * candidate))
     return np.vstack(updated)
 
@@ -351,6 +367,7 @@ def solve_length_dependent_onsager_odf(
     initial_distributions: np.ndarray,
     molecular_weights: np.ndarray,
     concentration: float,
+    excluded_volume_scale: float = 1.0,
     damping: float = 0.25,
     tolerance: float = 1e-8,
     max_iterations: int = 200,
@@ -375,6 +392,7 @@ def solve_length_dependent_onsager_odf(
             current,
             molecular_weights,
             concentration=concentration,
+            excluded_volume_scale=excluded_volume_scale,
             damping=damping,
             azimuth_points=azimuth_points,
         )
@@ -400,6 +418,7 @@ def log_orientational_partition_factors(
     lengths: np.ndarray,
     field: np.ndarray,
     concentration: float,
+    excluded_volume_scale: float = 1.0,
 ) -> np.ndarray:
     """Return log Z_l for factors Z_l = integral exp[-2 c l H(mu)] dmu."""
 
@@ -413,11 +432,13 @@ def log_orientational_partition_factors(
         raise ValueError("field must have the same shape as grid.nodes")
     if concentration < 0:
         raise ValueError("concentration must be nonnegative")
+    if not np.isfinite(excluded_volume_scale) or excluded_volume_scale < 0:
+        raise ValueError("excluded_volume_scale must be finite and nonnegative")
 
     factors = []
     log_weights = np.log(grid.weights)
     for length in lengths:
-        values = log_weights - 2.0 * concentration * length * field
+        values = log_weights - 2.0 * concentration * excluded_volume_scale * length * field
         offset = float(np.max(values))
         factors.append(offset + float(np.log(np.sum(np.exp(values - offset)))))
     return np.array(factors, dtype=float)
