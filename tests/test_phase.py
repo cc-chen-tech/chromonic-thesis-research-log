@@ -116,3 +116,52 @@ def test_pressure_matched_residual_keeps_length_dependent_mismatch():
     assert residual.osmotic_pressure_difference == 0.0
     assert np.allclose(residual.aggregate_chemical_potential_differences, expected)
     assert residual.max_chemical_potential_difference > 0.1
+
+
+def test_projected_residual_recovers_affine_length_mismatch():
+    from chromonic.phase import project_length_residual
+
+    lengths = np.arange(1, 6, dtype=float)
+    delta_mu = 0.75 - 0.2 * lengths
+    projection = project_length_residual(lengths, delta_mu, basis_order=2)
+
+    assert projection.basis_order == 2
+    assert np.allclose(projection.coefficients, np.array([0.75, -0.2]))
+    assert projection.max_reconstruction_residual < 1e-12
+
+
+def test_pressure_matched_residual_can_be_projected_to_low_order_targets():
+    from chromonic.phase import (
+        phase_diagnostic,
+        pressure_matched_residual,
+        project_length_residual,
+    )
+
+    reference_dist = stack_only_distribution(
+        total_molecules=1000.0,
+        beta=1.0,
+        stacking_energy=1.4,
+        lmax=8,
+    )
+    lengths = np.arange(1, 9, dtype=float)
+    log_factors = -0.03 * lengths**2
+    candidate_dist = log_factor_stack_distribution(
+        total_molecules=500.0,
+        beta=1.0,
+        stacking_energy=1.4,
+        log_factors=log_factors,
+    )
+    residual = pressure_matched_residual(
+        phase_diagnostic(reference_dist),
+        phase_diagnostic(candidate_dist, log_factors=log_factors),
+    )
+
+    projection = project_length_residual(
+        residual.lengths,
+        residual.aggregate_chemical_potential_differences,
+        basis_order=2,
+    )
+
+    assert projection.coefficients.shape == (2,)
+    assert projection.basis_names == ("1", "l")
+    assert projection.max_reconstruction_residual > 0.0

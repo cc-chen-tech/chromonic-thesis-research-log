@@ -5,7 +5,12 @@ import numpy as np
 from chromonic.coupled import solve_chapter5_coupled_fixed_point
 from chromonic.isotropic import stack_only_distribution
 from chromonic.odf import axisymmetric_grid, boltzmann_odf, legendre_p2
-from chromonic.phase import phase_diagnostic, pressure_matched_residual, two_phase_residual
+from chromonic.phase import (
+    phase_diagnostic,
+    pressure_matched_residual,
+    project_length_residual,
+    two_phase_residual,
+)
 
 
 def main() -> None:
@@ -47,6 +52,11 @@ def main() -> None:
     )
     residual = two_phase_residual(iso_diag, nem_diag)
     matched = pressure_matched_residual(iso_diag, nem_diag)
+    projection = project_length_residual(
+        matched.lengths,
+        matched.aggregate_chemical_potential_differences,
+        basis_order=2,
+    )
 
     print("reduced_phase_diagnostics")
     print(f"beta={beta:.6f} stacking_energy={stacking_energy:.6f} lmax={lmax}")
@@ -85,6 +95,12 @@ def main() -> None:
     print("length\tpressure_matched_delta_mu_l")
     for length, delta_mu in zip(iso_diag.lengths, matched.aggregate_chemical_potential_differences):
         print(f"{length:.0f}\t{delta_mu:.12f}")
+    print()
+    print("low_order_projection")
+    print("basis\tcoefficient")
+    for name, coefficient in zip(projection.basis_names, projection.coefficients):
+        print(f"{name}\t{coefficient:.12f}")
+    print(f"max_reconstruction_residual\t{projection.max_reconstruction_residual:.12e}")
 
 
 if __name__ == "__main__":

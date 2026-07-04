@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional
+from typing import Optional, Tuple
 
 import numpy as np
 
@@ -39,10 +39,23 @@ class TwoPhaseResidual:
 class PressureMatchedResidual:
     """Chemical-potential residual after matching ideal aggregate pressure."""
 
+    lengths: np.ndarray
     aggregate_chemical_potential_differences: np.ndarray
     max_chemical_potential_difference: float
     osmotic_pressure_difference: float
     pressure_scale_factor: float
+
+
+@dataclass(frozen=True)
+class LengthResidualProjection:
+    """Least-squares projection of a length-resolved residual onto low moments."""
+
+    basis_order: int
+    basis_names: Tuple[str, ...]
+    coefficients: np.ndarray
+    reconstructed: np.ndarray
+    residuals: np.ndarray
+    max_reconstruction_residual: float
 
 
 def _validate_log_factors(
@@ -160,8 +173,48 @@ def pressure_matched_residual(
         - reference.aggregate_chemical_potentials
     )
     return PressureMatchedResidual(
+        lengths=reference.lengths.copy(),
         aggregate_chemical_potential_differences=chemical_potential_differences,
         max_chemical_potential_difference=float(np.max(np.abs(chemical_potential_differences))),
         osmotic_pressure_difference=0.0,
         pressure_scale_factor=float(scale),
+    )
+
+
+def project_length_residual(
+    lengths: np.ndarray,
+    residuals: np.ndarray,
+    basis_order: int = 2,
+) -> LengthResidualProjection:
+    """Project length-resolved residuals onto powers of aggregate length.
+
+    `basis_order=2` gives the first finite-dimensional coexistence target used
+    by the current scaffold: the constant and linear-in-length mismatch.
+    """
+
+    lengths = np.asarray(lengths, dtype=float)
+    residuals = np.asarray(residuals, dtype=float)
+    if lengths.ndim != 1 or len(lengths) < 1:
+        raise ValueError("lengths must be a nonempty one-dimensional array")
+    if residuals.shape != lengths.shape:
+        raise ValueError("residuals must match lengths")
+    if np.any(lengths <= 0):
+        raise ValueError("lengths must be positive")
+    if basis_order < 1:
+        raise ValueError("basis_order must be at least 1")
+    if basis_order > len(lengths):
+        raise ValueError("basis_order cannot exceed the number of lengths")
+
+    basis = np.vstack([lengths**power for power in range(basis_order)]).T
+    coefficients, *_ = np.linalg.lstsq(basis, residuals, rcond=None)
+    reconstructed = basis @ coefficients
+    reconstruction_residuals = residuals - reconstructed
+    basis_names = tuple("1" if power == 0 else "l" if power == 1 else f"l^{power}" for power in range(basis_order))
+    return LengthResidualProjection(
+        basis_order=basis_order,
+        basis_names=basis_names,
+        coefficients=coefficients,
+        reconstructed=reconstructed,
+        residuals=reconstruction_residuals,
+        max_reconstruction_residual=float(np.max(np.abs(reconstruction_residuals))),
     )

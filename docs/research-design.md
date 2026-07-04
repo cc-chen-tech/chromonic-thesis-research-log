@@ -120,6 +120,9 @@ Later checks:
   a later I-N coexistence root solve.
 - Pressure-matched residuals separate the trivial ideal-density pressure scale
   from the remaining length-dependent chemical-potential mismatch.
+- Low-order length projections compress pressure-matched `delta_mu_l` into
+  finite-dimensional targets such as constant and linear-in-length residuals
+  before attempting a full binodal solve.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.
