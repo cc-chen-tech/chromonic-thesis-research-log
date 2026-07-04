@@ -1,5 +1,6 @@
 import numpy as np
 
+import chromonic.isotropic as isotropic
 from chromonic.isotropic import (
     infinite_cutoff_average_length,
     stack_only_distribution,
@@ -39,3 +40,50 @@ def test_average_length_increases_with_stacking_energy():
     high = stack_only_distribution(1000.0, beta, stacking_energy=2.0, lmax=300)
 
     assert high.average_length > low.average_length
+
+
+def test_translation_distribution_conserves_total_molecules():
+    dist = isotropic.translation_distribution(
+        total_molecules=1000.0,
+        beta=1.0,
+        stacking_energy=2.0,
+        theta=0.1,
+        lmax=300,
+    )
+
+    assert np.isclose(dist.total_molecules, 1000.0, rtol=1e-12)
+    assert dist.total_aggregates > 0
+    assert np.all(dist.aggregate_counts >= 0)
+
+
+def test_translation_distribution_satisfies_chapter_3_2_constraint():
+    beta = 1.2
+    stacking_energy = 1.7
+    theta = 0.3
+    dist = isotropic.translation_distribution(
+        total_molecules=1000.0,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        theta=theta,
+        lmax=400,
+    )
+
+    weights = dist.lengths ** 1.5 * np.exp(-beta * dist.lambda_1 * dist.lengths)
+    lhs = theta * beta ** -1.5 * np.exp(-beta * stacking_energy) * np.sum(weights)
+    assert np.isclose(lhs, 1.0, rtol=1e-11)
+
+
+def test_translation_average_length_increases_with_stacking_energy():
+    beta = 1.0
+    low = isotropic.translation_distribution(1000.0, beta, stacking_energy=0.5, theta=0.1, lmax=300)
+    high = isotropic.translation_distribution(1000.0, beta, stacking_energy=2.0, theta=0.1, lmax=300)
+
+    assert high.average_length > low.average_length
+
+
+def test_translation_average_length_decreases_with_theta():
+    beta = 1.0
+    low_theta = isotropic.translation_distribution(1000.0, beta, stacking_energy=2.0, theta=0.05, lmax=300)
+    high_theta = isotropic.translation_distribution(1000.0, beta, stacking_energy=2.0, theta=0.5, lmax=300)
+
+    assert low_theta.average_length > high_theta.average_length

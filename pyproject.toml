@@ -2,7 +2,7 @@
 name = "chromonic-thesis-research-log"
 version = "0.1.0"
 description = "Research notes and computations extending a chromonic liquid crystal thesis."
-requires-python = ">=3.11"
+requires-python = ">=3.9"
 dependencies = [
   "numpy",
 ]

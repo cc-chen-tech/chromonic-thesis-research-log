@@ -12,6 +12,7 @@ exp[-beta (J + lambda l)] and normalized by total molecule count.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Optional
 
 import numpy as np
 
@@ -25,6 +26,7 @@ class IsotropicDistribution:
     lambda_1: float
     beta: float
     stacking_energy: float
+    theta: Optional[float] = None
 
     @property
     def total_molecules(self) -> float:
@@ -49,6 +51,11 @@ def _stack_only_log_residual(lambda_1: float, beta: float, stacking_energy: floa
     offset = float(np.max(logs))
     log_sum = offset + float(np.log(np.sum(np.exp(logs - offset))))
     return log_sum
+
+
+def _logsumexp(values: np.ndarray) -> float:
+    offset = float(np.max(values))
+    return offset + float(np.log(np.sum(np.exp(values - offset))))
 
 
 def solve_lambda_stack_only(beta: float, stacking_energy: float, lmax: int) -> float:
@@ -84,6 +91,54 @@ def solve_lambda_stack_only(beta: float, stacking_energy: float, lmax: int) -> f
     return 0.5 * (lo + hi)
 
 
+def _translation_log_residual(
+    lambda_1: float,
+    beta: float,
+    stacking_energy: float,
+    theta: float,
+    lmax: int,
+) -> float:
+    lengths = np.arange(1, lmax + 1, dtype=float)
+    log_weights = 1.5 * np.log(lengths) - beta * lambda_1 * lengths
+    return (
+        float(np.log(theta))
+        - 1.5 * float(np.log(beta))
+        - beta * stacking_energy
+        + _logsumexp(log_weights)
+    )
+
+
+def solve_lambda_translation(beta: float, stacking_energy: float, theta: float, lmax: int) -> float:
+    """Solve the Chapter 3.2 translation-energy constraint for lambda_1."""
+
+    if beta <= 0:
+        raise ValueError("beta must be positive")
+    if theta <= 0:
+        raise ValueError("theta must be positive")
+    if lmax < 1:
+        raise ValueError("lmax must be at least 1")
+
+    lo = -abs(stacking_energy) - 10.0 / beta - 10.0
+    hi = abs(stacking_energy) + 10.0 / beta + 10.0
+
+    while _translation_log_residual(lo, beta, stacking_energy, theta, lmax) < 0:
+        lo *= 2.0
+    while _translation_log_residual(hi, beta, stacking_energy, theta, lmax) > 0:
+        hi *= 2.0
+
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        value = _translation_log_residual(mid, beta, stacking_energy, theta, lmax)
+        if abs(value) < 1e-13:
+            return mid
+        if value > 0:
+            lo = mid
+        else:
+            hi = mid
+
+    return 0.5 * (lo + hi)
+
+
 def stack_only_distribution(
     total_molecules: float,
     beta: float,
@@ -108,6 +163,42 @@ def stack_only_distribution(
         lambda_1=lambda_1,
         beta=beta,
         stacking_energy=stacking_energy,
+    )
+
+
+def translation_distribution(
+    total_molecules: float,
+    beta: float,
+    stacking_energy: float,
+    theta: float,
+    lmax: int,
+) -> IsotropicDistribution:
+    """Compute the Chapter 3.2 isotropic distribution with translation energy.
+
+    `theta` is the reduced translational phase-space prefactor
+    `V * (2 pi m / h^2)^(3/2)`, so the full temperature-dependent prefactor is
+    `theta * beta^(-3/2)` when `k_B = 1`.
+    """
+
+    if total_molecules <= 0:
+        raise ValueError("total_molecules must be positive")
+
+    lambda_1 = solve_lambda_translation(beta, stacking_energy, theta, lmax)
+    lengths = np.arange(1, lmax + 1, dtype=float)
+    log_weights = 1.5 * np.log(lengths) - beta * lambda_1 * lengths
+    log_norm = _logsumexp(log_weights)
+    probabilities = np.exp(log_weights - log_norm)
+    mean_length_per_aggregate = float(np.sum(lengths * probabilities))
+    total_aggregates = total_molecules / mean_length_per_aggregate
+    aggregate_counts = total_aggregates * probabilities
+
+    return IsotropicDistribution(
+        lengths=lengths,
+        aggregate_counts=aggregate_counts,
+        lambda_1=lambda_1,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        theta=theta,
     )
 
 

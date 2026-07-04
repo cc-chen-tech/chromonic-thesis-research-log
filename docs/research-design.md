@@ -72,6 +72,10 @@ Layer 0 checks:
 - `sum_l l n_l = N`.
 - Average length increases with stacking energy `J`.
 - In the large-cutoff limit, average length approaches `1 + exp(beta J)`.
+- The translation-energy Chapter 3.2 constraint is near zero:
+  `theta beta^(-3/2) exp(-beta J) sum_l l^(3/2) exp(-beta lambda l) = 1`.
+- In the translation-energy model, average length increases with `J` and
+  decreases with the reduced translational prefactor `theta`.
 
 Later checks:
 
