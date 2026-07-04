@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Tuple
 
 import numpy as np
 
@@ -13,6 +14,18 @@ class AngularGrid:
 
     nodes: np.ndarray
     weights: np.ndarray
+
+
+@dataclass(frozen=True)
+class OnsagerIterationResult:
+    """Convergence record for a one-species Onsager ODF solve."""
+
+    distribution: np.ndarray
+    free_energy_history: Tuple[float, ...]
+    residual_history: Tuple[float, ...]
+    order_parameter_history: Tuple[float, ...]
+    iterations: int
+    converged: bool
 
 
 def axisymmetric_grid(num_points: int) -> AngularGrid:
@@ -163,3 +176,66 @@ def onsager_natural_iteration_step(
     field = onsager_field(grid, normalized, azimuth_points=azimuth_points)
     candidate = boltzmann_odf(grid, 2.0 * concentration * field)
     return normalize_odf(grid, (1.0 - damping) * normalized + damping * candidate)
+
+
+def solve_onsager_odf(
+    grid: AngularGrid,
+    initial_distribution: np.ndarray,
+    concentration: float,
+    damping: float = 0.25,
+    tolerance: float = 1e-8,
+    max_iterations: int = 200,
+    azimuth_points: int = 192,
+) -> OnsagerIterationResult:
+    """Iterate the one-species Onsager ODF fixed point until residual tolerance."""
+
+    if tolerance <= 0:
+        raise ValueError("tolerance must be positive")
+    if max_iterations < 1:
+        raise ValueError("max_iterations must be at least 1")
+
+    current = normalize_odf(grid, initial_distribution)
+    energies = [
+        onsager_free_energy(
+            grid,
+            current,
+            concentration=concentration,
+            azimuth_points=azimuth_points,
+        )
+    ]
+    residuals = [float("inf")]
+    order_parameters = [nematic_order_parameter(grid, current)]
+
+    converged = False
+    for _ in range(max_iterations):
+        updated = onsager_natural_iteration_step(
+            grid,
+            current,
+            concentration=concentration,
+            damping=damping,
+            azimuth_points=azimuth_points,
+        )
+        residual = float(np.max(np.abs(updated - current)))
+        current = updated
+        energies.append(
+            onsager_free_energy(
+                grid,
+                current,
+                concentration=concentration,
+                azimuth_points=azimuth_points,
+            )
+        )
+        residuals.append(residual)
+        order_parameters.append(nematic_order_parameter(grid, current))
+        if residual < tolerance:
+            converged = True
+            break
+
+    return OnsagerIterationResult(
+        distribution=current,
+        free_energy_history=tuple(energies),
+        residual_history=tuple(residuals),
+        order_parameter_history=tuple(order_parameters),
+        iterations=len(energies) - 1,
+        converged=converged,
+    )

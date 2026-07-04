@@ -100,3 +100,30 @@ def test_damped_onsager_natural_iteration_does_not_increase_free_energy():
     assert np.isclose(odf.integrate(grid, updated), 1.0)
     assert np.all(updated > 0)
     assert after <= before
+
+
+def test_solve_onsager_odf_records_convergent_history():
+    odf = odf_module()
+    grid = odf.axisymmetric_grid(num_points=48)
+    initial = odf.boltzmann_odf(grid, -1.0 * odf.legendre_p2(grid.nodes))
+
+    result = odf.solve_onsager_odf(
+        grid,
+        initial,
+        concentration=4.0,
+        damping=0.25,
+        tolerance=1e-8,
+        max_iterations=300,
+        azimuth_points=160,
+    )
+
+    energies = np.array(result.free_energy_history)
+    residuals = np.array(result.residual_history)
+
+    assert result.iterations > 1
+    assert result.converged
+    assert np.isclose(odf.integrate(grid, result.distribution), 1.0)
+    assert np.all(result.distribution > 0)
+    assert residuals[-1] < 1e-8
+    assert np.all(np.diff(energies) <= 1e-10)
+    assert len(result.order_parameter_history) == len(result.free_energy_history)

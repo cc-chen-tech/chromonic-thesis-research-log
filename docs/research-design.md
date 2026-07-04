@@ -101,6 +101,8 @@ Later checks:
   `pi / 4` and is weighted self-adjoint under the quadrature inner product.
 - A damped one-species Onsager natural-iteration step preserves ODF
   normalization and does not increase the tested discretized free energy.
+- The one-species Onsager ODF solver records free-energy, residual, and
+  order-parameter histories and reaches the tested fixed-point tolerance.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.

@@ -10,6 +10,7 @@ from chromonic.odf import (
     onsager_field,
     onsager_natural_iteration_step,
     orientational_entropy,
+    solve_onsager_odf,
     uniform_odf,
 )
 
@@ -60,6 +61,27 @@ def main() -> None:
             f"{nematic_order_parameter(grid, distribution):.12f}\t"
             f"{onsager_free_energy(grid, distribution, concentration=concentration, azimuth_points=192):.12f}"
         )
+
+    converged = solve_onsager_odf(
+        grid,
+        aligned,
+        concentration=concentration,
+        damping=damping,
+        tolerance=1e-8,
+        max_iterations=400,
+        azimuth_points=192,
+    )
+    print()
+    print("converged_natural_iteration")
+    print("converged\titerations\tfinal_residual\tinitial_free_energy\tfinal_free_energy\tfinal_S")
+    print(
+        f"{converged.converged}\t"
+        f"{converged.iterations}\t"
+        f"{converged.residual_history[-1]:.12e}\t"
+        f"{converged.free_energy_history[0]:.12f}\t"
+        f"{converged.free_energy_history[-1]:.12f}\t"
+        f"{converged.order_parameter_history[-1]:.12f}"
+    )
 
 
 if __name__ == "__main__":
