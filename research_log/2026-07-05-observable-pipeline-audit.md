@@ -28,7 +28,7 @@ task_file=data/observables/length_extraction_tasks.csv
 source_count=3
 task_count=3
 numeric_ready_task_count=0
-pending_task_count=1
+pending_task_count=0
 sources_without_tasks=
 tasks_without_sources=
 has_orphans=False
@@ -41,6 +41,9 @@ yet marked as a numeric target. The DSCG/D2O source has been inspected and
 marked `extracted_not_numeric`, because it constrains solvent/counterion
 physics rather than direct average aggregate length. The Mrad crowding source
 has been mapped to a future `chi_eff(c_PEG)` or phase-separation morphology
-control, not to `<l>`. The scenario length targets remain useful for algorithmic
-calibration tests, while the remaining simulation source stays as an evidence
-candidate until its extraction step produces explicit numeric artifacts.
+control, not to `<l>`. The Soft Matter 2020 CG source has been mapped as a
+simulation protocol and phase-constraint source; it still needs trajectory
+reproduction and cluster analysis before producing numeric aggregate-length
+rows. The scenario length targets remain useful for algorithmic calibration
+tests, while the post-2019 literature sources no longer have unmapped extraction
+tasks.
