@@ -172,3 +172,36 @@ def test_length_dependent_onsager_update_normalizes_each_length_and_orders_longe
     assert np.allclose(updated @ grid.weights, np.ones(len(lengths)))
     assert np.all(updated > 0)
     assert np.all(np.diff(order_parameters) > 0)
+
+
+def test_solve_length_dependent_onsager_odf_records_convergent_history():
+    odf = odf_module()
+    grid = odf.axisymmetric_grid(num_points=48)
+    lengths = np.array([1.0, 2.0, 4.0])
+    molecular_weights = np.array([0.25, 0.35, 0.40])
+    seed = odf.boltzmann_odf(grid, -1.0 * odf.legendre_p2(grid.nodes))
+    initial = np.vstack([seed, seed, seed])
+
+    result = odf.solve_length_dependent_onsager_odf(
+        grid,
+        lengths,
+        initial,
+        molecular_weights,
+        concentration=2.0,
+        damping=0.25,
+        tolerance=1e-8,
+        max_iterations=400,
+        azimuth_points=160,
+    )
+
+    residuals = np.array(result.residual_history)
+    final_orders = np.array(result.order_parameter_history[-1])
+
+    assert result.iterations > 1
+    assert result.converged
+    assert result.distributions.shape == initial.shape
+    assert np.allclose(result.distributions @ grid.weights, np.ones(len(lengths)))
+    assert np.all(result.distributions > 0)
+    assert residuals[-1] < 1e-8
+    assert len(result.order_parameter_history) == len(result.residual_history)
+    assert np.all(np.diff(final_orders) > 0)

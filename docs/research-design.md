@@ -107,6 +107,8 @@ Later checks:
   `w_l = l n_l / sum_j j n_j` for length-dependent ODF updates.
 - A first length-dependent Onsager update normalizes every `f_l(mu)` and gives
   stronger ordering for longer rods in the tested baseline.
+- The length-dependent Onsager ODF solver records residual and `S_l` histories
+  and reaches the tested fixed-point tolerance for fixed Chapter 3 `n_l`.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.

@@ -60,7 +60,7 @@ The Chapter 3 reproduction currently includes:
   and rotation isotropic free energies.
 - Chapter 5: ODF quadrature, Onsager excluded-volume kernel action, a first
   damped natural-iteration step, convergence diagnostics, and the first
-  length-dependent `f_l(mu)` update for the future nematic solver.
+  converged length-dependent `f_l(mu)` update for the future nematic solver.
 
 ## Source PDF
 

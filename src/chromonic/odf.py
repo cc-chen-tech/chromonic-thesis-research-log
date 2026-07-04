@@ -28,6 +28,17 @@ class OnsagerIterationResult:
     converged: bool
 
 
+@dataclass(frozen=True)
+class LengthDependentOnsagerIterationResult:
+    """Convergence record for length-dependent Onsager ODF updates."""
+
+    distributions: np.ndarray
+    residual_history: Tuple[float, ...]
+    order_parameter_history: Tuple[Tuple[float, ...], ...]
+    iterations: int
+    converged: bool
+
+
 def axisymmetric_grid(num_points: int) -> AngularGrid:
     """Return a Gauss-Legendre grid over mu in [0, 1]."""
 
@@ -332,3 +343,53 @@ def length_dependent_order_parameters(grid: AngularGrid, distributions: np.ndarr
 
     normalized = _normalize_odf_stack(grid, distributions)
     return np.array([nematic_order_parameter(grid, row) for row in normalized], dtype=float)
+
+
+def solve_length_dependent_onsager_odf(
+    grid: AngularGrid,
+    lengths: np.ndarray,
+    initial_distributions: np.ndarray,
+    molecular_weights: np.ndarray,
+    concentration: float,
+    damping: float = 0.25,
+    tolerance: float = 1e-8,
+    max_iterations: int = 200,
+    azimuth_points: int = 192,
+) -> LengthDependentOnsagerIterationResult:
+    """Iterate length-dependent ODF updates until fixed-point residual tolerance."""
+
+    if tolerance <= 0:
+        raise ValueError("tolerance must be positive")
+    if max_iterations < 1:
+        raise ValueError("max_iterations must be at least 1")
+
+    current = _normalize_odf_stack(grid, initial_distributions)
+    residuals = [float("inf")]
+    order_history = [tuple(length_dependent_order_parameters(grid, current))]
+
+    converged = False
+    for _ in range(max_iterations):
+        updated = length_dependent_onsager_step(
+            grid,
+            lengths,
+            current,
+            molecular_weights,
+            concentration=concentration,
+            damping=damping,
+            azimuth_points=azimuth_points,
+        )
+        residual = float(np.max(np.abs(updated - current)))
+        current = updated
+        residuals.append(residual)
+        order_history.append(tuple(length_dependent_order_parameters(grid, current)))
+        if residual < tolerance:
+            converged = True
+            break
+
+    return LengthDependentOnsagerIterationResult(
+        distributions=current,
+        residual_history=tuple(residuals),
+        order_parameter_history=tuple(order_history),
+        iterations=len(residuals) - 1,
+        converged=converged,
+    )

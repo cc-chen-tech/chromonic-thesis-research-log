@@ -16,6 +16,7 @@ from chromonic.odf import (
     onsager_field,
     onsager_natural_iteration_step,
     orientational_entropy,
+    solve_length_dependent_onsager_odf,
     solve_onsager_odf,
     uniform_odf,
 )
@@ -113,6 +114,30 @@ def main() -> None:
     print("length\tmolecular_weight\tupdated_S_l")
     for length, weight, order in zip(dist.lengths, molecular_weights, length_orders):
         print(f"{length:.0f}\t{weight:.12f}\t{order:.12f}")
+
+    length_converged = solve_length_dependent_onsager_odf(
+        grid,
+        dist.lengths,
+        length_seed,
+        molecular_weights,
+        concentration=2.0,
+        damping=0.25,
+        tolerance=1e-8,
+        max_iterations=500,
+        azimuth_points=192,
+    )
+    final_orders = length_converged.order_parameter_history[-1]
+    print()
+    print("converged_length_dependent_iteration")
+    print("converged\titerations\tfinal_residual")
+    print(
+        f"{length_converged.converged}\t"
+        f"{length_converged.iterations}\t"
+        f"{length_converged.residual_history[-1]:.12e}"
+    )
+    print("length\tfinal_S_l")
+    for length, order in zip(dist.lengths, final_orders):
+        print(f"{length:.0f}\t{order:.12f}")
 
 
 if __name__ == "__main__":
