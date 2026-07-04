@@ -151,6 +151,10 @@ Later checks:
 - Bounded gauge-free curvature scans should report both residual improvement
   and average-length distortion; reducing the residual without preserving a
   plausible aggregate-length distribution is not a valid closure.
+- Simple superposition of positive Parsons-Lee scaling and bounded gauge-free
+  curvature does not currently close the residual; the next correction must
+  change the aggregate length free-energy shape through a calibrated physical
+  mechanism, not only by increasing excluded-volume strength.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.
