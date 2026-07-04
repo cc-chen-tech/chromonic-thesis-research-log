@@ -6,7 +6,9 @@ from chromonic.odf import (
     integrate,
     legendre_p2,
     nematic_order_parameter,
+    onsager_free_energy,
     onsager_field,
+    onsager_natural_iteration_step,
     orientational_entropy,
     uniform_odf,
 )
@@ -38,6 +40,25 @@ def main() -> None:
             f"{integrate(grid, field):.12f}\t"
             f"{field.min():.12f}\t"
             f"{field.max():.12f}"
+        )
+
+    concentration = 4.0
+    damping = 0.25
+    updated = onsager_natural_iteration_step(
+        grid,
+        aligned,
+        concentration=concentration,
+        damping=damping,
+        azimuth_points=192,
+    )
+    print()
+    print(f"one_step_natural_iteration\tconcentration={concentration:.3f}\tdamping={damping:.3f}")
+    print("case\tnematic_order_S\tonsager_free_energy")
+    for name, distribution in (("before", aligned), ("after", updated)):
+        print(
+            f"{name}\t"
+            f"{nematic_order_parameter(grid, distribution):.12f}\t"
+            f"{onsager_free_energy(grid, distribution, concentration=concentration, azimuth_points=192):.12f}"
         )
 
 

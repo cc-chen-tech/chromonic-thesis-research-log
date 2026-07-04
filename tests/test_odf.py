@@ -63,3 +63,40 @@ def test_onsager_kernel_action_is_weighted_self_adjoint():
     rhs = odf.integrate(grid, odf.onsager_field(grid, f, azimuth_points=160) * g)
 
     assert np.isclose(lhs, rhs, rtol=1e-12, atol=1e-12)
+
+
+def test_onsager_natural_iteration_keeps_isotropic_fixed_point():
+    odf = odf_module()
+    grid = odf.axisymmetric_grid(num_points=48)
+    isotropic = odf.uniform_odf(grid)
+
+    updated = odf.onsager_natural_iteration_step(
+        grid,
+        isotropic,
+        concentration=3.0,
+        damping=1.0,
+        azimuth_points=192,
+    )
+
+    assert np.isclose(odf.integrate(grid, updated), 1.0)
+    assert np.allclose(updated, isotropic, atol=1e-12)
+
+
+def test_damped_onsager_natural_iteration_does_not_increase_free_energy():
+    odf = odf_module()
+    grid = odf.axisymmetric_grid(num_points=64)
+    initial = odf.boltzmann_odf(grid, -1.2 * odf.legendre_p2(grid.nodes))
+    before = odf.onsager_free_energy(grid, initial, concentration=4.0, azimuth_points=192)
+
+    updated = odf.onsager_natural_iteration_step(
+        grid,
+        initial,
+        concentration=4.0,
+        damping=0.25,
+        azimuth_points=192,
+    )
+    after = odf.onsager_free_energy(grid, updated, concentration=4.0, azimuth_points=192)
+
+    assert np.isclose(odf.integrate(grid, updated), 1.0)
+    assert np.all(updated > 0)
+    assert after <= before

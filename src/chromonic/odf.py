@@ -125,3 +125,41 @@ def onsager_field(
     normalized = normalize_odf(grid, distribution)
     matrix = onsager_kernel_matrix(grid, azimuth_points=azimuth_points)
     return np.sum(matrix * normalized[None, :], axis=1)
+
+
+def onsager_free_energy(
+    grid: AngularGrid,
+    distribution: np.ndarray,
+    concentration: float,
+    azimuth_points: int = 192,
+) -> float:
+    """Compute a dimensionless one-species Onsager ODF free-energy functional."""
+
+    if concentration < 0:
+        raise ValueError("concentration must be nonnegative")
+
+    normalized = normalize_odf(grid, distribution)
+    entropy = orientational_entropy(grid, normalized)
+    field = onsager_field(grid, normalized, azimuth_points=azimuth_points)
+    interaction = integrate(grid, normalized * field)
+    return entropy + concentration * interaction
+
+
+def onsager_natural_iteration_step(
+    grid: AngularGrid,
+    distribution: np.ndarray,
+    concentration: float,
+    damping: float = 1.0,
+    azimuth_points: int = 192,
+) -> np.ndarray:
+    """Take one natural-iteration step for the one-species Onsager ODF problem."""
+
+    if concentration < 0:
+        raise ValueError("concentration must be nonnegative")
+    if not 0.0 < damping <= 1.0:
+        raise ValueError("damping must be in (0, 1]")
+
+    normalized = normalize_odf(grid, distribution)
+    field = onsager_field(grid, normalized, azimuth_points=azimuth_points)
+    candidate = boltzmann_odf(grid, 2.0 * concentration * field)
+    return normalize_odf(grid, (1.0 - damping) * normalized + damping * candidate)

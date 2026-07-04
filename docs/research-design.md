@@ -99,7 +99,9 @@ Later checks:
   orientational entropy.
 - The axisymmetric Onsager kernel sends the isotropic ODF to the constant field
   `pi / 4` and is weighted self-adjoint under the quadrature inner product.
-- Nematic free energy decreases under ODF iteration.
+- A damped one-species Onsager natural-iteration step preserves ODF
+  normalization and does not increase the tested discretized free energy.
+- Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.
 
