@@ -155,6 +155,23 @@ class SimulatedAggregateLengthDistribution:
             raise ValueError("source is required")
 
 
+@dataclass(frozen=True)
+class SimulatedAggregateLengthSummary:
+    """Weighted summary of one simulated aggregate-length distribution."""
+
+    label: str
+    system: str
+    model: str
+    concentration_wt_percent: float
+    temperature_K: float
+    total_clusters: int
+    total_molecules: int
+    weighted_average_length: float
+    max_cluster_length: int
+    frame_start_ns: float
+    frame_end_ns: float
+
+
 def audit_length_observable_pipeline(
     sources: Sequence[LengthObservableSourceCandidate],
     tasks: Sequence[LengthObservableExtractionTask],
@@ -174,6 +191,55 @@ def audit_length_observable_pipeline(
         pending_task_count=sum(1 for task in tasks if task.status == "pending"),
         sources_without_tasks=tuple(sorted(source_labels - task_source_labels)),
         tasks_without_sources=tuple(sorted(task_ids_by_missing_source)),
+    )
+
+
+def summarize_simulated_aggregate_length_distribution(
+    records: Sequence[SimulatedAggregateLengthDistribution],
+) -> SimulatedAggregateLengthSummary:
+    """Summarize cluster-count records from one simulation condition."""
+
+    if not records:
+        raise ValueError("at least one simulated distribution record is required")
+
+    first = records[0]
+    condition = (
+        first.label,
+        first.system,
+        first.model,
+        first.concentration_wt_percent,
+        first.temperature_K,
+        first.frame_start_ns,
+        first.frame_end_ns,
+    )
+    for record in records[1:]:
+        record_condition = (
+            record.label,
+            record.system,
+            record.model,
+            record.concentration_wt_percent,
+            record.temperature_K,
+            record.frame_start_ns,
+            record.frame_end_ns,
+        )
+        if record_condition != condition:
+            raise ValueError("records must share the same simulation condition")
+
+    total_clusters = sum(record.cluster_count for record in records)
+    total_molecules = sum(record.cluster_length * record.cluster_count for record in records)
+
+    return SimulatedAggregateLengthSummary(
+        label=first.label,
+        system=first.system,
+        model=first.model,
+        concentration_wt_percent=first.concentration_wt_percent,
+        temperature_K=first.temperature_K,
+        total_clusters=total_clusters,
+        total_molecules=total_molecules,
+        weighted_average_length=total_molecules / total_clusters,
+        max_cluster_length=max(record.cluster_length for record in records),
+        frame_start_ns=first.frame_start_ns,
+        frame_end_ns=first.frame_end_ns,
     )
 
 

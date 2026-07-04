@@ -309,3 +309,97 @@ def test_simulated_aggregate_length_distribution_rejects_invalid_cluster_length(
 
     with pytest.raises(ValueError, match="cluster_length"):
         load_simulated_aggregate_length_distribution_csv(csv_path)
+
+
+def test_summarize_simulated_aggregate_length_distribution():
+    from chromonic.observables import (
+        SimulatedAggregateLengthDistribution,
+        summarize_simulated_aggregate_length_distribution,
+    )
+
+    records = [
+        SimulatedAggregateLengthDistribution(
+            label="soft_matter_trial",
+            system="TP6EO2M",
+            model="MARTINI_N1a",
+            concentration_wt_percent=26.1,
+            temperature_K=300.0,
+            cluster_length=2,
+            cluster_count=4,
+            frame_start_ns=100.0,
+            frame_end_ns=500.0,
+            source="fixture",
+            notes="",
+        ),
+        SimulatedAggregateLengthDistribution(
+            label="soft_matter_trial",
+            system="TP6EO2M",
+            model="MARTINI_N1a",
+            concentration_wt_percent=26.1,
+            temperature_K=300.0,
+            cluster_length=10,
+            cluster_count=1,
+            frame_start_ns=100.0,
+            frame_end_ns=500.0,
+            source="fixture",
+            notes="",
+        ),
+    ]
+
+    summary = summarize_simulated_aggregate_length_distribution(records)
+
+    assert summary.label == "soft_matter_trial"
+    assert summary.system == "TP6EO2M"
+    assert summary.model == "MARTINI_N1a"
+    assert summary.total_clusters == 5
+    assert summary.total_molecules == 18
+    assert summary.weighted_average_length == 3.6
+    assert summary.max_cluster_length == 10
+    assert summary.frame_start_ns == 100.0
+    assert summary.frame_end_ns == 500.0
+
+
+def test_summarize_simulated_aggregate_length_distribution_rejects_empty_records():
+    from chromonic.observables import summarize_simulated_aggregate_length_distribution
+
+    with pytest.raises(ValueError, match="at least one"):
+        summarize_simulated_aggregate_length_distribution([])
+
+
+def test_summarize_simulated_aggregate_length_distribution_rejects_mixed_conditions():
+    from chromonic.observables import (
+        SimulatedAggregateLengthDistribution,
+        summarize_simulated_aggregate_length_distribution,
+    )
+
+    records = [
+        SimulatedAggregateLengthDistribution(
+            label="condition_a",
+            system="TP6EO2M",
+            model="MARTINI_N1a",
+            concentration_wt_percent=26.1,
+            temperature_K=300.0,
+            cluster_length=2,
+            cluster_count=4,
+            frame_start_ns=100.0,
+            frame_end_ns=500.0,
+            source="fixture",
+            notes="",
+        ),
+        SimulatedAggregateLengthDistribution(
+            label="condition_b",
+            system="TP6EO2M",
+            model="MARTINI_N1a",
+            concentration_wt_percent=26.1,
+            temperature_K=300.0,
+            cluster_length=10,
+            cluster_count=1,
+            frame_start_ns=100.0,
+            frame_end_ns=500.0,
+            source="fixture",
+            notes="",
+        ),
+    ]
+
+    with pytest.raises(ValueError, match="same simulation condition"):
+        summarize_simulated_aggregate_length_distribution(records)

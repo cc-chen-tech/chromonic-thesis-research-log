@@ -184,6 +184,9 @@ Later checks:
   from scalar average-length targets. Header-only schema files are allowed, but
   numeric rows require a real trajectory reproduction or explicit digitized
   distribution and a stated cluster definition.
+- Simulated distribution summaries should only combine rows from one simulation
+  condition. The weighted average length is a derived observable from cluster
+  counts, not a substitute for preserving the underlying distribution rows.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.

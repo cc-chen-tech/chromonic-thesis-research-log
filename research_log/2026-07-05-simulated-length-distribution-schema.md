@@ -61,3 +61,45 @@ This is an interface for future Soft Matter 2020 style CG trajectory analysis,
 not a numeric calibration artifact. A numeric row should be added only after an
 actual trajectory reproduction, explicit cluster definition, and cluster-count
 analysis.
+
+## Summary Helper
+
+Cluster-count records can be converted to a summary with:
+
+```python
+summarize_simulated_aggregate_length_distribution(records)
+```
+
+The helper requires all rows to share one simulation condition:
+
+```text
+label
+system
+model
+concentration_wt_percent
+temperature_K
+frame_start_ns
+frame_end_ns
+```
+
+For one condition, it reports:
+
+```text
+total_clusters
+total_molecules
+weighted_average_length
+max_cluster_length
+```
+
+The command-line summary is:
+
+```bash
+PYTHONPATH=src python3 scripts/summarize_simulated_aggregate_length_distribution.py
+```
+
+The committed schema is still header-only, so the expected current result is:
+
+```text
+record_count=0
+summary_status=no_records
+```
