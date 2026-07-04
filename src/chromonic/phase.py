@@ -143,6 +143,24 @@ def phase_diagnostic(
     )
 
 
+def length_biased_phase_diagnostic(
+    distribution: IsotropicDistribution,
+    log_factors: Optional[np.ndarray] = None,
+    length_bias: float = 0.0,
+) -> PhaseDiagnostic:
+    """Compute diagnostics with an added linear-in-length log factor.
+
+    This is a small scaffold for testing whether an explicit length-dependent
+    solvent/crowding or phase-lambda correction can move coexistence residuals.
+    """
+
+    if not np.isfinite(length_bias):
+        raise ValueError("length_bias must be finite")
+    base_log_factors = _validate_log_factors(distribution, log_factors)
+    shifted_log_factors = base_log_factors + float(length_bias) * distribution.lengths
+    return phase_diagnostic(distribution, log_factors=shifted_log_factors)
+
+
 def two_phase_residual(
     first: PhaseDiagnostic,
     second: PhaseDiagnostic,

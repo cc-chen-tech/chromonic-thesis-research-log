@@ -192,3 +192,50 @@ def test_projection_control_fit_recovers_linear_response_of_selected_coefficient
     assert np.isclose(fit.slope, -0.5)
     assert np.isclose(fit.estimated_zero_control, 8.0)
     assert fit.max_fit_residual < 1e-12
+
+
+def test_length_biased_phase_diagnostic_shifts_linear_projection_coefficient():
+    from chromonic.phase import (
+        length_biased_phase_diagnostic,
+        phase_diagnostic,
+        pressure_matched_residual,
+        project_length_residual,
+    )
+
+    reference_dist = stack_only_distribution(
+        total_molecules=1000.0,
+        beta=1.0,
+        stacking_energy=1.4,
+        lmax=8,
+    )
+    lengths = np.arange(1, 9, dtype=float)
+    log_factors = -0.03 * lengths**2
+    candidate_dist = log_factor_stack_distribution(
+        total_molecules=500.0,
+        beta=1.0,
+        stacking_energy=1.4,
+        log_factors=log_factors,
+    )
+
+    reference = phase_diagnostic(reference_dist)
+    base_candidate = phase_diagnostic(candidate_dist, log_factors=log_factors)
+    biased_candidate = length_biased_phase_diagnostic(
+        candidate_dist,
+        log_factors=log_factors,
+        length_bias=0.25,
+    )
+    base_projection = project_length_residual(
+        reference.lengths,
+        pressure_matched_residual(reference, base_candidate).aggregate_chemical_potential_differences,
+        basis_order=2,
+    )
+    biased_projection = project_length_residual(
+        reference.lengths,
+        pressure_matched_residual(reference, biased_candidate).aggregate_chemical_potential_differences,
+        basis_order=2,
+    )
+
+    assert np.isclose(
+        biased_projection.coefficients[1],
+        base_projection.coefficients[1] - 0.25,
+    )

@@ -129,6 +129,9 @@ Later checks:
 - Effective-parameter scans should record both direction and scale: a parameter
   may move the residual in the right direction but still require an implausible
   extrapolation before it can be used alone for coexistence closure.
+- Explicit length-dependent corrections can be tested as post-hoc log-factor
+  biases before adding a full solvent/crowding model; these scans identify the
+  shape and scale of the missing term.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.
