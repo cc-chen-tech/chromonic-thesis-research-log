@@ -158,6 +158,9 @@ Later checks:
 - Saturating finite-length or screened-interaction shapes should be tested as
   stable physical components, but their residual impact must be compared
   against bounded power-law curvature and recorded when too weak by themselves.
+- Combining bounded curvature with saturating length-scale corrections must be
+  constrained by aggregate-length diagnostics; lower residuals that collapse
+  the nematic average length are not viable calibration targets.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.
