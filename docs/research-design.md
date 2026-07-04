@@ -137,6 +137,9 @@ Later checks:
   length distribution and ODF weights rather than only the diagnostic residual.
 - Any fitted effective-parameter zero should be re-evaluated by a fresh coupled
   fixed-point solve before treating the fitted value as a viable closure target.
+- The first Parsons-Lee finite-density scaffold maps the excess scale
+  `G(phi) - 1` onto the already tested nonlinear length correction; this is a
+  bridge toward a full excluded-volume free-energy term, not yet the full term.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.
