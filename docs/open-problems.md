@@ -35,6 +35,14 @@ Current progress:
   Section 5.4 and 5.5 equations as finite residual systems.
 - `research_log/2026-07-05-onsager-kernel-linearization.md` fixes the
   half-range kernel normalization and records `Kbar[P_2] = -pi / 32 P_2`.
+- `research_log/2026-07-05-chapter5-p2-residual-linearization.md` linearizes
+  the definition-consistent single-phase residual and gives the first
+  length-moment bifurcation condition `d rho pi m_2 / 16 = 1`.
+
+Next step:
+
+- Numerically evaluate the isotropic-branch `P_2` gain before attempting a
+  nonlinear `H(mu), lambda_1` solver.
 
 ## P2. Compute I-N Coexistence and Length Fractionation
 
