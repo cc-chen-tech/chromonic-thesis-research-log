@@ -191,6 +191,10 @@ Later checks:
   only through an explicit gate: the corresponding simulation extraction task
   must be `numeric_target_ready`, target `aggregate_distribution`, and point to
   the validated distribution artifact.
+- Crowding diagnostics should first remain outside the Chapter 5 fixed point:
+  compute Flory-Huggins `chi_c`, `chi_app`, and `chi_eff - chi_c` as a
+  phase-separation margin before translating crowding into length-dependent
+  log factors or coexistence constraints.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.
