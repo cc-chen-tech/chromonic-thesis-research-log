@@ -48,6 +48,7 @@ python -m pytest
 PYTHONPATH=src python scripts/reproduce_isotropic_stack_only.py
 PYTHONPATH=src python scripts/reproduce_isotropic_chapter3.py
 PYTHONPATH=src python scripts/check_chapter4_hessian.py
+PYTHONPATH=src python scripts/check_chapter5_odf_basics.py
 ```
 
 The Chapter 3 reproduction currently includes:
@@ -57,6 +58,8 @@ The Chapter 3 reproduction currently includes:
 - Section 3.3: stacking plus translation plus rotation-energy isotropic distribution.
 - Chapter 4: finite bordered-Hessian checks for the stack-only, translation,
   and rotation isotropic free energies.
+- Chapter 5: first ODF quadrature baseline for the future Onsager nematic
+  solver.
 
 ## Source PDF
 

@@ -93,7 +93,10 @@ Later checks:
   stack-only, translation, and rotation isotropic baselines.
 - The unbordered free-energy Hessian should be positive on the tangent space
   `sum_l l delta n_l = 0`.
+- ODF quadrature preserves `integral f(mu) dmu = 1` on `mu in [0, 1]`.
 - Isotropic ODF gives nematic order parameter near zero.
+- A Boltzmann-style aligned ODF gives positive nematic order and finite
+  orientational entropy.
 - Nematic free energy decreases under ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.
