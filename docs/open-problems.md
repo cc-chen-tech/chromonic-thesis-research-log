@@ -47,12 +47,15 @@ Current progress:
 - `research_log/2026-07-05-chapter5-p2-linearized-update-benchmark.md`
   converts the critical point into a below/above-threshold linearized update
   regression benchmark.
+- `research_log/2026-07-05-chapter5-residual-jacobian-p2-check.md`
+  implements the finite residual evaluator and verifies that its numerical
+  `P_2` Jacobian matches the analytic length-moment gain.
 
 Next step:
 
-- Implement a finite-dimensional nonlinear residual evaluator for
-  `H(mu), lambda_1` and verify that its numerical Jacobian near the isotropic
-  branch reproduces the below/above `P_2` benchmark.
+- Use the residual evaluator to build a damped nonlinear fixed-point/root solve
+  for `H(mu), beta lambda_1`, first checking below/above critical behavior near
+  the isotropic branch.
 
 ## P2. Compute I-N Coexistence and Length Fractionation
 
