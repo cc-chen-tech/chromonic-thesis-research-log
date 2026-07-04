@@ -1,0 +1,117 @@
+"""Isotropic aggregate length-distribution models.
+
+The first model implemented here is the Chapter 3 stacking-only polydisperse
+model. The finite-cutoff equation is
+
+    sum_l exp[-beta (J + lambda l)] = 1.
+
+Once lambda is known, the aggregate distribution is proportional to
+exp[-beta (J + lambda l)] and normalized by total molecule count.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+
+@dataclass(frozen=True)
+class IsotropicDistribution:
+    """Finite-cutoff isotropic length distribution."""
+
+    lengths: np.ndarray
+    aggregate_counts: np.ndarray
+    lambda_1: float
+    beta: float
+    stacking_energy: float
+
+    @property
+    def total_molecules(self) -> float:
+        return float(np.sum(self.lengths * self.aggregate_counts))
+
+    @property
+    def total_aggregates(self) -> float:
+        return float(np.sum(self.aggregate_counts))
+
+    @property
+    def average_length(self) -> float:
+        return self.total_molecules / self.total_aggregates
+
+    @property
+    def probabilities(self) -> np.ndarray:
+        return self.aggregate_counts / self.total_aggregates
+
+
+def _stack_only_log_residual(lambda_1: float, beta: float, stacking_energy: float, lmax: int) -> float:
+    lengths = np.arange(1, lmax + 1, dtype=float)
+    logs = -beta * (stacking_energy + lambda_1 * lengths)
+    offset = float(np.max(logs))
+    log_sum = offset + float(np.log(np.sum(np.exp(logs - offset))))
+    return log_sum
+
+
+def solve_lambda_stack_only(beta: float, stacking_energy: float, lmax: int) -> float:
+    """Solve the finite-cutoff stacking-only constraint for lambda_1.
+
+    The residual is monotone decreasing in lambda_1. Bisection is robust and
+    transparent enough for the first research layer.
+    """
+
+    if beta <= 0:
+        raise ValueError("beta must be positive")
+    if lmax < 1:
+        raise ValueError("lmax must be at least 1")
+
+    lo = -abs(stacking_energy) - 10.0 / beta - 10.0
+    hi = abs(stacking_energy) + 10.0 / beta + 10.0
+
+    while _stack_only_log_residual(lo, beta, stacking_energy, lmax) < 0:
+        lo *= 2.0
+    while _stack_only_log_residual(hi, beta, stacking_energy, lmax) > 0:
+        hi *= 2.0
+
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        value = _stack_only_log_residual(mid, beta, stacking_energy, lmax)
+        if abs(value) < 1e-13:
+            return mid
+        if value > 0:
+            lo = mid
+        else:
+            hi = mid
+
+    return 0.5 * (lo + hi)
+
+
+def stack_only_distribution(
+    total_molecules: float,
+    beta: float,
+    stacking_energy: float,
+    lmax: int,
+) -> IsotropicDistribution:
+    """Compute the finite-cutoff stacking-only isotropic distribution."""
+
+    if total_molecules <= 0:
+        raise ValueError("total_molecules must be positive")
+
+    lambda_1 = solve_lambda_stack_only(beta, stacking_energy, lmax)
+    lengths = np.arange(1, lmax + 1, dtype=float)
+    weights = np.exp(-beta * (stacking_energy + lambda_1 * lengths))
+    mean_length_per_aggregate = float(np.sum(lengths * weights) / np.sum(weights))
+    total_aggregates = total_molecules / mean_length_per_aggregate
+    aggregate_counts = total_aggregates * weights / np.sum(weights)
+
+    return IsotropicDistribution(
+        lengths=lengths,
+        aggregate_counts=aggregate_counts,
+        lambda_1=lambda_1,
+        beta=beta,
+        stacking_energy=stacking_energy,
+    )
+
+
+def infinite_cutoff_average_length(beta: float, stacking_energy: float) -> float:
+    """Large-cutoff benchmark from the thesis for stacking-only aggregation."""
+
+    return float(1.0 + np.exp(beta * stacking_energy))

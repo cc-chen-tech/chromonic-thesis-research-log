@@ -1,0 +1,59 @@
+# Chromonic Thesis Research Log
+
+This repository records the step-by-step reasoning, calculations, and numerical
+experiments for extending Zijun Lu's 2019 thesis:
+
+> Theoretical and Numerical Analysis of Phase Changes in Soft Condensed Matter
+
+The immediate scope is Chapters 1-6: chromonic liquid crystals, reversible
+self-assembly, isotropic and nematic phase free energies, rigid-cylinder mixing
+entropy, and the unresolved problems left by the thesis.
+
+## Current Goal
+
+Turn the thesis-level derivations into a reproducible research program:
+
+1. Reproduce the Chapter 3 isotropic length-distribution results.
+2. Numerically close the Chapter 5 Onsager nematic equations.
+3. Compute I-N coexistence with length fractionation.
+4. Replace idealized mixing entropy with rigid-cylinder and solvent-aware terms.
+5. Add post-2019 methods: Parsons-Lee corrections, ODF natural iteration,
+   solvent/counterion effective parameters, and simulation-based calibration.
+
+## Repository Layout
+
+- `docs/` - research design, open-problem matrix, and literature map.
+- `research_log/` - chronological notes on decisions, calculations, and evidence.
+- `src/chromonic/` - reusable numerical code.
+- `tests/` - checks for mathematical identities and numerical invariants.
+- `notebooks/` - exploratory notebooks, once needed.
+- `figures/` - generated figures.
+- `data/` - small derived data only. Raw large files should stay out of git.
+
+## First Computation
+
+The first implemented model reproduces the Chapter 3 stacking-only isotropic
+polydisperse distribution:
+
+```text
+sum_l exp[-beta (J + lambda l)] = 1
+n_l proportional to exp[-beta (J + lambda l)]
+sum_l l n_l = N
+```
+
+Run:
+
+```bash
+python -m pytest
+python scripts/reproduce_isotropic_stack_only.py
+```
+
+## Source PDF
+
+The PDF is kept outside this repository:
+
+```text
+/Users/luicy/AI/thesis/Zijun_Lu_thesis-merged.pdf
+```
+
+Do not commit the PDF unless there is a deliberate archival decision.

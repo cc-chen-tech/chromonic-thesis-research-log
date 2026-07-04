@@ -1,0 +1,17 @@
+[project]
+name = "chromonic-thesis-research-log"
+version = "0.1.0"
+description = "Research notes and computations extending a chromonic liquid crystal thesis."
+requires-python = ">=3.11"
+dependencies = [
+  "numpy",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

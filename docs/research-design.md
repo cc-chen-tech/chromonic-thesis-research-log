@@ -1,0 +1,89 @@
+# Research Design
+
+## Objective
+
+Extend the Chapter 1-6 chromonic liquid crystal theory from Lu's 2019 thesis into
+a reproducible computational framework.
+
+The first milestone is not a complete new theory. The first milestone is to make
+the existing thesis equations executable and testable.
+
+## Approach
+
+Use a layered model:
+
+```text
+Layer 0: Chapter 3 isotropic stacking-only model
+Layer 1: isotropic model with translation and rotation terms
+Layer 2: single-phase Onsager nematic ODF solver
+Layer 3: I-N coexistence and length fractionation
+Layer 4: Parsons-Lee finite-density correction
+Layer 5: solvent/counterion/crowding effective parameters
+```
+
+Each layer must preserve the invariants from the previous layer.
+
+## Numerical Strategy
+
+### Length grid
+
+Use a finite aggregate-length cutoff:
+
+```text
+l = 1, 2, ..., Lmax
+```
+
+Increase `Lmax` until average length and free energy are stable.
+
+### Angular grid
+
+For the first nematic solver, use an axisymmetric angular grid:
+
+```text
+mu = cos(theta) in [0, 1]
+```
+
+Later, compare with Legendre expansions.
+
+### Constraints
+
+Always enforce:
+
+```text
+sum_l l n_l = N
+integral f_l(theta) dOmega = 1
+n_l >= 0
+f_l(theta) >= 0
+```
+
+### Solver sequence
+
+1. Given parameters, solve `lambda_1`.
+2. Compute provisional `n_l`.
+3. Iterate ODFs `f_l(theta)` under the chosen interaction term.
+4. Recompute `n_l` and free energy.
+5. Stop when free energy and order parameters converge.
+
+## Verification
+
+Layer 0 checks:
+
+- The stacking-only constraint residual is near zero.
+- `sum_l l n_l = N`.
+- Average length increases with stacking energy `J`.
+- In the large-cutoff limit, average length approaches `1 + exp(beta J)`.
+
+Later checks:
+
+- Isotropic ODF gives nematic order parameter near zero.
+- Nematic free energy decreases under ODF iteration.
+- Coexistence satisfies chemical potential and osmotic pressure equality.
+- Phase-boundary trends agree qualitatively with post-2019 literature.
+
+## Decision Log
+
+- Keep the source PDF outside the GitHub repository.
+- Start with dimensionless variables where possible: set `k_B = 1`.
+- Prefer numerical closure over symbolic eigenfunction derivation for the
+  Onsager problem.
+- Treat solvent/additive effects as effective parameters first.
