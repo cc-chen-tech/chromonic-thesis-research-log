@@ -116,6 +116,45 @@ class LengthObservablePipelineAudit:
         return bool(self.sources_without_tasks or self.tasks_without_sources)
 
 
+@dataclass(frozen=True)
+class SimulatedAggregateLengthDistribution:
+    """Cluster-length count extracted from a simulation trajectory window."""
+
+    label: str
+    system: str
+    model: str
+    concentration_wt_percent: float
+    temperature_K: float
+    cluster_length: int
+    cluster_count: int
+    frame_start_ns: float
+    frame_end_ns: float
+    source: str
+    notes: str
+
+    def __post_init__(self) -> None:
+        if not self.label:
+            raise ValueError("label is required")
+        if not self.system:
+            raise ValueError("system is required")
+        if not self.model:
+            raise ValueError("model is required")
+        if not np.isfinite(self.concentration_wt_percent) or self.concentration_wt_percent < 0.0:
+            raise ValueError("concentration_wt_percent must be finite and nonnegative")
+        if not np.isfinite(self.temperature_K) or self.temperature_K <= 0.0:
+            raise ValueError("temperature_K must be finite and positive")
+        if self.cluster_length <= 0:
+            raise ValueError("cluster_length must be positive")
+        if self.cluster_count <= 0:
+            raise ValueError("cluster_count must be positive")
+        if not np.isfinite(self.frame_start_ns) or self.frame_start_ns < 0.0:
+            raise ValueError("frame_start_ns must be finite and nonnegative")
+        if not np.isfinite(self.frame_end_ns) or self.frame_end_ns <= self.frame_start_ns:
+            raise ValueError("frame_end_ns must be finite and greater than frame_start_ns")
+        if not self.source:
+            raise ValueError("source is required")
+
+
 def audit_length_observable_pipeline(
     sources: Sequence[LengthObservableSourceCandidate],
     tasks: Sequence[LengthObservableExtractionTask],
@@ -246,3 +285,46 @@ def load_length_observable_extraction_tasks_csv(path: Union[str, Path]) -> List[
                 )
             )
     return tasks
+
+
+def load_simulated_aggregate_length_distribution_csv(
+    path: Union[str, Path]
+) -> List[SimulatedAggregateLengthDistribution]:
+    """Load aggregate cluster-length counts extracted from simulation trajectories."""
+
+    csv_path = Path(path)
+    records: List[SimulatedAggregateLengthDistribution] = []
+    with csv_path.open(newline="", encoding="utf-8") as handle:
+        reader = csv.DictReader(handle)
+        required = {
+            "label",
+            "system",
+            "model",
+            "concentration_wt_percent",
+            "temperature_K",
+            "cluster_length",
+            "cluster_count",
+            "frame_start_ns",
+            "frame_end_ns",
+            "source",
+            "notes",
+        }
+        if reader.fieldnames is None or not required.issubset(reader.fieldnames):
+            raise ValueError(f"simulated distribution CSV must contain columns: {sorted(required)}")
+        for row in reader:
+            records.append(
+                SimulatedAggregateLengthDistribution(
+                    label=row["label"].strip(),
+                    system=row["system"].strip(),
+                    model=row["model"].strip(),
+                    concentration_wt_percent=float(row["concentration_wt_percent"]),
+                    temperature_K=float(row["temperature_K"]),
+                    cluster_length=int(row["cluster_length"]),
+                    cluster_count=int(row["cluster_count"]),
+                    frame_start_ns=float(row["frame_start_ns"]),
+                    frame_end_ns=float(row["frame_end_ns"]),
+                    source=row["source"].strip(),
+                    notes=row["notes"].strip(),
+                )
+            )
+    return records

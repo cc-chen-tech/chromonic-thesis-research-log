@@ -250,3 +250,62 @@ def test_audit_length_observable_pipeline_reports_orphans():
     assert audit.sources_without_tasks == ("registered_without_task",)
     assert audit.tasks_without_sources == ("orphan-task",)
     assert audit.has_orphans is True
+
+
+def test_load_simulated_aggregate_length_distribution_csv(tmp_path: Path):
+    from chromonic.observables import load_simulated_aggregate_length_distribution_csv
+
+    csv_path = tmp_path / "simulated_distribution.csv"
+    csv_path.write_text(
+        "\n".join(
+            [
+                "label,system,model,concentration_wt_percent,temperature_K,cluster_length,cluster_count,frame_start_ns,frame_end_ns,source,notes",
+                "soft_matter_trial,TP6EO2M,MARTINI_N1a,26.1,300,2,4,100,500,reproduced trajectory,short stacks",
+                "soft_matter_trial,TP6EO2M,MARTINI_N1a,26.1,300,10,1,100,500,reproduced trajectory,long stack",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    rows = load_simulated_aggregate_length_distribution_csv(csv_path)
+
+    assert [row.cluster_length for row in rows] == [2, 10]
+    assert [row.cluster_count for row in rows] == [4, 1]
+    assert rows[0].concentration_wt_percent == 26.1
+    assert rows[0].temperature_K == 300.0
+    assert rows[0].frame_start_ns == 100.0
+    assert rows[0].frame_end_ns == 500.0
+    assert rows[1].notes == "long stack"
+
+
+def test_load_simulated_aggregate_length_distribution_csv_allows_header_only_schema(tmp_path: Path):
+    from chromonic.observables import load_simulated_aggregate_length_distribution_csv
+
+    csv_path = tmp_path / "simulated_distribution_schema.csv"
+    csv_path.write_text(
+        "label,system,model,concentration_wt_percent,temperature_K,cluster_length,"
+        "cluster_count,frame_start_ns,frame_end_ns,source,notes\n",
+        encoding="utf-8",
+    )
+
+    assert load_simulated_aggregate_length_distribution_csv(csv_path) == []
+
+
+def test_simulated_aggregate_length_distribution_rejects_invalid_cluster_length(tmp_path: Path):
+    from chromonic.observables import load_simulated_aggregate_length_distribution_csv
+
+    csv_path = tmp_path / "bad_simulated_distribution.csv"
+    csv_path.write_text(
+        "\n".join(
+            [
+                "label,system,model,concentration_wt_percent,temperature_K,cluster_length,cluster_count,frame_start_ns,frame_end_ns,source,notes",
+                "bad,TP6EO2M,MARTINI_N1a,26.1,300,0,1,100,500,reproduced trajectory,invalid",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="cluster_length"):
+        load_simulated_aggregate_length_distribution_csv(csv_path)

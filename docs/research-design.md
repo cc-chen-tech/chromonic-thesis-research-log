@@ -180,6 +180,10 @@ Later checks:
   each registered source must have at least one extraction task, each task must
   reference a registered source, and only `numeric_target_ready` tasks may feed
   numeric aggregate-length target CSVs.
+- Simulated aggregate-length distributions should use a separate CSV schema
+  from scalar average-length targets. Header-only schema files are allowed, but
+  numeric rows require a real trajectory reproduction or explicit digitized
+  distribution and a stated cluster definition.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.
