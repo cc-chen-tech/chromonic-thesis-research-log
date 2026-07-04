@@ -16,14 +16,25 @@ two questions unresolved:
 
 Working hypothesis:
 
-The eigenfunction route is not necessary as the first practical step. A direct
-orientation-distribution-function iteration on an angular grid or Legendre basis
-should close the equations numerically.
+The useful analytic eigenfunctions of the bare `|sin gamma|` kernel are
+spherical harmonics, reducing to Legendre modes in the uniaxial ansatz. The
+nematic instability channel is `P_2(cos theta)`. This does not by itself solve
+the thesis model, because `H(theta)` is coupled nonlinearly to the length
+distribution and to `lambda_1`.
 
 Deliverable:
 
 - A single-phase nematic solver producing `n_l`, `f_l(theta)`, order parameter
   `S_l`, average length, and free energy for fixed model parameters.
+- A theory log deriving the finite residual for `H(mu_i)` and `lambda_1`, then
+  its linearization around the isotropic state.
+
+Current progress:
+
+- `research_log/2026-07-05-chapter5-onsager-theory-closure.md` rewrites the
+  Section 5.4 and 5.5 equations as finite residual systems.
+- `research_log/2026-07-05-onsager-kernel-linearization.md` fixes the
+  half-range kernel normalization and records `Kbar[P_2] = -pi / 32 P_2`.
 
 ## P2. Compute I-N Coexistence and Length Fractionation
 
@@ -51,7 +62,7 @@ First scaffold:
 - Compare isotropic and nematic diagnostics without yet claiming coexistence;
   the nonzero residuals define the target for the later binodal/root solve.
 
-## P3. Replace Aligned-Cylinder Mixing Entropy
+## P3. Extend Rigid-Cylinder Mixing Entropy Beyond Aligned Cylinders
 
 Thesis location: Chapter 6.
 
@@ -61,18 +72,46 @@ order.
 
 Working hypothesis:
 
-The practical replacement is not a standalone closed-form entropy. It is a free
-energy term that combines orientational entropy, excluded volume, and a
-finite-density correction such as Parsons-Lee.
+The arbitrary-orientation version should be treated as an orientation-dependent
+excluded-volume/mixing free-energy term. The aligned-cylinder formula is a
+limit; the general theory needs an integral over orientational distributions
+and a consistent finite-density correction.
 
 Deliverable:
 
-- A switchable free-energy module:
-  - ideal aggregate mixing entropy,
-  - aligned-cylinder correction,
-  - Parsons-Lee corrected excluded-volume term.
+- A derivation comparing the aligned-cylinder entropy with an
+  arbitrary-orientation form.
+- A switchable free-energy term separating ideal aggregate mixing,
+  orientational entropy, and excluded-volume/finite-density corrections.
 
-## P4. Add Solvent, Salt, Counterion, and Crowding Effects
+## P4. Unify Onsager Volume Exclusion and Maier-Saupe Mean Field
+
+Thesis location: Chapter 5.
+
+The thesis compares Maier-Saupe and Onsager formulations, but real chromonic
+systems may contain stacking attraction, orientational mean-field attraction,
+hard-core excluded volume, electrostatic repulsion, and solvent effects
+simultaneously.
+
+Working hypothesis:
+
+Start from a unified free energy:
+
+```text
+F = F_stack + F_mix + F_orient + F_excluded + F_meanfield
+```
+
+Keep the Onsager/Parsons-Lee excluded-volume term and a Maier-Saupe-like
+attraction term independently switchable so their effects on length
+distribution and transition order can be compared.
+
+Deliverable:
+
+- A unified free-energy interface where terms can be enabled or disabled.
+- A controlled comparison explaining why Maier-Saupe and Onsager interactions
+  produce different average-length trends in the thesis.
+
+## P5. Add Solvent, Salt, Counterion, and Crowding Effects
 
 Thesis location: Chapter 10 suggested future research, but it affects Chapters
 3-6 directly.
@@ -96,21 +135,42 @@ Deliverable:
 - A reduced model showing how phase boundaries move under parameter changes.
 - A later calibration layer using literature data or simulation.
 
-## P5. Unify Maier-Saupe and Onsager Contributions
+Important constraint:
 
-Thesis location: Chapter 5.
+Do not let this become the next main track before P1 and P2 are mathematically
+clean. Solvent/crowding terms should enter after the Chapter 5 closure and
+coexistence equations are explicit.
 
-The thesis compares Maier-Saupe and Onsager formulations, but real systems may
-contain attraction, excluded volume, electrostatic repulsion, and solvent effects
-simultaneously.
+## P6. Explain Length-Distribution and Phase-Transition Mechanisms
+
+Thesis location: Chapters 3-6, especially the Chapter 5 comparison of
+Maier-Saupe and Onsager nematic solutions.
+
+The thesis obtains important qualitative conclusions, such as different average
+length trends under Maier-Saupe versus Onsager interactions, but it does not yet
+turn those conclusions into a complete computable phase-diagram theory.
 
 Working hypothesis:
 
-Start from the Onsager/Parsons-Lee formulation and add an optional
-Maier-Saupe-like attraction term as a phenomenological contribution. Keep each
-term independently switchable.
+The mechanism should be explained through competing terms in the aggregate
+chemical potential:
+
+```text
+stacking gain
+mixing entropy
+orientational entropy
+excluded-volume penalty
+mean-field attraction
+phase coexistence constraints
+```
+
+The key question is when these terms make longer aggregates enter the nematic
+phase, when they shorten the nematic distribution, and when they force I-N
+coexistence rather than a single homogeneous transition.
 
 Deliverable:
 
-- A unified free-energy interface where terms can be enabled or disabled and
-  their effects on average length and transition order can be compared.
+- A reduced phase-mechanism map linking model terms to average-length trends,
+  transition order, and coexistence/fractionation behavior.
+- A clear distinction between numerical evidence, analytic mechanism, and
+  parameter-calibration assumptions.

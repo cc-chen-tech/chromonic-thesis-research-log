@@ -16,9 +16,12 @@ Turn the thesis-level derivations into a reproducible research program:
 1. Reproduce the Chapter 3 isotropic length-distribution results.
 2. Numerically close the Chapter 5 Onsager nematic equations.
 3. Compute I-N coexistence with length fractionation.
-4. Replace idealized mixing entropy with rigid-cylinder and solvent-aware terms.
-5. Add post-2019 methods: Parsons-Lee corrections, ODF natural iteration,
-   solvent/counterion effective parameters, and simulation-based calibration.
+4. Extend Chapter 6 rigid-cylinder mixing entropy beyond aligned cylinders.
+5. Unify Onsager excluded volume and Maier-Saupe mean-field terms.
+6. Add solvent/counterion/crowding effective parameters after the Chapter 5
+   closure and coexistence equations are explicit.
+7. Explain the physical mechanism behind average-length trends and phase
+   transition conditions.
 
 ## Repository Layout
 
