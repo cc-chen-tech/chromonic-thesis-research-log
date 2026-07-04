@@ -151,3 +151,102 @@ def test_length_observable_extraction_task_validates_status():
             next_action="Digitize figure",
             notes="",
         )
+
+
+def test_audit_length_observable_pipeline_counts_sources_and_tasks():
+    from chromonic.observables import (
+        LengthObservableExtractionTask,
+        LengthObservableSourceCandidate,
+        audit_length_observable_pipeline,
+    )
+
+    sources = [
+        LengthObservableSourceCandidate(
+            label="dscg_d2o_2024",
+            system="DSCG",
+            method="SAXS/NMR",
+            observable_kind="correlation_length",
+            extraction_status="not_direct_average_length",
+            source_url="https://arxiv.org/abs/2409.05097",
+            notes="",
+        ),
+        LengthObservableSourceCandidate(
+            label="soft_matter_2020_cg",
+            system="chromonic",
+            method="CG",
+            observable_kind="aggregate_distribution",
+            extraction_status="extractable_from_simulation",
+            source_url="https://example.test",
+            notes="",
+        ),
+    ]
+    tasks = [
+        LengthObservableExtractionTask(
+            task_id="extract-dscg",
+            source_label="dscg_d2o_2024",
+            task_type="figure_table_extraction",
+            status="pending",
+            target_observable="average_length_or_proxy",
+            expected_artifact="derived csv",
+            next_action="Inspect figures",
+            notes="",
+        ),
+        LengthObservableExtractionTask(
+            task_id="generate-cg",
+            source_label="soft_matter_2020_cg",
+            task_type="simulation_generation",
+            status="numeric_target_ready",
+            target_observable="aggregate_distribution",
+            expected_artifact="simulated csv",
+            next_action="Load target csv",
+            notes="",
+        ),
+    ]
+
+    audit = audit_length_observable_pipeline(sources, tasks)
+
+    assert audit.source_count == 2
+    assert audit.task_count == 2
+    assert audit.numeric_ready_task_count == 1
+    assert audit.pending_task_count == 1
+    assert audit.sources_without_tasks == ()
+    assert audit.tasks_without_sources == ()
+    assert audit.has_orphans is False
+
+
+def test_audit_length_observable_pipeline_reports_orphans():
+    from chromonic.observables import (
+        LengthObservableExtractionTask,
+        LengthObservableSourceCandidate,
+        audit_length_observable_pipeline,
+    )
+
+    sources = [
+        LengthObservableSourceCandidate(
+            label="registered_without_task",
+            system="DSCG",
+            method="SAXS",
+            observable_kind="correlation_length",
+            extraction_status="not_direct_average_length",
+            source_url="https://example.test/source",
+            notes="",
+        )
+    ]
+    tasks = [
+        LengthObservableExtractionTask(
+            task_id="orphan-task",
+            source_label="missing_source",
+            task_type="model_mapping",
+            status="pending",
+            target_observable="length_trend",
+            expected_artifact="note",
+            next_action="Map variables",
+            notes="",
+        )
+    ]
+
+    audit = audit_length_observable_pipeline(sources, tasks)
+
+    assert audit.sources_without_tasks == ("registered_without_task",)
+    assert audit.tasks_without_sources == ("orphan-task",)
+    assert audit.has_orphans is True

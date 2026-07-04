@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional, Union
+from typing import List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -98,6 +98,44 @@ class LengthObservableExtractionTask:
     @property
     def is_numeric_target_ready(self) -> bool:
         return self.status == "numeric_target_ready"
+
+
+@dataclass(frozen=True)
+class LengthObservablePipelineAudit:
+    """Coverage check for candidate sources and their extraction tasks."""
+
+    source_count: int
+    task_count: int
+    numeric_ready_task_count: int
+    pending_task_count: int
+    sources_without_tasks: Tuple[str, ...]
+    tasks_without_sources: Tuple[str, ...]
+
+    @property
+    def has_orphans(self) -> bool:
+        return bool(self.sources_without_tasks or self.tasks_without_sources)
+
+
+def audit_length_observable_pipeline(
+    sources: Sequence[LengthObservableSourceCandidate],
+    tasks: Sequence[LengthObservableExtractionTask],
+) -> LengthObservablePipelineAudit:
+    """Check whether every literature source and extraction task is cross-linked."""
+
+    source_labels = {source.label for source in sources}
+    task_source_labels = {task.source_label for task in tasks}
+    task_ids_by_missing_source = [
+        task.task_id for task in tasks if task.source_label not in source_labels
+    ]
+
+    return LengthObservablePipelineAudit(
+        source_count=len(sources),
+        task_count=len(tasks),
+        numeric_ready_task_count=sum(1 for task in tasks if task.is_numeric_target_ready),
+        pending_task_count=sum(1 for task in tasks if task.status == "pending"),
+        sources_without_tasks=tuple(sorted(source_labels - task_source_labels)),
+        tasks_without_sources=tuple(sorted(task_ids_by_missing_source)),
+    )
 
 
 def _optional_float(value: str) -> Optional[float]:

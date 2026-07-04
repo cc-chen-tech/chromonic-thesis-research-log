@@ -176,6 +176,10 @@ Later checks:
 - Each candidate source should have an explicit extraction task before it can
   become a calibration observable; a source is not allowed into numeric
   calibration until the task status records a numeric target as ready.
+- The source/task observable pipeline should be audited before calibration:
+  each registered source must have at least one extraction task, each task must
+  reference a registered source, and only `numeric_target_ready` tasks may feed
+  numeric aggregate-length target CSVs.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.
