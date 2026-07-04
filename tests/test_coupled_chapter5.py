@@ -1,0 +1,41 @@
+import numpy as np
+
+
+def test_coupled_chapter5_fixed_point_conserves_mass_and_records_outer_history():
+    from chromonic.coupled import solve_chapter5_coupled_fixed_point
+    from chromonic.odf import axisymmetric_grid, boltzmann_odf, legendre_p2
+
+    grid = axisymmetric_grid(num_points=32)
+    seed = boltzmann_odf(grid, -1.0 * legendre_p2(grid.nodes))
+    initial_distributions = np.vstack([seed for _ in range(5)])
+
+    result = solve_chapter5_coupled_fixed_point(
+        grid=grid,
+        total_molecules=1000.0,
+        beta=1.0,
+        stacking_energy=1.4,
+        lmax=5,
+        concentration=2.0,
+        initial_distributions=initial_distributions,
+        odf_damping=0.25,
+        length_damping=0.5,
+        outer_tolerance=1e-7,
+        inner_tolerance=1e-7,
+        max_outer_iterations=80,
+        max_inner_iterations=300,
+        azimuth_points=96,
+    )
+
+    residuals = np.array(result.outer_residual_history)
+    average_lengths = np.array(result.average_length_history)
+
+    assert result.converged
+    assert result.outer_iterations > 1
+    assert result.length_distribution.lengths.shape == (5,)
+    assert result.distributions.shape == initial_distributions.shape
+    assert np.isclose(result.length_distribution.total_molecules, 1000.0)
+    assert np.allclose(result.distributions @ grid.weights, np.ones(5))
+    assert residuals[-1] < 1e-7
+    assert len(result.lambda_history) == len(result.outer_residual_history)
+    assert len(result.order_parameter_history) == len(result.outer_residual_history)
+    assert average_lengths[-1] > 0.0

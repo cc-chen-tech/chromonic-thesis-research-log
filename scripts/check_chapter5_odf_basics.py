@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from chromonic.coupled import solve_chapter5_coupled_fixed_point
 from chromonic.isotropic import log_factor_stack_distribution, translation_distribution
 from chromonic.odf import (
     axisymmetric_grid,
@@ -174,6 +175,47 @@ def main() -> None:
         feedback_distribution.aggregate_counts,
     ):
         print(f"{length:.0f}\t{log_factor:.12f}\t{count:.12f}")
+
+    coupled = solve_chapter5_coupled_fixed_point(
+        grid=grid,
+        total_molecules=1000.0,
+        beta=1.0,
+        stacking_energy=1.4,
+        lmax=5,
+        concentration=2.0,
+        initial_distributions=length_seed,
+        odf_damping=0.25,
+        length_damping=0.5,
+        outer_tolerance=1e-8,
+        inner_tolerance=1e-8,
+        max_outer_iterations=100,
+        max_inner_iterations=500,
+        azimuth_points=192,
+    )
+    print()
+    print("coupled_length_odf_fixed_point")
+    print("converged\touter_iterations\tfinal_outer_residual\tfinal_inner_residual")
+    print(
+        f"{coupled.converged}\t"
+        f"{coupled.outer_iterations}\t"
+        f"{coupled.outer_residual_history[-1]:.12e}\t"
+        f"{coupled.inner_residual_history[-1]:.12e}"
+    )
+    print("lambda_1\taverage_length\ttotal_aggregates")
+    print(
+        f"{coupled.length_distribution.lambda_1:.12f}\t"
+        f"{coupled.length_distribution.average_length:.12f}\t"
+        f"{coupled.length_distribution.total_aggregates:.12f}"
+    )
+    print("length\tlog_Z_l\taggregate_count\tfinal_S_l")
+    final_orders = coupled.order_parameter_history[-1]
+    for length, log_factor, count, order in zip(
+        coupled.length_distribution.lengths,
+        coupled.log_factors,
+        coupled.length_distribution.aggregate_counts,
+        final_orders,
+    ):
+        print(f"{length:.0f}\t{log_factor:.12f}\t{count:.12f}\t{order:.12f}")
 
 
 if __name__ == "__main__":

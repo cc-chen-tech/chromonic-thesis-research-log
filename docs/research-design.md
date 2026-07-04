@@ -111,6 +111,9 @@ Later checks:
   and reaches the tested fixed-point tolerance for fixed Chapter 3 `n_l`.
 - Converged length-dependent ODFs can be converted into orientational partition
   factors `log Z_l` and fed into a modified finite-cutoff `lambda_1` equation.
+- The first coupled Chapter 5 fixed point alternates between length-dependent
+  ODF convergence and orientational partition-factor updates until both the
+  molecular length weights and inner ODF residual are below tolerance.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.
