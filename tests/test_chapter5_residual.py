@@ -159,3 +159,39 @@ def test_chapter5_fixed_point_multistep_separates_stable_and_unstable_isotropic_
     assert abs(outcomes["above"].p2_amplitude_history[-1]) > 2.0 * initial_amplitude
     assert outcomes["above"].anisotropy_norm_history[-1] > 2.0 * outcomes["above"].anisotropy_norm_history[0]
     assert not outcomes["above"].converged
+
+
+def test_chapter5_root_solver_finds_nonconstant_above_critical_branch():
+    from chromonic.chapter5_residual import solve_chapter5_single_phase_root
+    from chromonic.linear_stability import diagnose_chapter5_p2_isotropic_branch, solve_chapter5_critical_p2_d_rho
+    from chromonic.odf import axisymmetric_grid, legendre_p2
+
+    grid = axisymmetric_grid(num_points=24)
+    critical = solve_chapter5_critical_p2_d_rho(beta=1.0, stacking_energy=1.4, lmax=12)
+    d_rho = 1.2 * critical.d_rho
+    branch = diagnose_chapter5_p2_isotropic_branch(
+        beta=1.0,
+        stacking_energy=1.4,
+        d_rho=d_rho,
+        lmax=12,
+    )
+    initial_field = branch.isotropic_field + 0.04 * legendre_p2(grid.nodes)
+
+    result = solve_chapter5_single_phase_root(
+        grid=grid,
+        beta=1.0,
+        stacking_energy=1.4,
+        d_rho=d_rho,
+        lmax=12,
+        initial_field=initial_field,
+        initial_beta_lambda_1=branch.beta_lambda_1,
+        max_iterations=16,
+        tolerance=5e-9,
+        azimuth_points=128,
+    )
+
+    assert result.converged
+    assert result.residual_norm_history[-1] < 5e-9
+    assert abs(result.scalar_residual_history[-1]) < 5e-9
+    assert result.anisotropy_norm > 0.02
+    assert result.p2_amplitude > 0.02

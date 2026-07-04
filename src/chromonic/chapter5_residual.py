@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Tuple
+from typing import Optional, Tuple
 
 import numpy as np
 
@@ -33,6 +33,21 @@ class Chapter5SinglePhaseFixedPointResult:
     beta_lambda_history: Tuple[float, ...]
     p2_amplitude_history: Tuple[float, ...]
     anisotropy_norm_history: Tuple[float, ...]
+    iterations: int
+    converged: bool
+
+
+@dataclass(frozen=True)
+class Chapter5SinglePhaseRootResult:
+    """Newton solve record for a single-phase Chapter 5 residual root."""
+
+    field: np.ndarray
+    beta_lambda_1: float
+    residual_norm_history: Tuple[float, ...]
+    scalar_residual_history: Tuple[float, ...]
+    step_norm_history: Tuple[float, ...]
+    p2_amplitude: float
+    anisotropy_norm: float
     iterations: int
     converged: bool
 
@@ -116,6 +131,29 @@ def evaluate_chapter5_single_phase_residual(
     )
 
 
+def _chapter5_root_vector(
+    grid: AngularGrid,
+    beta: float,
+    stacking_energy: float,
+    d_rho: float,
+    lmax: int,
+    field: np.ndarray,
+    beta_lambda_1: float,
+    azimuth_points: int,
+) -> Tuple[np.ndarray, Chapter5SinglePhaseResidual]:
+    residual = evaluate_chapter5_single_phase_residual(
+        grid=grid,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        d_rho=d_rho,
+        lmax=lmax,
+        field=field,
+        beta_lambda_1=beta_lambda_1,
+        azimuth_points=azimuth_points,
+    )
+    return np.concatenate([residual.field_residual, [residual.scalar_residual]]), residual
+
+
 def solve_beta_lambda_for_chapter5_field(
     grid: AngularGrid,
     beta: float,
@@ -161,6 +199,137 @@ def solve_beta_lambda_for_chapter5_field(
         else:
             hi = mid
     return 0.5 * (lo + hi)
+
+
+def solve_chapter5_single_phase_root(
+    grid: AngularGrid,
+    beta: float,
+    stacking_energy: float,
+    d_rho: float,
+    lmax: int,
+    initial_field: np.ndarray,
+    initial_beta_lambda_1: Optional[float] = None,
+    max_iterations: int = 16,
+    tolerance: float = 1e-8,
+    jacobian_step: float = 1e-6,
+    azimuth_points: int = 192,
+) -> Chapter5SinglePhaseRootResult:
+    """Solve the finite Chapter 5 single-phase residual with damped Newton steps."""
+
+    if max_iterations < 1:
+        raise ValueError("max_iterations must be at least 1")
+    tol = float(tolerance)
+    if not np.isfinite(tol) or tol <= 0.0:
+        raise ValueError("tolerance must be finite and positive")
+    fd_step = float(jacobian_step)
+    if not np.isfinite(fd_step) or fd_step <= 0.0:
+        raise ValueError("jacobian_step must be finite and positive")
+
+    field = _validate_field(grid, initial_field).copy()
+    if initial_beta_lambda_1 is None:
+        beta_lambda = solve_beta_lambda_for_chapter5_field(
+            grid=grid,
+            beta=beta,
+            stacking_energy=stacking_energy,
+            d_rho=d_rho,
+            lmax=lmax,
+            field=field,
+            azimuth_points=azimuth_points,
+            tolerance=min(tol, 1e-12),
+        )
+    else:
+        beta_lambda = float(initial_beta_lambda_1)
+        if not np.isfinite(beta_lambda):
+            raise ValueError("initial_beta_lambda_1 must be finite")
+
+    residual_norm_history = []
+    scalar_residual_history = []
+    step_norm_history = []
+    converged = False
+
+    for _ in range(max_iterations):
+        root_vector, residual = _chapter5_root_vector(
+            grid=grid,
+            beta=beta,
+            stacking_energy=stacking_energy,
+            d_rho=d_rho,
+            lmax=lmax,
+            field=field,
+            beta_lambda_1=beta_lambda,
+            azimuth_points=azimuth_points,
+        )
+        field_residual_norm = float(np.max(np.abs(residual.field_residual)))
+        residual_norm = max(field_residual_norm, abs(residual.scalar_residual))
+        residual_norm_history.append(field_residual_norm)
+        scalar_residual_history.append(residual.scalar_residual)
+        if residual_norm < tol:
+            converged = True
+            break
+
+        x = np.concatenate([field, [beta_lambda]])
+        jacobian = np.empty((len(x), len(x)), dtype=float)
+        for column in range(len(x)):
+            step = fd_step * max(1.0, abs(x[column]))
+            perturbed = x.copy()
+            perturbed[column] += step
+            perturbed_vector, _ = _chapter5_root_vector(
+                grid=grid,
+                beta=beta,
+                stacking_energy=stacking_energy,
+                d_rho=d_rho,
+                lmax=lmax,
+                field=perturbed[:-1],
+                beta_lambda_1=perturbed[-1],
+                azimuth_points=azimuth_points,
+            )
+            jacobian[:, column] = (perturbed_vector - root_vector) / step
+
+        try:
+            delta = np.linalg.solve(jacobian, -root_vector)
+        except np.linalg.LinAlgError:
+            delta = np.linalg.lstsq(jacobian, -root_vector, rcond=None)[0]
+
+        accepted = False
+        damping = 1.0
+        for _ in range(24):
+            candidate = x + damping * delta
+            if np.all(np.isfinite(candidate)):
+                _, candidate_residual = _chapter5_root_vector(
+                    grid=grid,
+                    beta=beta,
+                    stacking_energy=stacking_energy,
+                    d_rho=d_rho,
+                    lmax=lmax,
+                    field=candidate[:-1],
+                    beta_lambda_1=candidate[-1],
+                    azimuth_points=azimuth_points,
+                )
+                candidate_norm = max(
+                    float(np.max(np.abs(candidate_residual.field_residual))),
+                    abs(candidate_residual.scalar_residual),
+                )
+                if candidate_norm < residual_norm:
+                    field = candidate[:-1]
+                    beta_lambda = candidate[-1]
+                    step_norm_history.append(float(np.max(np.abs(damping * delta))))
+                    accepted = True
+                    break
+            damping *= 0.5
+
+        if not accepted:
+            break
+
+    return Chapter5SinglePhaseRootResult(
+        field=field,
+        beta_lambda_1=beta_lambda,
+        residual_norm_history=tuple(residual_norm_history),
+        scalar_residual_history=tuple(scalar_residual_history),
+        step_norm_history=tuple(step_norm_history),
+        p2_amplitude=_p2_amplitude(grid, field),
+        anisotropy_norm=_anisotropy_norm(grid, field),
+        iterations=len(residual_norm_history),
+        converged=converged,
+    )
 
 
 def solve_chapter5_single_phase_fixed_point(

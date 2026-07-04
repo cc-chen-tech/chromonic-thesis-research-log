@@ -58,13 +58,16 @@ Current progress:
 - `research_log/2026-07-05-chapter5-fixed-point-multistep.md` iterates the
   same closed map for 40 steps and records that the field anisotropy contracts
   below the `P_2` threshold and grows above it.
+- `research_log/2026-07-05-chapter5-root-branch.md` solves the full finite
+  residual at one above-critical nonconstant point, closing `H(mu)` and
+  `beta lambda_1` simultaneously to residual tolerance.
 
 Next step:
 
-- Replace plain fixed-point iteration with a root or continuation method for
-  the coupled residuals `R_H(H, beta lambda_1; d rho) = 0` and
-  `R_lambda(H, beta lambda_1; d rho) = 0`, targeting a nonconstant solution
-  above the critical point with both residuals below tolerance.
+- Trace the above-critical nonconstant branch by continuation in `d rho`, then
+  compute single-phase free energies along the isotropic and nematic branches.
+  This is the needed input before formulating the I-N coexistence and
+  fractionation root problem.
 
 ## P2. Compute I-N Coexistence and Length Fractionation
 
