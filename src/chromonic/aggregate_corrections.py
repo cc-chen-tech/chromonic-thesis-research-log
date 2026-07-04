@@ -92,6 +92,25 @@ def power_law_length_log_factors(
     return values
 
 
+def _scale_gauge_free_shape(
+    lengths: np.ndarray,
+    shape: np.ndarray,
+    max_abs_log_factor: float,
+) -> np.ndarray:
+    max_abs_log_factor = float(max_abs_log_factor)
+    if not np.isfinite(max_abs_log_factor) or max_abs_log_factor < 0.0:
+        raise ValueError("max_abs_log_factor must be finite and nonnegative")
+    lengths, shape = _validate_length_values(lengths, shape)
+    if max_abs_log_factor == 0.0:
+        return np.zeros_like(lengths)
+
+    gauge_free = remove_affine_length_gauge(lengths, shape)
+    max_abs_shape = float(np.max(np.abs(gauge_free)))
+    if max_abs_shape <= 1e-12:
+        return np.zeros_like(gauge_free)
+    return max_abs_log_factor * gauge_free / max_abs_shape
+
+
 def bounded_gauge_free_power_law_log_factors(
     lengths: np.ndarray,
     exponent: float,
@@ -105,25 +124,36 @@ def bounded_gauge_free_power_law_log_factors(
     and collapse the aggregate distribution.
     """
 
-    max_abs_log_factor = float(max_abs_log_factor)
-    if not np.isfinite(max_abs_log_factor) or max_abs_log_factor < 0.0:
-        raise ValueError("max_abs_log_factor must be finite and nonnegative")
-    if max_abs_log_factor == 0.0:
-        lengths = np.asarray(lengths, dtype=float)
-        if lengths.ndim != 1 or len(lengths) < 2:
-            raise ValueError("lengths must contain at least two one-dimensional entries")
-        if not np.all(np.isfinite(lengths)) or np.any(lengths <= 0.0):
-            raise ValueError("lengths must be finite and positive")
-        return np.zeros_like(lengths)
-
-    shape = power_law_length_log_factors(
+    raw_shape = power_law_length_log_factors(
         lengths,
         amplitude=1.0,
         exponent=exponent,
         length_scale=length_scale,
-        remove_affine_gauge=True,
+        remove_affine_gauge=False,
     )
-    max_abs_shape = float(np.max(np.abs(shape)))
-    if max_abs_shape <= 1e-12:
-        return np.zeros_like(shape)
-    return max_abs_log_factor * shape / max_abs_shape
+    return _scale_gauge_free_shape(lengths, raw_shape, max_abs_log_factor)
+
+
+def bounded_gauge_free_saturating_log_factors(
+    lengths: np.ndarray,
+    screening_length: float,
+    max_abs_log_factor: float,
+) -> np.ndarray:
+    """Return bounded gauge-free `1 - exp(-l / screening_length)` factors.
+
+    The saturating shape is a first scaffold for finite-length, screened
+    electrostatic, or crowding corrections that have a characteristic length
+    scale instead of growing as an unbounded power law.
+    """
+
+    lengths = np.asarray(lengths, dtype=float)
+    screening_length = float(screening_length)
+    if lengths.ndim != 1 or len(lengths) < 2:
+        raise ValueError("lengths must contain at least two one-dimensional entries")
+    if not np.all(np.isfinite(lengths)) or np.any(lengths <= 0.0):
+        raise ValueError("lengths must be finite and positive")
+    if not np.isfinite(screening_length) or screening_length <= 0.0:
+        raise ValueError("screening_length must be finite and positive")
+
+    raw_shape = 1.0 - np.exp(-lengths / screening_length)
+    return _scale_gauge_free_shape(lengths, raw_shape, max_abs_log_factor)

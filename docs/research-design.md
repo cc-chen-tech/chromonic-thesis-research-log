@@ -155,6 +155,9 @@ Later checks:
   curvature does not currently close the residual; the next correction must
   change the aggregate length free-energy shape through a calibrated physical
   mechanism, not only by increasing excluded-volume strength.
+- Saturating finite-length or screened-interaction shapes should be tested as
+  stable physical components, but their residual impact must be compared
+  against bounded power-law curvature and recorded when too weak by themselves.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.
