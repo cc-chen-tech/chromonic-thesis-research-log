@@ -37,3 +37,29 @@ def test_boltzmann_odf_normalizes_and_orders_rods():
     assert np.isclose(odf.integrate(grid, distribution), 1.0)
     assert odf.nematic_order_parameter(grid, distribution) > 0.4
     assert odf.orientational_entropy(grid, distribution) > 0
+
+
+def test_uniform_odf_has_constant_onsager_field():
+    odf = odf_module()
+    grid = odf.axisymmetric_grid(num_points=48)
+    distribution = odf.uniform_odf(grid)
+
+    field = odf.onsager_field(grid, distribution, azimuth_points=192)
+
+    assert field.shape == grid.nodes.shape
+    assert np.allclose(field, np.pi / 4.0, atol=5e-5)
+
+
+def test_onsager_kernel_action_is_weighted_self_adjoint():
+    odf = odf_module()
+    grid = odf.axisymmetric_grid(num_points=32)
+    matrix = odf.onsager_kernel_matrix(grid, azimuth_points=160)
+    f = odf.boltzmann_odf(grid, -3.0 * odf.legendre_p2(grid.nodes))
+    g = odf.boltzmann_odf(grid, 2.0 * odf.legendre_p2(grid.nodes))
+
+    assert matrix.shape == (32, 32)
+
+    lhs = odf.integrate(grid, f * odf.onsager_field(grid, g, azimuth_points=160))
+    rhs = odf.integrate(grid, odf.onsager_field(grid, f, azimuth_points=160) * g)
+
+    assert np.isclose(lhs, rhs, rtol=1e-12, atol=1e-12)

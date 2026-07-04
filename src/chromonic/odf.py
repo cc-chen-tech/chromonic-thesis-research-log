@@ -83,3 +83,45 @@ def orientational_entropy(grid: AngularGrid, distribution: np.ndarray) -> float:
     normalized = normalize_odf(grid, distribution)
     positive = normalized > 0
     return integrate(grid, np.where(positive, normalized * np.log(normalized), 0.0))
+
+
+def onsager_kernel_matrix(grid: AngularGrid, azimuth_points: int = 192) -> np.ndarray:
+    """Return the axisymmetric Onsager kernel action matrix.
+
+    The continuous action is the azimuthally averaged excluded-volume kernel
+
+        K[f](mu) = integral_0^1 <|sin gamma|>_phi f(mu') dmu',
+
+    where gamma is the angle between two apolar rod axes.
+    """
+
+    if azimuth_points < 8:
+        raise ValueError("azimuth_points must be at least 8")
+
+    mu = grid.nodes
+    transverse = np.sqrt(np.maximum(0.0, 1.0 - mu * mu))
+    phi = 2.0 * np.pi * np.arange(azimuth_points, dtype=float) / azimuth_points
+    cos_phi = np.cos(phi)
+
+    average = np.empty((len(mu), len(mu)), dtype=float)
+    for i, mu_i in enumerate(mu):
+        cos_gamma = (
+            mu_i * mu[:, None]
+            + transverse[i] * transverse[:, None] * cos_phi[None, :]
+        )
+        sin_gamma = np.sqrt(np.maximum(0.0, 1.0 - cos_gamma * cos_gamma))
+        average[i, :] = np.mean(sin_gamma, axis=1)
+
+    return average * grid.weights[None, :]
+
+
+def onsager_field(
+    grid: AngularGrid,
+    distribution: np.ndarray,
+    azimuth_points: int = 192,
+) -> np.ndarray:
+    """Apply the axisymmetric Onsager kernel to a normalized ODF."""
+
+    normalized = normalize_odf(grid, distribution)
+    matrix = onsager_kernel_matrix(grid, azimuth_points=azimuth_points)
+    return np.sum(matrix * normalized[None, :], axis=1)

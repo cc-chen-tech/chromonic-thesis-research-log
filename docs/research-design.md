@@ -97,6 +97,8 @@ Later checks:
 - Isotropic ODF gives nematic order parameter near zero.
 - A Boltzmann-style aligned ODF gives positive nematic order and finite
   orientational entropy.
+- The axisymmetric Onsager kernel sends the isotropic ODF to the constant field
+  `pi / 4` and is weighted self-adjoint under the quadrature inner product.
 - Nematic free energy decreases under ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.

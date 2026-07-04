@@ -58,8 +58,8 @@ The Chapter 3 reproduction currently includes:
 - Section 3.3: stacking plus translation plus rotation-energy isotropic distribution.
 - Chapter 4: finite bordered-Hessian checks for the stack-only, translation,
   and rotation isotropic free energies.
-- Chapter 5: first ODF quadrature baseline for the future Onsager nematic
-  solver.
+- Chapter 5: ODF quadrature and first Onsager excluded-volume kernel action for
+  the future nematic solver.
 
 ## Source PDF
 
