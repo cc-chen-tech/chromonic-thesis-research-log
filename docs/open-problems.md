@@ -38,11 +38,15 @@ Current progress:
 - `research_log/2026-07-05-chapter5-p2-residual-linearization.md` linearizes
   the definition-consistent single-phase residual and gives the first
   length-moment bifurcation condition `d rho pi m_2 / 16 = 1`.
+- `research_log/2026-07-05-chapter5-p2-isotropic-gain-check.md` turns that
+  condition into a numerical isotropic-branch diagnostic that reports
+  `alpha`, `H_0`, `m_1`, `m_2`, and `P_2` gain.
 
 Next step:
 
-- Numerically evaluate the isotropic-branch `P_2` gain before attempting a
-  nonlinear `H(mu), lambda_1` solver.
+- Solve for the critical `d rho` where the isotropic branch reaches
+  `P_2` gain equal to one, then use it as a benchmark for the nonlinear
+  `H(mu), lambda_1` solver.
 
 ## P2. Compute I-N Coexistence and Length Fractionation
 
