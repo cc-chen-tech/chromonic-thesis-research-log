@@ -44,12 +44,15 @@ Current progress:
 - `research_log/2026-07-05-chapter5-critical-p2-threshold.md` solves the
   critical excluded-volume scale where the isotropic branch reaches
   `P_2` gain equal to one.
+- `research_log/2026-07-05-chapter5-p2-linearized-update-benchmark.md`
+  converts the critical point into a below/above-threshold linearized update
+  regression benchmark.
 
 Next step:
 
-- Use the critical `d rho` as a regression target for the nonlinear
-  `H(mu), lambda_1` solver: below threshold a small `P_2` perturbation should
-  decay, while above threshold it should grow under the linearized update.
+- Implement a finite-dimensional nonlinear residual evaluator for
+  `H(mu), lambda_1` and verify that its numerical Jacobian near the isotropic
+  branch reproduces the below/above `P_2` benchmark.
 
 ## P2. Compute I-N Coexistence and Length Fractionation
 

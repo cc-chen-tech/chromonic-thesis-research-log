@@ -41,6 +41,20 @@ class Chapter5CriticalP2Diagnostic:
     gain_residual: float
 
 
+@dataclass(frozen=True)
+class Chapter5P2LinearizedUpdateDiagnostic:
+    """Linearized P2 amplitude update around the Chapter 5 isotropic branch."""
+
+    branch: Chapter5P2IsotropicBranchDiagnostic
+    initial_amplitude: float
+    updated_amplitude: float
+    growth_factor: float
+
+    @property
+    def grows(self) -> bool:
+        return abs(self.updated_amplitude) > abs(self.initial_amplitude)
+
+
 def _logsumexp(values: np.ndarray) -> float:
     offset = float(np.max(values))
     return offset + float(np.log(np.sum(np.exp(values - offset))))
@@ -194,4 +208,31 @@ def solve_chapter5_critical_p2_d_rho(
         lower_branch=lower,
         upper_branch=upper,
         gain_residual=branch.p2_gain - 1.0,
+    )
+
+
+def diagnose_chapter5_p2_linearized_update(
+    beta: float,
+    stacking_energy: float,
+    d_rho: float,
+    lmax: int,
+    initial_amplitude: float,
+) -> Chapter5P2LinearizedUpdateDiagnostic:
+    """Apply the Chapter 5 isotropic-branch linearized P2 update."""
+
+    initial = float(initial_amplitude)
+    if not np.isfinite(initial):
+        raise ValueError("initial_amplitude must be finite")
+    branch = diagnose_chapter5_p2_isotropic_branch(
+        beta=beta,
+        stacking_energy=stacking_energy,
+        d_rho=d_rho,
+        lmax=lmax,
+    )
+    updated = float(branch.p2_gain * initial)
+    return Chapter5P2LinearizedUpdateDiagnostic(
+        branch=branch,
+        initial_amplitude=initial,
+        updated_amplitude=updated,
+        growth_factor=branch.p2_gain,
     )

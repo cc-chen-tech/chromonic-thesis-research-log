@@ -67,3 +67,47 @@ def test_chapter5_critical_p2_d_rho_rejects_invalid_inputs():
         solve_chapter5_critical_p2_d_rho(beta=0.0, stacking_energy=1.4, lmax=12)
     with pytest.raises(ValueError, match="lmax"):
         solve_chapter5_critical_p2_d_rho(beta=1.0, stacking_energy=1.4, lmax=0)
+
+
+def test_chapter5_p2_linearized_update_decays_below_and_grows_above_threshold():
+    from chromonic.linear_stability import (
+        diagnose_chapter5_p2_linearized_update,
+        solve_chapter5_critical_p2_d_rho,
+    )
+
+    critical = solve_chapter5_critical_p2_d_rho(beta=1.0, stacking_energy=1.4, lmax=12)
+    initial_amplitude = 1e-3
+    below = diagnose_chapter5_p2_linearized_update(
+        beta=1.0,
+        stacking_energy=1.4,
+        d_rho=0.95 * critical.d_rho,
+        lmax=12,
+        initial_amplitude=initial_amplitude,
+    )
+    above = diagnose_chapter5_p2_linearized_update(
+        beta=1.0,
+        stacking_energy=1.4,
+        d_rho=1.05 * critical.d_rho,
+        lmax=12,
+        initial_amplitude=initial_amplitude,
+    )
+
+    assert below.updated_amplitude < initial_amplitude
+    assert above.updated_amplitude > initial_amplitude
+    assert np.isclose(below.updated_amplitude, below.branch.p2_gain * initial_amplitude)
+    assert np.isclose(above.updated_amplitude, above.branch.p2_gain * initial_amplitude)
+    assert below.growth_factor < 1.0
+    assert above.growth_factor > 1.0
+
+
+def test_chapter5_p2_linearized_update_rejects_invalid_amplitude():
+    from chromonic.linear_stability import diagnose_chapter5_p2_linearized_update
+
+    with pytest.raises(ValueError, match="initial_amplitude"):
+        diagnose_chapter5_p2_linearized_update(
+            beta=1.0,
+            stacking_energy=1.4,
+            d_rho=1.0,
+            lmax=12,
+            initial_amplitude=np.nan,
+        )
