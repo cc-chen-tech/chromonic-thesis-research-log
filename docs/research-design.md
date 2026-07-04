@@ -161,6 +161,9 @@ Later checks:
 - Combining bounded curvature with saturating length-scale corrections must be
   constrained by aggregate-length diagnostics; lower residuals that collapse
   the nematic average length are not viable calibration targets.
+- Calibration scans should report the residual target and the aggregate-length
+  target together; without an external length observable, the preferred
+  correction basis is not unique.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.

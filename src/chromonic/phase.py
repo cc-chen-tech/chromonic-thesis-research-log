@@ -74,6 +74,16 @@ class ProjectionControlFit:
     max_fit_residual: float
 
 
+@dataclass(frozen=True)
+class ConstrainedCalibrationScore:
+    """Dimensionless score for residual closure with observable constraints."""
+
+    linear_error: float
+    length_error: float
+    projection_error: float
+    total_score: float
+
+
 def _validate_log_factors(
     distribution: IsotropicDistribution,
     log_factors: Optional[np.ndarray],
@@ -290,4 +300,66 @@ def fit_projection_coefficient_vs_control(
         fitted_values=fitted_values,
         fit_residuals=fit_residuals,
         max_fit_residual=float(np.max(np.abs(fit_residuals))),
+    )
+
+
+def constrained_calibration_score(
+    linear_coefficient: float,
+    average_length: float,
+    target_average_length: float,
+    linear_scale: float,
+    length_tolerance: float,
+    target_linear_coefficient: float = 0.0,
+    projection_residual: float = 0.0,
+    projection_residual_scale: float = 1.0,
+    length_weight: float = 1.0,
+    projection_weight: float = 0.0,
+) -> ConstrainedCalibrationScore:
+    """Score a closure candidate against residual and aggregate-length targets.
+
+    The score is intentionally dimensionless and explicit about scales. It is a
+    calibration scaffold, not a physical free energy: lower values mean a row is
+    closer to the requested residual target while preserving the chosen
+    aggregate-length observable.
+    """
+
+    values = np.array(
+        [
+            linear_coefficient,
+            average_length,
+            target_average_length,
+            linear_scale,
+            length_tolerance,
+            target_linear_coefficient,
+            projection_residual,
+            projection_residual_scale,
+            length_weight,
+            projection_weight,
+        ],
+        dtype=float,
+    )
+    if not np.all(np.isfinite(values)):
+        raise ValueError("calibration inputs must be finite")
+    if linear_scale <= 0.0:
+        raise ValueError("linear_scale must be positive")
+    if length_tolerance <= 0.0:
+        raise ValueError("length_tolerance must be positive")
+    if projection_residual_scale <= 0.0:
+        raise ValueError("projection_residual_scale must be positive")
+    if length_weight < 0.0 or projection_weight < 0.0:
+        raise ValueError("calibration weights must be nonnegative")
+
+    linear_error = (linear_coefficient - target_linear_coefficient) / linear_scale
+    length_error = (average_length - target_average_length) / length_tolerance
+    projection_error = projection_residual / projection_residual_scale
+    total_score = (
+        linear_error**2
+        + length_weight * length_error**2
+        + projection_weight * projection_error**2
+    )
+    return ConstrainedCalibrationScore(
+        linear_error=float(linear_error),
+        length_error=float(length_error),
+        projection_error=float(projection_error),
+        total_score=float(total_score),
     )

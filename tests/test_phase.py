@@ -239,3 +239,54 @@ def test_length_biased_phase_diagnostic_shifts_linear_projection_coefficient():
         biased_projection.coefficients[1],
         base_projection.coefficients[1] - 0.25,
     )
+
+
+def test_constrained_calibration_score_combines_residual_and_length_errors():
+    from chromonic.phase import constrained_calibration_score
+
+    score = constrained_calibration_score(
+        linear_coefficient=0.5,
+        average_length=3.25,
+        target_average_length=3.0,
+        linear_scale=2.0,
+        length_tolerance=0.5,
+        projection_residual=0.1,
+        projection_residual_scale=0.2,
+        length_weight=4.0,
+        projection_weight=0.5,
+    )
+
+    assert np.isclose(score.linear_error, 0.25)
+    assert np.isclose(score.length_error, 0.5)
+    assert np.isclose(score.projection_error, 0.5)
+    assert np.isclose(score.total_score, 0.25**2 + 4.0 * 0.5**2 + 0.5 * 0.5**2)
+
+
+def test_constrained_calibration_score_validates_scales_and_weights():
+    from chromonic.phase import constrained_calibration_score
+
+    with np.testing.assert_raises(ValueError):
+        constrained_calibration_score(
+            linear_coefficient=1.0,
+            average_length=3.0,
+            target_average_length=3.0,
+            linear_scale=0.0,
+            length_tolerance=0.5,
+        )
+    with np.testing.assert_raises(ValueError):
+        constrained_calibration_score(
+            linear_coefficient=1.0,
+            average_length=3.0,
+            target_average_length=3.0,
+            linear_scale=1.0,
+            length_tolerance=-0.5,
+        )
+    with np.testing.assert_raises(ValueError):
+        constrained_calibration_score(
+            linear_coefficient=1.0,
+            average_length=3.0,
+            target_average_length=3.0,
+            linear_scale=1.0,
+            length_tolerance=0.5,
+            length_weight=-1.0,
+        )
