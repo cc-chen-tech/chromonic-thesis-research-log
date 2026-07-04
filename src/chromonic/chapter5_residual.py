@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Tuple
 
 import numpy as np
 
-from chromonic.odf import AngularGrid, onsager_kernel_matrix
+from chromonic.odf import AngularGrid, integrate, legendre_p2, onsager_kernel_matrix
 
 
 @dataclass(frozen=True)
@@ -21,6 +22,20 @@ class Chapter5SinglePhaseResidual:
     h_excl_squared: float
 
 
+@dataclass(frozen=True)
+class Chapter5SinglePhaseFixedPointResult:
+    """Iteration record for a damped single-phase Chapter 5 fixed point."""
+
+    field: np.ndarray
+    beta_lambda_1: float
+    residual_norm_history: Tuple[float, ...]
+    scalar_residual_history: Tuple[float, ...]
+    beta_lambda_history: Tuple[float, ...]
+    p2_amplitude_history: Tuple[float, ...]
+    iterations: int
+    converged: bool
+
+
 def _validate_field(grid: AngularGrid, field: np.ndarray) -> np.ndarray:
     field = np.asarray(field, dtype=float)
     if field.shape != grid.nodes.shape:
@@ -28,6 +43,11 @@ def _validate_field(grid: AngularGrid, field: np.ndarray) -> np.ndarray:
     if not np.all(np.isfinite(field)):
         raise ValueError("field must be finite")
     return field
+
+
+def _p2_amplitude(grid: AngularGrid, field: np.ndarray) -> float:
+    p2 = legendre_p2(grid.nodes)
+    return integrate(grid, field * p2) / integrate(grid, p2 * p2)
 
 
 def evaluate_chapter5_single_phase_residual(
@@ -87,4 +107,123 @@ def evaluate_chapter5_single_phase_residual(
         length_partition_factors=length_partition_factors,
         length_probabilities=length_probabilities,
         h_excl_squared=h_excl_squared,
+    )
+
+
+def solve_beta_lambda_for_chapter5_field(
+    grid: AngularGrid,
+    beta: float,
+    stacking_energy: float,
+    d_rho: float,
+    lmax: int,
+    field: np.ndarray,
+    azimuth_points: int = 192,
+    tolerance: float = 1e-12,
+) -> float:
+    """Solve the scalar Chapter 5 residual for beta lambda_1 at fixed field."""
+
+    tol = float(tolerance)
+    if not np.isfinite(tol) or tol <= 0.0:
+        raise ValueError("tolerance must be finite and positive")
+
+    def scalar_residual(beta_lambda: float) -> float:
+        return evaluate_chapter5_single_phase_residual(
+            grid=grid,
+            beta=beta,
+            stacking_energy=stacking_energy,
+            d_rho=d_rho,
+            lmax=lmax,
+            field=field,
+            beta_lambda_1=beta_lambda,
+            azimuth_points=azimuth_points,
+        ).scalar_residual
+
+    lo = -1.0
+    hi = 1.0
+    while scalar_residual(lo) < 0.0:
+        lo *= 2.0
+    while scalar_residual(hi) > 0.0:
+        hi *= 2.0
+
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        value = scalar_residual(mid)
+        if abs(value) < tol:
+            return mid
+        if value > 0.0:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def solve_chapter5_single_phase_fixed_point(
+    grid: AngularGrid,
+    beta: float,
+    stacking_energy: float,
+    d_rho: float,
+    lmax: int,
+    initial_field: np.ndarray,
+    damping: float = 0.25,
+    max_iterations: int = 100,
+    tolerance: float = 1e-8,
+    azimuth_points: int = 192,
+) -> Chapter5SinglePhaseFixedPointResult:
+    """Run a damped fixed-point iteration for the Chapter 5 single-phase closure."""
+
+    if not 0.0 < damping <= 1.0:
+        raise ValueError("damping must be in (0, 1]")
+    if max_iterations < 1:
+        raise ValueError("max_iterations must be at least 1")
+    tol = float(tolerance)
+    if not np.isfinite(tol) or tol <= 0.0:
+        raise ValueError("tolerance must be finite and positive")
+
+    field = _validate_field(grid, initial_field).copy()
+    residual_norm_history = []
+    scalar_residual_history = []
+    beta_lambda_history = []
+    p2_amplitude_history = [_p2_amplitude(grid, field)]
+    converged = False
+
+    for _ in range(max_iterations):
+        beta_lambda = solve_beta_lambda_for_chapter5_field(
+            grid=grid,
+            beta=beta,
+            stacking_energy=stacking_energy,
+            d_rho=d_rho,
+            lmax=lmax,
+            field=field,
+            azimuth_points=azimuth_points,
+            tolerance=tol,
+        )
+        residual = evaluate_chapter5_single_phase_residual(
+            grid=grid,
+            beta=beta,
+            stacking_energy=stacking_energy,
+            d_rho=d_rho,
+            lmax=lmax,
+            field=field,
+            beta_lambda_1=beta_lambda,
+            azimuth_points=azimuth_points,
+        )
+        residual_norm = float(np.max(np.abs(residual.field_residual)))
+        residual_norm_history.append(residual_norm)
+        scalar_residual_history.append(residual.scalar_residual)
+        beta_lambda_history.append(beta_lambda)
+        if residual_norm < tol and abs(residual.scalar_residual) < tol:
+            converged = True
+            break
+        field = (1.0 - damping) * field + damping * residual.field_update
+        p2_amplitude_history.append(_p2_amplitude(grid, field))
+
+    return Chapter5SinglePhaseFixedPointResult(
+        field=field,
+        beta_lambda_1=beta_lambda_history[-1],
+        residual_norm_history=tuple(residual_norm_history),
+        scalar_residual_history=tuple(scalar_residual_history),
+        beta_lambda_history=tuple(beta_lambda_history),
+        p2_amplitude_history=tuple(p2_amplitude_history),
+        iterations=len(residual_norm_history),
+        converged=converged,
     )

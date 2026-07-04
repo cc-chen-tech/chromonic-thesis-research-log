@@ -50,12 +50,18 @@ Current progress:
 - `research_log/2026-07-05-chapter5-residual-jacobian-p2-check.md`
   implements the finite residual evaluator and verifies that its numerical
   `P_2` Jacobian matches the analytic length-moment gain.
+- `research_log/2026-07-05-chapter5-first-fixed-point-step.md` adds the
+  first damped nonlinear fixed-point step, solving `beta lambda_1` from the
+  scalar residual at each field update and checking that a small `P_2`
+  perturbation contracts below the critical excluded-volume scale and expands
+  above it.
 
 Next step:
 
-- Use the residual evaluator to build a damped nonlinear fixed-point/root solve
-  for `H(mu), beta lambda_1`, first checking below/above critical behavior near
-  the isotropic branch.
+- Run multi-step damped iterations from the same finite residual: below the
+  critical point the path should return toward the isotropic fixed point; above
+  it the path should leave the isotropic neighborhood and require a nonlinear
+  nematic branch solve.
 
 ## P2. Compute I-N Coexistence and Length Fractionation
 

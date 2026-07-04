@@ -77,3 +77,41 @@ def test_chapter5_residual_jacobian_matches_p2_gain_near_isotropic_branch():
         update_gain_from_residual = 1.0 - residual_p2_coefficient
 
         assert np.isclose(update_gain_from_residual, branch.p2_gain, rtol=2e-4, atol=2e-4)
+
+
+def test_chapter5_fixed_point_step_matches_below_above_p2_benchmark():
+    from chromonic.chapter5_residual import solve_chapter5_single_phase_fixed_point
+    from chromonic.linear_stability import diagnose_chapter5_p2_isotropic_branch, solve_chapter5_critical_p2_d_rho
+    from chromonic.odf import axisymmetric_grid, legendre_p2
+
+    grid = axisymmetric_grid(num_points=64)
+    critical = solve_chapter5_critical_p2_d_rho(beta=1.0, stacking_energy=1.4, lmax=12)
+    initial_amplitude = 1e-3
+    for factor, should_grow in ((0.95, False), (1.05, True)):
+        d_rho = factor * critical.d_rho
+        branch = diagnose_chapter5_p2_isotropic_branch(
+            beta=1.0,
+            stacking_energy=1.4,
+            d_rho=d_rho,
+            lmax=12,
+        )
+        initial_field = branch.isotropic_field + initial_amplitude * legendre_p2(grid.nodes)
+        result = solve_chapter5_single_phase_fixed_point(
+            grid=grid,
+            beta=1.0,
+            stacking_energy=1.4,
+            d_rho=d_rho,
+            lmax=12,
+            initial_field=initial_field,
+            damping=1.0,
+            max_iterations=1,
+            tolerance=1e-12,
+            azimuth_points=384,
+        )
+
+        assert len(result.p2_amplitude_history) == 2
+        assert np.isclose(result.p2_amplitude_history[0], initial_amplitude, rtol=1e-3)
+        if should_grow:
+            assert result.p2_amplitude_history[1] > result.p2_amplitude_history[0]
+        else:
+            assert result.p2_amplitude_history[1] < result.p2_amplitude_history[0]
