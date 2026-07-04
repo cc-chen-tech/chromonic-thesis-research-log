@@ -199,6 +199,9 @@ Later checks:
   5 Onsager problem must be kept theory-first: write the `Ghat_theta`, `H(mu)`,
   and `lambda_1` equations as a closed finite residual system, identify the
   analytic linear-eigenmode content, and only then map that residual to code.
+- The reduced half-range Onsager kernel should keep the analytic constants
+  visible: `Kbar[1] = pi / 4` and `Kbar[P_2] = -pi / 32 P_2` under the current
+  `integral_0^1 f(mu) dmu = 1` convention.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.
