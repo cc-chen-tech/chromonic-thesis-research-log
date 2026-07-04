@@ -88,6 +88,10 @@ Layer 0 checks:
 
 Later checks:
 
+- For Chapter 4, finite bordered-Hessian leading principal minors from order 3
+  onward should be negative for the one-constraint minimum criterion.
+- The unbordered free-energy Hessian should be positive on the tangent space
+  `sum_l l delta n_l = 0`.
 - Isotropic ODF gives nematic order parameter near zero.
 - Nematic free energy decreases under ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.

@@ -47,6 +47,7 @@ Run:
 python -m pytest
 PYTHONPATH=src python scripts/reproduce_isotropic_stack_only.py
 PYTHONPATH=src python scripts/reproduce_isotropic_chapter3.py
+PYTHONPATH=src python scripts/check_chapter4_hessian.py
 ```
 
 The Chapter 3 reproduction currently includes:
@@ -54,6 +55,8 @@ The Chapter 3 reproduction currently includes:
 - Section 3.1: stacking-only isotropic distribution.
 - Section 3.2: stacking plus translation-energy isotropic distribution.
 - Section 3.3: stacking plus translation plus rotation-energy isotropic distribution.
+- Chapter 4: finite bordered-Hessian check for the translation-energy isotropic
+  free energy.
 
 ## Source PDF
 
