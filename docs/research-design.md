@@ -103,6 +103,10 @@ Later checks:
   normalization and does not increase the tested discretized free energy.
 - The one-species Onsager ODF solver records free-energy, residual, and
   order-parameter histories and reaches the tested fixed-point tolerance.
+- Chapter 3 aggregate counts can be converted to molecular length weights
+  `w_l = l n_l / sum_j j n_j` for length-dependent ODF updates.
+- A first length-dependent Onsager update normalizes every `f_l(mu)` and gives
+  stronger ordering for longer rods in the tested baseline.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.

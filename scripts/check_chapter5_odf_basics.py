@@ -1,10 +1,16 @@
 """Print Chapter 5 ODF quadrature baseline checks."""
 
+import numpy as np
+
+from chromonic.isotropic import translation_distribution
 from chromonic.odf import (
     axisymmetric_grid,
     boltzmann_odf,
     integrate,
+    length_dependent_onsager_step,
+    length_dependent_order_parameters,
     legendre_p2,
+    molecular_length_weights,
     nematic_order_parameter,
     onsager_free_energy,
     onsager_field,
@@ -82,6 +88,31 @@ def main() -> None:
         f"{converged.free_energy_history[-1]:.12f}\t"
         f"{converged.order_parameter_history[-1]:.12f}"
     )
+
+    dist = translation_distribution(
+        total_molecules=1000.0,
+        beta=1.0,
+        stacking_energy=1.4,
+        theta=0.1,
+        lmax=5,
+    )
+    molecular_weights = molecular_length_weights(dist.lengths, dist.aggregate_counts)
+    length_seed = np.vstack([aligned for _ in dist.lengths])
+    length_updated = length_dependent_onsager_step(
+        grid,
+        dist.lengths,
+        length_seed,
+        molecular_weights,
+        concentration=2.0,
+        damping=1.0,
+        azimuth_points=192,
+    )
+    length_orders = length_dependent_order_parameters(grid, length_updated)
+    print()
+    print("length_dependent_update_from_chapter3_translation")
+    print("length\tmolecular_weight\tupdated_S_l")
+    for length, weight, order in zip(dist.lengths, molecular_weights, length_orders):
+        print(f"{length:.0f}\t{weight:.12f}\t{order:.12f}")
 
 
 if __name__ == "__main__":

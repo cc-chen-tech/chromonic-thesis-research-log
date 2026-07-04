@@ -239,3 +239,96 @@ def solve_onsager_odf(
         iterations=len(energies) - 1,
         converged=converged,
     )
+
+
+def molecular_length_weights(lengths: np.ndarray, aggregate_counts: np.ndarray) -> np.ndarray:
+    """Return molecular fractions w_l proportional to l n_l."""
+
+    lengths = np.asarray(lengths, dtype=float)
+    aggregate_counts = np.asarray(aggregate_counts, dtype=float)
+    if lengths.shape != aggregate_counts.shape:
+        raise ValueError("lengths and aggregate_counts must have the same shape")
+    if np.any(lengths <= 0):
+        raise ValueError("lengths must be positive")
+    if np.any(aggregate_counts < 0):
+        raise ValueError("aggregate_counts must be nonnegative")
+
+    molecule_counts = lengths * aggregate_counts
+    total = float(np.sum(molecule_counts))
+    if total <= 0:
+        raise ValueError("total molecule count must be positive")
+    return molecule_counts / total
+
+
+def _normalize_odf_stack(grid: AngularGrid, distributions: np.ndarray) -> np.ndarray:
+    distributions = np.asarray(distributions, dtype=float)
+    if distributions.ndim != 2 or distributions.shape[1] != len(grid.nodes):
+        raise ValueError("distributions must have shape (num_lengths, num_grid_points)")
+    return np.vstack([normalize_odf(grid, row) for row in distributions])
+
+
+def length_dependent_onsager_field(
+    grid: AngularGrid,
+    distributions: np.ndarray,
+    molecular_weights: np.ndarray,
+    azimuth_points: int = 192,
+) -> np.ndarray:
+    """Compute H(mu) = sum_l w_l K[f_l](mu) for length-dependent ODFs."""
+
+    normalized = _normalize_odf_stack(grid, distributions)
+    molecular_weights = np.asarray(molecular_weights, dtype=float)
+    if molecular_weights.shape != (normalized.shape[0],):
+        raise ValueError("molecular_weights must match the number of length distributions")
+    if np.any(molecular_weights < 0):
+        raise ValueError("molecular_weights must be nonnegative")
+    weight_total = float(np.sum(molecular_weights))
+    if weight_total <= 0:
+        raise ValueError("molecular_weights must have positive sum")
+    molecular_weights = molecular_weights / weight_total
+
+    field = np.zeros_like(grid.nodes, dtype=float)
+    for weight, distribution in zip(molecular_weights, normalized):
+        field += weight * onsager_field(grid, distribution, azimuth_points=azimuth_points)
+    return field
+
+
+def length_dependent_onsager_step(
+    grid: AngularGrid,
+    lengths: np.ndarray,
+    distributions: np.ndarray,
+    molecular_weights: np.ndarray,
+    concentration: float,
+    damping: float = 1.0,
+    azimuth_points: int = 192,
+) -> np.ndarray:
+    """Take one length-dependent Onsager ODF update with a shared field H(mu)."""
+
+    lengths = np.asarray(lengths, dtype=float)
+    normalized = _normalize_odf_stack(grid, distributions)
+    if lengths.shape != (normalized.shape[0],):
+        raise ValueError("lengths must match the number of length distributions")
+    if np.any(lengths <= 0):
+        raise ValueError("lengths must be positive")
+    if concentration < 0:
+        raise ValueError("concentration must be nonnegative")
+    if not 0.0 < damping <= 1.0:
+        raise ValueError("damping must be in (0, 1]")
+
+    field = length_dependent_onsager_field(
+        grid,
+        normalized,
+        molecular_weights,
+        azimuth_points=azimuth_points,
+    )
+    updated = []
+    for length, distribution in zip(lengths, normalized):
+        candidate = boltzmann_odf(grid, 2.0 * concentration * length * field)
+        updated.append(normalize_odf(grid, (1.0 - damping) * distribution + damping * candidate))
+    return np.vstack(updated)
+
+
+def length_dependent_order_parameters(grid: AngularGrid, distributions: np.ndarray) -> np.ndarray:
+    """Return S_l for each length-dependent ODF row."""
+
+    normalized = _normalize_odf_stack(grid, distributions)
+    return np.array([nematic_order_parameter(grid, row) for row in normalized], dtype=float)

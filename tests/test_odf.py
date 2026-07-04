@@ -127,3 +127,48 @@ def test_solve_onsager_odf_records_convergent_history():
     assert residuals[-1] < 1e-8
     assert np.all(np.diff(energies) <= 1e-10)
     assert len(result.order_parameter_history) == len(result.free_energy_history)
+
+
+def test_molecular_weights_normalize_chapter3_length_distribution():
+    odf = odf_module()
+    from chromonic.isotropic import translation_distribution
+
+    dist = translation_distribution(
+        total_molecules=1000.0,
+        beta=1.0,
+        stacking_energy=1.4,
+        theta=0.1,
+        lmax=6,
+    )
+
+    weights = odf.molecular_length_weights(dist.lengths, dist.aggregate_counts)
+
+    assert weights.shape == dist.lengths.shape
+    assert np.isclose(np.sum(weights), 1.0)
+    assert np.all(weights > 0)
+    assert np.allclose(weights, dist.lengths * dist.aggregate_counts / dist.total_molecules)
+
+
+def test_length_dependent_onsager_update_normalizes_each_length_and_orders_longer_rods():
+    odf = odf_module()
+    grid = odf.axisymmetric_grid(num_points=64)
+    lengths = np.array([1.0, 2.0, 4.0])
+    molecular_weights = np.array([0.3, 0.3, 0.4])
+    shared_seed = odf.boltzmann_odf(grid, -1.5 * odf.legendre_p2(grid.nodes))
+    distributions = np.vstack([shared_seed, shared_seed, shared_seed])
+
+    updated = odf.length_dependent_onsager_step(
+        grid,
+        lengths,
+        distributions,
+        molecular_weights,
+        concentration=3.0,
+        damping=1.0,
+        azimuth_points=160,
+    )
+    order_parameters = odf.length_dependent_order_parameters(grid, updated)
+
+    assert updated.shape == distributions.shape
+    assert np.allclose(updated @ grid.weights, np.ones(len(lengths)))
+    assert np.all(updated > 0)
+    assert np.all(np.diff(order_parameters) > 0)
