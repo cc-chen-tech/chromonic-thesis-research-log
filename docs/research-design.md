@@ -195,6 +195,10 @@ Later checks:
   compute Flory-Huggins `chi_c`, `chi_app`, and `chi_eff - chi_c` as a
   phase-separation margin before translating crowding into length-dependent
   log factors or coexistence constraints.
+- Before adding more solvent/crowding or data-pipeline corrections, the Chapter
+  5 Onsager problem must be kept theory-first: write the `Ghat_theta`, `H(mu)`,
+  and `lambda_1` equations as a closed finite residual system, identify the
+  analytic linear-eigenmode content, and only then map that residual to code.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.
