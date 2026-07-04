@@ -111,3 +111,43 @@ def test_length_observable_source_candidate_rejects_empty_status():
             source_url="https://example.test",
             notes="",
         )
+
+
+def test_load_length_observable_extraction_tasks_csv(tmp_path: Path):
+    from chromonic.observables import load_length_observable_extraction_tasks_csv
+
+    csv_path = tmp_path / "extraction_tasks.csv"
+    csv_path.write_text(
+        "\n".join(
+            [
+                "task_id,source_label,task_type,status,target_observable,expected_artifact,next_action,notes",
+                "task-1,dscg_d2o_2024,figure_digitization,pending,average_length,derived csv,Digitize SAXS figure,requires figure coordinates",
+                "task-2,soft_matter_2020_cg,simulation_generation,ready,aggregate_distribution,trajectory summary,Run CG simulation,requires model setup",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    tasks = load_length_observable_extraction_tasks_csv(csv_path)
+
+    assert [task.task_id for task in tasks] == ["task-1", "task-2"]
+    assert tasks[0].is_numeric_target_ready is False
+    assert tasks[1].status == "ready"
+    assert tasks[1].target_observable == "aggregate_distribution"
+
+
+def test_length_observable_extraction_task_validates_status():
+    from chromonic.observables import LengthObservableExtractionTask
+
+    with pytest.raises(ValueError, match="status"):
+        LengthObservableExtractionTask(
+            task_id="bad",
+            source_label="dscg_d2o_2024",
+            task_type="figure_digitization",
+            status="",
+            target_observable="average_length",
+            expected_artifact="derived csv",
+            next_action="Digitize figure",
+            notes="",
+        )

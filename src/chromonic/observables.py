@@ -66,6 +66,40 @@ class LengthObservableSourceCandidate:
         return self.observable_kind == "average_length" and self.extraction_status == "direct_numeric"
 
 
+@dataclass(frozen=True)
+class LengthObservableExtractionTask:
+    """Action needed before a candidate source yields a numeric observable."""
+
+    task_id: str
+    source_label: str
+    task_type: str
+    status: str
+    target_observable: str
+    expected_artifact: str
+    next_action: str
+    notes: str
+
+    def __post_init__(self) -> None:
+        if not self.task_id:
+            raise ValueError("task_id is required")
+        if not self.source_label:
+            raise ValueError("source_label is required")
+        if not self.task_type:
+            raise ValueError("task_type is required")
+        if not self.status:
+            raise ValueError("status is required")
+        if not self.target_observable:
+            raise ValueError("target_observable is required")
+        if not self.expected_artifact:
+            raise ValueError("expected_artifact is required")
+        if not self.next_action:
+            raise ValueError("next_action is required")
+
+    @property
+    def is_numeric_target_ready(self) -> bool:
+        return self.status == "numeric_target_ready"
+
+
 def _optional_float(value: str) -> Optional[float]:
     stripped = value.strip()
     if stripped == "":
@@ -139,3 +173,38 @@ def load_length_observable_source_candidates_csv(path: Union[str, Path]) -> List
                 )
             )
     return candidates
+
+
+def load_length_observable_extraction_tasks_csv(path: Union[str, Path]) -> List[LengthObservableExtractionTask]:
+    """Load extraction tasks required to create numeric length observables."""
+
+    csv_path = Path(path)
+    tasks: List[LengthObservableExtractionTask] = []
+    with csv_path.open(newline="", encoding="utf-8") as handle:
+        reader = csv.DictReader(handle)
+        required = {
+            "task_id",
+            "source_label",
+            "task_type",
+            "status",
+            "target_observable",
+            "expected_artifact",
+            "next_action",
+            "notes",
+        }
+        if reader.fieldnames is None or not required.issubset(reader.fieldnames):
+            raise ValueError(f"extraction task CSV must contain columns: {sorted(required)}")
+        for row in reader:
+            tasks.append(
+                LengthObservableExtractionTask(
+                    task_id=row["task_id"].strip(),
+                    source_label=row["source_label"].strip(),
+                    task_type=row["task_type"].strip(),
+                    status=row["status"].strip(),
+                    target_observable=row["target_observable"].strip(),
+                    expected_artifact=row["expected_artifact"].strip(),
+                    next_action=row["next_action"].strip(),
+                    notes=row["notes"].strip(),
+                )
+            )
+    return tasks

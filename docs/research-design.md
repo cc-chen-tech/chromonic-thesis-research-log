@@ -173,6 +173,9 @@ Later checks:
 - Literature sources that do not directly report an average aggregate length
   should be tracked separately as candidate sources until a numeric target is
   extracted from figures, tables, supplementary data, or new simulations.
+- Each candidate source should have an explicit extraction task before it can
+  become a calibration observable; a source is not allowed into numeric
+  calibration until the task status records a numeric target as ready.
 - Nematic free energy decreases under converged ODF iteration.
 - Coexistence satisfies chemical potential and osmotic pressure equality.
 - Phase-boundary trends agree qualitatively with post-2019 literature.
