@@ -325,6 +325,24 @@ class Chapter5DensityFractionCoexistenceFamily:
     is_degenerate: bool
 
 
+@dataclass(frozen=True)
+class Chapter5LowOrderDensityFractionResidual:
+    """Four low-order residuals for a density/fraction coexistence root."""
+
+    isotropic_aggregate_density: float
+    nematic_aggregate_density: float
+    nematic_fraction: float
+    total_molecule_density: float
+    nematic_linear_shift: float
+    pressure_residual: float
+    global_molecule_residual: float
+    phase_fraction_residual: float
+    chemical_potential_constant_residual: float
+    chemical_potential_linear_residual: float
+    max_abs_residual: float
+    residual_vector: np.ndarray
+
+
 def _validate_field(grid: AngularGrid, field: np.ndarray) -> np.ndarray:
     field = np.asarray(field, dtype=float)
     if field.shape != grid.nodes.shape:
@@ -1008,6 +1026,61 @@ def solve_chapter5_low_order_coexistence_root(
         aggregate_density=aggregate_density,
         nematic_linear_shift=linear_shift,
         converged=converged,
+    )
+
+
+def evaluate_chapter5_low_order_density_fraction_residual(
+    isotropic: Chapter5SinglePhaseFreeEnergyDiagnostic,
+    nematic: Chapter5SinglePhaseFreeEnergyDiagnostic,
+    isotropic_aggregate_density: float,
+    nematic_aggregate_density: float,
+    nematic_fraction: float,
+    total_molecule_density: float,
+    nematic_linear_shift: float,
+) -> Chapter5LowOrderDensityFractionResidual:
+    """Evaluate the explicit low-order density/fraction coexistence residual."""
+
+    iso_state = chapter5_coexistence_phase_state(
+        isotropic,
+        aggregate_density=isotropic_aggregate_density,
+    )
+    nem_state = chapter5_coexistence_phase_state(
+        nematic,
+        aggregate_density=nematic_aggregate_density,
+    )
+    residual = chapter5_in_coexistence_residual(
+        isotropic=iso_state,
+        nematic=nem_state,
+        nematic_fraction=nematic_fraction,
+        total_molecule_density=total_molecule_density,
+        nematic_linear_shift=nematic_linear_shift,
+        projection_order=2,
+    )
+    constant = float(residual.chemical_potential_projection.coefficients[0])
+    linear = float(residual.chemical_potential_projection.coefficients[1])
+    vector = np.array(
+        [
+            residual.pressure_residual,
+            residual.global_molecule_residual,
+            residual.phase_fraction_residual,
+            constant,
+            linear,
+        ],
+        dtype=float,
+    )
+    return Chapter5LowOrderDensityFractionResidual(
+        isotropic_aggregate_density=float(isotropic_aggregate_density),
+        nematic_aggregate_density=float(nematic_aggregate_density),
+        nematic_fraction=residual.nematic_fraction,
+        total_molecule_density=residual.total_molecule_density,
+        nematic_linear_shift=float(nematic_linear_shift),
+        pressure_residual=residual.pressure_residual,
+        global_molecule_residual=residual.global_molecule_residual,
+        phase_fraction_residual=residual.phase_fraction_residual,
+        chemical_potential_constant_residual=constant,
+        chemical_potential_linear_residual=linear,
+        max_abs_residual=float(np.max(np.abs(vector))),
+        residual_vector=vector,
     )
 
 

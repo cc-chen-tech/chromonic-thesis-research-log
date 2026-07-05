@@ -124,13 +124,20 @@ Current progress:
   scaffold is underdetermined: with `Pi = aggregate_density`, pressure equality
   fixes equal aggregate densities, while phase fraction remains a free
   parameter that only changes the implied total molecular density.
+- `research_log/2026-07-05-chapter5-density-fraction-residual.md` makes the
+  low-order density/fraction root vector explicit:
+  pressure equality, global conservation, phase-fraction admissibility, and the
+  constant/linear chemical-potential projections. It confirms that the ideal
+  pressure scaffold has a continuum of near-zero residuals rather than an
+  isolated binodal root.
 
 Next step:
 
-- Add a density-dependent pressure/free-energy term, or a tangent-plane
-  construction, so the density/fraction coexistence family is no longer
-  underdetermined. A true reduced binodal needs a mechanism that selects phase
-  fraction rather than leaving it as a continuum.
+- Add a density-dependent pressure/free-energy term to the same explicit
+  residual vector, or implement a tangent-plane construction, so the
+  density/fraction coexistence family is no longer underdetermined. A true
+  reduced binodal needs a mechanism that turns the current zero-residual
+  continuum into an isolated root.
 
 ## P2. Compute I-N Coexistence and Length Fractionation
 
@@ -204,6 +211,10 @@ First scaffold:
   continuum of phase fractions, with total molecular density implied by the
   lever rule. The next binodal step must add density-dependent pressure or a
   full tangent construction.
+- Make the density/fraction residual vector explicit. The current vector is
+  ready for a solver, but with ideal pressure it has a zero-residual family.
+  The next test should compare ideal pressure against a non-ideal pressure term
+  on the same residual vector.
 
 ## P3. Extend Rigid-Cylinder Mixing Entropy Beyond Aligned Cylinders
 
