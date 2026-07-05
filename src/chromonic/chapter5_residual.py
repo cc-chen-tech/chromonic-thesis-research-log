@@ -162,6 +162,28 @@ class Chapter5LowOrderCoexistenceRootResult:
     converged: bool
 
 
+@dataclass(frozen=True)
+class Chapter5NematicLengthPenaltyCorrection:
+    """A length-proportional nematic excess chemical-potential correction."""
+
+    kind: str
+    strength: float
+    lengths: np.ndarray
+    chemical_potential_shifts: np.ndarray
+
+
+@dataclass(frozen=True)
+class Chapter5PhysicalCoexistenceRootResult:
+    """Low-order coexistence root with an explicitly named physical correction."""
+
+    isotropic: Chapter5CoexistencePhaseState
+    nematic: Chapter5CoexistencePhaseState
+    residual: Chapter5INCoexistenceResidual
+    aggregate_density: float
+    correction: Chapter5NematicLengthPenaltyCorrection
+    converged: bool
+
+
 def _validate_field(grid: AngularGrid, field: np.ndarray) -> np.ndarray:
     field = np.asarray(field, dtype=float)
     if field.shape != grid.nodes.shape:
@@ -807,6 +829,36 @@ def solve_chapter5_low_order_coexistence_root(
         aggregate_density=aggregate_density,
         nematic_linear_shift=linear_shift,
         converged=converged,
+    )
+
+
+def solve_chapter5_nematic_length_penalty_coexistence_root(
+    isotropic: Chapter5SinglePhaseFreeEnergyDiagnostic,
+    nematic: Chapter5SinglePhaseFreeEnergyDiagnostic,
+    total_molecule_density: float,
+    nematic_fraction: float = 0.5,
+) -> Chapter5PhysicalCoexistenceRootResult:
+    """Close low-order coexistence targets with a named nematic length penalty."""
+
+    root = solve_chapter5_low_order_coexistence_root(
+        isotropic=isotropic,
+        nematic=nematic,
+        total_molecule_density=total_molecule_density,
+        nematic_fraction=nematic_fraction,
+    )
+    correction = Chapter5NematicLengthPenaltyCorrection(
+        kind="nematic_length_penalty",
+        strength=root.nematic_linear_shift,
+        lengths=root.residual.lengths.copy(),
+        chemical_potential_shifts=root.nematic_linear_shift * root.residual.lengths,
+    )
+    return Chapter5PhysicalCoexistenceRootResult(
+        isotropic=root.isotropic,
+        nematic=root.nematic,
+        residual=root.residual,
+        aggregate_density=root.aggregate_density,
+        correction=correction,
+        converged=root.converged,
     )
 
 

@@ -73,12 +73,17 @@ Current progress:
 - `research_log/2026-07-05-chapter5-low-order-coexistence-root.md` closes the
   first low-order coexistence targets by introducing an explicit linear
   length-shift control for the nematic aggregate chemical potential.
+- `research_log/2026-07-05-chapter5-nematic-length-penalty.md` replaces the raw
+  shift interface with a named `nematic_length_penalty` correction object,
+  recording the required length-proportional scale while keeping the surrogate
+  boundary explicit.
 
 Next step:
 
-- Replace the placeholder linear length-shift control with an interpretable
-  physical term, such as solvent/counterion/crowding corrections,
-  Maier-Saupe-like attraction, or finite-density excluded-volume corrections.
+- Test specific physical correction families against the required
+  length-penalty scale and aggregate-length distortion, starting with
+  solvent/counterion/crowding, Maier-Saupe-like attraction, or finite-density
+  excluded-volume corrections.
 
 ## P2. Compute I-N Coexistence and Length Fractionation
 
@@ -111,6 +116,9 @@ First scaffold:
 - Close the constant/linear low-order coexistence targets with an explicit
   linear shift; use the required shift scale as the target for physical
   correction terms rather than treating it as a final binodal.
+- Replace the raw linear shift with a named nematic length-penalty correction;
+  this improves the model interface but still requires physical calibration
+  before it can be interpreted as a real coexistence mechanism.
 
 ## P3. Extend Rigid-Cylinder Mixing Entropy Beyond Aligned Cylinders
 
