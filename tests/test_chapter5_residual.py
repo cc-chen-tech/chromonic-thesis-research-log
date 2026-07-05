@@ -981,3 +981,87 @@ def test_chapter5_low_order_density_fraction_residual_exposes_ideal_pressure_zer
     )
 
     assert abs(off_family.global_molecule_residual) > 1e-3
+
+
+def test_chapter5_low_order_density_fraction_residual_accepts_nonideal_pressure_hook():
+    from chromonic.chapter5_residual import (
+        compare_chapter5_branch_free_energy,
+        evaluate_chapter5_low_order_density_fraction_residual,
+        solve_chapter5_low_order_coexistence_root,
+        solve_chapter5_single_phase_branch,
+    )
+    from chromonic.linear_stability import (
+        diagnose_chapter5_p2_isotropic_branch,
+        solve_chapter5_critical_p2_d_rho,
+    )
+    from chromonic.odf import axisymmetric_grid, legendre_p2
+
+    grid = axisymmetric_grid(num_points=24)
+    critical = solve_chapter5_critical_p2_d_rho(beta=1.0, stacking_energy=1.4, lmax=12)
+    d_rho = 1.2 * critical.d_rho
+    first_branch = diagnose_chapter5_p2_isotropic_branch(
+        beta=1.0,
+        stacking_energy=1.4,
+        d_rho=d_rho,
+        lmax=12,
+    )
+    continuation = solve_chapter5_single_phase_branch(
+        grid=grid,
+        beta=1.0,
+        stacking_energy=1.4,
+        d_rho_values=(d_rho,),
+        lmax=12,
+        initial_field=first_branch.isotropic_field + 0.04 * legendre_p2(grid.nodes),
+        initial_beta_lambda_1=first_branch.beta_lambda_1,
+        max_root_iterations=16,
+        tolerance=5e-9,
+        azimuth_points=128,
+    )
+    comparison = compare_chapter5_branch_free_energy(
+        grid=grid,
+        beta=1.0,
+        stacking_energy=1.4,
+        lmax=12,
+        branch=continuation,
+        azimuth_points=128,
+    )
+    reference = solve_chapter5_low_order_coexistence_root(
+        isotropic=comparison.entries[0].isotropic,
+        nematic=comparison.entries[0].nematic,
+        total_molecule_density=2.13842571964,
+        nematic_fraction=0.5,
+    )
+
+    ideal = evaluate_chapter5_low_order_density_fraction_residual(
+        isotropic=comparison.entries[0].isotropic,
+        nematic=comparison.entries[0].nematic,
+        isotropic_aggregate_density=1.9,
+        nematic_aggregate_density=2.1,
+        nematic_fraction=0.5,
+        total_molecule_density=2.13842571964,
+        nematic_linear_shift=reference.nematic_linear_shift,
+    )
+    nonideal = evaluate_chapter5_low_order_density_fraction_residual(
+        isotropic=comparison.entries[0].isotropic,
+        nematic=comparison.entries[0].nematic,
+        isotropic_aggregate_density=1.9,
+        nematic_aggregate_density=2.1,
+        nematic_fraction=0.5,
+        total_molecule_density=2.13842571964,
+        nematic_linear_shift=reference.nematic_linear_shift,
+        pressure_quadratic_coefficient=0.25,
+    )
+    equal_density = evaluate_chapter5_low_order_density_fraction_residual(
+        isotropic=comparison.entries[0].isotropic,
+        nematic=comparison.entries[0].nematic,
+        isotropic_aggregate_density=2.0,
+        nematic_aggregate_density=2.0,
+        nematic_fraction=0.5,
+        total_molecule_density=2.13842571964,
+        nematic_linear_shift=reference.nematic_linear_shift,
+        pressure_quadratic_coefficient=0.25,
+    )
+
+    assert np.isclose(ideal.pressure_residual, 0.2)
+    assert np.isclose(nonideal.pressure_residual, 0.2 + 0.25 * (2.1**2 - 1.9**2))
+    assert abs(equal_density.pressure_residual) < 1e-12

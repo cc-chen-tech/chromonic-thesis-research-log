@@ -334,6 +334,7 @@ class Chapter5LowOrderDensityFractionResidual:
     nematic_fraction: float
     total_molecule_density: float
     nematic_linear_shift: float
+    pressure_quadratic_coefficient: float
     pressure_residual: float
     global_molecule_residual: float
     phase_fraction_residual: float
@@ -1037,9 +1038,13 @@ def evaluate_chapter5_low_order_density_fraction_residual(
     nematic_fraction: float,
     total_molecule_density: float,
     nematic_linear_shift: float,
+    pressure_quadratic_coefficient: float = 0.0,
 ) -> Chapter5LowOrderDensityFractionResidual:
     """Evaluate the explicit low-order density/fraction coexistence residual."""
 
+    pressure_quadratic_coefficient = float(pressure_quadratic_coefficient)
+    if not np.isfinite(pressure_quadratic_coefficient):
+        raise ValueError("pressure_quadratic_coefficient must be finite")
     iso_state = chapter5_coexistence_phase_state(
         isotropic,
         aggregate_density=isotropic_aggregate_density,
@@ -1058,9 +1063,17 @@ def evaluate_chapter5_low_order_density_fraction_residual(
     )
     constant = float(residual.chemical_potential_projection.coefficients[0])
     linear = float(residual.chemical_potential_projection.coefficients[1])
+    pressure_residual = float(
+        residual.pressure_residual
+        + pressure_quadratic_coefficient
+        * (
+            float(nematic_aggregate_density) ** 2
+            - float(isotropic_aggregate_density) ** 2
+        )
+    )
     vector = np.array(
         [
-            residual.pressure_residual,
+            pressure_residual,
             residual.global_molecule_residual,
             residual.phase_fraction_residual,
             constant,
@@ -1074,7 +1087,8 @@ def evaluate_chapter5_low_order_density_fraction_residual(
         nematic_fraction=residual.nematic_fraction,
         total_molecule_density=residual.total_molecule_density,
         nematic_linear_shift=float(nematic_linear_shift),
-        pressure_residual=residual.pressure_residual,
+        pressure_quadratic_coefficient=pressure_quadratic_coefficient,
+        pressure_residual=pressure_residual,
         global_molecule_residual=residual.global_molecule_residual,
         phase_fraction_residual=residual.phase_fraction_residual,
         chemical_potential_constant_residual=constant,

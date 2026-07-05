@@ -130,14 +130,18 @@ Current progress:
   constant/linear chemical-potential projections. It confirms that the ideal
   pressure scaffold has a continuum of near-zero residuals rather than an
   isolated binodal root.
+- `research_log/2026-07-05-chapter5-nonideal-pressure-hook.md` adds the first
+  non-ideal pressure hook `Pi(rho) = rho + a rho^2` to that explicit residual
+  vector. It changes pressure residuals for unequal aggregate densities, but it
+  does not by itself break the equal-density zero family because no matching
+  chemical-potential contribution has been added yet.
 
 Next step:
 
-- Add a density-dependent pressure/free-energy term to the same explicit
-  residual vector, or implement a tangent-plane construction, so the
-  density/fraction coexistence family is no longer underdetermined. A true
-  reduced binodal needs a mechanism that turns the current zero-residual
-  continuum into an isolated root.
+- Add a thermodynamically consistent non-ideal free-energy term to the same
+  explicit residual vector, contributing to both pressure and chemical
+  potentials. The next check is whether this breaks the equal-density
+  zero-residual family into an isolated reduced binodal root.
 
 ## P2. Compute I-N Coexistence and Length Fractionation
 
@@ -215,6 +219,10 @@ First scaffold:
   ready for a solver, but with ideal pressure it has a zero-residual family.
   The next test should compare ideal pressure against a non-ideal pressure term
   on the same residual vector.
+- Add a non-ideal pressure hook to the residual vector. This verifies the
+  pressure interface but also shows the next required constraint: the same
+  non-ideal free-energy term must add matching chemical-potential shifts before
+  it can select a unique phase fraction.
 
 ## P3. Extend Rigid-Cylinder Mixing Entropy Beyond Aligned Cylinders
 

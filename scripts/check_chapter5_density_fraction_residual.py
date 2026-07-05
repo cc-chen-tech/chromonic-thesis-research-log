@@ -20,6 +20,7 @@ def main() -> None:
     factor = 1.2
     aggregate_density = 2.0
     nematic_fractions = (0.25, 0.5, 0.75)
+    pressure_quadratic_coefficient = 0.25
     initial_p2 = 0.04
 
     grid = axisymmetric_grid(num_points=24)
@@ -126,6 +127,34 @@ def main() -> None:
         f"{off_family.chemical_potential_linear_residual:.12g}\t"
         f"{off_family.max_abs_residual:.12g}"
     )
+
+    print()
+    print(
+        "pressure_hook\tisotropic_aggregate_density\tnematic_aggregate_density\t"
+        "pressure_quadratic_coefficient\tpressure_residual\tmax_abs_residual"
+    )
+    for label, coefficient in (
+        ("ideal_split", 0.0),
+        ("nonideal_split", pressure_quadratic_coefficient),
+    ):
+        residual = evaluate_chapter5_low_order_density_fraction_residual(
+            isotropic=comparison.entries[0].isotropic,
+            nematic=comparison.entries[0].nematic,
+            isotropic_aggregate_density=1.9,
+            nematic_aggregate_density=2.1,
+            nematic_fraction=0.5,
+            total_molecule_density=midpoint_total_density,
+            nematic_linear_shift=root.nematic_linear_shift,
+            pressure_quadratic_coefficient=coefficient,
+        )
+        print(
+            f"{label}\t"
+            f"{residual.isotropic_aggregate_density:.12g}\t"
+            f"{residual.nematic_aggregate_density:.12g}\t"
+            f"{residual.pressure_quadratic_coefficient:.12g}\t"
+            f"{residual.pressure_residual:.12g}\t"
+            f"{residual.max_abs_residual:.12g}"
+        )
 
 
 if __name__ == "__main__":
