@@ -70,13 +70,15 @@ Current progress:
   explicit I-N coexistence residual scaffold with phase density, pressure,
   global conservation, phase fraction, and low-order chemical-potential
   projection targets.
+- `research_log/2026-07-05-chapter5-low-order-coexistence-root.md` closes the
+  first low-order coexistence targets by introducing an explicit linear
+  length-shift control for the nematic aggregate chemical potential.
 
 Next step:
 
-- Promote the coexistence scaffold into a small root problem over phase
-  densities, phase fraction, and one branch/control parameter, targeting
-  pressure equality, global conservation, and the constant/linear projection
-  coefficients of the chemical-potential residual.
+- Replace the placeholder linear length-shift control with an interpretable
+  physical term, such as solvent/counterion/crowding corrections,
+  Maier-Saupe-like attraction, or finite-density excluded-volume corrections.
 
 ## P2. Compute I-N Coexistence and Length Fractionation
 
@@ -106,6 +108,9 @@ First scaffold:
 - For Chapter 5 branch diagnostics, compute a pressure/conservation/fraction
   aware I-N residual and project the length-resolved chemical-potential
   mismatch onto low-order length moments.
+- Close the constant/linear low-order coexistence targets with an explicit
+  linear shift; use the required shift scale as the target for physical
+  correction terms rather than treating it as a final binodal.
 
 ## P3. Extend Rigid-Cylinder Mixing Entropy Beyond Aligned Cylinders
 

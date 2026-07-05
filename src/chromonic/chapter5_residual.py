@@ -145,8 +145,21 @@ class Chapter5INCoexistenceResidual:
     global_molecule_residual: float
     phase_fraction_residual: float
     nematic_fraction: float
+    nematic_linear_shift: float
     total_molecule_density: float
     chemical_potential_projection: LengthResidualProjection
+
+
+@dataclass(frozen=True)
+class Chapter5LowOrderCoexistenceRootResult:
+    """Closed low-order I-N residual with an explicit linear length shift."""
+
+    isotropic: Chapter5CoexistencePhaseState
+    nematic: Chapter5CoexistencePhaseState
+    residual: Chapter5INCoexistenceResidual
+    aggregate_density: float
+    nematic_linear_shift: float
+    converged: bool
 
 
 def _validate_field(grid: AngularGrid, field: np.ndarray) -> np.ndarray:
@@ -684,6 +697,7 @@ def chapter5_in_coexistence_residual(
     nematic: Chapter5CoexistencePhaseState,
     nematic_fraction: float,
     total_molecule_density: float,
+    nematic_linear_shift: float = 0.0,
     projection_order: int = 2,
 ) -> Chapter5INCoexistenceResidual:
     """Build the first explicit residual vector for Chapter 5 I-N coexistence."""
@@ -697,6 +711,9 @@ def chapter5_in_coexistence_residual(
     fraction = float(nematic_fraction)
     if not np.isfinite(fraction):
         raise ValueError("nematic_fraction must be finite")
+    linear_shift = float(nematic_linear_shift)
+    if not np.isfinite(linear_shift):
+        raise ValueError("nematic_linear_shift must be finite")
     target_density = float(total_molecule_density)
     if not np.isfinite(target_density) or target_density <= 0.0:
         raise ValueError("total_molecule_density must be finite and positive")
@@ -705,6 +722,7 @@ def chapter5_in_coexistence_residual(
     chemical_potential_residuals = (
         nematic.aggregate_chemical_potentials
         - isotropic.aggregate_chemical_potentials
+        + linear_shift * isotropic.lengths
     )
     pressure_residual = nematic.osmotic_pressure - isotropic.osmotic_pressure
     global_molecule_residual = (
@@ -721,12 +739,74 @@ def chapter5_in_coexistence_residual(
         global_molecule_residual=float(global_molecule_residual),
         phase_fraction_residual=float(phase_fraction_residual),
         nematic_fraction=fraction,
+        nematic_linear_shift=linear_shift,
         total_molecule_density=target_density,
         chemical_potential_projection=project_length_residual(
             isotropic.lengths,
             chemical_potential_residuals,
             basis_order=projection_order,
         ),
+    )
+
+
+def solve_chapter5_low_order_coexistence_root(
+    isotropic: Chapter5SinglePhaseFreeEnergyDiagnostic,
+    nematic: Chapter5SinglePhaseFreeEnergyDiagnostic,
+    total_molecule_density: float,
+    nematic_fraction: float = 0.5,
+) -> Chapter5LowOrderCoexistenceRootResult:
+    """Close the first low-order I-N residual with a linear length-shift control."""
+
+    fraction = float(nematic_fraction)
+    if not np.isfinite(fraction) or not 0.0 < fraction < 1.0:
+        raise ValueError("nematic_fraction must be finite and strictly between 0 and 1")
+    target_density = float(total_molecule_density)
+    if not np.isfinite(target_density) or target_density <= 0.0:
+        raise ValueError("total_molecule_density must be finite and positive")
+
+    mixture_mean_length = (
+        (1.0 - fraction) * isotropic.mean_length
+        + fraction * nematic.mean_length
+    )
+    aggregate_density = target_density / mixture_mean_length
+    iso_state = chapter5_coexistence_phase_state(
+        isotropic,
+        aggregate_density=aggregate_density,
+    )
+    nem_state = chapter5_coexistence_phase_state(
+        nematic,
+        aggregate_density=aggregate_density,
+    )
+    unshifted = chapter5_in_coexistence_residual(
+        isotropic=iso_state,
+        nematic=nem_state,
+        nematic_fraction=fraction,
+        total_molecule_density=target_density,
+        projection_order=2,
+    )
+    linear_shift = -float(unshifted.chemical_potential_projection.coefficients[1])
+    residual = chapter5_in_coexistence_residual(
+        isotropic=iso_state,
+        nematic=nem_state,
+        nematic_fraction=fraction,
+        total_molecule_density=target_density,
+        nematic_linear_shift=linear_shift,
+        projection_order=2,
+    )
+    projection_norm = float(np.max(np.abs(residual.chemical_potential_projection.coefficients)))
+    converged = (
+        abs(residual.pressure_residual) < 1e-12
+        and abs(residual.global_molecule_residual) < 1e-12
+        and residual.phase_fraction_residual == 0.0
+        and projection_norm < 1e-10
+    )
+    return Chapter5LowOrderCoexistenceRootResult(
+        isotropic=iso_state,
+        nematic=nem_state,
+        residual=residual,
+        aggregate_density=aggregate_density,
+        nematic_linear_shift=linear_shift,
+        converged=converged,
     )
 
 
