@@ -8,6 +8,7 @@ from typing import Optional, Tuple
 import numpy as np
 
 from chromonic.odf import AngularGrid, integrate, legendre_p2, onsager_kernel_matrix
+from chromonic.phase import LengthResidualProjection, project_length_residual
 
 
 @dataclass(frozen=True)
@@ -92,7 +93,9 @@ class Chapter5SinglePhaseFreeEnergyDiagnostic:
     anisotropy_norm: float
     field_residual_norm: float
     scalar_residual: float
+    lengths: np.ndarray
     length_probabilities: np.ndarray
+    internal_log_factors: np.ndarray
 
 
 @dataclass(frozen=True)
@@ -110,6 +113,40 @@ class Chapter5BranchFreeEnergyComparison:
     """Free-energy diagnostic table for a continued Chapter 5 branch."""
 
     entries: Tuple[Chapter5BranchFreeEnergyEntry, ...]
+
+
+@dataclass(frozen=True)
+class Chapter5CoexistencePhaseState:
+    """One phase state for the Chapter 5 I-N coexistence residual scaffold."""
+
+    aggregate_density: float
+    molecule_density: float
+    osmotic_pressure: float
+    lengths: np.ndarray
+    length_probabilities: np.ndarray
+    aggregate_chemical_potentials: np.ndarray
+    stationarity_values: np.ndarray
+    stationarity_constant: float
+    stationarity_residual: float
+    mean_length: float
+    beta_lambda_1: float
+    p2_amplitude: float
+    anisotropy_norm: float
+
+
+@dataclass(frozen=True)
+class Chapter5INCoexistenceResidual:
+    """First explicit residual targets for Chapter 5 I-N coexistence."""
+
+    lengths: np.ndarray
+    chemical_potential_residuals: np.ndarray
+    max_chemical_potential_residual: float
+    pressure_residual: float
+    global_molecule_residual: float
+    phase_fraction_residual: float
+    nematic_fraction: float
+    total_molecule_density: float
+    chemical_potential_projection: LengthResidualProjection
 
 
 def _validate_field(grid: AngularGrid, field: np.ndarray) -> np.ndarray:
@@ -143,6 +180,19 @@ def _conditional_orientation_entropy(
     distributions = boltzmann / z_l[:, None]
     positive = distributions > 0.0
     return (np.where(positive, distributions * np.log(distributions), 0.0)) @ grid.weights
+
+
+def _orientation_log_partition_factors(
+    grid: AngularGrid,
+    field: np.ndarray,
+    d_rho: float,
+    lmax: int,
+) -> np.ndarray:
+    lengths = np.arange(1, lmax + 1, dtype=float)
+    log_weights = np.log(grid.weights)
+    values = -2.0 * d_rho * lengths[:, None] * field[None, :] + log_weights[None, :]
+    offsets = np.max(values, axis=1)
+    return offsets + np.log(np.sum(np.exp(values - offsets[:, None]), axis=1))
 
 
 def evaluate_chapter5_single_phase_residual(
@@ -235,10 +285,17 @@ def diagnose_chapter5_single_phase_free_energy(
     )
     lengths = np.arange(1, lmax + 1, dtype=float)
     probabilities = residual.length_probabilities
+    field = _validate_field(grid, field)
+    log_partition_factors = _orientation_log_partition_factors(
+        grid=grid,
+        field=field,
+        d_rho=float(d_rho),
+        lmax=lmax,
+    )
     aggregate_entropy = float(np.sum(probabilities * np.log(probabilities)))
     orientation_entropies = _conditional_orientation_entropy(
         grid=grid,
-        field=_validate_field(grid, field),
+        field=field,
         d_rho=float(d_rho),
         lmax=lmax,
     )
@@ -262,11 +319,13 @@ def diagnose_chapter5_single_phase_free_energy(
         excluded_volume_term=excluded_volume_term,
         h_excl_squared=residual.h_excl_squared,
         mean_length=float(np.sum(probabilities * lengths)),
-        p2_amplitude=_p2_amplitude(grid, _validate_field(grid, field)),
-        anisotropy_norm=_anisotropy_norm(grid, _validate_field(grid, field)),
+        p2_amplitude=_p2_amplitude(grid, field),
+        anisotropy_norm=_anisotropy_norm(grid, field),
         field_residual_norm=float(np.max(np.abs(residual.field_residual))),
         scalar_residual=residual.scalar_residual,
+        lengths=lengths,
         length_probabilities=probabilities.copy(),
+        internal_log_factors=log_partition_factors + float(d_rho) * residual.h_excl_squared,
     )
 
 
@@ -581,6 +640,94 @@ def compare_chapter5_branch_free_energy(
             )
         )
     return Chapter5BranchFreeEnergyComparison(entries=tuple(entries))
+
+
+def chapter5_coexistence_phase_state(
+    diagnostic: Chapter5SinglePhaseFreeEnergyDiagnostic,
+    aggregate_density: float,
+) -> Chapter5CoexistencePhaseState:
+    """Convert a branch diagnostic into a density-aware coexistence phase state."""
+
+    density = float(aggregate_density)
+    if not np.isfinite(density) or density <= 0.0:
+        raise ValueError("aggregate_density must be finite and positive")
+
+    aggregate_counts = density * diagnostic.length_probabilities
+    chemical_potentials = (
+        np.log(aggregate_counts)
+        + diagnostic.stacking_term
+        - diagnostic.internal_log_factors
+    )
+    stationarity_values = chemical_potentials + diagnostic.beta_lambda_1 * diagnostic.lengths
+    stationarity_constant = float(np.mean(stationarity_values))
+    stationarity_residual = float(np.max(np.abs(stationarity_values - stationarity_constant)))
+
+    return Chapter5CoexistencePhaseState(
+        aggregate_density=density,
+        molecule_density=density * diagnostic.mean_length,
+        osmotic_pressure=density,
+        lengths=diagnostic.lengths.copy(),
+        length_probabilities=diagnostic.length_probabilities.copy(),
+        aggregate_chemical_potentials=chemical_potentials,
+        stationarity_values=stationarity_values,
+        stationarity_constant=stationarity_constant,
+        stationarity_residual=stationarity_residual,
+        mean_length=diagnostic.mean_length,
+        beta_lambda_1=diagnostic.beta_lambda_1,
+        p2_amplitude=diagnostic.p2_amplitude,
+        anisotropy_norm=diagnostic.anisotropy_norm,
+    )
+
+
+def chapter5_in_coexistence_residual(
+    isotropic: Chapter5CoexistencePhaseState,
+    nematic: Chapter5CoexistencePhaseState,
+    nematic_fraction: float,
+    total_molecule_density: float,
+    projection_order: int = 2,
+) -> Chapter5INCoexistenceResidual:
+    """Build the first explicit residual vector for Chapter 5 I-N coexistence."""
+
+    if isotropic.lengths.shape != nematic.lengths.shape or not np.allclose(
+        isotropic.lengths,
+        nematic.lengths,
+    ):
+        raise ValueError("phase states must use the same length grid")
+
+    fraction = float(nematic_fraction)
+    if not np.isfinite(fraction):
+        raise ValueError("nematic_fraction must be finite")
+    target_density = float(total_molecule_density)
+    if not np.isfinite(target_density) or target_density <= 0.0:
+        raise ValueError("total_molecule_density must be finite and positive")
+
+    phase_fraction_residual = max(0.0, -fraction, fraction - 1.0)
+    chemical_potential_residuals = (
+        nematic.aggregate_chemical_potentials
+        - isotropic.aggregate_chemical_potentials
+    )
+    pressure_residual = nematic.osmotic_pressure - isotropic.osmotic_pressure
+    global_molecule_residual = (
+        (1.0 - fraction) * isotropic.molecule_density
+        + fraction * nematic.molecule_density
+        - target_density
+    )
+
+    return Chapter5INCoexistenceResidual(
+        lengths=isotropic.lengths.copy(),
+        chemical_potential_residuals=chemical_potential_residuals,
+        max_chemical_potential_residual=float(np.max(np.abs(chemical_potential_residuals))),
+        pressure_residual=float(pressure_residual),
+        global_molecule_residual=float(global_molecule_residual),
+        phase_fraction_residual=float(phase_fraction_residual),
+        nematic_fraction=fraction,
+        total_molecule_density=target_density,
+        chemical_potential_projection=project_length_residual(
+            isotropic.lengths,
+            chemical_potential_residuals,
+            basis_order=projection_order,
+        ),
+    )
 
 
 def solve_chapter5_single_phase_fixed_point(

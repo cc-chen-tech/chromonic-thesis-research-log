@@ -66,12 +66,17 @@ Current progress:
 - `research_log/2026-07-05-chapter5-branch-free-energy.md` adds a reduced
   single-phase free-energy component diagnostic for matching isotropic and
   nematic branch points.
+- `research_log/2026-07-05-chapter5-coexistence-residual.md` builds the first
+  explicit I-N coexistence residual scaffold with phase density, pressure,
+  global conservation, phase fraction, and low-order chemical-potential
+  projection targets.
 
 Next step:
 
-- Use the branch diagnostics to formulate the I-N coexistence and fractionation
-  residual with explicit phase-density, osmotic-pressure, chemical-potential,
-  global-conservation, and phase-fraction variables.
+- Promote the coexistence scaffold into a small root problem over phase
+  densities, phase fraction, and one branch/control parameter, targeting
+  pressure equality, global conservation, and the constant/linear projection
+  coefficients of the chemical-potential residual.
 
 ## P2. Compute I-N Coexistence and Length Fractionation
 
@@ -98,6 +103,9 @@ First scaffold:
   stationarity residuals for any finite length distribution.
 - Compare isotropic and nematic diagnostics without yet claiming coexistence;
   the nonzero residuals define the target for the later binodal/root solve.
+- For Chapter 5 branch diagnostics, compute a pressure/conservation/fraction
+  aware I-N residual and project the length-resolved chemical-potential
+  mismatch onto low-order length moments.
 
 ## P3. Extend Rigid-Cylinder Mixing Entropy Beyond Aligned Cylinders
 
