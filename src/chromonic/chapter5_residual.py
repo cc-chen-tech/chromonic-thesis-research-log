@@ -297,6 +297,34 @@ class Chapter5PositivePenaltyBranchContinuation:
     low_order_converged: bool
 
 
+@dataclass(frozen=True)
+class Chapter5DensityFractionFamilyPoint:
+    """One point on the density/fraction coexistence family."""
+
+    nematic_fraction: float
+    aggregate_density: float
+    total_molecule_density: float
+    pressure_residual: float
+    phase_fraction_residual: float
+    low_order_converged: bool
+    target_linear_shift: float
+    isotropic_mean_length: float
+    nematic_mean_length: float
+    fractionation_ratio: float
+    max_corrected_chemical_potential_residual: float
+
+
+@dataclass(frozen=True)
+class Chapter5DensityFractionCoexistenceFamily:
+    """Degenerate coexistence family under the reduced ideal-pressure scaffold."""
+
+    points: Tuple[Chapter5DensityFractionFamilyPoint, ...]
+    aggregate_density: float
+    penalty_kind: str
+    shape_parameter: Optional[float]
+    is_degenerate: bool
+
+
 def _validate_field(grid: AngularGrid, field: np.ndarray) -> np.ndarray:
     field = np.asarray(field, dtype=float)
     if field.shape != grid.nodes.shape:
@@ -1340,6 +1368,75 @@ def diagnose_chapter5_positive_penalty_branch_continuation(
         total_molecule_density=target_density,
         nematic_fraction=fraction,
         low_order_converged=all(point.low_order_converged for point in points),
+    )
+
+
+def diagnose_chapter5_density_fraction_coexistence_family(
+    isotropic: Chapter5SinglePhaseFreeEnergyDiagnostic,
+    nematic: Chapter5SinglePhaseFreeEnergyDiagnostic,
+    aggregate_density: float,
+    nematic_fractions: Tuple[float, ...],
+    penalty_kind: str = "linear",
+    shape_parameter: Optional[float] = None,
+    projection_tolerance: float = 1e-10,
+) -> Chapter5DensityFractionCoexistenceFamily:
+    """Trace the density/fraction family left by the current pressure model.
+
+    With the current ideal aggregate-pressure scaffold, pressure equality fixes
+    equal aggregate densities. The phase fraction then changes only the implied
+    total molecular density, so it is a continuum until a density-dependent
+    pressure/free-energy term is added.
+    """
+
+    density = float(aggregate_density)
+    if not np.isfinite(density) or density <= 0.0:
+        raise ValueError("aggregate_density must be finite and positive")
+    if len(nematic_fractions) == 0:
+        raise ValueError("nematic_fractions must not be empty")
+
+    points = []
+    for nematic_fraction in nematic_fractions:
+        fraction = float(nematic_fraction)
+        if not np.isfinite(fraction) or not 0.0 < fraction < 1.0:
+            raise ValueError("nematic_fractions must be finite and strictly between 0 and 1")
+        total_molecule_density = density * (
+            (1.0 - fraction) * isotropic.mean_length
+            + fraction * nematic.mean_length
+        )
+        diagnostic = diagnose_chapter5_positive_penalty_coexistence(
+            isotropic=isotropic,
+            nematic=nematic,
+            total_molecule_density=total_molecule_density,
+            nematic_fraction=fraction,
+            penalty_kind=penalty_kind,
+            shape_parameter=shape_parameter,
+            projection_tolerance=projection_tolerance,
+        )
+        points.append(
+            Chapter5DensityFractionFamilyPoint(
+                nematic_fraction=fraction,
+                aggregate_density=diagnostic.aggregate_density,
+                total_molecule_density=total_molecule_density,
+                pressure_residual=diagnostic.corrected_residual.pressure_residual,
+                phase_fraction_residual=diagnostic.corrected_residual.phase_fraction_residual,
+                low_order_converged=diagnostic.low_order_converged,
+                target_linear_shift=diagnostic.target_linear_shift,
+                isotropic_mean_length=diagnostic.isotropic.mean_length,
+                nematic_mean_length=diagnostic.nematic.mean_length,
+                fractionation_ratio=diagnostic.nematic.mean_length / diagnostic.isotropic.mean_length,
+                max_corrected_chemical_potential_residual=(
+                    diagnostic.max_corrected_chemical_potential_residual
+                ),
+            )
+        )
+
+    total_densities = np.array([point.total_molecule_density for point in points], dtype=float)
+    return Chapter5DensityFractionCoexistenceFamily(
+        points=tuple(points),
+        aggregate_density=density,
+        penalty_kind=penalty_kind,
+        shape_parameter=shape_parameter,
+        is_degenerate=bool(np.ptp(total_densities) > 0.0),
     )
 
 

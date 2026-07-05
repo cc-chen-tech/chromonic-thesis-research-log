@@ -119,13 +119,18 @@ Current progress:
   positive length penalty grows along the branch and the nematic mean length
   stays above the isotropic mean length, while screened and surface-like
   physical-shape residual curvature grows with branch strength.
+- `research_log/2026-07-05-chapter5-density-fraction-family.md` attempts the
+  next density/fraction root step and shows why the current reduced pressure
+  scaffold is underdetermined: with `Pi = aggregate_density`, pressure equality
+  fixes equal aggregate densities, while phase fraction remains a free
+  parameter that only changes the implied total molecular density.
 
 Next step:
 
-- Promote total density and phase fraction from fixed inputs to unknowns in a
-  finite coexistence root, while keeping the positive correction family
-  switchable. This is the next step from branch diagnostics toward a true
-  reduced binodal/fractionation calculation.
+- Add a density-dependent pressure/free-energy term, or a tangent-plane
+  construction, so the density/fraction coexistence family is no longer
+  underdetermined. A true reduced binodal needs a mechanism that selects phase
+  fraction rather than leaving it as a continuum.
 
 ## P2. Compute I-N Coexistence and Length Fractionation
 
@@ -193,6 +198,12 @@ First scaffold:
   mean_length_I`, with the fractionation ratio increasing from about `1.0027`
   to `1.0090`; the next missing root variables are total density and phase
   fraction.
+- Trace the density/fraction coexistence family at fixed aggregate density.
+  Under the current ideal aggregate pressure, phase fraction is not selected:
+  pressure equality and low-order chemical-potential closure hold for a
+  continuum of phase fractions, with total molecular density implied by the
+  lever rule. The next binodal step must add density-dependent pressure or a
+  full tangent construction.
 
 ## P3. Extend Rigid-Cylinder Mixing Entropy Beyond Aligned Cylinders
 
