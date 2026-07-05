@@ -131,11 +131,13 @@ def main() -> None:
     print()
     print(
         "pressure_hook\tisotropic_aggregate_density\tnematic_aggregate_density\t"
-        "pressure_quadratic_coefficient\tpressure_residual\tmax_abs_residual"
+        "pressure_quadratic_coefficient\texcess_free_energy_quadratic_coefficient\t"
+        "pressure_residual\tconstant_residual\tlinear_residual\tmax_abs_residual"
     )
-    for label, coefficient in (
-        ("ideal_split", 0.0),
-        ("nonideal_split", pressure_quadratic_coefficient),
+    for label, pressure_coefficient, excess_coefficient in (
+        ("ideal_split", 0.0, 0.0),
+        ("pressure_only_split", pressure_quadratic_coefficient, 0.0),
+        ("thermo_excess_split", 0.0, pressure_quadratic_coefficient),
     ):
         residual = evaluate_chapter5_low_order_density_fraction_residual(
             isotropic=comparison.entries[0].isotropic,
@@ -145,14 +147,18 @@ def main() -> None:
             nematic_fraction=0.5,
             total_molecule_density=midpoint_total_density,
             nematic_linear_shift=root.nematic_linear_shift,
-            pressure_quadratic_coefficient=coefficient,
+            pressure_quadratic_coefficient=pressure_coefficient,
+            excess_free_energy_quadratic_coefficient=excess_coefficient,
         )
         print(
             f"{label}\t"
             f"{residual.isotropic_aggregate_density:.12g}\t"
             f"{residual.nematic_aggregate_density:.12g}\t"
             f"{residual.pressure_quadratic_coefficient:.12g}\t"
+            f"{residual.excess_free_energy_quadratic_coefficient:.12g}\t"
             f"{residual.pressure_residual:.12g}\t"
+            f"{residual.chemical_potential_constant_residual:.12g}\t"
+            f"{residual.chemical_potential_linear_residual:.12g}\t"
             f"{residual.max_abs_residual:.12g}"
         )
 

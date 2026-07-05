@@ -135,13 +135,21 @@ Current progress:
   vector. It changes pressure residuals for unequal aggregate densities, but it
   does not by itself break the equal-density zero family because no matching
   chemical-potential contribution has been added yet.
+- `research_log/2026-07-05-chapter5-thermodynamic-excess-hook.md` adds the
+  matching chemical-potential contribution from `f_ex(rho) = a rho^2`, verifying
+  `mu_ex = 2 a rho` and `Pi_ex = a rho^2` in the residual vector. This makes
+  the non-ideal hook thermodynamically consistent, but a scalar
+  aggregate-density-only term still cannot select phase fraction on the
+  equal-density family.
 
 Next step:
 
-- Add a thermodynamically consistent non-ideal free-energy term to the same
-  explicit residual vector, contributing to both pressure and chemical
-  potentials. The next check is whether this breaks the equal-density
-  zero-residual family into an isolated reduced binodal root.
+- Add a phase-structured non-ideal term to the same residual vector: it must
+  depend on orientation, length distribution, finite-density excluded-volume
+  content, solvent/counterion environment, or another quantity that differs
+  between isotropic and nematic phases at equal aggregate density. A scalar
+  aggregate-density-only free energy is thermodynamically consistent but still
+  leaves the phase-fraction continuum.
 
 ## P2. Compute I-N Coexistence and Length Fractionation
 
@@ -223,6 +231,10 @@ First scaffold:
   pressure interface but also shows the next required constraint: the same
   non-ideal free-energy term must add matching chemical-potential shifts before
   it can select a unique phase fraction.
+- Add the matching chemical-potential shift for `f_ex(rho)=a rho^2`. This
+  separates pressure-only hacks from thermodynamically consistent terms, but it
+  also proves that scalar aggregate-density-only non-ideality is insufficient
+  to break the equal-density phase-fraction degeneracy.
 
 ## P3. Extend Rigid-Cylinder Mixing Entropy Beyond Aligned Cylinders
 
