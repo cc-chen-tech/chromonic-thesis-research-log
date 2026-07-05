@@ -79,6 +79,71 @@ def test_chapter5_residual_jacobian_matches_p2_gain_near_isotropic_branch():
         assert np.isclose(update_gain_from_residual, branch.p2_gain, rtol=2e-4, atol=2e-4)
 
 
+def test_chapter5_single_phase_residual_excluded_volume_scale_matches_rescaled_d_rho():
+    from chromonic.chapter5_residual import (
+        diagnose_chapter5_single_phase_free_energy,
+        evaluate_chapter5_single_phase_residual,
+    )
+    from chromonic.odf import axisymmetric_grid, legendre_p2
+
+    grid = axisymmetric_grid(num_points=32)
+    d_rho = 0.6
+    scale = 1.35
+    field = 0.2 + 0.03 * legendre_p2(grid.nodes)
+    beta_lambda_1 = -1.1
+
+    scaled = evaluate_chapter5_single_phase_residual(
+        grid=grid,
+        beta=1.0,
+        stacking_energy=1.4,
+        d_rho=d_rho,
+        lmax=6,
+        field=field,
+        beta_lambda_1=beta_lambda_1,
+        excluded_volume_scale=scale,
+    )
+    rescaled_d_rho = evaluate_chapter5_single_phase_residual(
+        grid=grid,
+        beta=1.0,
+        stacking_energy=1.4,
+        d_rho=scale * d_rho,
+        lmax=6,
+        field=field,
+        beta_lambda_1=beta_lambda_1,
+    )
+    scaled_free_energy = diagnose_chapter5_single_phase_free_energy(
+        grid=grid,
+        beta=1.0,
+        stacking_energy=1.4,
+        d_rho=d_rho,
+        lmax=6,
+        field=field,
+        beta_lambda_1=beta_lambda_1,
+        excluded_volume_scale=scale,
+    )
+    rescaled_free_energy = diagnose_chapter5_single_phase_free_energy(
+        grid=grid,
+        beta=1.0,
+        stacking_energy=1.4,
+        d_rho=scale * d_rho,
+        lmax=6,
+        field=field,
+        beta_lambda_1=beta_lambda_1,
+    )
+
+    assert np.allclose(scaled.field_update, rescaled_d_rho.field_update)
+    assert np.allclose(scaled.length_probabilities, rescaled_d_rho.length_probabilities)
+    assert np.isclose(scaled.scalar_residual, rescaled_d_rho.scalar_residual)
+    assert np.isclose(
+        scaled_free_energy.excluded_volume_term,
+        rescaled_free_energy.excluded_volume_term,
+    )
+    assert np.allclose(
+        scaled_free_energy.internal_log_factors,
+        rescaled_free_energy.internal_log_factors,
+    )
+
+
 def test_chapter5_fixed_point_step_matches_below_above_p2_benchmark():
     from chromonic.chapter5_residual import solve_chapter5_single_phase_fixed_point
     from chromonic.linear_stability import (

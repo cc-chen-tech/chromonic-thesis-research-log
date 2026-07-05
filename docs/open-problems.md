@@ -81,13 +81,16 @@ Current progress:
   finite-density Parsons-Lee quadratic length penalty against that target:
   it matches the low-order linear scale but leaves a measurable high-order
   length-curvature residual.
+- `research_log/2026-07-05-chapter5-parsons-lee-scaled-branch.md` wires a
+  Parsons-Lee excluded-volume scale into the Chapter 5 residual/free-energy
+  closure itself and shows that the matched scale changes the branch only
+  weakly, motivating the full density-derivative term.
 
 Next step:
 
-- Replace the projection-matched Parsons-Lee proxy with a true modified
-  Parsons-Lee free-energy contribution inside the Chapter 5 ODF/free-energy
-  calculation, then recheck the low-order scale and high-order length
-  curvature.
+- Derive the full modified Parsons-Lee chemical-potential contribution,
+  including the `G'(phi) d phi / d n_l` density-derivative term, then recheck
+  the low-order scale and high-order length curvature.
 
 ## P2. Compute I-N Coexistence and Length Fractionation
 
@@ -127,6 +130,10 @@ First scaffold:
   low-order length scale; treat the remaining length-curvature residual as the
   next target for a physical free-energy derivative rather than as a solved
   binodal.
+- Wire the corresponding Parsons-Lee scale into the Chapter 5 branch solve;
+  the direct branch perturbation is small at the fitted scale, so the next
+  coexistence task is the true length-resolved finite-density chemical
+  potential rather than another global rescaling.
 
 ## P3. Extend Rigid-Cylinder Mixing Entropy Beyond Aligned Cylinders
 

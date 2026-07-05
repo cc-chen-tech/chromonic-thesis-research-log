@@ -90,6 +90,7 @@ class Chapter5SinglePhaseFreeEnergyDiagnostic:
     """Reduced single-phase free-energy components for a Chapter 5 root."""
 
     d_rho: float
+    excluded_volume_scale: float
     beta_lambda_1: float
     reduced_free_energy: float
     stacking_term: float
@@ -281,12 +282,14 @@ def evaluate_chapter5_single_phase_residual(
     field: np.ndarray,
     beta_lambda_1: float,
     azimuth_points: int = 192,
+    excluded_volume_scale: float = 1.0,
 ) -> Chapter5SinglePhaseResidual:
     """Evaluate the finite Chapter 5 residual for a trial field and lambda."""
 
     beta = float(beta)
     stacking_energy = float(stacking_energy)
     d_rho = float(d_rho)
+    excluded_volume_scale = float(excluded_volume_scale)
     beta_lambda = float(beta_lambda_1)
     if not np.isfinite(beta) or beta <= 0.0:
         raise ValueError("beta must be finite and positive")
@@ -294,6 +297,8 @@ def evaluate_chapter5_single_phase_residual(
         raise ValueError("stacking_energy must be finite")
     if not np.isfinite(d_rho) or d_rho < 0.0:
         raise ValueError("d_rho must be finite and nonnegative")
+    if not np.isfinite(excluded_volume_scale) or excluded_volume_scale < 0.0:
+        raise ValueError("excluded_volume_scale must be finite and nonnegative")
     if not np.isfinite(beta_lambda):
         raise ValueError("beta_lambda_1 must be finite")
     if lmax < 1:
@@ -301,7 +306,8 @@ def evaluate_chapter5_single_phase_residual(
 
     field = _validate_field(grid, field)
     lengths = np.arange(1, lmax + 1, dtype=float)
-    a = 2.0 * d_rho
+    effective_d_rho = d_rho * excluded_volume_scale
+    a = 2.0 * effective_d_rho
     kernel = onsager_kernel_matrix(grid, azimuth_points=azimuth_points)
 
     boltzmann = np.exp(-a * lengths[:, None] * field[None, :])
@@ -320,7 +326,11 @@ def evaluate_chapter5_single_phase_residual(
     length_probabilities = length_partition_factors / partition_sum
     conditional_field_average = (boltzmann * field[None, :]) @ grid.weights / z_l
     h_excl_squared = float(np.sum(length_probabilities * lengths * conditional_field_average))
-    scalar_residual = float(-beta * stacking_energy + d_rho * h_excl_squared + np.log(partition_sum))
+    scalar_residual = float(
+        -beta * stacking_energy
+        + effective_d_rho * h_excl_squared
+        + np.log(partition_sum),
+    )
 
     return Chapter5SinglePhaseResidual(
         field_update=field_update,
@@ -341,6 +351,7 @@ def diagnose_chapter5_single_phase_free_energy(
     field: np.ndarray,
     beta_lambda_1: float,
     azimuth_points: int = 192,
+    excluded_volume_scale: float = 1.0,
 ) -> Chapter5SinglePhaseFreeEnergyDiagnostic:
     """Compute reduced free-energy components for a finite Chapter 5 state.
 
@@ -359,26 +370,29 @@ def diagnose_chapter5_single_phase_free_energy(
         field=field,
         beta_lambda_1=beta_lambda_1,
         azimuth_points=azimuth_points,
+        excluded_volume_scale=excluded_volume_scale,
     )
+    excluded_volume_scale = float(excluded_volume_scale)
+    effective_d_rho = float(d_rho) * excluded_volume_scale
     lengths = np.arange(1, lmax + 1, dtype=float)
     probabilities = residual.length_probabilities
     field = _validate_field(grid, field)
     log_partition_factors = _orientation_log_partition_factors(
         grid=grid,
         field=field,
-        d_rho=float(d_rho),
+        d_rho=effective_d_rho,
         lmax=lmax,
     )
     aggregate_entropy = float(np.sum(probabilities * np.log(probabilities)))
     orientation_entropies = _conditional_orientation_entropy(
         grid=grid,
         field=field,
-        d_rho=float(d_rho),
+        d_rho=effective_d_rho,
         lmax=lmax,
     )
     orientational_entropy = float(np.sum(probabilities * orientation_entropies))
     stacking_term = float(beta * stacking_energy)
-    excluded_volume_term = float(-d_rho * residual.h_excl_squared)
+    excluded_volume_term = float(-effective_d_rho * residual.h_excl_squared)
     reduced_free_energy = (
         stacking_term
         + aggregate_entropy
@@ -388,6 +402,7 @@ def diagnose_chapter5_single_phase_free_energy(
 
     return Chapter5SinglePhaseFreeEnergyDiagnostic(
         d_rho=float(d_rho),
+        excluded_volume_scale=excluded_volume_scale,
         beta_lambda_1=float(beta_lambda_1),
         reduced_free_energy=float(reduced_free_energy),
         stacking_term=stacking_term,
@@ -402,7 +417,7 @@ def diagnose_chapter5_single_phase_free_energy(
         scalar_residual=residual.scalar_residual,
         lengths=lengths,
         length_probabilities=probabilities.copy(),
-        internal_log_factors=log_partition_factors + float(d_rho) * residual.h_excl_squared,
+        internal_log_factors=log_partition_factors + effective_d_rho * residual.h_excl_squared,
     )
 
 
@@ -415,6 +430,7 @@ def _chapter5_root_vector(
     field: np.ndarray,
     beta_lambda_1: float,
     azimuth_points: int,
+    excluded_volume_scale: float,
 ) -> Tuple[np.ndarray, Chapter5SinglePhaseResidual]:
     residual = evaluate_chapter5_single_phase_residual(
         grid=grid,
@@ -425,6 +441,7 @@ def _chapter5_root_vector(
         field=field,
         beta_lambda_1=beta_lambda_1,
         azimuth_points=azimuth_points,
+        excluded_volume_scale=excluded_volume_scale,
     )
     return np.concatenate([residual.field_residual, [residual.scalar_residual]]), residual
 
@@ -438,6 +455,7 @@ def solve_beta_lambda_for_chapter5_field(
     field: np.ndarray,
     azimuth_points: int = 192,
     tolerance: float = 1e-12,
+    excluded_volume_scale: float = 1.0,
 ) -> float:
     """Solve the scalar Chapter 5 residual for beta lambda_1 at fixed field."""
 
@@ -455,6 +473,7 @@ def solve_beta_lambda_for_chapter5_field(
             field=field,
             beta_lambda_1=beta_lambda,
             azimuth_points=azimuth_points,
+            excluded_volume_scale=excluded_volume_scale,
         ).scalar_residual
 
     lo = -1.0
@@ -488,6 +507,7 @@ def solve_chapter5_single_phase_root(
     tolerance: float = 1e-8,
     jacobian_step: float = 1e-6,
     azimuth_points: int = 192,
+    excluded_volume_scale: float = 1.0,
 ) -> Chapter5SinglePhaseRootResult:
     """Solve the finite Chapter 5 single-phase residual with damped Newton steps."""
 
@@ -511,6 +531,7 @@ def solve_chapter5_single_phase_root(
             field=field,
             azimuth_points=azimuth_points,
             tolerance=min(tol, 1e-12),
+            excluded_volume_scale=excluded_volume_scale,
         )
     else:
         beta_lambda = float(initial_beta_lambda_1)
@@ -532,6 +553,7 @@ def solve_chapter5_single_phase_root(
             field=field,
             beta_lambda_1=beta_lambda,
             azimuth_points=azimuth_points,
+            excluded_volume_scale=excluded_volume_scale,
         )
         field_residual_norm = float(np.max(np.abs(residual.field_residual)))
         residual_norm = max(field_residual_norm, abs(residual.scalar_residual))
@@ -556,6 +578,7 @@ def solve_chapter5_single_phase_root(
                 field=perturbed[:-1],
                 beta_lambda_1=perturbed[-1],
                 azimuth_points=azimuth_points,
+                excluded_volume_scale=excluded_volume_scale,
             )
             jacobian[:, column] = (perturbed_vector - root_vector) / step
 
@@ -578,6 +601,7 @@ def solve_chapter5_single_phase_root(
                     field=candidate[:-1],
                     beta_lambda_1=candidate[-1],
                     azimuth_points=azimuth_points,
+                    excluded_volume_scale=excluded_volume_scale,
                 )
                 candidate_norm = max(
                     float(np.max(np.abs(candidate_residual.field_residual))),
@@ -619,6 +643,7 @@ def solve_chapter5_single_phase_branch(
     tolerance: float = 1e-8,
     jacobian_step: float = 1e-6,
     azimuth_points: int = 192,
+    excluded_volume_scale: float = 1.0,
 ) -> Chapter5BranchContinuationResult:
     """Continue single-phase Chapter 5 roots over prescribed d_rho values."""
 
@@ -641,6 +666,7 @@ def solve_chapter5_single_phase_branch(
             tolerance=tolerance,
             jacobian_step=jacobian_step,
             azimuth_points=azimuth_points,
+            excluded_volume_scale=excluded_volume_scale,
         )
         residual_norm = root.residual_norm_history[-1]
         scalar_residual = root.scalar_residual_history[-1]
@@ -675,6 +701,7 @@ def compare_chapter5_branch_free_energy(
     lmax: int,
     branch: Chapter5BranchContinuationResult,
     azimuth_points: int = 192,
+    excluded_volume_scale: float = 1.0,
 ) -> Chapter5BranchFreeEnergyComparison:
     """Compare isotropic and continued nematic branch diagnostics."""
 
@@ -685,7 +712,7 @@ def compare_chapter5_branch_free_energy(
         isotropic_branch = diagnose_chapter5_p2_isotropic_branch(
             beta=beta,
             stacking_energy=stacking_energy,
-            d_rho=point.d_rho,
+            d_rho=point.d_rho * float(excluded_volume_scale),
             lmax=lmax,
         )
         isotropic = diagnose_chapter5_single_phase_free_energy(
@@ -697,6 +724,7 @@ def compare_chapter5_branch_free_energy(
             field=np.full_like(grid.nodes, isotropic_branch.isotropic_field),
             beta_lambda_1=isotropic_branch.beta_lambda_1,
             azimuth_points=azimuth_points,
+            excluded_volume_scale=excluded_volume_scale,
         )
         nematic = diagnose_chapter5_single_phase_free_energy(
             grid=grid,
@@ -707,6 +735,7 @@ def compare_chapter5_branch_free_energy(
             field=point.field,
             beta_lambda_1=point.beta_lambda_1,
             azimuth_points=azimuth_points,
+            excluded_volume_scale=excluded_volume_scale,
         )
         entries.append(
             Chapter5BranchFreeEnergyEntry(
@@ -1016,6 +1045,7 @@ def solve_chapter5_single_phase_fixed_point(
     max_iterations: int = 100,
     tolerance: float = 1e-8,
     azimuth_points: int = 192,
+    excluded_volume_scale: float = 1.0,
 ) -> Chapter5SinglePhaseFixedPointResult:
     """Run a damped fixed-point iteration for the Chapter 5 single-phase closure."""
 
@@ -1045,6 +1075,7 @@ def solve_chapter5_single_phase_fixed_point(
             field=field,
             azimuth_points=azimuth_points,
             tolerance=tol,
+            excluded_volume_scale=excluded_volume_scale,
         )
         residual = evaluate_chapter5_single_phase_residual(
             grid=grid,
@@ -1055,6 +1086,7 @@ def solve_chapter5_single_phase_fixed_point(
             field=field,
             beta_lambda_1=beta_lambda,
             azimuth_points=azimuth_points,
+            excluded_volume_scale=excluded_volume_scale,
         )
         residual_norm = float(np.max(np.abs(residual.field_residual)))
         residual_norm_history.append(residual_norm)
