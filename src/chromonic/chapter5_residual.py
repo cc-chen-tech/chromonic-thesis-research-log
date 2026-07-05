@@ -7,6 +7,15 @@ from typing import Optional, Tuple
 
 import numpy as np
 
+from chromonic.aggregate_corrections import (
+    AffineLengthProjection,
+    affine_length_projection,
+)
+from chromonic.finite_density import (
+    packing_fraction_for_parsons_lee_excess_scale,
+    parsons_lee_quadratic_log_factors,
+    parsons_lee_scale,
+)
 from chromonic.odf import AngularGrid, integrate, legendre_p2, onsager_kernel_matrix
 from chromonic.phase import LengthResidualProjection, project_length_residual
 
@@ -182,6 +191,39 @@ class Chapter5PhysicalCoexistenceRootResult:
     aggregate_density: float
     correction: Chapter5NematicLengthPenaltyCorrection
     converged: bool
+
+
+@dataclass(frozen=True)
+class Chapter5ParsonsLeeLengthPenaltyCorrection:
+    """Finite-density quadratic length penalty matched to a low-order target."""
+
+    kind: str
+    packing_fraction: float
+    excess_scale: float
+    parsons_lee_scale: float
+    strength: float
+    length_scale: float
+    lengths: np.ndarray
+    raw_chemical_potential_shifts: np.ndarray
+    gauge_adjusted_chemical_potential_shifts: np.ndarray
+    raw_affine_projection: AffineLengthProjection
+    gauge_adjusted_affine_projection: AffineLengthProjection
+
+
+@dataclass(frozen=True)
+class Chapter5ParsonsLeeLengthPenaltyDiagnostic:
+    """Chapter 5 coexistence diagnostic for a Parsons-Lee length correction."""
+
+    isotropic: Chapter5CoexistencePhaseState
+    nematic: Chapter5CoexistencePhaseState
+    uncorrected_residual: Chapter5INCoexistenceResidual
+    corrected_chemical_potential_residuals: np.ndarray
+    corrected_projection: LengthResidualProjection
+    max_corrected_chemical_potential_residual: float
+    aggregate_density: float
+    target_linear_shift: float
+    correction: Chapter5ParsonsLeeLengthPenaltyCorrection
+    low_order_converged: bool
 
 
 def _validate_field(grid: AngularGrid, field: np.ndarray) -> np.ndarray:
@@ -859,6 +901,107 @@ def solve_chapter5_nematic_length_penalty_coexistence_root(
         aggregate_density=root.aggregate_density,
         correction=correction,
         converged=root.converged,
+    )
+
+
+def diagnose_chapter5_parsons_lee_length_penalty_coexistence(
+    isotropic: Chapter5SinglePhaseFreeEnergyDiagnostic,
+    nematic: Chapter5SinglePhaseFreeEnergyDiagnostic,
+    total_molecule_density: float,
+    nematic_fraction: float = 0.5,
+    strength: float = 1.0,
+    length_scale: float = 1.0,
+) -> Chapter5ParsonsLeeLengthPenaltyDiagnostic:
+    """Match a Parsons-Lee finite-density length penalty to Chapter 5 targets.
+
+    The diagnostic fits the affine linear component of the quadratic
+    Parsons-Lee proxy to the named nematic length-penalty target. Its remaining
+    non-affine residual is intentionally preserved as a higher-moment test; this
+    is not a full physical binodal solve.
+    """
+
+    strength = float(strength)
+    length_scale = float(length_scale)
+    if not np.isfinite(strength) or strength <= 0.0:
+        raise ValueError("strength must be finite and positive")
+    if not np.isfinite(length_scale) or length_scale <= 0.0:
+        raise ValueError("length_scale must be finite and positive")
+
+    target_root = solve_chapter5_low_order_coexistence_root(
+        isotropic=isotropic,
+        nematic=nematic,
+        total_molecule_density=total_molecule_density,
+        nematic_fraction=nematic_fraction,
+    )
+    target_shift = float(target_root.nematic_linear_shift)
+    if target_shift < 0.0:
+        raise ValueError("Parsons-Lee length penalty requires a nonnegative target shift")
+
+    lengths = target_root.residual.lengths
+    unit_shape = (lengths / length_scale) ** 2
+    unit_projection = affine_length_projection(lengths, unit_shape)
+    linear_response = strength * unit_projection.coefficients[1]
+    if linear_response <= 0.0:
+        raise ValueError("Parsons-Lee length penalty has zero linear response")
+
+    excess_scale = target_shift / linear_response
+    packing_fraction = packing_fraction_for_parsons_lee_excess_scale(excess_scale)
+    raw_shifts = parsons_lee_quadratic_log_factors(
+        lengths,
+        packing_fraction=packing_fraction,
+        strength=strength,
+        length_scale=length_scale,
+    )
+    raw_projection = affine_length_projection(lengths, raw_shifts)
+    gauge_adjusted_shifts = raw_shifts - raw_projection.coefficients[0]
+    gauge_adjusted_projection = affine_length_projection(lengths, gauge_adjusted_shifts)
+
+    uncorrected = chapter5_in_coexistence_residual(
+        isotropic=target_root.isotropic,
+        nematic=target_root.nematic,
+        nematic_fraction=nematic_fraction,
+        total_molecule_density=total_molecule_density,
+        projection_order=2,
+    )
+    corrected_residuals = uncorrected.chemical_potential_residuals + gauge_adjusted_shifts
+    corrected_projection = project_length_residual(
+        lengths,
+        corrected_residuals,
+        basis_order=2,
+    )
+    low_order_converged = (
+        abs(uncorrected.pressure_residual) < 1e-12
+        and abs(uncorrected.global_molecule_residual) < 1e-12
+        and uncorrected.phase_fraction_residual == 0.0
+        and np.max(np.abs(corrected_projection.coefficients)) < 1e-10
+    )
+
+    correction = Chapter5ParsonsLeeLengthPenaltyCorrection(
+        kind="parsons_lee_length_penalty",
+        packing_fraction=packing_fraction,
+        excess_scale=excess_scale,
+        parsons_lee_scale=parsons_lee_scale(packing_fraction),
+        strength=strength,
+        length_scale=length_scale,
+        lengths=lengths.copy(),
+        raw_chemical_potential_shifts=raw_shifts,
+        gauge_adjusted_chemical_potential_shifts=gauge_adjusted_shifts,
+        raw_affine_projection=raw_projection,
+        gauge_adjusted_affine_projection=gauge_adjusted_projection,
+    )
+    return Chapter5ParsonsLeeLengthPenaltyDiagnostic(
+        isotropic=target_root.isotropic,
+        nematic=target_root.nematic,
+        uncorrected_residual=uncorrected,
+        corrected_chemical_potential_residuals=corrected_residuals,
+        corrected_projection=corrected_projection,
+        max_corrected_chemical_potential_residual=float(
+            np.max(np.abs(corrected_residuals)),
+        ),
+        aggregate_density=target_root.aggregate_density,
+        target_linear_shift=target_shift,
+        correction=correction,
+        low_order_converged=low_order_converged,
     )
 
 

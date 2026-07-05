@@ -503,3 +503,70 @@ def test_chapter5_nematic_length_penalty_root_replaces_raw_linear_shift_with_phy
         result.correction.strength * result.residual.lengths,
     )
     assert np.max(np.abs(result.residual.chemical_potential_projection.coefficients)) < 1e-10
+
+
+def test_chapter5_parsons_lee_length_penalty_matches_named_scale_and_reports_curvature():
+    from chromonic.chapter5_residual import (
+        compare_chapter5_branch_free_energy,
+        diagnose_chapter5_parsons_lee_length_penalty_coexistence,
+        solve_chapter5_nematic_length_penalty_coexistence_root,
+        solve_chapter5_single_phase_branch,
+    )
+    from chromonic.linear_stability import (
+        diagnose_chapter5_p2_isotropic_branch,
+        solve_chapter5_critical_p2_d_rho,
+    )
+    from chromonic.odf import axisymmetric_grid, legendre_p2
+
+    grid = axisymmetric_grid(num_points=24)
+    critical = solve_chapter5_critical_p2_d_rho(beta=1.0, stacking_energy=1.4, lmax=12)
+    d_rho = 1.2 * critical.d_rho
+    first_branch = diagnose_chapter5_p2_isotropic_branch(
+        beta=1.0,
+        stacking_energy=1.4,
+        d_rho=d_rho,
+        lmax=12,
+    )
+    continuation = solve_chapter5_single_phase_branch(
+        grid=grid,
+        beta=1.0,
+        stacking_energy=1.4,
+        d_rho_values=(d_rho,),
+        lmax=12,
+        initial_field=first_branch.isotropic_field + 0.04 * legendre_p2(grid.nodes),
+        initial_beta_lambda_1=first_branch.beta_lambda_1,
+        max_root_iterations=16,
+        tolerance=5e-9,
+        azimuth_points=128,
+    )
+    comparison = compare_chapter5_branch_free_energy(
+        grid=grid,
+        beta=1.0,
+        stacking_energy=1.4,
+        lmax=12,
+        branch=continuation,
+        azimuth_points=128,
+    )
+    named = solve_chapter5_nematic_length_penalty_coexistence_root(
+        isotropic=comparison.entries[0].isotropic,
+        nematic=comparison.entries[0].nematic,
+        total_molecule_density=2.13755890267,
+    )
+
+    result = diagnose_chapter5_parsons_lee_length_penalty_coexistence(
+        isotropic=comparison.entries[0].isotropic,
+        nematic=comparison.entries[0].nematic,
+        total_molecule_density=2.13755890267,
+    )
+
+    assert result.low_order_converged
+    assert result.correction.kind == "parsons_lee_length_penalty"
+    assert 0.0 < result.correction.packing_fraction < 1.0
+    assert np.isclose(result.target_linear_shift, named.correction.strength)
+    assert np.isclose(
+        result.correction.raw_affine_projection.coefficients[1],
+        named.correction.strength,
+    )
+    assert abs(result.corrected_projection.coefficients[0]) < 1e-10
+    assert abs(result.corrected_projection.coefficients[1]) < 1e-10
+    assert result.max_corrected_chemical_potential_residual > 1e-4

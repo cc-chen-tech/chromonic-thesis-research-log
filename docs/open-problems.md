@@ -77,13 +77,17 @@ Current progress:
   shift interface with a named `nematic_length_penalty` correction object,
   recording the required length-proportional scale while keeping the surrogate
   boundary explicit.
+- `research_log/2026-07-05-chapter5-parsons-lee-length-penalty.md` tests a
+  finite-density Parsons-Lee quadratic length penalty against that target:
+  it matches the low-order linear scale but leaves a measurable high-order
+  length-curvature residual.
 
 Next step:
 
-- Test specific physical correction families against the required
-  length-penalty scale and aggregate-length distortion, starting with
-  solvent/counterion/crowding, Maier-Saupe-like attraction, or finite-density
-  excluded-volume corrections.
+- Replace the projection-matched Parsons-Lee proxy with a true modified
+  Parsons-Lee free-energy contribution inside the Chapter 5 ODF/free-energy
+  calculation, then recheck the low-order scale and high-order length
+  curvature.
 
 ## P2. Compute I-N Coexistence and Length Fractionation
 
@@ -119,6 +123,10 @@ First scaffold:
 - Replace the raw linear shift with a named nematic length-penalty correction;
   this improves the model interface but still requires physical calibration
   before it can be interpreted as a real coexistence mechanism.
+- Match a Parsons-Lee finite-density quadratic correction to the required
+  low-order length scale; treat the remaining length-curvature residual as the
+  next target for a physical free-energy derivative rather than as a solved
+  binodal.
 
 ## P3. Extend Rigid-Cylinder Mixing Entropy Beyond Aligned Cylinders
 
