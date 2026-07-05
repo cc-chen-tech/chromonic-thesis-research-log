@@ -102,12 +102,19 @@ Current progress:
   length and shows that larger screening lengths reduce high-order curvature
   while preserving the positive low-order target, approaching the linear
   length-penalty surrogate.
+- `research_log/2026-07-05-chapter5-positive-penalty-family-comparison.md`
+  compares linear, screened, and surface-like positive nematic penalties on
+  the same coexistence target. The linear penalty is the exact numerical
+  closure baseline; the best tested physical-shape candidate is the large
+  screening-length family, while surface-like sublinear powers leave larger
+  curvature residuals.
 
 Next step:
 
-- Compare linear, screened, and surface-like positive penalty families on the
-  same Chapter 5 coexistence target, separating numerical closure quality from
-  physical calibration assumptions.
+- Make the selected positive correction switchable inside the Chapter 5
+  coexistence root and continue from one branch point toward a reduced
+  binodal/fractionation calculation. Keep the exact linear correction labeled
+  as a numerical surrogate unless a physical mechanism derives or calibrates it.
 
 ## P2. Compute I-N Coexistence and Length Fractionation
 
@@ -163,6 +170,10 @@ First scaffold:
 - Scan the screened penalty length scale; large screening lengths reduce
   curvature below the Parsons-Lee quadratic diagnostic but approach the
   original linear surrogate, so physical calibration remains open.
+- Compare positive correction families directly; the exact linear penalty
+  closes the current finite low-order residual, while screened and surface-like
+  shapes quantify how far plausible finite-length mechanisms are from that
+  target.
 
 ## P3. Extend Rigid-Cylinder Mixing Entropy Beyond Aligned Cylinders
 

@@ -84,10 +84,39 @@ def test_screened_nematic_penalty_scan_selects_lowest_curvature_candidate():
     )
 
 
+def test_positive_nematic_penalty_family_scan_compares_linear_screened_and_surface_shapes():
+    from chromonic.crowding import scan_positive_nematic_penalty_families
+
+    lengths = np.arange(1, 13, dtype=float)
+    target_linear_shift = 0.000661668225711
+
+    scan = scan_positive_nematic_penalty_families(
+        lengths=lengths,
+        target_linear_shift=target_linear_shift,
+        screening_lengths=np.array([4.0, 64.0], dtype=float),
+        surface_exponents=np.array([0.5, 0.75], dtype=float),
+    )
+    candidates_by_kind = {candidate.fit.kind: candidate for candidate in scan.candidates}
+
+    assert scan.best.fit.kind == "linear_nematic_penalty"
+    assert scan.best.curvature_residual < 1e-12
+    assert {"linear_nematic_penalty", "screened_nematic_penalty", "surface_nematic_penalty"} <= set(
+        candidates_by_kind
+    )
+    for candidate in scan.candidates:
+        assert candidate.fit.amplitude > 0.0
+        assert np.all(candidate.fit.raw_chemical_potential_shifts > 0.0)
+        assert np.isclose(
+            candidate.fit.gauge_adjusted_affine_projection.coefficients[1],
+            target_linear_shift,
+        )
+
+
 def test_flory_huggins_chi_diagnostic_rejects_invalid_inputs():
     from chromonic.crowding import (
         diagnose_flory_huggins_chi,
         flory_huggins_chi_critical,
+        scan_positive_nematic_penalty_families,
         scan_screened_nematic_penalty_curvature,
     )
 
@@ -100,4 +129,11 @@ def test_flory_huggins_chi_diagnostic_rejects_invalid_inputs():
             lengths=np.arange(1, 4, dtype=float),
             target_linear_shift=0.1,
             screening_lengths=np.array([], dtype=float),
+        )
+    with pytest.raises(ValueError, match="surface_exponents"):
+        scan_positive_nematic_penalty_families(
+            lengths=np.arange(1, 4, dtype=float),
+            target_linear_shift=0.1,
+            screening_lengths=np.array([4.0], dtype=float),
+            surface_exponents=np.array([1.0], dtype=float),
         )
