@@ -236,3 +236,82 @@ def test_chapter5_branch_continuation_tracks_above_critical_nonconstant_roots():
     anisotropy_values = [point.anisotropy_norm for point in continuation.points]
     assert all(later > earlier for earlier, later in zip(p2_values, p2_values[1:]))
     assert all(later > earlier for earlier, later in zip(anisotropy_values, anisotropy_values[1:]))
+
+
+def test_chapter5_single_phase_free_energy_diagnostic_compares_isotropic_and_nematic_branches():
+    from chromonic.chapter5_residual import (
+        compare_chapter5_branch_free_energy,
+        diagnose_chapter5_single_phase_free_energy,
+        solve_chapter5_single_phase_branch,
+    )
+    from chromonic.linear_stability import diagnose_chapter5_p2_isotropic_branch, solve_chapter5_critical_p2_d_rho
+    from chromonic.odf import axisymmetric_grid, legendre_p2
+
+    grid = axisymmetric_grid(num_points=24)
+    critical = solve_chapter5_critical_p2_d_rho(beta=1.0, stacking_energy=1.4, lmax=12)
+    d_rho_values = tuple(factor * critical.d_rho for factor in (1.2, 1.3))
+    first_branch = diagnose_chapter5_p2_isotropic_branch(
+        beta=1.0,
+        stacking_energy=1.4,
+        d_rho=d_rho_values[0],
+        lmax=12,
+    )
+    continuation = solve_chapter5_single_phase_branch(
+        grid=grid,
+        beta=1.0,
+        stacking_energy=1.4,
+        d_rho_values=d_rho_values,
+        lmax=12,
+        initial_field=first_branch.isotropic_field + 0.04 * legendre_p2(grid.nodes),
+        initial_beta_lambda_1=first_branch.beta_lambda_1,
+        max_root_iterations=16,
+        tolerance=5e-9,
+        azimuth_points=128,
+    )
+
+    isotropic = diagnose_chapter5_p2_isotropic_branch(
+        beta=1.0,
+        stacking_energy=1.4,
+        d_rho=d_rho_values[0],
+        lmax=12,
+    )
+    isotropic_diagnostic = diagnose_chapter5_single_phase_free_energy(
+        grid=grid,
+        beta=1.0,
+        stacking_energy=1.4,
+        d_rho=d_rho_values[0],
+        lmax=12,
+        field=np.full_like(grid.nodes, isotropic.isotropic_field),
+        beta_lambda_1=isotropic.beta_lambda_1,
+        azimuth_points=128,
+    )
+    nematic_diagnostic = diagnose_chapter5_single_phase_free_energy(
+        grid=grid,
+        beta=1.0,
+        stacking_energy=1.4,
+        d_rho=d_rho_values[0],
+        lmax=12,
+        field=continuation.points[0].field,
+        beta_lambda_1=continuation.points[0].beta_lambda_1,
+        azimuth_points=128,
+    )
+
+    assert np.isclose(np.sum(isotropic_diagnostic.length_probabilities), 1.0)
+    assert np.isclose(isotropic_diagnostic.mean_length, isotropic.mean_length)
+    assert abs(isotropic_diagnostic.orientational_entropy) < 1e-10
+    assert nematic_diagnostic.orientational_entropy > isotropic_diagnostic.orientational_entropy
+    assert nematic_diagnostic.p2_amplitude > 0.02
+    assert np.isfinite(nematic_diagnostic.reduced_free_energy)
+
+    comparison = compare_chapter5_branch_free_energy(
+        grid=grid,
+        beta=1.0,
+        stacking_energy=1.4,
+        lmax=12,
+        branch=continuation,
+        azimuth_points=128,
+    )
+
+    assert len(comparison.entries) == 2
+    assert all(np.isfinite(entry.free_energy_difference) for entry in comparison.entries)
+    assert comparison.entries[0].nematic.p2_amplitude > comparison.entries[0].isotropic.p2_amplitude

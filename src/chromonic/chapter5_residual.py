@@ -75,6 +75,43 @@ class Chapter5BranchContinuationResult:
     converged: bool
 
 
+@dataclass(frozen=True)
+class Chapter5SinglePhaseFreeEnergyDiagnostic:
+    """Reduced single-phase free-energy components for a Chapter 5 root."""
+
+    d_rho: float
+    beta_lambda_1: float
+    reduced_free_energy: float
+    stacking_term: float
+    aggregate_entropy: float
+    orientational_entropy: float
+    excluded_volume_term: float
+    h_excl_squared: float
+    mean_length: float
+    p2_amplitude: float
+    anisotropy_norm: float
+    field_residual_norm: float
+    scalar_residual: float
+    length_probabilities: np.ndarray
+
+
+@dataclass(frozen=True)
+class Chapter5BranchFreeEnergyEntry:
+    """Isotropic/nematic free-energy diagnostic pair at one d_rho value."""
+
+    d_rho: float
+    isotropic: Chapter5SinglePhaseFreeEnergyDiagnostic
+    nematic: Chapter5SinglePhaseFreeEnergyDiagnostic
+    free_energy_difference: float
+
+
+@dataclass(frozen=True)
+class Chapter5BranchFreeEnergyComparison:
+    """Free-energy diagnostic table for a continued Chapter 5 branch."""
+
+    entries: Tuple[Chapter5BranchFreeEnergyEntry, ...]
+
+
 def _validate_field(grid: AngularGrid, field: np.ndarray) -> np.ndarray:
     field = np.asarray(field, dtype=float)
     if field.shape != grid.nodes.shape:
@@ -92,6 +129,20 @@ def _p2_amplitude(grid: AngularGrid, field: np.ndarray) -> float:
 def _anisotropy_norm(grid: AngularGrid, field: np.ndarray) -> float:
     mean_field = integrate(grid, field)
     return float(np.max(np.abs(field - mean_field)))
+
+
+def _conditional_orientation_entropy(
+    grid: AngularGrid,
+    field: np.ndarray,
+    d_rho: float,
+    lmax: int,
+) -> np.ndarray:
+    lengths = np.arange(1, lmax + 1, dtype=float)
+    boltzmann = np.exp(-2.0 * d_rho * lengths[:, None] * field[None, :])
+    z_l = boltzmann @ grid.weights
+    distributions = boltzmann / z_l[:, None]
+    positive = distributions > 0.0
+    return (np.where(positive, distributions * np.log(distributions), 0.0)) @ grid.weights
 
 
 def evaluate_chapter5_single_phase_residual(
@@ -151,6 +202,71 @@ def evaluate_chapter5_single_phase_residual(
         length_partition_factors=length_partition_factors,
         length_probabilities=length_probabilities,
         h_excl_squared=h_excl_squared,
+    )
+
+
+def diagnose_chapter5_single_phase_free_energy(
+    grid: AngularGrid,
+    beta: float,
+    stacking_energy: float,
+    d_rho: float,
+    lmax: int,
+    field: np.ndarray,
+    beta_lambda_1: float,
+    azimuth_points: int = 192,
+) -> Chapter5SinglePhaseFreeEnergyDiagnostic:
+    """Compute reduced free-energy components for a finite Chapter 5 state.
+
+    The diagnostic uses the same normalized length probabilities and
+    orientation Boltzmann factors as the residual evaluator. The excluded-volume
+    sign follows the common `exp(+ d rho H_excl^2)` factor in the thesis
+    length law. This is a branch diagnostic, not yet a coexistence criterion.
+    """
+
+    residual = evaluate_chapter5_single_phase_residual(
+        grid=grid,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        d_rho=d_rho,
+        lmax=lmax,
+        field=field,
+        beta_lambda_1=beta_lambda_1,
+        azimuth_points=azimuth_points,
+    )
+    lengths = np.arange(1, lmax + 1, dtype=float)
+    probabilities = residual.length_probabilities
+    aggregate_entropy = float(np.sum(probabilities * np.log(probabilities)))
+    orientation_entropies = _conditional_orientation_entropy(
+        grid=grid,
+        field=_validate_field(grid, field),
+        d_rho=float(d_rho),
+        lmax=lmax,
+    )
+    orientational_entropy = float(np.sum(probabilities * orientation_entropies))
+    stacking_term = float(beta * stacking_energy)
+    excluded_volume_term = float(-d_rho * residual.h_excl_squared)
+    reduced_free_energy = (
+        stacking_term
+        + aggregate_entropy
+        + orientational_entropy
+        + excluded_volume_term
+    )
+
+    return Chapter5SinglePhaseFreeEnergyDiagnostic(
+        d_rho=float(d_rho),
+        beta_lambda_1=float(beta_lambda_1),
+        reduced_free_energy=float(reduced_free_energy),
+        stacking_term=stacking_term,
+        aggregate_entropy=aggregate_entropy,
+        orientational_entropy=orientational_entropy,
+        excluded_volume_term=excluded_volume_term,
+        h_excl_squared=residual.h_excl_squared,
+        mean_length=float(np.sum(probabilities * lengths)),
+        p2_amplitude=_p2_amplitude(grid, _validate_field(grid, field)),
+        anisotropy_norm=_anisotropy_norm(grid, _validate_field(grid, field)),
+        field_residual_norm=float(np.max(np.abs(residual.field_residual))),
+        scalar_residual=residual.scalar_residual,
+        length_probabilities=probabilities.copy(),
     )
 
 
@@ -414,6 +530,57 @@ def solve_chapter5_single_phase_branch(
         points=tuple(points),
         converged=len(points) == len(d_rho_values) and all(point.converged for point in points),
     )
+
+
+def compare_chapter5_branch_free_energy(
+    grid: AngularGrid,
+    beta: float,
+    stacking_energy: float,
+    lmax: int,
+    branch: Chapter5BranchContinuationResult,
+    azimuth_points: int = 192,
+) -> Chapter5BranchFreeEnergyComparison:
+    """Compare isotropic and continued nematic branch diagnostics."""
+
+    from chromonic.linear_stability import diagnose_chapter5_p2_isotropic_branch
+
+    entries = []
+    for point in branch.points:
+        isotropic_branch = diagnose_chapter5_p2_isotropic_branch(
+            beta=beta,
+            stacking_energy=stacking_energy,
+            d_rho=point.d_rho,
+            lmax=lmax,
+        )
+        isotropic = diagnose_chapter5_single_phase_free_energy(
+            grid=grid,
+            beta=beta,
+            stacking_energy=stacking_energy,
+            d_rho=point.d_rho,
+            lmax=lmax,
+            field=np.full_like(grid.nodes, isotropic_branch.isotropic_field),
+            beta_lambda_1=isotropic_branch.beta_lambda_1,
+            azimuth_points=azimuth_points,
+        )
+        nematic = diagnose_chapter5_single_phase_free_energy(
+            grid=grid,
+            beta=beta,
+            stacking_energy=stacking_energy,
+            d_rho=point.d_rho,
+            lmax=lmax,
+            field=point.field,
+            beta_lambda_1=point.beta_lambda_1,
+            azimuth_points=azimuth_points,
+        )
+        entries.append(
+            Chapter5BranchFreeEnergyEntry(
+                d_rho=point.d_rho,
+                isotropic=isotropic,
+                nematic=nematic,
+                free_energy_difference=nematic.reduced_free_energy - isotropic.reduced_free_energy,
+            )
+        )
+    return Chapter5BranchFreeEnergyComparison(entries=tuple(entries))
 
 
 def solve_chapter5_single_phase_fixed_point(

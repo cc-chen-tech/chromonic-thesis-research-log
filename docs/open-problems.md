@@ -63,12 +63,15 @@ Current progress:
   `beta lambda_1` simultaneously to residual tolerance.
 - `research_log/2026-07-05-chapter5-branch-continuation.md` traces a short
   above-critical nonconstant branch by natural continuation in `d rho`.
+- `research_log/2026-07-05-chapter5-branch-free-energy.md` adds a reduced
+  single-phase free-energy component diagnostic for matching isotropic and
+  nematic branch points.
 
 Next step:
 
-- Add a definition-consistent single-phase free-energy diagnostic for the
-  isotropic and nematic branches. This is the needed input before formulating
-  the I-N coexistence and fractionation root problem.
+- Use the branch diagnostics to formulate the I-N coexistence and fractionation
+  residual with explicit phase-density, osmotic-pressure, chemical-potential,
+  global-conservation, and phase-fraction variables.
 
 ## P2. Compute I-N Coexistence and Length Fractionation
 
