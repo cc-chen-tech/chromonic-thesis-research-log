@@ -113,14 +113,19 @@ Current progress:
   Linear, screened, and surface-like corrections can now be applied as named
   switches while separately reporting low-order projection closure and
   remaining length-resolved curvature.
+- `research_log/2026-07-05-chapter5-positive-penalty-branch-scan.md`
+  continues the switched residual diagnostic across several above-critical
+  branch points. In the fixed-density/fixed-fraction scaffold, the required
+  positive length penalty grows along the branch and the nematic mean length
+  stays above the isotropic mean length, while screened and surface-like
+  physical-shape residual curvature grows with branch strength.
 
 Next step:
 
-- Continue the switched coexistence diagnostic across several branch points or
-  total concentrations, then use the resulting residual and mean-length trends
-  as the first reduced binodal/fractionation scaffold. Keep the exact linear
-  correction labeled as a numerical surrogate unless a physical mechanism
-  derives or calibrates it.
+- Promote total density and phase fraction from fixed inputs to unknowns in a
+  finite coexistence root, while keeping the positive correction family
+  switchable. This is the next step from branch diagnostics toward a true
+  reduced binodal/fractionation calculation.
 
 ## P2. Compute I-N Coexistence and Length Fractionation
 
@@ -183,6 +188,11 @@ First scaffold:
 - Apply the positive correction through a switchable coexistence residual
   interface. The next task is to continue this interface over density/branch
   points and report how residual curvature changes coexisting mean lengths.
+- Continue the switched diagnostic along an above-critical branch. The current
+  fixed-density/fixed-fraction scaffold shows `mean_length_N >
+  mean_length_I`, with the fractionation ratio increasing from about `1.0027`
+  to `1.0090`; the next missing root variables are total density and phase
+  fraction.
 
 ## P3. Extend Rigid-Cylinder Mixing Entropy Beyond Aligned Cylinders
 

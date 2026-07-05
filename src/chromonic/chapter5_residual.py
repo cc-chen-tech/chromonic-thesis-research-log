@@ -266,6 +266,37 @@ class Chapter5PositivePenaltyCoexistenceDiagnostic:
     low_order_converged: bool
 
 
+@dataclass(frozen=True)
+class Chapter5PositivePenaltyBranchPoint:
+    """One switched positive-penalty coexistence diagnostic along a branch."""
+
+    d_rho: float
+    correction_kind: str
+    shape_parameter_name: str
+    shape_parameter: float
+    low_order_converged: bool
+    target_linear_shift: float
+    isotropic_mean_length: float
+    nematic_mean_length: float
+    fractionation_ratio: float
+    aggregate_density: float
+    max_corrected_chemical_potential_residual: float
+    corrected_constant: float
+    corrected_linear: float
+
+
+@dataclass(frozen=True)
+class Chapter5PositivePenaltyBranchContinuation:
+    """Switched positive-penalty diagnostics across a Chapter 5 branch."""
+
+    points: Tuple[Chapter5PositivePenaltyBranchPoint, ...]
+    penalty_kind: str
+    shape_parameter: Optional[float]
+    total_molecule_density: float
+    nematic_fraction: float
+    low_order_converged: bool
+
+
 def _validate_field(grid: AngularGrid, field: np.ndarray) -> np.ndarray:
     field = np.asarray(field, dtype=float)
     if field.shape != grid.nodes.shape:
@@ -1191,9 +1222,13 @@ def diagnose_chapter5_positive_penalty_coexistence(
     nematic_fraction: float = 0.5,
     penalty_kind: str = "linear",
     shape_parameter: Optional[float] = None,
+    projection_tolerance: float = 1e-10,
 ) -> Chapter5PositivePenaltyCoexistenceDiagnostic:
     """Apply a switchable positive nematic penalty inside the I-N residual."""
 
+    projection_tolerance = float(projection_tolerance)
+    if not np.isfinite(projection_tolerance) or projection_tolerance <= 0.0:
+        raise ValueError("projection_tolerance must be finite and positive")
     target_root = solve_chapter5_low_order_coexistence_root(
         isotropic=isotropic,
         nematic=nematic,
@@ -1227,7 +1262,7 @@ def diagnose_chapter5_positive_penalty_coexistence(
         abs(corrected.pressure_residual) < 1e-12
         and abs(corrected.global_molecule_residual) < 1e-12
         and corrected.phase_fraction_residual == 0.0
-        and np.max(np.abs(corrected_projection.coefficients)) < 1e-10
+        and np.max(np.abs(corrected_projection.coefficients)) < projection_tolerance
     )
     return Chapter5PositivePenaltyCoexistenceDiagnostic(
         isotropic=target_root.isotropic,
@@ -1240,6 +1275,71 @@ def diagnose_chapter5_positive_penalty_coexistence(
         target_linear_shift=target_shift,
         correction=correction,
         low_order_converged=low_order_converged,
+    )
+
+
+def diagnose_chapter5_positive_penalty_branch_continuation(
+    comparison: Chapter5BranchFreeEnergyComparison,
+    total_molecule_density: float,
+    nematic_fraction: float = 0.5,
+    penalty_kind: str = "linear",
+    shape_parameter: Optional[float] = None,
+    projection_tolerance: float = 1e-9,
+) -> Chapter5PositivePenaltyBranchContinuation:
+    """Apply a positive-penalty coexistence diagnostic to every branch point."""
+
+    if len(comparison.entries) == 0:
+        raise ValueError("comparison must contain at least one branch entry")
+    target_density = float(total_molecule_density)
+    if not np.isfinite(target_density) or target_density <= 0.0:
+        raise ValueError("total_molecule_density must be finite and positive")
+    fraction = float(nematic_fraction)
+    if not np.isfinite(fraction) or not 0.0 < fraction < 1.0:
+        raise ValueError("nematic_fraction must be finite and strictly between 0 and 1")
+    projection_tolerance = float(projection_tolerance)
+    if not np.isfinite(projection_tolerance) or projection_tolerance <= 0.0:
+        raise ValueError("projection_tolerance must be finite and positive")
+
+    points = []
+    for entry in comparison.entries:
+        diagnostic = diagnose_chapter5_positive_penalty_coexistence(
+            isotropic=entry.isotropic,
+            nematic=entry.nematic,
+            total_molecule_density=target_density,
+            nematic_fraction=fraction,
+            penalty_kind=penalty_kind,
+            shape_parameter=shape_parameter,
+            projection_tolerance=projection_tolerance,
+        )
+        correction = diagnostic.correction
+        projection = diagnostic.corrected_projection
+        points.append(
+            Chapter5PositivePenaltyBranchPoint(
+                d_rho=entry.d_rho,
+                correction_kind=correction.kind,
+                shape_parameter_name=correction.shape_parameter_name,
+                shape_parameter=correction.shape_parameter,
+                low_order_converged=diagnostic.low_order_converged,
+                target_linear_shift=diagnostic.target_linear_shift,
+                isotropic_mean_length=diagnostic.isotropic.mean_length,
+                nematic_mean_length=diagnostic.nematic.mean_length,
+                fractionation_ratio=diagnostic.nematic.mean_length / diagnostic.isotropic.mean_length,
+                aggregate_density=diagnostic.aggregate_density,
+                max_corrected_chemical_potential_residual=(
+                    diagnostic.max_corrected_chemical_potential_residual
+                ),
+                corrected_constant=float(projection.coefficients[0]),
+                corrected_linear=float(projection.coefficients[1]),
+            )
+        )
+
+    return Chapter5PositivePenaltyBranchContinuation(
+        points=tuple(points),
+        penalty_kind=penalty_kind,
+        shape_parameter=shape_parameter,
+        total_molecule_density=target_density,
+        nematic_fraction=fraction,
+        low_order_converged=all(point.low_order_converged for point in points),
     )
 
 
