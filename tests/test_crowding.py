@@ -56,10 +56,48 @@ def test_screened_nematic_penalty_matches_positive_linear_projection():
     assert projection.max_reconstruction_residual > 1e-5
 
 
+def test_screened_nematic_penalty_scan_selects_lowest_curvature_candidate():
+    from chromonic.crowding import scan_screened_nematic_penalty_curvature
+
+    lengths = np.arange(1, 13, dtype=float)
+    target_linear_shift = 0.000661668225711
+    screening_lengths = np.array([2.0, 4.0, 8.0, 16.0], dtype=float)
+
+    scan = scan_screened_nematic_penalty_curvature(
+        lengths=lengths,
+        target_linear_shift=target_linear_shift,
+        screening_lengths=screening_lengths,
+    )
+
+    residuals = np.array([candidate.curvature_residual for candidate in scan.candidates])
+
+    assert len(scan.candidates) == len(screening_lengths)
+    assert np.allclose(
+        [candidate.fit.screening_length for candidate in scan.candidates],
+        screening_lengths,
+    )
+    assert scan.best.curvature_residual == np.min(residuals)
+    assert scan.best.fit.amplitude > 0.0
+    assert np.isclose(
+        scan.best.fit.gauge_adjusted_affine_projection.coefficients[1],
+        target_linear_shift,
+    )
+
+
 def test_flory_huggins_chi_diagnostic_rejects_invalid_inputs():
-    from chromonic.crowding import diagnose_flory_huggins_chi, flory_huggins_chi_critical
+    from chromonic.crowding import (
+        diagnose_flory_huggins_chi,
+        flory_huggins_chi_critical,
+        scan_screened_nematic_penalty_curvature,
+    )
 
     with pytest.raises(ValueError, match="lattice"):
         flory_huggins_chi_critical(0, 1)
     with pytest.raises(ValueError, match="chi_eff"):
         diagnose_flory_huggins_chi(chi_eff=np.inf, solute_lattice_sites=100, solvent_lattice_sites=1)
+    with pytest.raises(ValueError, match="screening_lengths"):
+        scan_screened_nematic_penalty_curvature(
+            lengths=np.arange(1, 4, dtype=float),
+            target_linear_shift=0.1,
+            screening_lengths=np.array([], dtype=float),
+        )

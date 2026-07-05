@@ -98,12 +98,16 @@ Current progress:
   the first explicitly positive screened solvent/counterion/crowding-style
   penalty. It matches the required low-order positive length scale but leaves a
   measurable high-order curvature residual.
+- `research_log/2026-07-05-chapter5-screened-crowding-scan.md` scans screening
+  length and shows that larger screening lengths reduce high-order curvature
+  while preserving the positive low-order target, approaching the linear
+  length-penalty surrogate.
 
 Next step:
 
-- Scan positive solvent/counterion/crowding penalty shapes and screening
-  lengths to minimize high-order curvature while preserving the required
-  positive low-order length scale.
+- Compare linear, screened, and surface-like positive penalty families on the
+  same Chapter 5 coexistence target, separating numerical closure quality from
+  physical calibration assumptions.
 
 ## P2. Compute I-N Coexistence and Length Fractionation
 
@@ -156,6 +160,9 @@ First scaffold:
 - Add a screened positive crowding penalty as the first sign-correct family;
   it closes the constant/linear projection but leaves enough curvature that a
   shape/parameter scan is required before calling it a physical mechanism.
+- Scan the screened penalty length scale; large screening lengths reduce
+  curvature below the Parsons-Lee quadratic diagnostic but approach the
+  original linear surrogate, so physical calibration remains open.
 
 ## P3. Extend Rigid-Cylinder Mixing Entropy Beyond Aligned Cylinders
 

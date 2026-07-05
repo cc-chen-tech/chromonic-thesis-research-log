@@ -40,6 +40,22 @@ class ScreenedNematicPenaltyFit:
     gauge_adjusted_affine_projection: AffineLengthProjection
 
 
+@dataclass(frozen=True)
+class ScreenedNematicPenaltyCandidate:
+    """One screened penalty candidate and its gauge-free curvature score."""
+
+    fit: ScreenedNematicPenaltyFit
+    curvature_residual: float
+
+
+@dataclass(frozen=True)
+class ScreenedNematicPenaltyScan:
+    """Screening-length scan for positive nematic penalty shapes."""
+
+    candidates: tuple[ScreenedNematicPenaltyCandidate, ...]
+    best: ScreenedNematicPenaltyCandidate
+
+
 def _validate_lattice_sites(solute_lattice_sites: float, solvent_lattice_sites: float) -> tuple[float, float]:
     solute = float(solute_lattice_sites)
     solvent = float(solvent_lattice_sites)
@@ -127,3 +143,34 @@ def fit_screened_nematic_penalty_to_linear_shift(
         raw_affine_projection=raw_projection,
         gauge_adjusted_affine_projection=gauge_adjusted_projection,
     )
+
+
+def scan_screened_nematic_penalty_curvature(
+    lengths: np.ndarray,
+    target_linear_shift: float,
+    screening_lengths: np.ndarray,
+) -> ScreenedNematicPenaltyScan:
+    """Scan screened positive penalties and select the smallest curvature."""
+
+    screening_lengths = np.asarray(screening_lengths, dtype=float)
+    if screening_lengths.ndim != 1 or len(screening_lengths) == 0:
+        raise ValueError("screening_lengths must be a nonempty one-dimensional array")
+    if not np.all(np.isfinite(screening_lengths)) or np.any(screening_lengths <= 0.0):
+        raise ValueError("screening_lengths must be finite and positive")
+
+    candidates = []
+    for screening_length in screening_lengths:
+        fit = fit_screened_nematic_penalty_to_linear_shift(
+            lengths=lengths,
+            target_linear_shift=target_linear_shift,
+            screening_length=float(screening_length),
+        )
+        candidates.append(
+            ScreenedNematicPenaltyCandidate(
+                fit=fit,
+                curvature_residual=fit.gauge_adjusted_affine_projection.max_residual,
+            )
+        )
+
+    best = min(candidates, key=lambda candidate: candidate.curvature_residual)
+    return ScreenedNematicPenaltyScan(candidates=tuple(candidates), best=best)
