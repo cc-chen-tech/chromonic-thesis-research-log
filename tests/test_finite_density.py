@@ -10,6 +10,23 @@ def test_parsons_lee_scale_matches_hard_rod_rescaling():
     assert parsons_lee_scale(0.4) > parsons_lee_scale(0.25)
 
 
+def test_parsons_lee_scale_derivative_matches_finite_difference():
+    from chromonic.finite_density import (
+        parsons_lee_scale,
+        parsons_lee_scale_derivative,
+    )
+
+    packing_fraction = 0.2
+    step = 1e-6
+    numerical = (
+        parsons_lee_scale(packing_fraction + step)
+        - parsons_lee_scale(packing_fraction - step)
+    ) / (2.0 * step)
+
+    assert np.isclose(parsons_lee_scale_derivative(0.0), 1.25)
+    assert np.isclose(parsons_lee_scale_derivative(packing_fraction), numerical)
+
+
 def test_parsons_lee_scale_rejects_invalid_packing_fraction():
     from chromonic.finite_density import parsons_lee_scale
 
@@ -66,6 +83,47 @@ def test_parsons_lee_quadratic_log_factors_use_excess_scale():
     )
     assert np.allclose(
         parsons_lee_quadratic_log_factors(lengths, packing_fraction=packing_fraction, strength=0.0),
+        np.zeros_like(lengths),
+    )
+
+
+def test_parsons_lee_density_derivative_chemical_potential_shifts_are_length_resolved():
+    from chromonic.finite_density import (
+        parsons_lee_density_derivative_chemical_potential_shifts,
+        parsons_lee_scale_derivative,
+    )
+    from chromonic.phase import project_length_residual
+
+    lengths = np.arange(1, 5, dtype=float)
+    packing_fraction = 0.2
+    onsager_free_energy_density = -3.0
+    packing_length_scale = 0.05
+
+    shifts = parsons_lee_density_derivative_chemical_potential_shifts(
+        lengths=lengths,
+        packing_fraction=packing_fraction,
+        onsager_free_energy_density=onsager_free_energy_density,
+        packing_length_scale=packing_length_scale,
+    )
+
+    expected = (
+        onsager_free_energy_density
+        * parsons_lee_scale_derivative(packing_fraction)
+        * packing_length_scale
+        * lengths
+    )
+    projection = project_length_residual(lengths, shifts, basis_order=2)
+
+    assert np.allclose(shifts, expected)
+    assert np.allclose(projection.coefficients, np.array([0.0, expected[0]]), atol=1e-12)
+    assert projection.max_reconstruction_residual < 1e-12
+    assert np.allclose(
+        parsons_lee_density_derivative_chemical_potential_shifts(
+            lengths=lengths,
+            packing_fraction=packing_fraction,
+            onsager_free_energy_density=0.0,
+            packing_length_scale=packing_length_scale,
+        ),
         np.zeros_like(lengths),
     )
 

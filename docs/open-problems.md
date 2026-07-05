@@ -85,12 +85,17 @@ Current progress:
   Parsons-Lee excluded-volume scale into the Chapter 5 residual/free-energy
   closure itself and shows that the matched scale changes the branch only
   weakly, motivating the full density-derivative term.
+- `research_log/2026-07-05-chapter5-parsons-lee-density-derivative.md`
+  implements the first `F_Onsager G'(phi) d phi / d n_l` chemical-potential
+  scaffold and finds that, under the current reduced sign convention, it gives
+  a linear length shift opposite in sign to the required positive nematic
+  penalty.
 
 Next step:
 
-- Derive the full modified Parsons-Lee chemical-potential contribution,
-  including the `G'(phi) d phi / d n_l` density-derivative term, then recheck
-  the low-order scale and high-order length curvature.
+- Derive the Chapter 5 coexistence chemical potential from a unified free
+  energy with explicit sign conventions, then identify which term can produce
+  the required positive nematic length-proportional shift.
 
 ## P2. Compute I-N Coexistence and Length Fractionation
 
@@ -134,6 +139,9 @@ First scaffold:
   the direct branch perturbation is small at the fitted scale, so the next
   coexistence task is the true length-resolved finite-density chemical
   potential rather than another global rescaling.
+- Evaluate the first Parsons-Lee density-derivative chemical-potential term;
+  it is length-linear but has the opposite sign from the required penalty,
+  making sign-convention and additional-physics checks the next bottleneck.
 
 ## P3. Extend Rigid-Cylinder Mixing Entropy Beyond Aligned Cylinders
 
