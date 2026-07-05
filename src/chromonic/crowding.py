@@ -6,6 +6,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from chromonic.aggregate_corrections import AffineLengthProjection, affine_length_projection
+
 
 @dataclass(frozen=True)
 class FloryHugginsChiDiagnostic:
@@ -21,6 +23,21 @@ class FloryHugginsChiDiagnostic:
     @property
     def is_phase_separating(self) -> bool:
         return self.phase_separation_margin > 0.0
+
+
+@dataclass(frozen=True)
+class ScreenedNematicPenaltyFit:
+    """Screened positive nematic penalty fitted to a target linear slope."""
+
+    kind: str
+    amplitude: float
+    screening_length: float
+    target_linear_shift: float
+    lengths: np.ndarray
+    raw_chemical_potential_shifts: np.ndarray
+    gauge_adjusted_chemical_potential_shifts: np.ndarray
+    raw_affine_projection: AffineLengthProjection
+    gauge_adjusted_affine_projection: AffineLengthProjection
 
 
 def _validate_lattice_sites(solute_lattice_sites: float, solvent_lattice_sites: float) -> tuple[float, float]:
@@ -66,4 +83,47 @@ def diagnose_flory_huggins_chi(
         chi_critical=chi_critical,
         chi_app=flory_huggins_chi_app(solute) if solvent == 1.0 else np.nan,
         phase_separation_margin=chi - chi_critical,
+    )
+
+
+def fit_screened_nematic_penalty_to_linear_shift(
+    lengths: np.ndarray,
+    target_linear_shift: float,
+    screening_length: float,
+) -> ScreenedNematicPenaltyFit:
+    """Fit `a * (1 - exp[-l / l_s])` to a positive linear penalty target."""
+
+    lengths = np.asarray(lengths, dtype=float)
+    target = float(target_linear_shift)
+    screening_length = float(screening_length)
+    if lengths.ndim != 1 or len(lengths) < 2:
+        raise ValueError("lengths must contain at least two one-dimensional entries")
+    if not np.all(np.isfinite(lengths)) or np.any(lengths <= 0.0):
+        raise ValueError("lengths must be finite and positive")
+    if not np.isfinite(target) or target <= 0.0:
+        raise ValueError("target_linear_shift must be finite and positive")
+    if not np.isfinite(screening_length) or screening_length <= 0.0:
+        raise ValueError("screening_length must be finite and positive")
+
+    unit_shape = 1.0 - np.exp(-lengths / screening_length)
+    unit_projection = affine_length_projection(lengths, unit_shape)
+    linear_response = unit_projection.coefficients[1]
+    if linear_response <= 0.0:
+        raise ValueError("screened penalty has zero linear response")
+
+    amplitude = target / linear_response
+    raw_shifts = amplitude * unit_shape
+    raw_projection = affine_length_projection(lengths, raw_shifts)
+    gauge_adjusted_shifts = raw_shifts - raw_projection.coefficients[0]
+    gauge_adjusted_projection = affine_length_projection(lengths, gauge_adjusted_shifts)
+    return ScreenedNematicPenaltyFit(
+        kind="screened_nematic_penalty",
+        amplitude=float(amplitude),
+        screening_length=screening_length,
+        target_linear_shift=target,
+        lengths=lengths.copy(),
+        raw_chemical_potential_shifts=raw_shifts,
+        gauge_adjusted_chemical_potential_shifts=gauge_adjusted_shifts,
+        raw_affine_projection=raw_projection,
+        gauge_adjusted_affine_projection=gauge_adjusted_projection,
     )

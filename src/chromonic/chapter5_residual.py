@@ -11,6 +11,10 @@ from chromonic.aggregate_corrections import (
     AffineLengthProjection,
     affine_length_projection,
 )
+from chromonic.crowding import (
+    ScreenedNematicPenaltyFit,
+    fit_screened_nematic_penalty_to_linear_shift,
+)
 from chromonic.finite_density import (
     packing_fraction_for_parsons_lee_excess_scale,
     parsons_lee_quadratic_log_factors,
@@ -224,6 +228,22 @@ class Chapter5ParsonsLeeLengthPenaltyDiagnostic:
     aggregate_density: float
     target_linear_shift: float
     correction: Chapter5ParsonsLeeLengthPenaltyCorrection
+    low_order_converged: bool
+
+
+@dataclass(frozen=True)
+class Chapter5ScreenedCrowdingPenaltyDiagnostic:
+    """Chapter 5 coexistence diagnostic for a screened crowding penalty."""
+
+    isotropic: Chapter5CoexistencePhaseState
+    nematic: Chapter5CoexistencePhaseState
+    uncorrected_residual: Chapter5INCoexistenceResidual
+    corrected_chemical_potential_residuals: np.ndarray
+    corrected_projection: LengthResidualProjection
+    max_corrected_chemical_potential_residual: float
+    aggregate_density: float
+    target_linear_shift: float
+    correction: ScreenedNematicPenaltyFit
     low_order_converged: bool
 
 
@@ -1019,6 +1039,67 @@ def diagnose_chapter5_parsons_lee_length_penalty_coexistence(
         gauge_adjusted_affine_projection=gauge_adjusted_projection,
     )
     return Chapter5ParsonsLeeLengthPenaltyDiagnostic(
+        isotropic=target_root.isotropic,
+        nematic=target_root.nematic,
+        uncorrected_residual=uncorrected,
+        corrected_chemical_potential_residuals=corrected_residuals,
+        corrected_projection=corrected_projection,
+        max_corrected_chemical_potential_residual=float(
+            np.max(np.abs(corrected_residuals)),
+        ),
+        aggregate_density=target_root.aggregate_density,
+        target_linear_shift=target_shift,
+        correction=correction,
+        low_order_converged=low_order_converged,
+    )
+
+
+def diagnose_chapter5_screened_crowding_penalty_coexistence(
+    isotropic: Chapter5SinglePhaseFreeEnergyDiagnostic,
+    nematic: Chapter5SinglePhaseFreeEnergyDiagnostic,
+    total_molecule_density: float,
+    nematic_fraction: float = 0.5,
+    screening_length: float = 4.0,
+) -> Chapter5ScreenedCrowdingPenaltyDiagnostic:
+    """Match a positive screened crowding penalty to Chapter 5 targets."""
+
+    target_root = solve_chapter5_low_order_coexistence_root(
+        isotropic=isotropic,
+        nematic=nematic,
+        total_molecule_density=total_molecule_density,
+        nematic_fraction=nematic_fraction,
+    )
+    target_shift = float(target_root.nematic_linear_shift)
+    correction = fit_screened_nematic_penalty_to_linear_shift(
+        lengths=target_root.residual.lengths,
+        target_linear_shift=target_shift,
+        screening_length=screening_length,
+    )
+
+    uncorrected = chapter5_in_coexistence_residual(
+        isotropic=target_root.isotropic,
+        nematic=target_root.nematic,
+        nematic_fraction=nematic_fraction,
+        total_molecule_density=total_molecule_density,
+        projection_order=2,
+    )
+    corrected_residuals = (
+        uncorrected.chemical_potential_residuals
+        + correction.gauge_adjusted_chemical_potential_shifts
+    )
+    corrected_projection = project_length_residual(
+        target_root.residual.lengths,
+        corrected_residuals,
+        basis_order=2,
+    )
+    low_order_converged = (
+        abs(uncorrected.pressure_residual) < 1e-12
+        and abs(uncorrected.global_molecule_residual) < 1e-12
+        and uncorrected.phase_fraction_residual == 0.0
+        and np.max(np.abs(corrected_projection.coefficients)) < 1e-10
+    )
+
+    return Chapter5ScreenedCrowdingPenaltyDiagnostic(
         isotropic=target_root.isotropic,
         nematic=target_root.nematic,
         uncorrected_residual=uncorrected,

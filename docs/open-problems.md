@@ -94,12 +94,16 @@ Current progress:
   records the current coexistence residual sign convention and identifies
   solvent/counterion/crowding or phase-dependent effective stacking as the
   most direct candidates for the required positive nematic length penalty.
+- `research_log/2026-07-05-chapter5-screened-crowding-penalty.md` implements
+  the first explicitly positive screened solvent/counterion/crowding-style
+  penalty. It matches the required low-order positive length scale but leaves a
+  measurable high-order curvature residual.
 
 Next step:
 
-- Implement one explicitly signed solvent/counterion/crowding correction
-  family and test whether it can supply the measured positive nematic
-  length-proportional penalty without hiding pressure and conservation targets.
+- Scan positive solvent/counterion/crowding penalty shapes and screening
+  lengths to minimize high-order curvature while preserving the required
+  positive low-order length scale.
 
 ## P2. Compute I-N Coexistence and Length Fractionation
 
@@ -149,6 +153,9 @@ First scaffold:
 - Use the unified free-energy sign ledger to avoid adding attractive
   mean-field or excluded-volume terms with the wrong sign for the current
   coexistence residual.
+- Add a screened positive crowding penalty as the first sign-correct family;
+  it closes the constant/linear projection but leaves enough curvature that a
+  shape/parameter scan is required before calling it a physical mechanism.
 
 ## P3. Extend Rigid-Cylinder Mixing Entropy Beyond Aligned Cylinders
 
@@ -233,6 +240,9 @@ Deliverable:
 
 - A reduced model showing how phase boundaries move under parameter changes.
 - A later calibration layer using literature data or simulation.
+- A sign-controlled positive penalty family that can be compared against the
+  measured Chapter 5 coexistence target before full solvent/counterion
+  calibration.
 
 Important constraint:
 

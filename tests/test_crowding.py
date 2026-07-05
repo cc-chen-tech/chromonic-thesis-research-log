@@ -30,6 +30,32 @@ def test_flory_huggins_chi_diagnostic_reports_subcritical_margin():
     assert diagnostic.is_phase_separating is False
 
 
+def test_screened_nematic_penalty_matches_positive_linear_projection():
+    from chromonic.crowding import fit_screened_nematic_penalty_to_linear_shift
+    from chromonic.phase import project_length_residual
+
+    lengths = np.arange(1, 13, dtype=float)
+    target_linear_shift = 0.000661668225711
+
+    result = fit_screened_nematic_penalty_to_linear_shift(
+        lengths=lengths,
+        target_linear_shift=target_linear_shift,
+        screening_length=4.0,
+    )
+    projection = project_length_residual(
+        lengths,
+        result.gauge_adjusted_chemical_potential_shifts,
+        basis_order=2,
+    )
+
+    assert result.kind == "screened_nematic_penalty"
+    assert result.amplitude > 0.0
+    assert np.all(result.raw_chemical_potential_shifts > 0.0)
+    assert abs(projection.coefficients[0]) < 1e-12
+    assert np.isclose(projection.coefficients[1], target_linear_shift)
+    assert projection.max_reconstruction_residual > 1e-5
+
+
 def test_flory_huggins_chi_diagnostic_rejects_invalid_inputs():
     from chromonic.crowding import diagnose_flory_huggins_chi, flory_huggins_chi_critical
 
