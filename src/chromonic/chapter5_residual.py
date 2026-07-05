@@ -12,8 +12,11 @@ from chromonic.aggregate_corrections import (
     affine_length_projection,
 )
 from chromonic.crowding import (
+    PositiveNematicPenaltyFit,
     ScreenedNematicPenaltyFit,
+    fit_linear_nematic_penalty_to_linear_shift,
     fit_screened_nematic_penalty_to_linear_shift,
+    fit_surface_nematic_penalty_to_linear_shift,
 )
 from chromonic.finite_density import (
     packing_fraction_for_parsons_lee_excess_scale,
@@ -244,6 +247,22 @@ class Chapter5ScreenedCrowdingPenaltyDiagnostic:
     aggregate_density: float
     target_linear_shift: float
     correction: ScreenedNematicPenaltyFit
+    low_order_converged: bool
+
+
+@dataclass(frozen=True)
+class Chapter5PositivePenaltyCoexistenceDiagnostic:
+    """Chapter 5 coexistence diagnostic for a switchable positive penalty."""
+
+    isotropic: Chapter5CoexistencePhaseState
+    nematic: Chapter5CoexistencePhaseState
+    uncorrected_residual: Chapter5INCoexistenceResidual
+    corrected_residual: Chapter5INCoexistenceResidual
+    corrected_projection: LengthResidualProjection
+    max_corrected_chemical_potential_residual: float
+    aggregate_density: float
+    target_linear_shift: float
+    correction: PositiveNematicPenaltyFit
     low_order_converged: bool
 
 
@@ -811,6 +830,7 @@ def chapter5_in_coexistence_residual(
     nematic_fraction: float,
     total_molecule_density: float,
     nematic_linear_shift: float = 0.0,
+    nematic_chemical_potential_shifts: Optional[np.ndarray] = None,
     projection_order: int = 2,
 ) -> Chapter5INCoexistenceResidual:
     """Build the first explicit residual vector for Chapter 5 I-N coexistence."""
@@ -827,6 +847,14 @@ def chapter5_in_coexistence_residual(
     linear_shift = float(nematic_linear_shift)
     if not np.isfinite(linear_shift):
         raise ValueError("nematic_linear_shift must be finite")
+    if nematic_chemical_potential_shifts is None:
+        explicit_shifts = np.zeros_like(isotropic.lengths)
+    else:
+        explicit_shifts = np.asarray(nematic_chemical_potential_shifts, dtype=float)
+        if explicit_shifts.shape != isotropic.lengths.shape:
+            raise ValueError("nematic_chemical_potential_shifts must match lengths")
+        if not np.all(np.isfinite(explicit_shifts)):
+            raise ValueError("nematic_chemical_potential_shifts must be finite")
     target_density = float(total_molecule_density)
     if not np.isfinite(target_density) or target_density <= 0.0:
         raise ValueError("total_molecule_density must be finite and positive")
@@ -836,6 +864,7 @@ def chapter5_in_coexistence_residual(
         nematic.aggregate_chemical_potentials
         - isotropic.aggregate_chemical_potentials
         + linear_shift * isotropic.lengths
+        + explicit_shifts
     )
     pressure_residual = nematic.osmotic_pressure - isotropic.osmotic_pressure
     global_molecule_residual = (
@@ -1108,6 +1137,105 @@ def diagnose_chapter5_screened_crowding_penalty_coexistence(
         max_corrected_chemical_potential_residual=float(
             np.max(np.abs(corrected_residuals)),
         ),
+        aggregate_density=target_root.aggregate_density,
+        target_linear_shift=target_shift,
+        correction=correction,
+        low_order_converged=low_order_converged,
+    )
+
+
+def _positive_penalty_fit_for_kind(
+    lengths: np.ndarray,
+    target_linear_shift: float,
+    penalty_kind: str,
+    shape_parameter: Optional[float],
+) -> PositiveNematicPenaltyFit:
+    if penalty_kind == "linear":
+        return fit_linear_nematic_penalty_to_linear_shift(
+            lengths=lengths,
+            target_linear_shift=target_linear_shift,
+        )
+    if penalty_kind == "screened":
+        screening_length = 64.0 if shape_parameter is None else float(shape_parameter)
+        screened = fit_screened_nematic_penalty_to_linear_shift(
+            lengths=lengths,
+            target_linear_shift=target_linear_shift,
+            screening_length=screening_length,
+        )
+        return PositiveNematicPenaltyFit(
+            kind=screened.kind,
+            amplitude=screened.amplitude,
+            shape_parameter_name="screening_length",
+            shape_parameter=screened.screening_length,
+            target_linear_shift=screened.target_linear_shift,
+            lengths=screened.lengths.copy(),
+            raw_chemical_potential_shifts=screened.raw_chemical_potential_shifts.copy(),
+            gauge_adjusted_chemical_potential_shifts=screened.gauge_adjusted_chemical_potential_shifts.copy(),
+            raw_affine_projection=screened.raw_affine_projection,
+            gauge_adjusted_affine_projection=screened.gauge_adjusted_affine_projection,
+        )
+    if penalty_kind == "surface":
+        exponent = 0.75 if shape_parameter is None else float(shape_parameter)
+        return fit_surface_nematic_penalty_to_linear_shift(
+            lengths=lengths,
+            target_linear_shift=target_linear_shift,
+            exponent=exponent,
+        )
+    raise ValueError("penalty_kind must be one of: linear, screened, surface")
+
+
+def diagnose_chapter5_positive_penalty_coexistence(
+    isotropic: Chapter5SinglePhaseFreeEnergyDiagnostic,
+    nematic: Chapter5SinglePhaseFreeEnergyDiagnostic,
+    total_molecule_density: float,
+    nematic_fraction: float = 0.5,
+    penalty_kind: str = "linear",
+    shape_parameter: Optional[float] = None,
+) -> Chapter5PositivePenaltyCoexistenceDiagnostic:
+    """Apply a switchable positive nematic penalty inside the I-N residual."""
+
+    target_root = solve_chapter5_low_order_coexistence_root(
+        isotropic=isotropic,
+        nematic=nematic,
+        total_molecule_density=total_molecule_density,
+        nematic_fraction=nematic_fraction,
+    )
+    target_shift = float(target_root.nematic_linear_shift)
+    correction = _positive_penalty_fit_for_kind(
+        lengths=target_root.residual.lengths,
+        target_linear_shift=target_shift,
+        penalty_kind=penalty_kind,
+        shape_parameter=shape_parameter,
+    )
+    uncorrected = chapter5_in_coexistence_residual(
+        isotropic=target_root.isotropic,
+        nematic=target_root.nematic,
+        nematic_fraction=nematic_fraction,
+        total_molecule_density=total_molecule_density,
+        projection_order=2,
+    )
+    corrected = chapter5_in_coexistence_residual(
+        isotropic=target_root.isotropic,
+        nematic=target_root.nematic,
+        nematic_fraction=nematic_fraction,
+        total_molecule_density=total_molecule_density,
+        nematic_chemical_potential_shifts=correction.gauge_adjusted_chemical_potential_shifts,
+        projection_order=2,
+    )
+    corrected_projection = corrected.chemical_potential_projection
+    low_order_converged = (
+        abs(corrected.pressure_residual) < 1e-12
+        and abs(corrected.global_molecule_residual) < 1e-12
+        and corrected.phase_fraction_residual == 0.0
+        and np.max(np.abs(corrected_projection.coefficients)) < 1e-10
+    )
+    return Chapter5PositivePenaltyCoexistenceDiagnostic(
+        isotropic=target_root.isotropic,
+        nematic=target_root.nematic,
+        uncorrected_residual=uncorrected,
+        corrected_residual=corrected,
+        corrected_projection=corrected_projection,
+        max_corrected_chemical_potential_residual=corrected.max_chemical_potential_residual,
         aggregate_density=target_root.aggregate_density,
         target_linear_shift=target_shift,
         correction=correction,

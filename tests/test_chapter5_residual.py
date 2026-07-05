@@ -704,3 +704,69 @@ def test_chapter5_screened_crowding_penalty_matches_positive_target_and_reports_
     assert abs(result.corrected_projection.coefficients[0]) < 1e-10
     assert abs(result.corrected_projection.coefficients[1]) < 1e-10
     assert result.max_corrected_chemical_potential_residual > 1e-4
+
+
+def test_chapter5_positive_penalty_coexistence_switch_compares_linear_and_screened_residuals():
+    from chromonic.chapter5_residual import (
+        compare_chapter5_branch_free_energy,
+        diagnose_chapter5_positive_penalty_coexistence,
+        solve_chapter5_single_phase_branch,
+    )
+    from chromonic.linear_stability import (
+        diagnose_chapter5_p2_isotropic_branch,
+        solve_chapter5_critical_p2_d_rho,
+    )
+    from chromonic.odf import axisymmetric_grid, legendre_p2
+
+    grid = axisymmetric_grid(num_points=24)
+    critical = solve_chapter5_critical_p2_d_rho(beta=1.0, stacking_energy=1.4, lmax=12)
+    d_rho = 1.2 * critical.d_rho
+    first_branch = diagnose_chapter5_p2_isotropic_branch(
+        beta=1.0,
+        stacking_energy=1.4,
+        d_rho=d_rho,
+        lmax=12,
+    )
+    continuation = solve_chapter5_single_phase_branch(
+        grid=grid,
+        beta=1.0,
+        stacking_energy=1.4,
+        d_rho_values=(d_rho,),
+        lmax=12,
+        initial_field=first_branch.isotropic_field + 0.04 * legendre_p2(grid.nodes),
+        initial_beta_lambda_1=first_branch.beta_lambda_1,
+        max_root_iterations=16,
+        tolerance=5e-9,
+        azimuth_points=128,
+    )
+    comparison = compare_chapter5_branch_free_energy(
+        grid=grid,
+        beta=1.0,
+        stacking_energy=1.4,
+        lmax=12,
+        branch=continuation,
+        azimuth_points=128,
+    )
+
+    linear = diagnose_chapter5_positive_penalty_coexistence(
+        isotropic=comparison.entries[0].isotropic,
+        nematic=comparison.entries[0].nematic,
+        total_molecule_density=2.13755890267,
+        penalty_kind="linear",
+    )
+    screened = diagnose_chapter5_positive_penalty_coexistence(
+        isotropic=comparison.entries[0].isotropic,
+        nematic=comparison.entries[0].nematic,
+        total_molecule_density=2.13755890267,
+        penalty_kind="screened",
+        shape_parameter=64.0,
+    )
+
+    assert linear.low_order_converged
+    assert linear.correction.kind == "linear_nematic_penalty"
+    assert linear.max_corrected_chemical_potential_residual < 1e-10
+    assert screened.low_order_converged
+    assert screened.correction.kind == "screened_nematic_penalty"
+    assert np.isclose(screened.target_linear_shift, linear.target_linear_shift)
+    assert screened.max_corrected_chemical_potential_residual > linear.max_corrected_chemical_potential_residual
+    assert screened.max_corrected_chemical_potential_residual > 1e-5

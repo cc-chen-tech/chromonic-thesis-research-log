@@ -108,13 +108,19 @@ Current progress:
   closure baseline; the best tested physical-shape candidate is the large
   screening-length family, while surface-like sublinear powers leave larger
   curvature residuals.
+- `research_log/2026-07-05-chapter5-positive-penalty-switch.md` moves the
+  positive correction families into the coexistence residual interface itself.
+  Linear, screened, and surface-like corrections can now be applied as named
+  switches while separately reporting low-order projection closure and
+  remaining length-resolved curvature.
 
 Next step:
 
-- Make the selected positive correction switchable inside the Chapter 5
-  coexistence root and continue from one branch point toward a reduced
-  binodal/fractionation calculation. Keep the exact linear correction labeled
-  as a numerical surrogate unless a physical mechanism derives or calibrates it.
+- Continue the switched coexistence diagnostic across several branch points or
+  total concentrations, then use the resulting residual and mean-length trends
+  as the first reduced binodal/fractionation scaffold. Keep the exact linear
+  correction labeled as a numerical surrogate unless a physical mechanism
+  derives or calibrates it.
 
 ## P2. Compute I-N Coexistence and Length Fractionation
 
@@ -174,6 +180,9 @@ First scaffold:
   closes the current finite low-order residual, while screened and surface-like
   shapes quantify how far plausible finite-length mechanisms are from that
   target.
+- Apply the positive correction through a switchable coexistence residual
+  interface. The next task is to continue this interface over density/branch
+  points and report how residual curvature changes coexisting mean lengths.
 
 ## P3. Extend Rigid-Cylinder Mixing Entropy Beyond Aligned Cylinders
 
