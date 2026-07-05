@@ -90,12 +90,16 @@ Current progress:
   scaffold and finds that, under the current reduced sign convention, it gives
   a linear length shift opposite in sign to the required positive nematic
   penalty.
+- `research_log/2026-07-05-chapter5-unified-free-energy-sign-ledger.md`
+  records the current coexistence residual sign convention and identifies
+  solvent/counterion/crowding or phase-dependent effective stacking as the
+  most direct candidates for the required positive nematic length penalty.
 
 Next step:
 
-- Derive the Chapter 5 coexistence chemical potential from a unified free
-  energy with explicit sign conventions, then identify which term can produce
-  the required positive nematic length-proportional shift.
+- Implement one explicitly signed solvent/counterion/crowding correction
+  family and test whether it can supply the measured positive nematic
+  length-proportional penalty without hiding pressure and conservation targets.
 
 ## P2. Compute I-N Coexistence and Length Fractionation
 
@@ -142,6 +146,9 @@ First scaffold:
 - Evaluate the first Parsons-Lee density-derivative chemical-potential term;
   it is length-linear but has the opposite sign from the required penalty,
   making sign-convention and additional-physics checks the next bottleneck.
+- Use the unified free-energy sign ledger to avoid adding attractive
+  mean-field or excluded-volume terms with the wrong sign for the current
+  coexistence residual.
 
 ## P3. Extend Rigid-Cylinder Mixing Entropy Beyond Aligned Cylinders
 
@@ -185,6 +192,17 @@ F = F_stack + F_mix + F_orient + F_excluded + F_meanfield
 Keep the Onsager/Parsons-Lee excluded-volume term and a Maier-Saupe-like
 attraction term independently switchable so their effects on length
 distribution and transition order can be compared.
+
+Current sign audit:
+
+- Onsager/Parsons-Lee corrections explored so far do not directly supply the
+  positive nematic length penalty required by the low-order coexistence
+  residual.
+- A Maier-Saupe-like attraction probably lowers the nematic chemical potential
+  of longer aligned aggregates, so it should be added only with explicit sign
+  checks.
+- A unified interface must distinguish free-energy terms that favor long
+  nematic aggregates from terms that penalize them.
 
 Deliverable:
 
