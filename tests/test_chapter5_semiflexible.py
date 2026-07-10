@@ -7,13 +7,18 @@ from chromonic.chapter5_semiflexible import (
     GAUSSIAN_PAIR_COEFFICIENT,
     chapter5_gaussian_semiflexible_nematic_fraction,
     classify_chapter5_gaussian_validity,
+    diagnose_chapter5_gaussian_semiflexible_cutoff,
     diagnose_chapter5_gaussian_semiflexible_tail,
     evaluate_chapter5_gaussian_semiflexible_coexistence_point,
     evaluate_chapter5_gaussian_semiflexible_residual,
     evaluate_chapter5_gaussian_semiflexible_free_energy,
     gaussian_odf_on_grid,
+    scan_chapter5_gaussian_semiflexible_persistence,
     solve_chapter5_gaussian_semiflexible_coexistence,
     solve_chapter5_gaussian_semiflexible_phase,
+)
+from chromonic.chapter5_semiflexible import (
+    _solve_gaussian_isotropic_density_for_beta_lambda,
 )
 from chromonic.odf import (
     axisymmetric_grid,
@@ -537,3 +542,72 @@ def test_semiflexible_coexistence_uses_one_component_molecular_lever_rule():
     ) == pytest.approx(0.5)
     with pytest.raises(ValueError, match="outside"):
         chapter5_gaussian_semiflexible_nematic_fraction(root, 0.9 * rho_i)
+
+
+def test_semiflexible_cutoff_continuation_preserves_ordered_roots():
+    points = diagnose_chapter5_gaussian_semiflexible_cutoff(
+        persistence_length=10.0,
+        length_cutoffs=(3, 4),
+        grid_points=24,
+        azimuth_points=64,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        initial_isotropic_molecular_density=3.0,
+        initial_nematic_molecular_density=4.0,
+        phase_tolerance=1e-8,
+        coexistence_tolerance=1e-6,
+        phase_max_iterations=60,
+        coexistence_max_iterations=40,
+        finite_difference_step=1e-5,
+    )
+
+    assert tuple(point.length_cutoff for point in points) == (3, 4)
+    for point in points:
+        assert point.root.converged
+        assert point.root.result.nematic.result.state.order_parameters.max() > 0.1
+        assert point.isotropic_mean_length > 0.0
+        assert point.nematic_mean_length > 0.0
+        assert np.isfinite(point.root.result.tail.tail_exponent)
+        assert 0.0 < point.terminal_molecular_weight < 1.0
+
+
+def test_semiflexible_persistence_scan_does_not_overclaim_short_cutoff_path():
+    scan = scan_chapter5_gaussian_semiflexible_persistence(
+        persistence_lengths=(10.0,),
+        length_cutoffs=(3, 4),
+        grid_points=24,
+        azimuth_points=64,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        initial_isotropic_molecular_density=3.0,
+        initial_nematic_molecular_density=4.0,
+        phase_tolerance=1e-8,
+        coexistence_tolerance=1e-6,
+        phase_max_iterations=60,
+        coexistence_max_iterations=40,
+        finite_difference_step=1e-5,
+    )
+
+    assert scan.persistence_lengths == (10.0,)
+    assert scan.length_cutoffs == (3, 4)
+    assert len(scan.points) == 2
+    assert not scan.converged
+    assert scan.status == "gaussian_cutoff_not_converged"
+
+
+def test_isotropic_multiplier_elimination_avoids_long_cutoff_underflow():
+    state = _solve_gaussian_isotropic_density_for_beta_lambda(
+        grid=axisymmetric_grid(24),
+        length_cutoff=40,
+        target_beta_lambda_1=-3.0,
+        initial_molecular_density=2.5,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        azimuth_points=64,
+    )
+
+    assert state.functional.molecular_density > 0.0
+    assert state.beta_lambda_1 == pytest.approx(-3.0, abs=1e-10)

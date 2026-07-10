@@ -10,7 +10,7 @@ from chromonic.chapter5_annealed import (
     Chapter5AnnealedIsotropicState,
     evaluate_chapter5_annealed_isotropic_state,
 )
-from chromonic.odf import AngularGrid, normalize_odf
+from chromonic.odf import AngularGrid, axisymmetric_grid, normalize_odf
 
 
 GAUSSIAN_PAIR_COEFFICIENT = float(np.sqrt(np.pi / 2.0))
@@ -100,6 +100,29 @@ class Chapter5GaussianSemiflexibleCoexistenceRoot:
     residual_norm_history: tuple[float, ...]
     step_norm_history: tuple[float, ...]
     iterations: int
+    converged: bool
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter5GaussianSemiflexibleCutoffPoint:
+    """One finite aggregate-length cutoff on a persistence branch."""
+
+    persistence_length: float
+    length_cutoff: int
+    root: Chapter5GaussianSemiflexibleCoexistenceRoot
+    isotropic_mean_length: float
+    nematic_mean_length: float
+    terminal_molecular_weight: float
+
+
+@dataclass(frozen=True)
+class Chapter5GaussianSemiflexiblePersistenceScan:
+    """Persistence-length and aggregate-cutoff convergence audit."""
+
+    points: tuple[Chapter5GaussianSemiflexibleCutoffPoint, ...]
+    persistence_lengths: tuple[float, ...]
+    length_cutoffs: tuple[int, ...]
     converged: bool
     status: str
 
@@ -584,46 +607,69 @@ def _solve_gaussian_isotropic_density_for_beta_lambda(
     ):
         raise ValueError("initial_molecular_density must be finite and positive")
 
-    def evaluate(density: float) -> Chapter5AnnealedIsotropicState:
-        return evaluate_chapter5_annealed_isotropic_state(
-            grid=grid,
-            molecular_density=density,
-            length_cutoff=length_cutoff,
-            beta=beta,
-            stacking_energy=stacking_energy,
-            excluded_volume_scale=excluded_volume_scale,
-            azimuth_points=azimuth_points,
+    lengths = np.arange(1, length_cutoff + 1, dtype=float)
+
+    def beta_lambda_at(density: float) -> float:
+        target_log_mass = float(np.log(density))
+
+        def log_mass(log_ratio: float) -> float:
+            terms = (
+                np.log(lengths)
+                - beta * stacking_energy
+                + log_ratio * lengths
+            )
+            shift = float(np.max(terms))
+            return float(shift + np.log(np.sum(np.exp(terms - shift))))
+
+        lower_log_ratio = -1000.0
+        upper_log_ratio = 10.0
+        for _ in range(200):
+            midpoint = 0.5 * (lower_log_ratio + upper_log_ratio)
+            if log_mass(midpoint) > target_log_mass:
+                upper_log_ratio = midpoint
+            else:
+                lower_log_ratio = midpoint
+        log_ratio = 0.5 * (lower_log_ratio + upper_log_ratio)
+        return float(
+            -log_ratio
+            - 2.0
+            * excluded_volume_scale
+            * density
+            * (np.pi / 4.0)
         )
 
     lower_density = min(1e-10, 0.01 * initial_molecular_density)
     upper_density = max(1.0, initial_molecular_density)
-    lower = evaluate(lower_density)
-    upper = evaluate(upper_density)
-    lower_residual = lower.beta_lambda_1 - target_beta_lambda_1
-    upper_residual = upper.beta_lambda_1 - target_beta_lambda_1
+    lower_residual = beta_lambda_at(lower_density) - target_beta_lambda_1
+    upper_residual = beta_lambda_at(upper_density) - target_beta_lambda_1
     while lower_residual < 0.0:
         lower_density *= 0.1
-        lower = evaluate(lower_density)
-        lower_residual = lower.beta_lambda_1 - target_beta_lambda_1
+        lower_residual = beta_lambda_at(lower_density) - target_beta_lambda_1
     while upper_residual > 0.0:
         upper_density *= 2.0
         if upper_density > 1e6:
             raise RuntimeError("could not bracket isotropic multiplier equality")
-        upper = evaluate(upper_density)
-        upper_residual = upper.beta_lambda_1 - target_beta_lambda_1
+        upper_residual = beta_lambda_at(upper_density) - target_beta_lambda_1
     for _ in range(120):
         midpoint_density = 0.5 * (lower_density + upper_density)
-        midpoint = evaluate(midpoint_density)
-        residual = midpoint.beta_lambda_1 - target_beta_lambda_1
+        residual = beta_lambda_at(midpoint_density) - target_beta_lambda_1
         if abs(residual) < 1e-12:
-            return midpoint
+            lower_density = midpoint_density
+            upper_density = midpoint_density
+            break
         if residual > 0.0:
             lower_density = midpoint_density
-            lower = midpoint
         else:
             upper_density = midpoint_density
-            upper = midpoint
-    return evaluate(0.5 * (lower_density + upper_density))
+    return evaluate_chapter5_annealed_isotropic_state(
+        grid=grid,
+        molecular_density=0.5 * (lower_density + upper_density),
+        length_cutoff=length_cutoff,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        excluded_volume_scale=excluded_volume_scale,
+        azimuth_points=azimuth_points,
+    )
 
 
 def evaluate_chapter5_gaussian_semiflexible_coexistence_point(
@@ -892,3 +938,294 @@ def chapter5_gaussian_semiflexible_nematic_fraction(
     if fraction < -1e-12 or fraction > 1.0 + 1e-12:
         raise ValueError("total molecular density lies outside the coexistence tie line")
     return float(np.clip(fraction, 0.0, 1.0))
+
+
+def _initial_gaussian_cutoff_seed(
+    lengths: np.ndarray,
+    molecular_density: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    raw_densities = np.exp(-0.35 * (lengths - lengths[0]))
+    densities = raw_densities * (
+        molecular_density / float(np.dot(lengths, raw_densities))
+    )
+    alignments = 10.0 + 2.0 * lengths
+    return np.log(densities), np.log(alignments)
+
+
+def _extend_gaussian_cutoff_seed(
+    previous: Chapter5GaussianSemiflexibleCutoffPoint,
+    lengths: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    state = previous.root.result.nematic.result.state
+    old_size = len(state.lengths)
+    if len(lengths) <= old_size:
+        raise ValueError("new cutoff must exceed the previous cutoff")
+    old_log_densities = np.log(state.aggregate_densities)
+    density_slope = (
+        old_log_densities[-1] - old_log_densities[-2]
+        if old_size >= 2
+        else -0.35
+    )
+    extra_count = len(lengths) - old_size
+    extra_density_logs = old_log_densities[-1] + density_slope * np.arange(
+        1,
+        extra_count + 1,
+        dtype=float,
+    )
+    density_logs = np.concatenate([old_log_densities, extra_density_logs])
+    densities = np.exp(density_logs)
+    target_density = previous.root.result.nematic_molecular_density
+    densities *= target_density / float(np.dot(lengths, densities))
+
+    old_alignments = state.alignment_parameters
+    alpha_infinity = previous.root.result.tail.alpha_infinity
+    if np.isfinite(alpha_infinity):
+        extra_alignments = np.full(extra_count, alpha_infinity, dtype=float)
+    else:
+        extra_alignments = np.full(extra_count, old_alignments[-1], dtype=float)
+    alignments = np.concatenate([old_alignments, extra_alignments])
+    return np.log(densities), np.log(alignments)
+
+
+def diagnose_chapter5_gaussian_semiflexible_cutoff(
+    persistence_length: float,
+    length_cutoffs: tuple[int, ...],
+    grid_points: int,
+    azimuth_points: int,
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+    initial_isotropic_molecular_density: float,
+    initial_nematic_molecular_density: float,
+    phase_tolerance: float = 1e-8,
+    coexistence_tolerance: float = 1e-6,
+    phase_max_iterations: int = 50,
+    coexistence_max_iterations: int = 30,
+    finite_difference_step: float = 1e-5,
+    persistence_seed_points: tuple[
+        Chapter5GaussianSemiflexibleCutoffPoint,
+        ...,
+    ] = (),
+) -> tuple[Chapter5GaussianSemiflexibleCutoffPoint, ...]:
+    """Continue finite-cutoff coexistence roots at one persistence length."""
+
+    if not length_cutoffs or any(cutoff < 1 for cutoff in length_cutoffs):
+        raise ValueError("length_cutoffs must contain positive integers")
+    if any(
+        right <= left
+        for left, right in zip(length_cutoffs, length_cutoffs[1:])
+    ):
+        raise ValueError("length_cutoffs must be strictly increasing")
+    grid = axisymmetric_grid(grid_points)
+    rho_i = float(initial_isotropic_molecular_density)
+    rho_n = float(initial_nematic_molecular_density)
+    beta_lambda = -2.0
+    seed_by_cutoff = {
+        point.length_cutoff: point for point in persistence_seed_points
+    }
+    if length_cutoffs[0] in seed_by_cutoff:
+        first_seed = seed_by_cutoff[length_cutoffs[0]]
+        rho_i = first_seed.root.result.isotropic_molecular_density
+        rho_n = first_seed.root.result.nematic_molecular_density
+    points: list[Chapter5GaussianSemiflexibleCutoffPoint] = []
+    for cutoff in length_cutoffs:
+        lengths = np.arange(1, cutoff + 1, dtype=float)
+        if points:
+            log_densities, log_alignments = _extend_gaussian_cutoff_seed(
+                points[-1],
+                lengths,
+            )
+            beta_lambda = points[-1].root.result.nematic.result.beta_lambda_1
+        elif cutoff in seed_by_cutoff:
+            seed = seed_by_cutoff[cutoff]
+            seed_state = seed.root.result.nematic.result.state
+            log_densities = np.log(seed_state.aggregate_densities)
+            log_alignments = np.log(seed_state.alignment_parameters)
+            beta_lambda = seed.root.result.nematic.result.beta_lambda_1
+        else:
+            log_densities, log_alignments = _initial_gaussian_cutoff_seed(
+                lengths,
+                rho_n,
+            )
+        root = solve_chapter5_gaussian_semiflexible_coexistence(
+            grid=grid,
+            lengths=lengths,
+            initial_isotropic_molecular_density=rho_i,
+            initial_nematic_molecular_density=rho_n,
+            initial_log_nematic_densities=log_densities,
+            initial_log_alignment_parameters=log_alignments,
+            initial_beta_lambda_1=beta_lambda,
+            beta=beta,
+            stacking_energy=stacking_energy,
+            excluded_volume_scale=excluded_volume_scale,
+            persistence_length=persistence_length,
+            phase_tolerance=phase_tolerance,
+            coexistence_tolerance=coexistence_tolerance,
+            phase_max_iterations=phase_max_iterations,
+            coexistence_max_iterations=coexistence_max_iterations,
+            finite_difference_step=finite_difference_step,
+            azimuth_points=azimuth_points,
+        )
+        isotropic = root.result.isotropic
+        nematic = root.result.nematic.result.state
+        point = Chapter5GaussianSemiflexibleCutoffPoint(
+            persistence_length=float(persistence_length),
+            length_cutoff=cutoff,
+            root=root,
+            isotropic_mean_length=float(
+                root.result.isotropic_molecular_density
+                / isotropic.functional.aggregate_density
+            ),
+            nematic_mean_length=nematic.mean_length,
+            terminal_molecular_weight=nematic.terminal_molecular_weight,
+        )
+        points.append(point)
+        rho_i = root.result.isotropic_molecular_density
+        rho_n = root.result.nematic_molecular_density
+    return tuple(points)
+
+
+def _relative_cutoff_change(left: float, right: float) -> float:
+    return float(abs(right - left) / max(abs(left), abs(right), 1e-12))
+
+
+def scan_chapter5_gaussian_semiflexible_persistence(
+    persistence_lengths: tuple[float, ...],
+    length_cutoffs: tuple[int, ...],
+    grid_points: int,
+    azimuth_points: int,
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+    initial_isotropic_molecular_density: float,
+    initial_nematic_molecular_density: float,
+    phase_tolerance: float = 1e-8,
+    coexistence_tolerance: float = 1e-6,
+    phase_max_iterations: int = 50,
+    coexistence_max_iterations: int = 30,
+    finite_difference_step: float = 1e-5,
+    terminal_weight_tolerance: float = 1e-4,
+    cutoff_relative_tolerance: float = 1e-3,
+) -> Chapter5GaussianSemiflexiblePersistenceScan:
+    """Scan persistence and classify finite-cutoff versus infinite-tail closure."""
+
+    if not persistence_lengths:
+        raise ValueError("persistence_lengths must not be empty")
+    if any(
+        np.isnan(value) or value <= 0.0 for value in persistence_lengths
+    ):
+        raise ValueError("persistence_lengths must be positive or infinity")
+    if any(
+        right <= left
+        for left, right in zip(
+            persistence_lengths,
+            persistence_lengths[1:],
+        )
+    ):
+        raise ValueError("persistence_lengths must be strictly increasing")
+    if (
+        not np.isfinite(terminal_weight_tolerance)
+        or terminal_weight_tolerance <= 0.0
+    ):
+        raise ValueError("terminal_weight_tolerance must be positive")
+    if (
+        not np.isfinite(cutoff_relative_tolerance)
+        or cutoff_relative_tolerance <= 0.0
+    ):
+        raise ValueError("cutoff_relative_tolerance must be positive")
+
+    all_points: list[Chapter5GaussianSemiflexibleCutoffPoint] = []
+    previous_branch: tuple[Chapter5GaussianSemiflexibleCutoffPoint, ...] = ()
+    for persistence_length in persistence_lengths:
+        branch = diagnose_chapter5_gaussian_semiflexible_cutoff(
+            persistence_length=persistence_length,
+            length_cutoffs=length_cutoffs,
+            grid_points=grid_points,
+            azimuth_points=azimuth_points,
+            beta=beta,
+            stacking_energy=stacking_energy,
+            excluded_volume_scale=excluded_volume_scale,
+            initial_isotropic_molecular_density=(
+                initial_isotropic_molecular_density
+            ),
+            initial_nematic_molecular_density=initial_nematic_molecular_density,
+            phase_tolerance=phase_tolerance,
+            coexistence_tolerance=coexistence_tolerance,
+            phase_max_iterations=phase_max_iterations,
+            coexistence_max_iterations=coexistence_max_iterations,
+            finite_difference_step=finite_difference_step,
+            persistence_seed_points=previous_branch,
+        )
+        all_points.extend(branch)
+        previous_branch = branch
+
+    finite_branches: list[
+        tuple[Chapter5GaussianSemiflexibleCutoffPoint, ...]
+    ] = []
+    width = len(length_cutoffs)
+    for index, persistence_length in enumerate(persistence_lengths):
+        if np.isfinite(persistence_length):
+            start = index * width
+            finite_branches.append(tuple(all_points[start : start + width]))
+
+    roots_closed = all(point.root.converged for point in all_points)
+    cutoff_closed = bool(finite_branches and len(length_cutoffs) >= 2)
+    marginal = False
+    invalid = False
+    if cutoff_closed:
+        for branch in finite_branches:
+            previous, current = branch[-2:]
+            state = current.root.result.nematic.result.state
+            changes = (
+                _relative_cutoff_change(
+                    previous.root.result.isotropic_molecular_density,
+                    current.root.result.isotropic_molecular_density,
+                ),
+                _relative_cutoff_change(
+                    previous.root.result.nematic_molecular_density,
+                    current.root.result.nematic_molecular_density,
+                ),
+                _relative_cutoff_change(
+                    previous.isotropic_mean_length,
+                    current.isotropic_mean_length,
+                ),
+                _relative_cutoff_change(
+                    previous.nematic_mean_length,
+                    current.nematic_mean_length,
+                ),
+            )
+            branch_closed = bool(
+                current.root.converged
+                and current.root.result.tail.normalizable
+                and current.terminal_molecular_weight
+                < terminal_weight_tolerance
+                and max(changes) < cutoff_relative_tolerance
+            )
+            cutoff_closed = cutoff_closed and branch_closed
+            marginal = marginal or (
+                state.gaussian_validity_status
+                == "gaussian_marginal_requires_wlc_check"
+            )
+            invalid = invalid or (
+                state.gaussian_validity_status
+                == "gaussian_invalid_requires_wlc_scft"
+            )
+
+    converged = bool(roots_closed and cutoff_closed and not invalid)
+    if not roots_closed:
+        status = "gaussian_coexistence_not_converged"
+    elif invalid:
+        status = "gaussian_invalid_requires_wlc_scft"
+    elif not cutoff_closed:
+        status = "gaussian_cutoff_not_converged"
+    elif marginal:
+        status = "gaussian_marginal_requires_wlc_check"
+    else:
+        status = "gaussian_semiflexible_binodal_converged"
+    return Chapter5GaussianSemiflexiblePersistenceScan(
+        points=tuple(all_points),
+        persistence_lengths=tuple(float(value) for value in persistence_lengths),
+        length_cutoffs=tuple(int(value) for value in length_cutoffs),
+        converged=converged,
+        status=status,
+    )
