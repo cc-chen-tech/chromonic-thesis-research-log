@@ -2,8 +2,10 @@ import numpy as np
 import pytest
 
 from chromonic.chapter5_semiflexible import (
+    evaluate_chapter5_gaussian_semiflexible_residual,
     evaluate_chapter5_gaussian_semiflexible_free_energy,
     gaussian_odf_on_grid,
+    solve_chapter5_gaussian_semiflexible_phase,
 )
 from chromonic.odf import (
     axisymmetric_grid,
@@ -165,3 +167,133 @@ def test_flexibility_term_vanishes_in_rigid_gaussian_limit():
     assert finite.free_energy_density - rigid.free_energy_density == pytest.approx(
         finite.flexibility_free_energy_density,
     )
+
+
+def test_semiflexible_residual_assembles_reaction_alignment_and_mass_blocks():
+    lengths = np.arange(1, 4, dtype=float)
+    aggregate_densities = np.array([0.25, 0.20, 0.45])
+    alignment_parameters = np.array([12.0, 18.0, 25.0])
+    state = evaluate_chapter5_gaussian_semiflexible_free_energy(
+        lengths,
+        aggregate_densities,
+        alignment_parameters,
+        1.0,
+        0.0,
+        1.0,
+        10.0,
+    )
+    beta_lambda_1 = -state.aggregate_chemical_potentials[0]
+
+    residual = evaluate_chapter5_gaussian_semiflexible_residual(
+        lengths=lengths,
+        molecular_density=2.0,
+        log_aggregate_densities=np.log(aggregate_densities),
+        log_alignment_parameters=np.log(alignment_parameters),
+        beta_lambda_1=beta_lambda_1,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        persistence_length=10.0,
+    )
+
+    expected_reaction = (
+        state.aggregate_chemical_potentials + beta_lambda_1 * lengths
+    )
+    expected_alignment = state.alignment_residuals / np.sqrt(
+        alignment_parameters
+    )
+    expected_mass = (state.molecular_density - 2.0) / 2.0
+    expected_vector = np.concatenate(
+        [expected_reaction, expected_alignment, [expected_mass]]
+    )
+
+    assert np.allclose(residual.reaction_residuals, expected_reaction)
+    assert np.allclose(
+        residual.scaled_alignment_residuals,
+        expected_alignment,
+    )
+    assert residual.molecular_density_residual == pytest.approx(expected_mass)
+    assert np.allclose(residual.residual_vector, expected_vector)
+    assert residual.max_abs_residual == pytest.approx(
+        np.max(np.abs(expected_vector))
+    )
+
+
+def test_semiflexible_phase_root_closes_mass_reaction_and_alignment():
+    root = solve_chapter5_gaussian_semiflexible_phase(
+        lengths=np.arange(1, 4, dtype=float),
+        molecular_density=2.0,
+        initial_log_aggregate_densities=np.log([0.25, 0.20, 0.45]),
+        initial_log_alignment_parameters=np.log([12.0, 18.0, 25.0]),
+        initial_beta_lambda_1=-2.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        persistence_length=10.0,
+        tolerance=1e-9,
+        max_iterations=60,
+    )
+
+    assert root.converged
+    assert root.result.max_abs_residual < 1e-8
+    assert np.all(root.result.state.aggregate_densities > 0.0)
+    assert np.all(root.result.state.alignment_parameters > 0.0)
+    assert root.result.state.order_parameters.max() > 0.0
+
+
+def test_semiflexible_residual_rejects_excluded_density_overflow():
+    with pytest.raises(ValueError, match="safe exponential range"):
+        evaluate_chapter5_gaussian_semiflexible_residual(
+            lengths=np.arange(1, 4, dtype=float),
+            molecular_density=2.0,
+            log_aggregate_densities=np.array([1000.0, 0.0, 0.0]),
+            log_alignment_parameters=np.log([12.0, 18.0, 25.0]),
+            beta_lambda_1=-2.0,
+            beta=1.0,
+            stacking_energy=0.0,
+            excluded_volume_scale=1.0,
+            persistence_length=10.0,
+        )
+
+
+@pytest.mark.parametrize(
+    ("lengths", "log_densities", "persistence_length", "message"),
+    [
+        (
+            np.array([1.0, 2.0, 3.0]),
+            np.log([0.2, 0.3]),
+            10.0,
+            "must match lengths",
+        ),
+        (
+            np.array([1.0, 3.0, 2.0]),
+            np.log([0.2, 0.3, 0.4]),
+            10.0,
+            "strictly increasing",
+        ),
+        (
+            np.array([1.0, 2.0, 3.0]),
+            np.log([0.2, 0.3, 0.4]),
+            0.0,
+            "positive or infinity",
+        ),
+    ],
+)
+def test_semiflexible_residual_rejects_invalid_inputs(
+    lengths,
+    log_densities,
+    persistence_length,
+    message,
+):
+    with pytest.raises(ValueError, match=message):
+        evaluate_chapter5_gaussian_semiflexible_residual(
+            lengths=lengths,
+            molecular_density=2.0,
+            log_aggregate_densities=log_densities,
+            log_alignment_parameters=np.log([12.0, 18.0, 25.0]),
+            beta_lambda_1=-2.0,
+            beta=1.0,
+            stacking_energy=0.0,
+            excluded_volume_scale=1.0,
+            persistence_length=persistence_length,
+        )

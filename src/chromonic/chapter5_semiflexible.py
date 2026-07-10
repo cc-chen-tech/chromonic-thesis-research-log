@@ -36,6 +36,31 @@ class Chapter5GaussianSemiflexibleState:
     gaussian_validity_status: str
 
 
+@dataclass(frozen=True)
+class Chapter5GaussianSemiflexibleResidual:
+    """Closed reaction, alignment, and molecular-mass residual."""
+
+    state: Chapter5GaussianSemiflexibleState
+    beta_lambda_1: float
+    reaction_residuals: np.ndarray
+    scaled_alignment_residuals: np.ndarray
+    molecular_density_residual: float
+    residual_vector: np.ndarray
+    max_abs_residual: float
+
+
+@dataclass(frozen=True)
+class Chapter5GaussianSemiflexibleRoot:
+    """Damped-Newton root of one fixed-density Gaussian nematic phase."""
+
+    result: Chapter5GaussianSemiflexibleResidual
+    residual_norm_history: tuple[float, ...]
+    step_norm_history: tuple[float, ...]
+    iterations: int
+    converged: bool
+    status: str
+
+
 def _validated_semiflexible_inputs(
     lengths: np.ndarray,
     aggregate_densities: np.ndarray,
@@ -183,4 +208,192 @@ def evaluate_chapter5_gaussian_semiflexible_free_energy(
         terminal_molecular_weight=float(molecular_weights[-1]),
         minimum_significant_alignment=minimum_alignment,
         gaussian_validity_status=_classify_gaussian_alignment(minimum_alignment),
+    )
+
+
+def _positive_values_from_logs(
+    log_values: np.ndarray,
+    expected_shape: tuple[int, ...],
+    name: str,
+    maximum_log: float,
+) -> np.ndarray:
+    values = np.asarray(log_values, dtype=float)
+    if values.shape != expected_shape:
+        raise ValueError(f"{name} must match lengths")
+    if np.any(~np.isfinite(values)):
+        raise ValueError(f"{name} must be finite")
+    minimum_log = float(np.log(np.finfo(float).tiny))
+    if np.any(values < minimum_log) or np.any(values > maximum_log):
+        raise ValueError(f"{name} lies outside the safe exponential range")
+    return np.exp(values)
+
+
+def evaluate_chapter5_gaussian_semiflexible_residual(
+    lengths: np.ndarray,
+    molecular_density: float,
+    log_aggregate_densities: np.ndarray,
+    log_alignment_parameters: np.ndarray,
+    beta_lambda_1: float,
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+    persistence_length: float,
+) -> Chapter5GaussianSemiflexibleResidual:
+    """Evaluate the finite ``2 Lmax + 1`` Gaussian phase equations."""
+
+    lengths = np.asarray(lengths, dtype=float)
+    if lengths.ndim != 1 or len(lengths) == 0:
+        raise ValueError("lengths must be a nonempty one-dimensional array")
+    if not np.isfinite(molecular_density) or molecular_density <= 0.0:
+        raise ValueError("molecular_density must be finite and positive")
+    if not np.isfinite(beta_lambda_1):
+        raise ValueError("beta_lambda_1 must be finite")
+
+    density_log_limit = float(
+        np.log(np.finfo(float).max)
+        - np.log(16.0 * len(lengths) * max(1.0, float(np.max(lengths))))
+    )
+    alignment_log_limit = float(0.6 * np.log(np.finfo(float).max))
+    densities = _positive_values_from_logs(
+        log_aggregate_densities,
+        lengths.shape,
+        "log_aggregate_densities",
+        density_log_limit,
+    )
+    alignments = _positive_values_from_logs(
+        log_alignment_parameters,
+        lengths.shape,
+        "log_alignment_parameters",
+        alignment_log_limit,
+    )
+    state = evaluate_chapter5_gaussian_semiflexible_free_energy(
+        lengths=lengths,
+        aggregate_densities=densities,
+        alignment_parameters=alignments,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        excluded_volume_scale=excluded_volume_scale,
+        persistence_length=persistence_length,
+    )
+    reaction = state.aggregate_chemical_potentials + beta_lambda_1 * lengths
+    scaled_alignment = state.alignment_residuals / np.sqrt(alignments)
+    mass = (state.molecular_density - molecular_density) / molecular_density
+    vector = np.concatenate([reaction, scaled_alignment, [mass]])
+    if np.any(~np.isfinite(vector)):
+        raise ValueError("semiflexible residual is not finite")
+    return Chapter5GaussianSemiflexibleResidual(
+        state=state,
+        beta_lambda_1=float(beta_lambda_1),
+        reaction_residuals=reaction,
+        scaled_alignment_residuals=scaled_alignment,
+        molecular_density_residual=float(mass),
+        residual_vector=vector,
+        max_abs_residual=float(np.max(np.abs(vector))),
+    )
+
+
+def solve_chapter5_gaussian_semiflexible_phase(
+    lengths: np.ndarray,
+    molecular_density: float,
+    initial_log_aggregate_densities: np.ndarray,
+    initial_log_alignment_parameters: np.ndarray,
+    initial_beta_lambda_1: float,
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+    persistence_length: float,
+    tolerance: float = 1e-9,
+    max_iterations: int = 50,
+    finite_difference_step: float = 1e-5,
+) -> Chapter5GaussianSemiflexibleRoot:
+    """Solve reaction, alignment, and molecular-mass stationarity together."""
+
+    lengths = np.asarray(lengths, dtype=float)
+    if not np.isfinite(tolerance) or tolerance <= 0.0:
+        raise ValueError("tolerance must be finite and positive")
+    if max_iterations < 1:
+        raise ValueError("max_iterations must be positive")
+    if not np.isfinite(finite_difference_step) or finite_difference_step <= 0.0:
+        raise ValueError("finite_difference_step must be finite and positive")
+    vector = np.concatenate(
+        [
+            np.asarray(initial_log_aggregate_densities, dtype=float),
+            np.asarray(initial_log_alignment_parameters, dtype=float),
+            [float(initial_beta_lambda_1)],
+        ]
+    )
+    expected_size = 2 * len(lengths) + 1
+    if vector.shape != (expected_size,) or np.any(~np.isfinite(vector)):
+        raise ValueError("initial phase vector has the wrong shape or is not finite")
+
+    def evaluate(candidate: np.ndarray) -> Chapter5GaussianSemiflexibleResidual:
+        return evaluate_chapter5_gaussian_semiflexible_residual(
+            lengths=lengths,
+            molecular_density=molecular_density,
+            log_aggregate_densities=candidate[: len(lengths)],
+            log_alignment_parameters=candidate[len(lengths) : 2 * len(lengths)],
+            beta_lambda_1=float(candidate[-1]),
+            beta=beta,
+            stacking_energy=stacking_energy,
+            excluded_volume_scale=excluded_volume_scale,
+            persistence_length=persistence_length,
+        )
+
+    current = evaluate(vector)
+    residual_history = [current.max_abs_residual]
+    step_history: list[float] = []
+    for _ in range(max_iterations):
+        if current.max_abs_residual < tolerance:
+            break
+        base = current.residual_vector
+        jacobian = np.empty((base.size, vector.size), dtype=float)
+        for index in range(vector.size):
+            step = finite_difference_step * max(1.0, abs(vector[index]))
+            shifted = vector.copy()
+            shifted[index] += step
+            try:
+                shifted_residual = evaluate(shifted).residual_vector
+                jacobian[:, index] = (shifted_residual - base) / step
+            except ValueError:
+                shifted[index] = vector[index] - step
+                shifted_residual = evaluate(shifted).residual_vector
+                jacobian[:, index] = (base - shifted_residual) / step
+        delta = np.linalg.lstsq(jacobian, -base, rcond=None)[0]
+        if np.any(~np.isfinite(delta)):
+            break
+        accepted = False
+        damping = 1.0
+        for _ in range(20):
+            candidate_vector = vector + damping * delta
+            try:
+                candidate = evaluate(candidate_vector)
+            except ValueError:
+                damping *= 0.5
+                continue
+            if candidate.max_abs_residual < current.max_abs_residual:
+                vector = candidate_vector
+                current = candidate
+                accepted = True
+                break
+            damping *= 0.5
+        step_history.append(float(damping * np.linalg.norm(delta)))
+        residual_history.append(current.max_abs_residual)
+        if not accepted:
+            break
+
+    residual_closed = current.max_abs_residual < tolerance
+    ordered = float(np.max(current.state.order_parameters)) > 1e-3
+    if residual_closed and ordered:
+        status = "gaussian_phase_converged"
+    elif residual_closed:
+        status = "gaussian_ordered_branch_lost"
+    else:
+        status = "gaussian_phase_not_converged"
+    return Chapter5GaussianSemiflexibleRoot(
+        result=current,
+        residual_norm_history=tuple(residual_history),
+        step_norm_history=tuple(step_history),
+        iterations=len(step_history),
+        converged=bool(residual_closed and ordered),
+        status=status,
     )
