@@ -128,3 +128,72 @@ def test_annealed_phase_residual_preserves_length_dependent_odf_normalization():
     )
     assert np.all(np.diff(residual.functional.order_parameters) > 0.0)
     assert np.isfinite(residual.residual_vector).all()
+
+
+def test_annealed_phase_solver_recovers_isotropic_branch():
+    from chromonic.chapter5_annealed import (
+        evaluate_chapter5_annealed_isotropic_state,
+        solve_chapter5_annealed_phase_state,
+    )
+    from chromonic.odf import axisymmetric_grid
+
+    grid = axisymmetric_grid(20)
+    reference = evaluate_chapter5_annealed_isotropic_state(
+        grid=grid,
+        molecular_density=0.8,
+        length_cutoff=6,
+        beta=1.0,
+        stacking_energy=1.4,
+        excluded_volume_scale=0.2,
+        azimuth_points=48,
+    )
+    root = solve_chapter5_annealed_phase_state(
+        grid=grid,
+        lengths=reference.functional.lengths,
+        molecular_density=0.8,
+        initial_field=np.full(grid.nodes.size, np.pi / 4.0),
+        initial_beta_lambda_1=reference.beta_lambda_1,
+        beta=1.0,
+        stacking_energy=1.4,
+        excluded_volume_scale=0.2,
+        tolerance=5e-7,
+        max_iterations=12,
+        finite_difference_step=2e-5,
+        azimuth_points=48,
+    )
+
+    assert root.converged
+    assert root.result.max_abs_residual < 5e-7
+    assert np.isclose(
+        root.result.beta_lambda_1,
+        reference.beta_lambda_1,
+        atol=5e-5,
+    )
+    assert np.max(np.abs(root.result.functional.order_parameters)) < 1e-5
+
+
+def test_annealed_phase_solver_finds_ordered_monodisperse_state():
+    from chromonic.chapter5_annealed import solve_chapter5_annealed_phase_state
+    from chromonic.odf import axisymmetric_grid, legendre_p2
+
+    grid = axisymmetric_grid(24)
+    root = solve_chapter5_annealed_phase_state(
+        grid=grid,
+        lengths=np.array([1.0]),
+        molecular_density=5.34,
+        initial_field=np.pi / 4.0 - 0.5 * legendre_p2(grid.nodes),
+        initial_beta_lambda_1=-2.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        tolerance=2e-6,
+        max_iterations=30,
+        finite_difference_step=5e-5,
+        azimuth_points=64,
+    )
+
+    assert root.converged
+    assert root.result.max_abs_residual < 2e-6
+    assert np.max(np.abs(root.result.reaction_residuals)) < 3e-5
+    assert root.result.functional.order_parameters[0] > 0.5
+    assert root.status == "ordered_phase_converged"

@@ -43,6 +43,18 @@ class Chapter5AnnealedPhaseResidual:
     tail_normalizability_status: str
 
 
+@dataclass(frozen=True)
+class Chapter5AnnealedPhaseRoot:
+    """Damped-Newton solution of one annealed phase residual."""
+
+    result: Chapter5AnnealedPhaseResidual
+    residual_norm_history: tuple[float, ...]
+    step_norm_history: tuple[float, ...]
+    iterations: int
+    converged: bool
+    status: str
+
+
 def _solve_finite_geometric_ratio(
     molecular_density: float,
     lengths: np.ndarray,
@@ -230,4 +242,89 @@ def evaluate_chapter5_annealed_phase_residual(
         max_abs_residual=float(np.max(np.abs(residual_vector))),
         tail_exponent=tail_exponent,
         tail_normalizability_status=tail_status,
+    )
+
+
+def solve_chapter5_annealed_phase_state(
+    grid: AngularGrid,
+    lengths: np.ndarray,
+    molecular_density: float,
+    initial_field: np.ndarray,
+    initial_beta_lambda_1: float,
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+    tolerance: float = 1e-8,
+    max_iterations: int = 30,
+    finite_difference_step: float = 1e-5,
+    azimuth_points: int = 192,
+) -> Chapter5AnnealedPhaseRoot:
+    """Solve the finite annealed ``(H, beta lambda_1)`` equations."""
+
+    vector = np.concatenate(
+        [np.asarray(initial_field, dtype=float), [float(initial_beta_lambda_1)]]
+    )
+
+    def evaluate(candidate: np.ndarray) -> Chapter5AnnealedPhaseResidual:
+        return evaluate_chapter5_annealed_phase_residual(
+            grid=grid,
+            lengths=lengths,
+            molecular_density=molecular_density,
+            field=candidate[:-1],
+            beta_lambda_1=float(candidate[-1]),
+            beta=beta,
+            stacking_energy=stacking_energy,
+            excluded_volume_scale=excluded_volume_scale,
+            azimuth_points=azimuth_points,
+        )
+
+    current = evaluate(vector)
+    residual_history = [current.max_abs_residual]
+    step_history: list[float] = []
+    converged = current.max_abs_residual < tolerance
+    for _ in range(max_iterations):
+        if converged:
+            break
+        base = current.residual_vector
+        jacobian = np.empty((base.size, vector.size), dtype=float)
+        for index in range(vector.size):
+            step = finite_difference_step * max(1.0, abs(vector[index]))
+            shifted = vector.copy()
+            shifted[index] += step
+            jacobian[:, index] = (evaluate(shifted).residual_vector - base) / step
+        delta = np.linalg.lstsq(jacobian, -base, rcond=None)[0]
+        accepted = False
+        damping = 1.0
+        for _ in range(16):
+            candidate_vector = vector + damping * delta
+            try:
+                candidate = evaluate(candidate_vector)
+            except ValueError:
+                damping *= 0.5
+                continue
+            if candidate.max_abs_residual < current.max_abs_residual:
+                vector = candidate_vector
+                current = candidate
+                accepted = True
+                break
+            damping *= 0.5
+        step_history.append(float(damping * np.linalg.norm(delta)))
+        residual_history.append(current.max_abs_residual)
+        if not accepted:
+            break
+        converged = current.max_abs_residual < tolerance
+    maximum_order = float(np.max(current.functional.order_parameters))
+    if converged and maximum_order > 1e-3:
+        status = "ordered_phase_converged"
+    elif converged:
+        status = "isotropic_phase_converged"
+    else:
+        status = "single_phase_residual_not_converged"
+    return Chapter5AnnealedPhaseRoot(
+        result=current,
+        residual_norm_history=tuple(residual_history),
+        step_norm_history=tuple(step_history),
+        iterations=len(step_history),
+        converged=converged,
+        status=status,
     )
