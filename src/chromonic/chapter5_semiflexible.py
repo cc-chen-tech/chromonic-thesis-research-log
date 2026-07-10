@@ -6,6 +6,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from chromonic.chapter5_annealed import (
+    Chapter5AnnealedIsotropicState,
+    evaluate_chapter5_annealed_isotropic_state,
+)
 from chromonic.odf import AngularGrid, normalize_odf
 
 
@@ -71,6 +75,33 @@ class Chapter5GaussianTailDiagnostic:
     normalizable: bool
     tail_status: str
     gaussian_validity_status: str
+
+
+@dataclass(frozen=True)
+class Chapter5GaussianSemiflexibleCoexistenceResidual:
+    """Multiplier-eliminated I-N coexistence residual at one nematic density."""
+
+    isotropic: Chapter5AnnealedIsotropicState
+    nematic: Chapter5GaussianSemiflexibleRoot
+    isotropic_molecular_density: float
+    nematic_molecular_density: float
+    multiplier_residual: float
+    pressure_residual: float
+    residual_vector: np.ndarray
+    max_abs_residual: float
+    tail: Chapter5GaussianTailDiagnostic
+
+
+@dataclass(frozen=True)
+class Chapter5GaussianSemiflexibleCoexistenceRoot:
+    """Branch-preserving pressure root after multiplier elimination."""
+
+    result: Chapter5GaussianSemiflexibleCoexistenceResidual
+    residual_norm_history: tuple[float, ...]
+    step_norm_history: tuple[float, ...]
+    iterations: int
+    converged: bool
+    status: str
 
 
 def _validated_semiflexible_inputs(
@@ -533,3 +564,331 @@ def diagnose_chapter5_gaussian_semiflexible_tail(
         ),
         gaussian_validity_status=state.gaussian_validity_status,
     )
+
+
+def _solve_gaussian_isotropic_density_for_beta_lambda(
+    grid: AngularGrid,
+    length_cutoff: int,
+    target_beta_lambda_1: float,
+    initial_molecular_density: float,
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+    azimuth_points: int,
+) -> Chapter5AnnealedIsotropicState:
+    if not np.isfinite(target_beta_lambda_1):
+        raise ValueError("target_beta_lambda_1 must be finite")
+    if (
+        not np.isfinite(initial_molecular_density)
+        or initial_molecular_density <= 0.0
+    ):
+        raise ValueError("initial_molecular_density must be finite and positive")
+
+    def evaluate(density: float) -> Chapter5AnnealedIsotropicState:
+        return evaluate_chapter5_annealed_isotropic_state(
+            grid=grid,
+            molecular_density=density,
+            length_cutoff=length_cutoff,
+            beta=beta,
+            stacking_energy=stacking_energy,
+            excluded_volume_scale=excluded_volume_scale,
+            azimuth_points=azimuth_points,
+        )
+
+    lower_density = min(1e-10, 0.01 * initial_molecular_density)
+    upper_density = max(1.0, initial_molecular_density)
+    lower = evaluate(lower_density)
+    upper = evaluate(upper_density)
+    lower_residual = lower.beta_lambda_1 - target_beta_lambda_1
+    upper_residual = upper.beta_lambda_1 - target_beta_lambda_1
+    while lower_residual < 0.0:
+        lower_density *= 0.1
+        lower = evaluate(lower_density)
+        lower_residual = lower.beta_lambda_1 - target_beta_lambda_1
+    while upper_residual > 0.0:
+        upper_density *= 2.0
+        if upper_density > 1e6:
+            raise RuntimeError("could not bracket isotropic multiplier equality")
+        upper = evaluate(upper_density)
+        upper_residual = upper.beta_lambda_1 - target_beta_lambda_1
+    for _ in range(120):
+        midpoint_density = 0.5 * (lower_density + upper_density)
+        midpoint = evaluate(midpoint_density)
+        residual = midpoint.beta_lambda_1 - target_beta_lambda_1
+        if abs(residual) < 1e-12:
+            return midpoint
+        if residual > 0.0:
+            lower_density = midpoint_density
+            lower = midpoint
+        else:
+            upper_density = midpoint_density
+            upper = midpoint
+    return evaluate(0.5 * (lower_density + upper_density))
+
+
+def evaluate_chapter5_gaussian_semiflexible_coexistence_point(
+    grid: AngularGrid,
+    lengths: np.ndarray,
+    nematic_molecular_density: float,
+    initial_isotropic_molecular_density: float,
+    initial_log_nematic_densities: np.ndarray,
+    initial_log_alignment_parameters: np.ndarray,
+    initial_beta_lambda_1: float,
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+    persistence_length: float,
+    phase_tolerance: float = 1e-8,
+    phase_max_iterations: int = 50,
+    finite_difference_step: float = 1e-5,
+    azimuth_points: int = 192,
+) -> Chapter5GaussianSemiflexibleCoexistenceResidual:
+    """Solve one ordered phase and eliminate isotropic multiplier equality."""
+
+    lengths = np.asarray(lengths, dtype=float)
+    nematic = solve_chapter5_gaussian_semiflexible_phase(
+        lengths=lengths,
+        molecular_density=nematic_molecular_density,
+        initial_log_aggregate_densities=initial_log_nematic_densities,
+        initial_log_alignment_parameters=initial_log_alignment_parameters,
+        initial_beta_lambda_1=initial_beta_lambda_1,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        excluded_volume_scale=excluded_volume_scale,
+        persistence_length=persistence_length,
+        tolerance=phase_tolerance,
+        max_iterations=phase_max_iterations,
+        finite_difference_step=finite_difference_step,
+    )
+    if not nematic.converged:
+        raise RuntimeError("gaussian ordered phase did not converge")
+    isotropic = _solve_gaussian_isotropic_density_for_beta_lambda(
+        grid=grid,
+        length_cutoff=len(lengths),
+        target_beta_lambda_1=nematic.result.beta_lambda_1,
+        initial_molecular_density=initial_isotropic_molecular_density,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        excluded_volume_scale=excluded_volume_scale,
+        azimuth_points=azimuth_points,
+    )
+    multiplier = isotropic.beta_lambda_1 - nematic.result.beta_lambda_1
+    pressure = (
+        isotropic.functional.osmotic_pressure
+        - nematic.result.state.osmotic_pressure
+    )
+    vector = np.array([multiplier, pressure], dtype=float)
+    tail = diagnose_chapter5_gaussian_semiflexible_tail(
+        root=nematic,
+        excluded_volume_scale=excluded_volume_scale,
+        persistence_length=persistence_length,
+    )
+    return Chapter5GaussianSemiflexibleCoexistenceResidual(
+        isotropic=isotropic,
+        nematic=nematic,
+        isotropic_molecular_density=isotropic.functional.molecular_density,
+        nematic_molecular_density=float(nematic_molecular_density),
+        multiplier_residual=float(multiplier),
+        pressure_residual=float(pressure),
+        residual_vector=vector,
+        max_abs_residual=float(np.max(np.abs(vector))),
+        tail=tail,
+    )
+
+
+def solve_chapter5_gaussian_semiflexible_coexistence(
+    grid: AngularGrid,
+    lengths: np.ndarray,
+    initial_isotropic_molecular_density: float,
+    initial_nematic_molecular_density: float,
+    initial_log_nematic_densities: np.ndarray,
+    initial_log_alignment_parameters: np.ndarray,
+    initial_beta_lambda_1: float,
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+    persistence_length: float,
+    phase_tolerance: float = 1e-8,
+    coexistence_tolerance: float = 1e-6,
+    phase_max_iterations: int = 50,
+    coexistence_max_iterations: int = 30,
+    finite_difference_step: float = 1e-5,
+    azimuth_points: int = 192,
+) -> Chapter5GaussianSemiflexibleCoexistenceRoot:
+    """Solve finite-cutoff annealed I-N coexistence on the ordered branch."""
+
+    if not np.isfinite(coexistence_tolerance) or coexistence_tolerance <= 0.0:
+        raise ValueError("coexistence_tolerance must be finite and positive")
+    if coexistence_max_iterations < 1:
+        raise ValueError("coexistence_max_iterations must be positive")
+    lengths = np.asarray(lengths, dtype=float)
+
+    def evaluate(
+        nematic_density: float,
+        isotropic_density_seed: float,
+        log_density_seed: np.ndarray,
+        log_alignment_seed: np.ndarray,
+        lambda_seed: float,
+    ) -> Chapter5GaussianSemiflexibleCoexistenceResidual:
+        return evaluate_chapter5_gaussian_semiflexible_coexistence_point(
+            grid=grid,
+            lengths=lengths,
+            nematic_molecular_density=nematic_density,
+            initial_isotropic_molecular_density=isotropic_density_seed,
+            initial_log_nematic_densities=log_density_seed,
+            initial_log_alignment_parameters=log_alignment_seed,
+            initial_beta_lambda_1=lambda_seed,
+            beta=beta,
+            stacking_energy=stacking_energy,
+            excluded_volume_scale=excluded_volume_scale,
+            persistence_length=persistence_length,
+            phase_tolerance=phase_tolerance,
+            phase_max_iterations=phase_max_iterations,
+            finite_difference_step=finite_difference_step,
+            azimuth_points=azimuth_points,
+        )
+
+    current = evaluate(
+        nematic_density=initial_nematic_molecular_density,
+        isotropic_density_seed=initial_isotropic_molecular_density,
+        log_density_seed=np.asarray(initial_log_nematic_densities, dtype=float),
+        log_alignment_seed=np.asarray(
+            initial_log_alignment_parameters,
+            dtype=float,
+        ),
+        lambda_seed=initial_beta_lambda_1,
+    )
+    residual_history = [current.max_abs_residual]
+    step_history: list[float] = []
+    best = current
+    bracket: tuple[
+        Chapter5GaussianSemiflexibleCoexistenceResidual,
+        Chapter5GaussianSemiflexibleCoexistenceResidual,
+    ] | None = None
+    branch_lost = False
+
+    if current.max_abs_residual >= coexistence_tolerance:
+        direction = 0.94 if current.pressure_residual < 0.0 else 1.06
+        previous = current
+        for _ in range(max(20, coexistence_max_iterations)):
+            state = previous.nematic.result.state
+            candidate_density = previous.nematic_molecular_density * direction
+            try:
+                candidate = evaluate(
+                    nematic_density=candidate_density,
+                    isotropic_density_seed=previous.isotropic_molecular_density,
+                    log_density_seed=np.log(state.aggregate_densities),
+                    log_alignment_seed=np.log(state.alignment_parameters),
+                    lambda_seed=previous.nematic.result.beta_lambda_1,
+                )
+            except RuntimeError:
+                branch_lost = True
+                break
+            step_history.append(abs(np.log(direction)))
+            residual_history.append(candidate.max_abs_residual)
+            if abs(candidate.pressure_residual) < abs(best.pressure_residual):
+                best = candidate
+            if previous.pressure_residual * candidate.pressure_residual <= 0.0:
+                bracket = (previous, candidate)
+                break
+            previous = candidate
+
+    if bracket is not None:
+        lower, upper = sorted(
+            bracket,
+            key=lambda point: point.nematic_molecular_density,
+        )
+        for _ in range(max(60, 2 * coexistence_max_iterations)):
+            midpoint_density = float(
+                np.sqrt(
+                    lower.nematic_molecular_density
+                    * upper.nematic_molecular_density
+                )
+            )
+            lower_distance = abs(
+                np.log(midpoint_density / lower.nematic_molecular_density)
+            )
+            upper_distance = abs(
+                np.log(upper.nematic_molecular_density / midpoint_density)
+            )
+            seed = lower if lower_distance <= upper_distance else upper
+            seed_state = seed.nematic.result.state
+            try:
+                midpoint = evaluate(
+                    nematic_density=midpoint_density,
+                    isotropic_density_seed=seed.isotropic_molecular_density,
+                    log_density_seed=np.log(seed_state.aggregate_densities),
+                    log_alignment_seed=np.log(seed_state.alignment_parameters),
+                    lambda_seed=seed.nematic.result.beta_lambda_1,
+                )
+            except RuntimeError:
+                branch_lost = True
+                break
+            step_history.append(
+                abs(
+                    np.log(
+                        upper.nematic_molecular_density
+                        / lower.nematic_molecular_density
+                    )
+                )
+            )
+            residual_history.append(midpoint.max_abs_residual)
+            if abs(midpoint.pressure_residual) < abs(best.pressure_residual):
+                best = midpoint
+            if midpoint.max_abs_residual < coexistence_tolerance:
+                best = midpoint
+                break
+            if lower.pressure_residual * midpoint.pressure_residual <= 0.0:
+                upper = midpoint
+            else:
+                lower = midpoint
+
+    finite_root_converged = bool(
+        best.nematic.converged
+        and best.max_abs_residual < coexistence_tolerance
+        and best.isotropic_molecular_density < best.nematic_molecular_density
+    )
+    if finite_root_converged and not best.tail.normalizable:
+        status = "gaussian_tail_non_normalizable"
+    elif (
+        finite_root_converged
+        and best.tail.gaussian_validity_status
+        == "gaussian_invalid_requires_wlc_scft"
+    ):
+        status = "gaussian_invalid_requires_wlc_scft"
+    elif (
+        finite_root_converged
+        and best.tail.gaussian_validity_status
+        == "gaussian_marginal_requires_wlc_check"
+    ):
+        status = "gaussian_marginal_requires_wlc_check"
+    elif finite_root_converged:
+        status = "gaussian_semiflexible_binodal_converged"
+    elif branch_lost:
+        status = "gaussian_ordered_branch_lost"
+    else:
+        status = "gaussian_coexistence_not_converged"
+    return Chapter5GaussianSemiflexibleCoexistenceRoot(
+        result=best,
+        residual_norm_history=tuple(residual_history),
+        step_norm_history=tuple(step_history),
+        iterations=len(step_history),
+        converged=finite_root_converged,
+        status=status,
+    )
+
+
+def chapter5_gaussian_semiflexible_nematic_fraction(
+    root: Chapter5GaussianSemiflexibleCoexistenceRoot,
+    total_molecular_density: float,
+) -> float:
+    """Return the nematic fraction from the one-component molecular lever rule."""
+
+    rho_i = root.result.isotropic_molecular_density
+    rho_n = root.result.nematic_molecular_density
+    if rho_n <= rho_i:
+        raise ValueError("nematic coexistence density must exceed isotropic density")
+    fraction = (float(total_molecular_density) - rho_i) / (rho_n - rho_i)
+    if fraction < -1e-12 or fraction > 1.0 + 1e-12:
+        raise ValueError("total molecular density lies outside the coexistence tie line")
+    return float(np.clip(fraction, 0.0, 1.0))

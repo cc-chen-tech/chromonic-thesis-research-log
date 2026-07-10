@@ -5,11 +5,14 @@ import pytest
 
 from chromonic.chapter5_semiflexible import (
     GAUSSIAN_PAIR_COEFFICIENT,
+    chapter5_gaussian_semiflexible_nematic_fraction,
     classify_chapter5_gaussian_validity,
     diagnose_chapter5_gaussian_semiflexible_tail,
+    evaluate_chapter5_gaussian_semiflexible_coexistence_point,
     evaluate_chapter5_gaussian_semiflexible_residual,
     evaluate_chapter5_gaussian_semiflexible_free_energy,
     gaussian_odf_on_grid,
+    solve_chapter5_gaussian_semiflexible_coexistence,
     solve_chapter5_gaussian_semiflexible_phase,
 )
 from chromonic.odf import (
@@ -443,3 +446,94 @@ def test_rigid_gaussian_tail_is_reported_as_undefined():
     assert np.isnan(diagnostic.tail_exponent)
     assert not diagnostic.normalizable
     assert diagnostic.tail_status == "gaussian_rigid_tail_undefined"
+
+
+def test_semiflexible_coexistence_point_eliminates_isotropic_multiplier():
+    point = evaluate_chapter5_gaussian_semiflexible_coexistence_point(
+        grid=axisymmetric_grid(24),
+        lengths=np.arange(1, 4, dtype=float),
+        nematic_molecular_density=2.0,
+        initial_isotropic_molecular_density=1.0,
+        initial_log_nematic_densities=np.log([0.25, 0.20, 0.45]),
+        initial_log_alignment_parameters=np.log([12.0, 18.0, 25.0]),
+        initial_beta_lambda_1=-2.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        persistence_length=10.0,
+        phase_tolerance=1e-9,
+        phase_max_iterations=60,
+        finite_difference_step=1e-5,
+        azimuth_points=64,
+    )
+
+    assert point.nematic.converged
+    assert point.isotropic_molecular_density > 0.0
+    assert abs(point.multiplier_residual) < 1e-10
+    assert np.isfinite(point.pressure_residual)
+
+
+def test_semiflexible_coexistence_closes_nontrivial_ordered_root():
+    root = solve_chapter5_gaussian_semiflexible_coexistence(
+        grid=axisymmetric_grid(24),
+        lengths=np.arange(1, 4, dtype=float),
+        initial_isotropic_molecular_density=3.0,
+        initial_nematic_molecular_density=4.0,
+        initial_log_nematic_densities=np.log([0.25, 0.20, 0.45]),
+        initial_log_alignment_parameters=np.log([12.0, 18.0, 25.0]),
+        initial_beta_lambda_1=-2.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        persistence_length=10.0,
+        phase_tolerance=1e-9,
+        coexistence_tolerance=1e-7,
+        phase_max_iterations=60,
+        coexistence_max_iterations=40,
+        finite_difference_step=1e-5,
+        azimuth_points=64,
+    )
+
+    assert root.converged
+    assert (
+        root.result.isotropic_molecular_density
+        < root.result.nematic_molecular_density
+    )
+    assert abs(root.result.multiplier_residual) < 1e-7
+    assert abs(root.result.pressure_residual) < 1e-7
+    assert root.result.nematic.result.state.order_parameters.max() > 0.1
+    assert root.result.nematic.result.max_abs_residual < 1e-8
+    assert root.status == "gaussian_tail_non_normalizable"
+
+
+def test_semiflexible_coexistence_uses_one_component_molecular_lever_rule():
+    root = solve_chapter5_gaussian_semiflexible_coexistence(
+        grid=axisymmetric_grid(24),
+        lengths=np.arange(1, 4, dtype=float),
+        initial_isotropic_molecular_density=3.0,
+        initial_nematic_molecular_density=4.0,
+        initial_log_nematic_densities=np.log([0.25, 0.20, 0.45]),
+        initial_log_alignment_parameters=np.log([12.0, 18.0, 25.0]),
+        initial_beta_lambda_1=-2.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        persistence_length=10.0,
+        phase_tolerance=1e-9,
+        coexistence_tolerance=1e-7,
+        phase_max_iterations=60,
+        coexistence_max_iterations=40,
+        finite_difference_step=1e-5,
+        azimuth_points=64,
+    )
+    rho_i = root.result.isotropic_molecular_density
+    rho_n = root.result.nematic_molecular_density
+
+    assert chapter5_gaussian_semiflexible_nematic_fraction(root, rho_i) == 0.0
+    assert chapter5_gaussian_semiflexible_nematic_fraction(root, rho_n) == 1.0
+    assert chapter5_gaussian_semiflexible_nematic_fraction(
+        root,
+        0.5 * (rho_i + rho_n),
+    ) == pytest.approx(0.5)
+    with pytest.raises(ValueError, match="outside"):
+        chapter5_gaussian_semiflexible_nematic_fraction(root, 0.9 * rho_i)
