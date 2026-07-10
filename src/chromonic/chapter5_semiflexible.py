@@ -61,6 +61,18 @@ class Chapter5GaussianSemiflexibleRoot:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter5GaussianTailDiagnostic:
+    """Infinite-length tail and Gaussian-support audit for one phase root."""
+
+    alpha_infinity: float
+    tail_exponent: float
+    terminal_molecular_weight: float
+    normalizable: bool
+    tail_status: str
+    gaussian_validity_status: str
+
+
 def _validated_semiflexible_inputs(
     lengths: np.ndarray,
     aggregate_densities: np.ndarray,
@@ -105,6 +117,42 @@ def _classify_gaussian_alignment(minimum_alignment: float) -> str:
     if minimum_alignment >= 3.0:
         return "gaussian_marginal_requires_wlc_check"
     return "gaussian_invalid_requires_wlc_scft"
+
+
+def classify_chapter5_gaussian_validity(
+    aggregate_densities: np.ndarray,
+    lengths: np.ndarray,
+    alignment_parameters: np.ndarray,
+    molecular_weight_threshold: float = 1e-4,
+) -> tuple[float, str]:
+    """Classify Gaussian validity on the molecularly significant support."""
+
+    densities = np.asarray(aggregate_densities, dtype=float)
+    lengths = np.asarray(lengths, dtype=float)
+    alignments = np.asarray(alignment_parameters, dtype=float)
+    if lengths.ndim != 1 or len(lengths) == 0:
+        raise ValueError("lengths must be a nonempty one-dimensional array")
+    if densities.shape != lengths.shape or alignments.shape != lengths.shape:
+        raise ValueError("density and alignment arrays must match lengths")
+    if np.any(~np.isfinite(lengths)) or np.any(lengths <= 0.0):
+        raise ValueError("lengths must be finite and positive")
+    if np.any(~np.isfinite(densities)) or np.any(densities <= 0.0):
+        raise ValueError("aggregate_densities must be finite and positive")
+    if np.any(~np.isfinite(alignments)) or np.any(alignments <= 0.0):
+        raise ValueError("alignment_parameters must be finite and positive")
+    if (
+        not np.isfinite(molecular_weight_threshold)
+        or molecular_weight_threshold <= 0.0
+        or molecular_weight_threshold > 1.0
+    ):
+        raise ValueError("molecular_weight_threshold must lie in (0, 1]")
+    molecular_densities = lengths * densities
+    weights = molecular_densities / float(np.sum(molecular_densities))
+    significant = weights >= molecular_weight_threshold
+    if not np.any(significant):
+        raise ValueError("no species meets the molecular-weight threshold")
+    minimum = float(np.min(alignments[significant]))
+    return minimum, _classify_gaussian_alignment(minimum)
 
 
 def gaussian_odf_on_grid(grid: AngularGrid, alpha: float) -> np.ndarray:
@@ -187,8 +235,11 @@ def evaluate_chapter5_gaussian_semiflexible_free_energy(
     )
 
     molecular_weights = molecular_densities / molecular_density
-    significant = molecular_weights >= 1e-4
-    minimum_alignment = float(np.min(alignments[significant]))
+    minimum_alignment, validity_status = classify_chapter5_gaussian_validity(
+        aggregate_densities=densities,
+        lengths=lengths,
+        alignment_parameters=alignments,
+    )
     return Chapter5GaussianSemiflexibleState(
         lengths=lengths.copy(),
         aggregate_densities=densities.copy(),
@@ -207,7 +258,7 @@ def evaluate_chapter5_gaussian_semiflexible_free_energy(
         alignment_residuals=alignment_residuals,
         terminal_molecular_weight=float(molecular_weights[-1]),
         minimum_significant_alignment=minimum_alignment,
-        gaussian_validity_status=_classify_gaussian_alignment(minimum_alignment),
+        gaussian_validity_status=validity_status,
     )
 
 
@@ -396,4 +447,89 @@ def solve_chapter5_gaussian_semiflexible_phase(
         iterations=len(step_history),
         converged=bool(residual_closed and ordered),
         status=status,
+    )
+
+
+def diagnose_chapter5_gaussian_semiflexible_tail(
+    root: Chapter5GaussianSemiflexibleRoot,
+    excluded_volume_scale: float,
+    persistence_length: float,
+) -> Chapter5GaussianTailDiagnostic:
+    """Solve the large-length alignment equation and classify its mass tail."""
+
+    if not root.converged:
+        raise ValueError("a converged ordered phase root is required")
+    if (
+        not np.isfinite(excluded_volume_scale)
+        or excluded_volume_scale <= 0.0
+    ):
+        raise ValueError("excluded_volume_scale must be finite and positive")
+    state = root.result.state
+    if np.isinf(persistence_length):
+        return Chapter5GaussianTailDiagnostic(
+            alpha_infinity=float("nan"),
+            tail_exponent=float("nan"),
+            terminal_molecular_weight=state.terminal_molecular_weight,
+            normalizable=False,
+            tail_status="gaussian_rigid_tail_undefined",
+            gaussian_validity_status=state.gaussian_validity_status,
+        )
+    if not np.isfinite(persistence_length) or persistence_length <= 0.0:
+        raise ValueError("persistence_length must be finite and positive")
+
+    molecular_densities = state.lengths * state.aggregate_densities
+
+    def asymptotic_residual(log_alpha: float) -> float:
+        alpha = float(np.exp(log_alpha))
+        left = alpha**1.5 / (4.0 * persistence_length)
+        right = (
+            excluded_volume_scale
+            * GAUSSIAN_PAIR_COEFFICIENT
+            * np.dot(
+                molecular_densities,
+                (1.0 + alpha / state.alignment_parameters) ** -0.5,
+            )
+        )
+        return float(left - right)
+
+    lower = -60.0
+    upper = float(max(0.0, np.log(np.max(state.alignment_parameters))))
+    while asymptotic_residual(upper) <= 0.0:
+        upper += 2.0
+        if upper > 400.0:
+            raise RuntimeError("could not bracket alpha_infinity")
+    for _ in range(180):
+        midpoint = 0.5 * (lower + upper)
+        value = asymptotic_residual(midpoint)
+        if abs(value) < 1e-13:
+            lower = midpoint
+            upper = midpoint
+            break
+        if value > 0.0:
+            upper = midpoint
+        else:
+            lower = midpoint
+    alpha_infinity = float(np.exp(0.5 * (lower + upper)))
+    pair_tail = GAUSSIAN_PAIR_COEFFICIENT * np.sqrt(
+        1.0 / alpha_infinity + 1.0 / state.alignment_parameters
+    )
+    tail_exponent = float(
+        -root.result.beta_lambda_1
+        - alpha_infinity / (4.0 * persistence_length)
+        - 2.0
+        * excluded_volume_scale
+        * np.dot(molecular_densities, pair_tail)
+    )
+    normalizable = tail_exponent < 0.0
+    return Chapter5GaussianTailDiagnostic(
+        alpha_infinity=alpha_infinity,
+        tail_exponent=tail_exponent,
+        terminal_molecular_weight=state.terminal_molecular_weight,
+        normalizable=normalizable,
+        tail_status=(
+            "gaussian_tail_normalizable"
+            if normalizable
+            else "gaussian_tail_non_normalizable"
+        ),
+        gaussian_validity_status=state.gaussian_validity_status,
     )

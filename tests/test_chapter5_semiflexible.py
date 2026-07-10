@@ -1,7 +1,12 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
 from chromonic.chapter5_semiflexible import (
+    GAUSSIAN_PAIR_COEFFICIENT,
+    classify_chapter5_gaussian_validity,
+    diagnose_chapter5_gaussian_semiflexible_tail,
     evaluate_chapter5_gaussian_semiflexible_residual,
     evaluate_chapter5_gaussian_semiflexible_free_energy,
     gaussian_odf_on_grid,
@@ -297,3 +302,144 @@ def test_semiflexible_residual_rejects_invalid_inputs(
             excluded_volume_scale=1.0,
             persistence_length=persistence_length,
         )
+
+
+@pytest.mark.parametrize(
+    ("alignment_parameters", "expected_minimum", "expected_status"),
+    [
+        (
+            np.array([10.0, 11.0, 12.0]),
+            10.0,
+            "gaussian_strong_order_valid",
+        ),
+        (
+            np.array([3.0, 4.0, 5.0]),
+            3.0,
+            "gaussian_marginal_requires_wlc_check",
+        ),
+        (
+            np.array([2.999, 20.0, 20.0]),
+            2.999,
+            "gaussian_invalid_requires_wlc_scft",
+        ),
+    ],
+)
+def test_gaussian_validity_classifies_significant_support_boundaries(
+    alignment_parameters,
+    expected_minimum,
+    expected_status,
+):
+    minimum, status = classify_chapter5_gaussian_validity(
+        aggregate_densities=np.ones(3),
+        lengths=np.arange(1, 4, dtype=float),
+        alignment_parameters=alignment_parameters,
+    )
+
+    assert minimum == pytest.approx(expected_minimum)
+    assert status == expected_status
+
+
+def test_gaussian_validity_ignores_negligible_molecular_weight():
+    minimum, status = classify_chapter5_gaussian_validity(
+        aggregate_densities=np.array([0.5, 0.25, 1e-8]),
+        lengths=np.arange(1, 4, dtype=float),
+        alignment_parameters=np.array([10.0, 12.0, 0.2]),
+        molecular_weight_threshold=1e-4,
+    )
+
+    assert minimum == 10.0
+    assert status == "gaussian_strong_order_valid"
+
+
+def _semiflexible_l3_phase_root():
+    return solve_chapter5_gaussian_semiflexible_phase(
+        lengths=np.arange(1, 4, dtype=float),
+        molecular_density=2.0,
+        initial_log_aggregate_densities=np.log([0.25, 0.20, 0.45]),
+        initial_log_alignment_parameters=np.log([12.0, 18.0, 25.0]),
+        initial_beta_lambda_1=-2.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        persistence_length=10.0,
+        tolerance=1e-10,
+        max_iterations=60,
+    )
+
+
+def test_semiflexible_tail_solves_alpha_infinity_and_uses_full_exponent():
+    root = _semiflexible_l3_phase_root()
+    diagnostic = diagnose_chapter5_gaussian_semiflexible_tail(
+        root=root,
+        excluded_volume_scale=1.0,
+        persistence_length=10.0,
+    )
+    state = root.result.state
+    molecular_densities = state.lengths * state.aggregate_densities
+    alpha_infinity = diagnostic.alpha_infinity
+    left = alpha_infinity**1.5 / 40.0
+    right = GAUSSIAN_PAIR_COEFFICIENT * np.dot(
+        molecular_densities,
+        (1.0 + alpha_infinity / state.alignment_parameters) ** -0.5,
+    )
+    expected_tau = (
+        -root.result.beta_lambda_1
+        - alpha_infinity / 40.0
+        - 2.0
+        * GAUSSIAN_PAIR_COEFFICIENT
+        * np.dot(
+            molecular_densities,
+            np.sqrt(
+                1.0 / alpha_infinity
+                + 1.0 / state.alignment_parameters
+            ),
+        )
+    )
+
+    assert left == pytest.approx(right, rel=1e-11, abs=1e-12)
+    assert diagnostic.tail_exponent == pytest.approx(expected_tau, rel=1e-12)
+    assert diagnostic.normalizable == bool(expected_tau < 0.0)
+    assert diagnostic.terminal_molecular_weight == pytest.approx(
+        state.terminal_molecular_weight
+    )
+
+
+@pytest.mark.parametrize(
+    ("beta_lambda_1", "normalizable", "status"),
+    [
+        (100.0, True, "gaussian_tail_normalizable"),
+        (-100.0, False, "gaussian_tail_non_normalizable"),
+    ],
+)
+def test_semiflexible_tail_classifies_both_exponent_signs(
+    beta_lambda_1,
+    normalizable,
+    status,
+):
+    root = _semiflexible_l3_phase_root()
+    manufactured_result = replace(
+        root.result,
+        beta_lambda_1=beta_lambda_1,
+    )
+    diagnostic = diagnose_chapter5_gaussian_semiflexible_tail(
+        root=replace(root, result=manufactured_result),
+        excluded_volume_scale=1.0,
+        persistence_length=10.0,
+    )
+
+    assert diagnostic.normalizable is normalizable
+    assert diagnostic.tail_status == status
+
+
+def test_rigid_gaussian_tail_is_reported_as_undefined():
+    root = _semiflexible_l3_phase_root()
+    diagnostic = diagnose_chapter5_gaussian_semiflexible_tail(
+        root=root,
+        excluded_volume_scale=1.0,
+        persistence_length=np.inf,
+    )
+
+    assert np.isnan(diagnostic.alpha_infinity)
+    assert np.isnan(diagnostic.tail_exponent)
+    assert not diagnostic.normalizable
+    assert diagnostic.tail_status == "gaussian_rigid_tail_undefined"
