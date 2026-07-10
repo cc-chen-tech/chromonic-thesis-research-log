@@ -26,6 +26,23 @@ class Chapter5AnnealedIsotropicState:
     tail_normalizability_status: str
 
 
+@dataclass(frozen=True)
+class Chapter5AnnealedPhaseResidual:
+    """Closed finite residual for annealed ``(H, beta lambda_1)``."""
+
+    functional: Chapter5PhaseFunctionalState
+    beta_lambda_1: float
+    orientational_log_partition_factors: np.ndarray
+    reaction_residuals: np.ndarray
+    molecular_density_residual: float
+    field_residual: np.ndarray
+    residual_vector: np.ndarray
+    max_field_residual: float
+    max_abs_residual: float
+    tail_exponent: float
+    tail_normalizability_status: str
+
+
 def _solve_finite_geometric_ratio(
     molecular_density: float,
     lengths: np.ndarray,
@@ -112,6 +129,105 @@ def evaluate_chapter5_annealed_isotropic_state(
         geometric_ratio=float(ratio),
         reaction_residuals=reaction,
         molecular_density_residual=mass_residual,
+        tail_exponent=tail_exponent,
+        tail_normalizability_status=tail_status,
+    )
+
+
+def _annealed_distributions_from_field(
+    grid: AngularGrid,
+    lengths: np.ndarray,
+    molecular_density: float,
+    field: np.ndarray,
+    excluded_volume_scale: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    log_weights = (
+        -2.0
+        * excluded_volume_scale
+        * molecular_density
+        * lengths[:, None]
+        * field[None, :]
+    )
+    row_shifts = np.max(log_weights, axis=1)
+    shifted = np.exp(log_weights - row_shifts[:, None])
+    shifted_norms = shifted @ grid.weights
+    log_partition = row_shifts + np.log(shifted_norms)
+    distributions = shifted / shifted_norms[:, None]
+    return log_partition, distributions
+
+
+def evaluate_chapter5_annealed_phase_residual(
+    grid: AngularGrid,
+    lengths: np.ndarray,
+    molecular_density: float,
+    field: np.ndarray,
+    beta_lambda_1: float,
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+    azimuth_points: int = 192,
+) -> Chapter5AnnealedPhaseResidual:
+    """Evaluate the thesis field equation and one molecular constraint."""
+
+    lengths = np.asarray(lengths, dtype=float)
+    field = np.asarray(field, dtype=float)
+    if lengths.ndim != 1 or lengths.size == 0 or np.any(lengths <= 0.0):
+        raise ValueError("lengths must be a nonempty positive vector")
+    if field.shape != grid.nodes.shape or not np.all(np.isfinite(field)):
+        raise ValueError("field must be finite and match the angular grid")
+    if not np.isfinite(molecular_density) or molecular_density <= 0.0:
+        raise ValueError("molecular_density must be finite and positive")
+    log_partition, distributions = _annealed_distributions_from_field(
+        grid=grid,
+        lengths=lengths,
+        molecular_density=molecular_density,
+        field=field,
+        excluded_volume_scale=excluded_volume_scale,
+    )
+    log_densities = (
+        -beta * stacking_energy - beta_lambda_1 * lengths + log_partition
+    )
+    if np.max(log_densities) > 700.0:
+        raise ValueError("annealed aggregate densities overflowed")
+    densities = np.exp(np.clip(log_densities, -745.0, 700.0))
+    functional = evaluate_chapter5_phase_functional(
+        grid=grid,
+        lengths=lengths,
+        aggregate_densities=densities,
+        distributions=distributions,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        excluded_volume_scale=excluded_volume_scale,
+        azimuth_points=azimuth_points,
+    )
+    mass_residual = float(np.dot(lengths, densities) - molecular_density)
+    field_residual = field - functional.shared_onsager_field
+    reaction_residuals = (
+        functional.aggregate_chemical_potentials + beta_lambda_1 * lengths
+    )
+    residual_vector = np.concatenate([field_residual, [mass_residual]])
+    tail_exponent = float(
+        -beta_lambda_1
+        - 2.0
+        * excluded_volume_scale
+        * molecular_density
+        * np.min(field)
+    )
+    tail_status = (
+        "annealed_tail_normalizable"
+        if tail_exponent < 0.0
+        else "annealed_tail_non_normalizable"
+    )
+    return Chapter5AnnealedPhaseResidual(
+        functional=functional,
+        beta_lambda_1=float(beta_lambda_1),
+        orientational_log_partition_factors=log_partition,
+        reaction_residuals=reaction_residuals,
+        molecular_density_residual=mass_residual,
+        field_residual=field_residual,
+        residual_vector=residual_vector,
+        max_field_residual=float(np.max(np.abs(field_residual))),
+        max_abs_residual=float(np.max(np.abs(residual_vector))),
         tail_exponent=tail_exponent,
         tail_normalizability_status=tail_status,
     )

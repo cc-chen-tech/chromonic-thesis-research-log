@@ -62,3 +62,69 @@ def test_annealed_isotropic_large_cutoff_matches_infinite_geometric_sums():
         rtol=3e-4,
     )
     assert state.tail_normalizability_status == "annealed_tail_normalizable"
+
+
+def test_annealed_phase_residual_closes_on_isotropic_reference():
+    from chromonic.chapter5_annealed import (
+        evaluate_chapter5_annealed_isotropic_state,
+        evaluate_chapter5_annealed_phase_residual,
+    )
+    from chromonic.odf import axisymmetric_grid
+
+    grid = axisymmetric_grid(32)
+    reference = evaluate_chapter5_annealed_isotropic_state(
+        grid=grid,
+        molecular_density=0.8,
+        length_cutoff=8,
+        beta=1.0,
+        stacking_energy=1.4,
+        excluded_volume_scale=0.2,
+        azimuth_points=96,
+    )
+    residual = evaluate_chapter5_annealed_phase_residual(
+        grid=grid,
+        lengths=reference.functional.lengths,
+        molecular_density=0.8,
+        field=np.full(grid.nodes.size, np.pi / 4.0),
+        beta_lambda_1=reference.beta_lambda_1,
+        beta=1.0,
+        stacking_energy=1.4,
+        excluded_volume_scale=0.2,
+        azimuth_points=96,
+    )
+
+    assert residual.residual_vector.shape == (grid.nodes.size + 1,)
+    assert abs(residual.molecular_density_residual) < 1e-11
+    assert residual.max_field_residual < 3e-4
+    assert np.max(np.abs(residual.reaction_residuals)) < 3e-4
+    assert np.allclose(
+        residual.functional.distributions,
+        1.0,
+        rtol=0.0,
+        atol=1e-13,
+    )
+
+
+def test_annealed_phase_residual_preserves_length_dependent_odf_normalization():
+    from chromonic.chapter5_annealed import evaluate_chapter5_annealed_phase_residual
+    from chromonic.odf import axisymmetric_grid, integrate, legendre_p2
+
+    grid = axisymmetric_grid(24)
+    residual = evaluate_chapter5_annealed_phase_residual(
+        grid=grid,
+        lengths=np.arange(1, 7, dtype=float),
+        molecular_density=3.0,
+        field=np.pi / 4.0 - 0.15 * legendre_p2(grid.nodes),
+        beta_lambda_1=0.8,
+        beta=1.0,
+        stacking_energy=1.4,
+        excluded_volume_scale=1.0,
+        azimuth_points=64,
+    )
+
+    assert all(
+        np.isclose(integrate(grid, row), 1.0, atol=1e-13)
+        for row in residual.functional.distributions
+    )
+    assert np.all(np.diff(residual.functional.order_parameters) > 0.0)
+    assert np.isfinite(residual.residual_vector).all()
