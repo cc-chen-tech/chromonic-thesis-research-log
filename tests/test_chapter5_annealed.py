@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 
 def test_annealed_isotropic_state_obeys_finite_mass_action_sum():
@@ -130,6 +131,25 @@ def test_annealed_phase_residual_preserves_length_dependent_odf_normalization():
     assert np.isfinite(residual.residual_vector).all()
 
 
+def test_annealed_phase_residual_rejects_excluded_density_overflow():
+    from chromonic.chapter5_annealed import evaluate_chapter5_annealed_phase_residual
+    from chromonic.odf import axisymmetric_grid
+
+    grid = axisymmetric_grid(16)
+    with pytest.raises(ValueError, match="excluded-volume density would overflow"):
+        evaluate_chapter5_annealed_phase_residual(
+            grid=grid,
+            lengths=np.array([1.0, 2.0]),
+            molecular_density=1.0,
+            field=np.full(grid.nodes.size, -100.0),
+            beta_lambda_1=0.0,
+            beta=1.0,
+            stacking_energy=0.0,
+            excluded_volume_scale=1.0,
+            azimuth_points=32,
+        )
+
+
 def test_annealed_phase_solver_recovers_isotropic_branch():
     from chromonic.chapter5_annealed import (
         evaluate_chapter5_annealed_isotropic_state,
@@ -247,3 +267,68 @@ def test_annealed_coexistence_recovers_monodisperse_onsager_pair():
         "annealed_coexistence_converged",
         "annealed_tail_non_normalizable",
     }
+
+
+def test_annealed_tail_status_rejects_nonnegative_exponent():
+    from chromonic.chapter5_annealed import classify_chapter5_annealed_tail
+
+    assert classify_chapter5_annealed_tail(-0.2) == "annealed_tail_normalizable"
+    assert classify_chapter5_annealed_tail(0.0) == "annealed_tail_non_normalizable"
+    assert classify_chapter5_annealed_tail(0.2) == "annealed_tail_non_normalizable"
+
+
+def test_annealed_cutoff_refinement_records_thermodynamic_and_tail_errors():
+    from chromonic.chapter5_annealed import (
+        diagnose_chapter5_annealed_cutoff_refinement,
+    )
+
+    refinement = diagnose_chapter5_annealed_cutoff_refinement(
+        length_cutoffs=(1, 2),
+        grid_points=16,
+        azimuth_points=32,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        initial_isotropic_molecular_density=4.19,
+        initial_nematic_molecular_density=5.34,
+        phase_tolerance=2e-5,
+        coexistence_tolerance=5e-4,
+    )
+
+    assert len(refinement.points) == 2
+    assert refinement.length_cutoffs == (1, 2)
+    assert np.isfinite(refinement.isotropic_tail_exponents).all()
+    assert np.isfinite(refinement.nematic_tail_exponents).all()
+    assert np.isfinite(refinement.maximum_thermodynamic_residuals).all()
+    assert refinement.status in {
+        "annealed_cutoff_refinement_converged",
+        "annealed_tail_non_normalizable",
+        "length_cutoff_not_converged",
+    }
+
+
+def test_annealed_cutoff_continuation_keeps_ordered_l3_branch():
+    from chromonic.chapter5_annealed import (
+        diagnose_chapter5_annealed_cutoff_refinement,
+    )
+
+    refinement = diagnose_chapter5_annealed_cutoff_refinement(
+        length_cutoffs=(1, 2, 3),
+        grid_points=20,
+        azimuth_points=48,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        initial_isotropic_molecular_density=4.19,
+        initial_nematic_molecular_density=5.34,
+        phase_tolerance=2e-5,
+        coexistence_tolerance=5e-4,
+    )
+
+    point = refinement.points[-1]
+    result = point.root.result
+    assert point.root.converged
+    assert result.max_abs_residual < 5e-4
+    assert result.nematic.result.functional.order_parameters.max() > 0.8
+    assert result.nematic_molecular_density / result.isotropic_molecular_density > 1.4
+    assert point.root.status == "annealed_tail_non_normalizable"
