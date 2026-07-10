@@ -1,0 +1,167 @@
+import numpy as np
+import pytest
+
+from chromonic.chapter5_semiflexible import (
+    evaluate_chapter5_gaussian_semiflexible_free_energy,
+    gaussian_odf_on_grid,
+)
+from chromonic.odf import (
+    axisymmetric_grid,
+    nematic_order_parameter,
+    onsager_kernel_matrix,
+    orientational_entropy,
+)
+
+
+@pytest.mark.parametrize("alpha", [20.0, 50.0, 100.0])
+def test_gaussian_entropy_and_order_match_strong_order_asymptotics(alpha):
+    grid = axisymmetric_grid(256)
+    distribution = gaussian_odf_on_grid(grid, alpha)
+
+    assert orientational_entropy(grid, distribution) == pytest.approx(
+        np.log(alpha) - 1.0,
+        rel=0.04,
+    )
+    assert nematic_order_parameter(grid, distribution) == pytest.approx(
+        1.0 - 3.0 / alpha,
+        rel=0.04,
+    )
+
+
+def test_gaussian_pair_average_matches_direct_onsager_kernel():
+    grid = axisymmetric_grid(192)
+    kernel = onsager_kernel_matrix(grid, azimuth_points=384)
+    alpha_l = 40.0
+    alpha_m = 75.0
+    distribution_l = gaussian_odf_on_grid(grid, alpha_l)
+    distribution_m = gaussian_odf_on_grid(grid, alpha_m)
+    direct = np.dot(grid.weights * distribution_l, kernel @ distribution_m)
+    asymptotic = np.sqrt(np.pi / 2.0) * np.sqrt(
+        1.0 / alpha_l + 1.0 / alpha_m
+    )
+
+    assert direct == pytest.approx(asymptotic, rel=0.05)
+
+
+def test_semiflexible_chemical_potentials_are_free_energy_derivatives():
+    lengths = np.arange(1, 4, dtype=float)
+    aggregate_densities = np.array([0.18, 0.07, 0.025])
+    alignment_parameters = np.array([18.0, 24.0, 31.0])
+    state = evaluate_chapter5_gaussian_semiflexible_free_energy(
+        lengths=lengths,
+        aggregate_densities=aggregate_densities,
+        alignment_parameters=alignment_parameters,
+        beta=1.0,
+        stacking_energy=0.7,
+        excluded_volume_scale=0.12,
+        persistence_length=8.0,
+    )
+
+    numerical = np.empty_like(aggregate_densities)
+    for index in range(len(aggregate_densities)):
+        step = 1e-6 * aggregate_densities[index]
+        shifted = aggregate_densities.copy()
+        shifted[index] += step
+        plus = evaluate_chapter5_gaussian_semiflexible_free_energy(
+            lengths=lengths,
+            aggregate_densities=shifted,
+            alignment_parameters=alignment_parameters,
+            beta=1.0,
+            stacking_energy=0.7,
+            excluded_volume_scale=0.12,
+            persistence_length=8.0,
+        )
+        numerical[index] = (
+            plus.free_energy_density - state.free_energy_density
+        ) / step
+
+    assert np.allclose(
+        numerical,
+        state.aggregate_chemical_potentials,
+        rtol=2e-5,
+    )
+    assert state.osmotic_pressure == pytest.approx(
+        np.dot(aggregate_densities, state.aggregate_chemical_potentials)
+        - state.free_energy_density,
+        rel=1e-12,
+    )
+
+
+def test_alignment_residual_is_the_free_energy_alpha_derivative():
+    lengths = np.arange(1, 4, dtype=float)
+    aggregate_densities = np.array([0.18, 0.07, 0.025])
+    alignment_parameters = np.array([18.0, 24.0, 31.0])
+    state = evaluate_chapter5_gaussian_semiflexible_free_energy(
+        lengths=lengths,
+        aggregate_densities=aggregate_densities,
+        alignment_parameters=alignment_parameters,
+        beta=1.0,
+        stacking_energy=0.7,
+        excluded_volume_scale=0.12,
+        persistence_length=8.0,
+    )
+
+    numerical = np.empty_like(alignment_parameters)
+    for index in range(len(alignment_parameters)):
+        step = 1e-5 * alignment_parameters[index]
+        plus_parameters = alignment_parameters.copy()
+        minus_parameters = alignment_parameters.copy()
+        plus_parameters[index] += step
+        minus_parameters[index] -= step
+        plus = evaluate_chapter5_gaussian_semiflexible_free_energy(
+            lengths,
+            aggregate_densities,
+            plus_parameters,
+            1.0,
+            0.7,
+            0.12,
+            8.0,
+        )
+        minus = evaluate_chapter5_gaussian_semiflexible_free_energy(
+            lengths,
+            aggregate_densities,
+            minus_parameters,
+            1.0,
+            0.7,
+            0.12,
+            8.0,
+        )
+        numerical[index] = (
+            plus.free_energy_density - minus.free_energy_density
+        ) / (2.0 * step)
+
+    expected = (
+        aggregate_densities
+        * state.alignment_residuals
+        / alignment_parameters**1.5
+    )
+    assert np.allclose(numerical, expected, rtol=2e-5, atol=1e-10)
+
+
+def test_flexibility_term_vanishes_in_rigid_gaussian_limit():
+    lengths = np.arange(1, 4, dtype=float)
+    aggregate_densities = np.array([0.18, 0.07, 0.025])
+    alignment_parameters = np.array([18.0, 24.0, 31.0])
+    finite = evaluate_chapter5_gaussian_semiflexible_free_energy(
+        lengths,
+        aggregate_densities,
+        alignment_parameters,
+        1.0,
+        0.7,
+        0.12,
+        20.0,
+    )
+    rigid = evaluate_chapter5_gaussian_semiflexible_free_energy(
+        lengths,
+        aggregate_densities,
+        alignment_parameters,
+        1.0,
+        0.7,
+        0.12,
+        np.inf,
+    )
+
+    assert rigid.flexibility_free_energy_density == 0.0
+    assert finite.free_energy_density - rigid.free_energy_density == pytest.approx(
+        finite.flexibility_free_energy_density,
+    )
