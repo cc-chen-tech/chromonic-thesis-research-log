@@ -197,3 +197,53 @@ def test_annealed_phase_solver_finds_ordered_monodisperse_state():
     assert np.max(np.abs(root.result.reaction_residuals)) < 3e-5
     assert root.result.functional.order_parameters[0] > 0.5
     assert root.status == "ordered_phase_converged"
+
+
+def test_annealed_coexistence_recovers_monodisperse_onsager_pair():
+    from chromonic.chapter5_annealed import (
+        chapter5_annealed_nematic_fraction,
+        solve_chapter5_annealed_coexistence_root,
+    )
+    from chromonic.odf import axisymmetric_grid, legendre_p2
+
+    grid = axisymmetric_grid(24)
+    root = solve_chapter5_annealed_coexistence_root(
+        grid=grid,
+        lengths=np.array([1.0]),
+        initial_isotropic_molecular_density=4.19,
+        initial_nematic_molecular_density=5.34,
+        initial_nematic_field=np.pi / 4.0 - 0.5 * legendre_p2(grid.nodes),
+        initial_nematic_beta_lambda_1=-2.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        phase_tolerance=3e-6,
+        coexistence_tolerance=8e-5,
+        phase_max_iterations=30,
+        coexistence_max_iterations=16,
+        finite_difference_step=3e-4,
+        azimuth_points=64,
+    )
+
+    assert root.converged
+    assert root.result.max_abs_residual < 8e-5
+    assert root.result.nematic.result.functional.order_parameters[0] > 0.5
+    assert np.isclose(
+        root.result.isotropic_molecular_density,
+        4.18916,
+        rtol=3e-3,
+    )
+    assert np.isclose(
+        root.result.nematic_molecular_density,
+        5.33674,
+        rtol=3e-3,
+    )
+    midpoint = 0.5 * (
+        root.result.isotropic_molecular_density
+        + root.result.nematic_molecular_density
+    )
+    assert np.isclose(chapter5_annealed_nematic_fraction(root, midpoint), 0.5)
+    assert root.status in {
+        "annealed_coexistence_converged",
+        "annealed_tail_non_normalizable",
+    }

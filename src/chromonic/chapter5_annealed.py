@@ -55,6 +55,33 @@ class Chapter5AnnealedPhaseRoot:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter5AnnealedCoexistenceResidual:
+    """Multiplier and pressure residual between annealed I and N phases."""
+
+    isotropic: Chapter5AnnealedIsotropicState
+    nematic: Chapter5AnnealedPhaseRoot
+    isotropic_molecular_density: float
+    nematic_molecular_density: float
+    multiplier_residual: float
+    pressure_residual: float
+    residual_vector: np.ndarray
+    max_abs_residual: float
+    tail_normalizable: bool
+
+
+@dataclass(frozen=True)
+class Chapter5AnnealedCoexistenceRoot:
+    """Damped-Newton root of annealed I-N chemical and mechanical equilibrium."""
+
+    result: Chapter5AnnealedCoexistenceResidual
+    residual_norm_history: tuple[float, ...]
+    step_norm_history: tuple[float, ...]
+    iterations: int
+    converged: bool
+    status: str
+
+
 def _solve_finite_geometric_ratio(
     molecular_density: float,
     lengths: np.ndarray,
@@ -328,3 +355,208 @@ def solve_chapter5_annealed_phase_state(
         converged=converged,
         status=status,
     )
+
+
+def evaluate_chapter5_annealed_coexistence_residual(
+    grid: AngularGrid,
+    lengths: np.ndarray,
+    log_isotropic_molecular_density: float,
+    log_nematic_molecular_density: float,
+    initial_nematic_field: np.ndarray,
+    initial_nematic_beta_lambda_1: float,
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+    phase_tolerance: float,
+    phase_max_iterations: int,
+    finite_difference_step: float,
+    azimuth_points: int,
+) -> Chapter5AnnealedCoexistenceResidual:
+    """Evaluate equality of monomer chemical potential and pressure."""
+
+    rho_i = float(np.exp(log_isotropic_molecular_density))
+    rho_n = float(np.exp(log_nematic_molecular_density))
+    isotropic = evaluate_chapter5_annealed_isotropic_state(
+        grid=grid,
+        molecular_density=rho_i,
+        length_cutoff=len(lengths),
+        beta=beta,
+        stacking_energy=stacking_energy,
+        excluded_volume_scale=excluded_volume_scale,
+        azimuth_points=azimuth_points,
+    )
+    nematic = solve_chapter5_annealed_phase_state(
+        grid=grid,
+        lengths=lengths,
+        molecular_density=rho_n,
+        initial_field=initial_nematic_field,
+        initial_beta_lambda_1=initial_nematic_beta_lambda_1,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        excluded_volume_scale=excluded_volume_scale,
+        tolerance=phase_tolerance,
+        max_iterations=phase_max_iterations,
+        finite_difference_step=finite_difference_step,
+        azimuth_points=azimuth_points,
+    )
+    multiplier = isotropic.beta_lambda_1 - nematic.result.beta_lambda_1
+    pressure = (
+        isotropic.functional.osmotic_pressure
+        - nematic.result.functional.osmotic_pressure
+    )
+    vector = np.array([multiplier, pressure], dtype=float)
+    tail_ok = (
+        isotropic.tail_exponent < 0.0
+        and nematic.result.tail_exponent < 0.0
+    )
+    return Chapter5AnnealedCoexistenceResidual(
+        isotropic=isotropic,
+        nematic=nematic,
+        isotropic_molecular_density=rho_i,
+        nematic_molecular_density=rho_n,
+        multiplier_residual=float(multiplier),
+        pressure_residual=float(pressure),
+        residual_vector=vector,
+        max_abs_residual=float(np.max(np.abs(vector))),
+        tail_normalizable=tail_ok,
+    )
+
+
+def solve_chapter5_annealed_coexistence_root(
+    grid: AngularGrid,
+    lengths: np.ndarray,
+    initial_isotropic_molecular_density: float,
+    initial_nematic_molecular_density: float,
+    initial_nematic_field: np.ndarray,
+    initial_nematic_beta_lambda_1: float,
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+    phase_tolerance: float = 1e-7,
+    coexistence_tolerance: float = 1e-6,
+    phase_max_iterations: int = 30,
+    coexistence_max_iterations: int = 20,
+    finite_difference_step: float = 1e-4,
+    azimuth_points: int = 192,
+) -> Chapter5AnnealedCoexistenceRoot:
+    """Solve the two-equation annealed isotropic-nematic coexistence root."""
+
+    lengths = np.asarray(lengths, dtype=float)
+    vector = np.log(
+        np.array(
+            [
+                initial_isotropic_molecular_density,
+                initial_nematic_molecular_density,
+            ],
+            dtype=float,
+        )
+    )
+    seed_field = np.asarray(initial_nematic_field, dtype=float).copy()
+    seed_lambda = float(initial_nematic_beta_lambda_1)
+
+    def evaluate(
+        candidate: np.ndarray,
+        field_seed: np.ndarray,
+        lambda_seed: float,
+    ) -> Chapter5AnnealedCoexistenceResidual:
+        return evaluate_chapter5_annealed_coexistence_residual(
+            grid=grid,
+            lengths=lengths,
+            log_isotropic_molecular_density=float(candidate[0]),
+            log_nematic_molecular_density=float(candidate[1]),
+            initial_nematic_field=field_seed,
+            initial_nematic_beta_lambda_1=lambda_seed,
+            beta=beta,
+            stacking_energy=stacking_energy,
+            excluded_volume_scale=excluded_volume_scale,
+            phase_tolerance=phase_tolerance,
+            phase_max_iterations=phase_max_iterations,
+            finite_difference_step=finite_difference_step,
+            azimuth_points=azimuth_points,
+        )
+
+    current = evaluate(vector, seed_field, seed_lambda)
+    residual_history = [current.max_abs_residual]
+    step_history: list[float] = []
+    for _ in range(coexistence_max_iterations):
+        ordered = (
+            current.nematic.converged
+            and current.nematic.result.functional.order_parameters.max() > 1e-3
+        )
+        if ordered and current.max_abs_residual < coexistence_tolerance:
+            break
+        seed_field = (
+            current.nematic.result.functional.shared_onsager_field.copy()
+        )
+        seed_lambda = current.nematic.result.beta_lambda_1
+        jacobian = np.empty((2, 2), dtype=float)
+        for index in range(2):
+            shifted = vector.copy()
+            shifted[index] += finite_difference_step
+            shifted_result = evaluate(shifted, seed_field, seed_lambda)
+            jacobian[:, index] = (
+                shifted_result.residual_vector - current.residual_vector
+            ) / finite_difference_step
+        delta = np.linalg.lstsq(jacobian, -current.residual_vector, rcond=None)[0]
+        accepted = False
+        damping = 1.0
+        for _ in range(16):
+            candidate_vector = vector + damping * delta
+            candidate = evaluate(candidate_vector, seed_field, seed_lambda)
+            candidate_ordered = (
+                candidate.nematic.converged
+                and candidate.nematic.result.functional.order_parameters.max() > 1e-3
+            )
+            if (
+                candidate_ordered
+                and candidate.max_abs_residual < current.max_abs_residual
+            ):
+                vector = candidate_vector
+                current = candidate
+                accepted = True
+                break
+            damping *= 0.5
+        step_history.append(float(damping * np.linalg.norm(delta)))
+        residual_history.append(current.max_abs_residual)
+        if not accepted:
+            break
+
+    ordered = (
+        current.nematic.converged
+        and current.nematic.result.functional.order_parameters.max() > 1e-3
+    )
+    finite_root_converged = (
+        ordered and current.max_abs_residual < coexistence_tolerance
+    )
+    if finite_root_converged and not current.tail_normalizable:
+        status = "annealed_tail_non_normalizable"
+    elif finite_root_converged:
+        status = "annealed_coexistence_converged"
+    elif not ordered:
+        status = "ordered_branch_lost"
+    else:
+        status = "coexistence_root_not_converged"
+    return Chapter5AnnealedCoexistenceRoot(
+        result=current,
+        residual_norm_history=tuple(residual_history),
+        step_norm_history=tuple(step_history),
+        iterations=len(step_history),
+        converged=finite_root_converged,
+        status=status,
+    )
+
+
+def chapter5_annealed_nematic_fraction(
+    root: Chapter5AnnealedCoexistenceRoot,
+    total_molecular_density: float,
+) -> float:
+    """Return the nematic fraction from the one-component molecular lever rule."""
+
+    rho_i = root.result.isotropic_molecular_density
+    rho_n = root.result.nematic_molecular_density
+    if rho_n <= rho_i:
+        raise ValueError("nematic coexistence density must exceed isotropic density")
+    fraction = (float(total_molecular_density) - rho_i) / (rho_n - rho_i)
+    if fraction < -1e-12 or fraction > 1.0 + 1e-12:
+        raise ValueError("total molecular density lies outside the coexistence tie line")
+    return float(np.clip(fraction, 0.0, 1.0))
