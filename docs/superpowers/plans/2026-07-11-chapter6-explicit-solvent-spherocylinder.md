@@ -311,6 +311,7 @@ Define
 
 ```text
 mu_eff = mu_monomer
+         -2D kappa_0 L0^2 rho_mol
          -pi D^2 L0 rho_agg
          -rho_s pi(D+D_s)^2 L0/4,
 
@@ -335,6 +336,7 @@ target_k = 2D kappa_(2k) weighted_mode_k
 R_field,k = psi_k-target_k,
 
 mu_monomer = mu_eff
+              +2D kappa_0 L0^2 rho_mol
               +pi D^2 L0 rho_agg
               +rho_s pi(D+D_s)^2 L0/4.
 ```
@@ -517,13 +519,13 @@ def test_spherocylinder_coexistence_point_eliminates_monomer_chemical_potential(
     point = evaluate_chapter6_spherocylinder_coexistence_point(
         basis=basis,
         length_indices=np.arange(1, 5, dtype=float),
-        nematic_molecular_density=2.4,
-        initial_isotropic_molecular_density=2.0,
+        nematic_molecular_density=40.0,
+        initial_isotropic_molecular_density=25.0,
         initial_nematic_field_coefficients=np.array(
             [-0.7, -0.05, -0.008, -0.001, 0.0, 0.0]
         ),
-        initial_nematic_monomer_chemical_potential_effective=-0.4,
-        initial_nematic_log_aggregate_density=0.0,
+        initial_nematic_monomer_chemical_potential_effective=-0.7,
+        initial_nematic_log_aggregate_density=np.log(40.0/3.5),
         initial_nematic_log_solvent_density=-2.0,
         solvent_reservoir_chemical_potential=-2.0,
         beta=1.0,
@@ -556,19 +558,19 @@ def test_spherocylinder_slender_monodisperse_binodal_matches_onsager():
     root = solve_chapter6_spherocylinder_coexistence(
         basis=basis,
         length_indices=np.array([1.0]),
-        initial_isotropic_molecular_density=419.0,
-        initial_nematic_molecular_density=534.0,
+        initial_isotropic_molecular_density=4190.0,
+        initial_nematic_molecular_density=5340.0,
         initial_nematic_field_coefficients=np.array(
             [-1.8, 0.2, -0.04, 0.01, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
         ),
         initial_nematic_monomer_chemical_potential_effective=0.0,
-        initial_nematic_log_aggregate_density=np.log(534.0),
+        initial_nematic_log_aggregate_density=np.log(5340.0),
         initial_nematic_log_solvent_density=-100.0,
         solvent_reservoir_chemical_potential=-100.0,
         beta=1.0,
         stacking_energy=0.0,
         length_unit=1.0,
-        rod_diameter=0.01,
+        rod_diameter=0.001,
         solvent_diameter=0.0,
         maier_saupe_strength=0.0,
         phase_tolerance=1e-8,
@@ -576,8 +578,8 @@ def test_spherocylinder_slender_monodisperse_binodal_matches_onsager():
         phase_max_iterations=60,
         coexistence_max_iterations=50,
     )
-    c_i = 0.01 * root.result.isotropic_molecular_density
-    c_n = 0.01 * root.result.nematic_molecular_density
+    c_i = 0.001 * root.result.isotropic_molecular_density
+    c_n = 0.001 * root.result.nematic_molecular_density
     assert c_i == pytest.approx(4.1884, rel=5e-3)
     assert c_n == pytest.approx(5.3361, rel=5e-3)
 ```
@@ -642,8 +644,8 @@ def test_spherocylinder_refinement_preserves_solvent_mode_length_order():
         rod_diameter=0.05,
         solvent_diameter=0.1,
         maier_saupe_strength=0.0,
-        initial_isotropic_molecular_density=2.0,
-        initial_nematic_molecular_density=2.4,
+        initial_isotropic_molecular_density=25.0,
+        initial_nematic_molecular_density=40.0,
         phase_tolerance=1e-7,
         coexistence_tolerance=2e-5,
         phase_max_iterations=60,
@@ -723,7 +725,7 @@ maximum degree = 12,16,20
 Lmax = 20,40,80,160
 U = 0,0.2
 L0 = 1, D = 0.05, D_s = 0.1, beta J = 0
-initial rho_I = 2.0, initial rho_N = 2.4
+initial rho_I = 25.0, initial rho_N = 40.0
 ```
 
 Print one row per point:
