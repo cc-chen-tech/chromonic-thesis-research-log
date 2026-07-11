@@ -291,8 +291,10 @@ def evaluate_chapter6_spherocylinder_free_energy(
     densities = np.asarray(aggregate_densities, dtype=float)
     if densities.shape != geometry.lengths.shape:
         raise ValueError("aggregate_densities must match lengths")
-    if np.any(~np.isfinite(densities)) or np.any(densities <= 0.0):
-        raise ValueError("aggregate_densities must be finite and positive")
+    if np.any(~np.isfinite(densities)) or np.any(densities < 0.0):
+        raise ValueError("aggregate_densities must be finite and nonnegative")
+    if not np.any(densities > 0.0):
+        raise ValueError("at least one aggregate density must be positive")
     solvent_density = _positive(solvent_density, "solvent_density")
     beta = _positive(beta, "beta")
     stacking_energy = float(stacking_energy)
@@ -306,9 +308,11 @@ def evaluate_chapter6_spherocylinder_free_energy(
     expected_shape = (len(densities), len(basis.grid.nodes))
     if distributions.shape != expected_shape:
         raise ValueError("distributions have the wrong shape")
-    if np.any(~np.isfinite(distributions)) or np.any(distributions <= 0.0):
-        raise ValueError("distributions must be finite and positive")
+    if np.any(~np.isfinite(distributions)) or np.any(distributions < 0.0):
+        raise ValueError("distributions must be finite and nonnegative")
     normalizations = distributions @ basis.grid.weights
+    if np.any(normalizations <= 0.0):
+        raise ValueError("each distribution must have positive support")
     normalized = distributions / normalizations[:, None]
 
     coefficients = (
@@ -327,18 +331,27 @@ def evaluate_chapter6_spherocylinder_free_energy(
     )
 
     stacking = beta * stacking_energy * aggregate_density
+    positive_densities = densities > 0.0
     aggregate_mixing = float(
-        np.sum(densities * (np.log(densities) - 1.0))
+        np.sum(
+            densities[positive_densities]
+            * (np.log(densities[positive_densities]) - 1.0)
+        )
     )
     solvent_mixing = float(
         solvent_density * (np.log(solvent_density) - 1.0)
+    )
+    log_normalized = np.zeros_like(normalized)
+    positive_support = normalized > 0.0
+    log_normalized[positive_support] = np.log(
+        normalized[positive_support]
     )
     orientational = float(
         np.sum(
             densities[:, None]
             * basis.grid.weights[None, :]
             * normalized
-            * np.log(normalized)
+            * log_normalized
         )
     )
     pair_excluded = (
@@ -762,9 +775,14 @@ def evaluate_chapter6_spherocylinder_thermodynamics(
         maier_saupe_strength=maier_saupe_strength,
     )
     densities = free.aggregate_densities
+    log_distributions = np.zeros_like(free.distributions)
+    positive_support = free.distributions > 0.0
+    log_distributions[positive_support] = np.log(
+        free.distributions[positive_support]
+    )
     orientational = np.sum(
         free.distributions
-        * np.log(free.distributions)
+        * log_distributions
         * basis.grid.weights[None, :],
         axis=1,
     )
@@ -780,9 +798,14 @@ def evaluate_chapter6_spherocylinder_thermodynamics(
         * free.geometry.lengths
         * free.order_parameters
     )
+    log_densities = np.full_like(densities, -np.inf)
+    positive_densities = densities > 0.0
+    log_densities[positive_densities] = np.log(
+        densities[positive_densities]
+    )
     aggregate_mu = (
         free.beta * free.stacking_energy
-        + np.log(densities)
+        + log_densities
         + orientational
         + rod_pair_mu
         + free.solvent_density * free.geometry.rod_solvent_excluded
@@ -794,7 +817,10 @@ def evaluate_chapter6_spherocylinder_thermodynamics(
         + np.dot(densities, free.geometry.rod_solvent_excluded)
     )
     pressure = float(
-        np.dot(densities, aggregate_mu)
+        np.dot(
+            densities[positive_densities],
+            aggregate_mu[positive_densities],
+        )
         + free.solvent_density * solvent_mu
         - free.free_energy_density
     )

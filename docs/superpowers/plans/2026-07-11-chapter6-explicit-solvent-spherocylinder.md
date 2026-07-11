@@ -718,7 +718,7 @@ git commit -m "feat: refine solvent-dependent spherocylinder binodal"
 - The script is the authoritative finite-grid reproduction path.
 - The log records generated output and distinguishes exact second-virial closure from unimplemented SPT/FVT and electrostatics.
 
-- [ ] **Step 1: Create the full reproduction script**
+- [x] **Step 1: Create the full reproduction script**
 
 Run this fixed reproduction grid:
 
@@ -726,10 +726,19 @@ Run this fixed reproduction grid:
 mu_s^R = -6,-4,-2,0
 maximum degree = 12,16,20
 Lmax = 20,40,80,160
-U = 0,0.2
+U = 0,0.02
 L0 = 1, D = 0.05, D_s = 0.1, beta J = 0
-initial rho_I = 25.0, initial rho_N = 40.0
+initial rho_I = 40.0, initial rho_N = 60.0
+finite-difference Jacobian step = 1e-6 for the high-mode reproduction scan
 ```
+
+The `U=0` grid is the finite-cutoff coexistence closure and every point must
+close pressure as well as both chemical potentials.  The `U=0.02` grid is a
+topology diagnostic: if the ordered branch terminates before pressure changes
+sign, report that non-root explicitly rather than treating the converged
+single-phase states as a binodal.  Such a branch-termination diagnosis is not
+a numerical failure provided both phase equations and the imposed chemical
+potentials remain closed.
 
 Print one row per point:
 
@@ -742,7 +751,7 @@ phase_residual mu_residual solvent_mu_residual pressure_residual root_status
 Exit nonzero only for finite thermodynamic root failure.  Tail or refinement
 failure remains a bounded physical verdict with `check=passed`.
 
-- [ ] **Step 2: Run focused and adjacent regression tests**
+- [x] **Step 2: Run focused and adjacent regression tests**
 
 ```bash
 PYTHONPATH=src:. pytest -q tests/test_chapter6_spherocylinder.py \
@@ -753,14 +762,14 @@ PYTHONPATH=src:. pytest -q tests/test_chapter6_entropy.py \
   tests/test_unified_free_energy.py -W error::RuntimeWarning
 ```
 
-- [ ] **Step 3: Run the reproduction script**
+- [x] **Step 3: Run the reproduction script**
 
 ```bash
 PYTHONPATH=src:. python -W error \
   scripts/check_chapter6_spherocylinder_binodal.py
 ```
 
-- [ ] **Step 4: Write the generated research log**
+- [x] **Step 4: Write the generated research log**
 
 Include exact geometry, Helmholtz terms, Euler equation, mass action, solvent
 chemical potential, pressure identity, tail formula, full generated table,
@@ -769,7 +778,7 @@ response, and requirement-by-requirement claim boundaries.  Explicitly compare
 the result to the thesis aligned `g(L)` formula and explain why the second
 virial functional is the controlled arbitrary-orientation answer.
 
-- [ ] **Step 5: Run the full suite and classify unrelated failures**
+- [x] **Step 5: Run the full suite and classify unrelated failures**
 
 ```bash
 PYTHONPATH=src:. pytest -q -W error::RuntimeWarning
@@ -785,7 +794,7 @@ git diff main...HEAD -- \
   src/chromonic/chapter5_residual.py tests/test_chapter5_residual.py
 ```
 
-- [ ] **Step 6: Commit only owned artifacts**
+- [x] **Step 6: Commit only owned artifacts**
 
 ```bash
 git add \

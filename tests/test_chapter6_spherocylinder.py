@@ -100,6 +100,48 @@ def test_spherocylinder_free_energy_is_sum_of_one_ledger():
     )
 
 
+def test_spherocylinder_free_energy_accepts_zero_odf_support():
+    basis = even_legendre_wlc_basis(8, 96)
+    distribution = np.zeros_like(basis.grid.nodes)
+    distribution[-4:] = 1.0
+    state = evaluate_chapter6_spherocylinder_free_energy(
+        basis=basis,
+        lengths=np.array([2.0]),
+        aggregate_densities=np.array([0.2]),
+        distributions=distribution[None, :],
+        solvent_density=0.1,
+        beta=1.0,
+        stacking_energy=0.0,
+        rod_diameter=0.1,
+        solvent_diameter=0.1,
+    )
+
+    assert np.isfinite(state.orientational_free_energy_density)
+    assert np.isfinite(state.free_energy_density)
+
+
+def test_spherocylinder_thermodynamics_accepts_zero_density_tail():
+    basis = even_legendre_wlc_basis(8, 96)
+    distributions = np.vstack(
+        [uniform_odf(basis.grid), uniform_odf(basis.grid)]
+    )
+    thermo = evaluate_chapter6_spherocylinder_thermodynamics(
+        basis=basis,
+        lengths=np.array([1.0, 2.0]),
+        aggregate_densities=np.array([0.2, 0.0]),
+        distributions=distributions,
+        solvent_density=0.1,
+        beta=1.0,
+        stacking_energy=0.0,
+        rod_diameter=0.1,
+        solvent_diameter=0.1,
+    )
+
+    assert np.isneginf(thermo.aggregate_chemical_potentials[1])
+    assert np.isfinite(thermo.osmotic_pressure)
+    assert np.isfinite(thermo.virial_osmotic_pressure)
+
+
 def test_common_field_generates_length_dependent_positive_odfs():
     basis = even_legendre_wlc_basis(8, 96)
     residual = evaluate_chapter6_spherocylinder_phase_residual(
@@ -435,6 +477,36 @@ def test_spherocylinder_refinement_preserves_solvent_mode_length_order():
         for point in scan.points[:4]
     ] == [-4.0, -4.0, -4.0, -4.0]
     assert all(point.root.converged for point in scan.points)
+
+
+def test_high_mode_weak_meanfield_branch_ends_before_long_length_binodal():
+    scan = scan_chapter6_spherocylinder_refinement(
+        solvent_reservoir_chemical_potentials=(-6.0,),
+        maximum_degrees=(20,),
+        length_cutoffs=(2, 3, 5),
+        quadrature_points=160,
+        beta=1.0,
+        stacking_energy=0.0,
+        length_unit=1.0,
+        rod_diameter=0.05,
+        solvent_diameter=0.1,
+        maier_saupe_strength=0.02,
+        initial_isotropic_molecular_density=40.0,
+        initial_nematic_molecular_density=60.0,
+        phase_tolerance=1e-8,
+        coexistence_tolerance=2e-5,
+        phase_max_iterations=60,
+        coexistence_max_iterations=40,
+        finite_difference_step=1e-6,
+    )
+
+    short, intermediate, long = scan.points
+    assert short.root.converged
+    assert intermediate.root.converged
+    assert not long.root.converged
+    assert long.root.status == "spherocylinder_coexistence_not_converged"
+    assert long.pressure_residual > 0.1
+    assert long.phase_residual < 1e-7
 
 
 def test_maier_saupe_field_enters_only_p2_mode():
