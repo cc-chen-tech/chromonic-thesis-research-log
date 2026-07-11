@@ -2,8 +2,14 @@ import numpy as np
 import pytest
 
 from chromonic.chapter5_wlc import (
+    diagnose_chapter5_wlc_tail,
+    evaluate_chapter5_wlc_phase_residual,
     evaluate_chapter5_wlc_propagator,
     even_legendre_wlc_basis,
+    solve_chapter5_wlc_phase,
+)
+from chromonic.chapter5_annealed import (
+    evaluate_chapter5_annealed_isotropic_state,
 )
 from chromonic.odf import (
     integrate,
@@ -177,3 +183,95 @@ def test_wlc_propagator_approaches_rigid_orientation_integrals():
             rtol=2e-4,
             atol=2e-5,
         )
+
+
+def test_wlc_phase_residual_closes_on_exact_annealed_isotropic_state():
+    basis = even_legendre_wlc_basis(maximum_degree=8, quadrature_points=64)
+    isotropic = evaluate_chapter5_annealed_isotropic_state(
+        grid=basis.grid,
+        molecular_density=0.8,
+        length_cutoff=8,
+        beta=1.0,
+        stacking_energy=0.7,
+        excluded_volume_scale=0.2,
+        azimuth_points=96,
+    )
+    residual = evaluate_chapter5_wlc_phase_residual(
+        basis=basis,
+        lengths=np.arange(1, 9, dtype=float),
+        molecular_density=0.8,
+        field_coefficients=np.zeros(4),
+        lambda_effective=-np.log(isotropic.geometric_ratio),
+        beta=1.0,
+        stacking_energy=0.7,
+        excluded_volume_scale=0.2,
+        persistence_length=5.0,
+    )
+
+    assert residual.max_abs_residual < 2e-12
+    assert np.allclose(
+        residual.state.aggregate_densities,
+        isotropic.functional.aggregate_densities,
+        rtol=2e-12,
+    )
+    assert residual.physical_lambda == pytest.approx(
+        isotropic.beta_lambda_1,
+        abs=2e-12,
+    )
+
+
+def test_wlc_phase_solver_finds_ordered_rigid_monodisperse_state():
+    basis = even_legendre_wlc_basis(maximum_degree=12, quadrature_points=96)
+    root = solve_chapter5_wlc_phase(
+        basis=basis,
+        lengths=np.array([1.0]),
+        molecular_density=5.34,
+        initial_field_coefficients=np.array(
+            [-1.6, 0.15, -0.03, 0.008, 0.0, 0.0]
+        ),
+        initial_lambda_effective=1.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        persistence_length=1e8,
+        tolerance=1e-9,
+        max_iterations=60,
+        finite_difference_step=1e-5,
+    )
+
+    assert root.converged
+    assert root.result.max_abs_residual < 1e-8
+    assert root.result.state.total_order_parameter > 0.5
+    assert root.status == "wlc_phase_converged"
+
+
+def test_wlc_tail_is_exact_dominant_eigenvalue_exponent():
+    basis = even_legendre_wlc_basis(maximum_degree=12, quadrature_points=96)
+    root = solve_chapter5_wlc_phase(
+        basis=basis,
+        lengths=np.arange(1, 5, dtype=float),
+        molecular_density=4.0,
+        initial_field_coefficients=np.array(
+            [-1.5, 0.15, -0.03, 0.006, 0.0, 0.0]
+        ),
+        initial_lambda_effective=2.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        persistence_length=10.0,
+        tolerance=1e-9,
+        max_iterations=60,
+        finite_difference_step=1e-5,
+    )
+    tail = diagnose_chapter5_wlc_tail(root)
+    expected = (
+        -root.result.lambda_effective
+        + root.result.state.propagator.dominant_eigenvalue
+    )
+
+    assert root.converged
+    assert tail.tail_exponent == pytest.approx(expected, abs=1e-13)
+    assert tail.normalizable == bool(expected < 0.0)
+    assert tail.terminal_molecular_weight == pytest.approx(
+        root.result.state.terminal_molecular_weight
+    )

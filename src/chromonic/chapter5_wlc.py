@@ -41,6 +41,61 @@ class Chapter5WLCPropagatorState:
     dominant_eigenvalue: float
 
 
+@dataclass(frozen=True)
+class Chapter5WLCThermodynamicState:
+    """Field-stationary ingredients shared by WLC thermodynamic ledgers."""
+
+    basis: Chapter5WLCBasis
+    propagator: Chapter5WLCPropagatorState
+    molecular_density: float
+    aggregate_densities: np.ndarray
+    aggregate_density: float
+    mean_length: float
+    segment_odf_coefficients: np.ndarray
+    total_segment_odf_coefficients: np.ndarray
+    field_coefficients: np.ndarray
+    constant_field: float
+    order_parameters: np.ndarray
+    total_order_parameter: float
+    terminal_molecular_weight: float
+
+
+@dataclass(frozen=True)
+class Chapter5WLCPhaseResidual:
+    """Closed modal field and annealed molecular-mass residual."""
+
+    state: Chapter5WLCThermodynamicState
+    lambda_effective: float
+    physical_lambda: float
+    field_residuals: np.ndarray
+    relative_mass_residual: float
+    residual_vector: np.ndarray
+    max_abs_residual: float
+
+
+@dataclass(frozen=True)
+class Chapter5WLCPhaseRoot:
+    """Damped-Newton solution of one WLC annealed phase."""
+
+    result: Chapter5WLCPhaseResidual
+    residual_norm_history: tuple[float, ...]
+    step_norm_history: tuple[float, ...]
+    iterations: int
+    converged: bool
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter5WLCTailDiagnostic:
+    """Exact finite-modal annealed tail exponent."""
+
+    dominant_eigenvalue: float
+    tail_exponent: float
+    terminal_molecular_weight: float
+    normalizable: bool
+    status: str
+
+
 def even_legendre_wlc_basis(
     maximum_degree: int,
     quadrature_points: int,
@@ -198,4 +253,261 @@ def evaluate_chapter5_wlc_propagator(
         log_partition_factors=log_partitions,
         segment_odf_coefficients=segment_modes,
         dominant_eigenvalue=dominant,
+    )
+
+
+def evaluate_chapter5_wlc_phase_residual(
+    basis: Chapter5WLCBasis,
+    lengths: np.ndarray,
+    molecular_density: float,
+    field_coefficients: np.ndarray,
+    lambda_effective: float,
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+    persistence_length: float,
+) -> Chapter5WLCPhaseResidual:
+    """Evaluate the finite modal ``(W_bar, lambda_eff)`` equations."""
+
+    lengths = np.asarray(lengths, dtype=float)
+    field = np.asarray(field_coefficients, dtype=float)
+    if not np.isfinite(molecular_density) or molecular_density <= 0.0:
+        raise ValueError("molecular_density must be finite and positive")
+    if not np.isfinite(lambda_effective):
+        raise ValueError("lambda_effective must be finite")
+    if not np.isfinite(beta) or beta <= 0.0:
+        raise ValueError("beta must be finite and positive")
+    if not np.isfinite(stacking_energy):
+        raise ValueError("stacking_energy must be finite")
+    if (
+        not np.isfinite(excluded_volume_scale)
+        or excluded_volume_scale < 0.0
+    ):
+        raise ValueError("excluded_volume_scale must be finite and nonnegative")
+    propagator = evaluate_chapter5_wlc_propagator(
+        basis=basis,
+        lengths=lengths,
+        field_coefficients=field,
+        persistence_length=persistence_length,
+    )
+    log_densities = (
+        -beta * stacking_energy
+        - lambda_effective * lengths
+        + propagator.log_partition_factors
+    )
+    log_tiny = float(np.log(np.finfo(float).tiny))
+    log_limit = float(
+        np.log(np.finfo(float).max)
+        - np.log(16.0 * len(lengths) * max(1.0, float(lengths[-1])))
+    )
+    if np.any(log_densities < log_tiny) or np.any(log_densities > log_limit):
+        raise ValueError("annealed WLC densities lie outside the safe range")
+    densities = np.exp(log_densities)
+    molecular_densities = lengths * densities
+    actual_molecular_density = float(np.sum(molecular_densities))
+    aggregate_density = float(np.sum(densities))
+    total_modes = (
+        molecular_densities @ propagator.segment_odf_coefficients
+        / actual_molecular_density
+    )
+    constant_field = float(
+        2.0
+        * excluded_volume_scale
+        * molecular_density
+        * basis.onsager_eigenvalues[0]
+    )
+    field_residuals = (
+        field
+        - 2.0
+        * excluded_volume_scale
+        * molecular_density
+        * basis.onsager_eigenvalues[1:]
+        * total_modes[1:]
+    )
+    relative_mass = (
+        actual_molecular_density - molecular_density
+    ) / molecular_density
+    residual_vector = np.concatenate([field_residuals, [relative_mass]])
+    if np.any(~np.isfinite(residual_vector)):
+        raise ValueError("WLC phase residual is not finite")
+    if len(basis.degrees) > 1:
+        order_parameters = (
+            propagator.segment_odf_coefficients[:, 1] / np.sqrt(5.0)
+        )
+        total_order = float(total_modes[1] / np.sqrt(5.0))
+    else:
+        order_parameters = np.zeros(len(lengths), dtype=float)
+        total_order = 0.0
+    state = Chapter5WLCThermodynamicState(
+        basis=basis,
+        propagator=propagator,
+        molecular_density=actual_molecular_density,
+        aggregate_densities=densities,
+        aggregate_density=aggregate_density,
+        mean_length=actual_molecular_density / aggregate_density,
+        segment_odf_coefficients=propagator.segment_odf_coefficients,
+        total_segment_odf_coefficients=total_modes,
+        field_coefficients=field.copy(),
+        constant_field=constant_field,
+        order_parameters=order_parameters,
+        total_order_parameter=total_order,
+        terminal_molecular_weight=float(
+            molecular_densities[-1] / actual_molecular_density
+        ),
+    )
+    return Chapter5WLCPhaseResidual(
+        state=state,
+        lambda_effective=float(lambda_effective),
+        physical_lambda=float(lambda_effective - constant_field),
+        field_residuals=field_residuals,
+        relative_mass_residual=float(relative_mass),
+        residual_vector=residual_vector,
+        max_abs_residual=float(np.max(np.abs(residual_vector))),
+    )
+
+
+def _solve_wlc_damped_newton(
+    initial_vector: np.ndarray,
+    evaluate,
+    tolerance: float,
+    max_iterations: int,
+    finite_difference_step: float,
+):
+    vector = np.asarray(initial_vector, dtype=float).copy()
+    current = evaluate(vector)
+    residual_history = [current.max_abs_residual]
+    step_history: list[float] = []
+    for _ in range(max_iterations):
+        if current.max_abs_residual < tolerance:
+            break
+        base = current.residual_vector
+        jacobian = np.empty((base.size, vector.size), dtype=float)
+        for index in range(vector.size):
+            step = finite_difference_step * max(1.0, abs(vector[index]))
+            shifted = vector.copy()
+            shifted[index] += step
+            try:
+                shifted_residual = evaluate(shifted).residual_vector
+                jacobian[:, index] = (shifted_residual - base) / step
+            except ValueError:
+                shifted[index] = vector[index] - step
+                shifted_residual = evaluate(shifted).residual_vector
+                jacobian[:, index] = (base - shifted_residual) / step
+        delta = np.linalg.lstsq(jacobian, -base, rcond=None)[0]
+        if np.any(~np.isfinite(delta)):
+            break
+        accepted = False
+        damping = 1.0
+        for _ in range(20):
+            candidate_vector = vector + damping * delta
+            try:
+                candidate = evaluate(candidate_vector)
+            except ValueError:
+                damping *= 0.5
+                continue
+            if candidate.max_abs_residual < current.max_abs_residual:
+                vector = candidate_vector
+                current = candidate
+                accepted = True
+                break
+            damping *= 0.5
+        step_history.append(float(damping * np.linalg.norm(delta)))
+        residual_history.append(current.max_abs_residual)
+        if not accepted:
+            break
+    return vector, current, tuple(residual_history), tuple(step_history)
+
+
+def solve_chapter5_wlc_phase(
+    basis: Chapter5WLCBasis,
+    lengths: np.ndarray,
+    molecular_density: float,
+    initial_field_coefficients: np.ndarray,
+    initial_lambda_effective: float,
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+    persistence_length: float,
+    tolerance: float = 1e-9,
+    max_iterations: int = 50,
+    finite_difference_step: float = 1e-5,
+) -> Chapter5WLCPhaseRoot:
+    """Solve the finite WLC field and annealed mass constraint together."""
+
+    if not np.isfinite(tolerance) or tolerance <= 0.0:
+        raise ValueError("tolerance must be finite and positive")
+    if max_iterations < 1:
+        raise ValueError("max_iterations must be positive")
+    if not np.isfinite(finite_difference_step) or finite_difference_step <= 0.0:
+        raise ValueError("finite_difference_step must be finite and positive")
+    initial = np.concatenate(
+        [
+            np.asarray(initial_field_coefficients, dtype=float),
+            [float(initial_lambda_effective)],
+        ]
+    )
+    expected_size = len(basis.degrees)
+    if initial.shape != (expected_size,) or np.any(~np.isfinite(initial)):
+        raise ValueError("initial WLC phase vector has the wrong shape")
+
+    def evaluate(vector: np.ndarray) -> Chapter5WLCPhaseResidual:
+        return evaluate_chapter5_wlc_phase_residual(
+            basis=basis,
+            lengths=lengths,
+            molecular_density=molecular_density,
+            field_coefficients=vector[:-1],
+            lambda_effective=float(vector[-1]),
+            beta=beta,
+            stacking_energy=stacking_energy,
+            excluded_volume_scale=excluded_volume_scale,
+            persistence_length=persistence_length,
+        )
+
+    _, result, residual_history, step_history = _solve_wlc_damped_newton(
+        initial_vector=initial,
+        evaluate=evaluate,
+        tolerance=tolerance,
+        max_iterations=max_iterations,
+        finite_difference_step=finite_difference_step,
+    )
+    residual_closed = result.max_abs_residual < tolerance
+    ordered = result.state.total_order_parameter > 1e-3
+    if residual_closed and ordered:
+        status = "wlc_phase_converged"
+    elif residual_closed:
+        status = "wlc_ordered_branch_lost"
+    else:
+        status = "wlc_phase_not_converged"
+    return Chapter5WLCPhaseRoot(
+        result=result,
+        residual_norm_history=residual_history,
+        step_norm_history=step_history,
+        iterations=len(step_history),
+        converged=bool(residual_closed and ordered),
+        status=status,
+    )
+
+
+def diagnose_chapter5_wlc_tail(
+    root: Chapter5WLCPhaseRoot,
+) -> Chapter5WLCTailDiagnostic:
+    """Classify the infinite aggregate-length tail from the WLC spectrum."""
+
+    if not root.converged:
+        raise ValueError("a converged ordered WLC phase root is required")
+    dominant = root.result.state.propagator.dominant_eigenvalue
+    exponent = float(-root.result.lambda_effective + dominant)
+    normalizable = exponent < 0.0
+    return Chapter5WLCTailDiagnostic(
+        dominant_eigenvalue=dominant,
+        tail_exponent=exponent,
+        terminal_molecular_weight=(
+            root.result.state.terminal_molecular_weight
+        ),
+        normalizable=normalizable,
+        status=(
+            "wlc_tail_normalizable"
+            if normalizable
+            else "wlc_tail_non_normalizable"
+        ),
     )
