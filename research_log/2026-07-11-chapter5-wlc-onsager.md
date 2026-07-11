@@ -136,7 +136,7 @@ longer marginal because of the strong-alignment ansatz: the WLC calculation
 gives a normalizable tail and converged length distribution for all five
 finite persistence lengths.
 
-The final status is nevertheless
+The initial degree-12/16/20 scan status was
 
 ```text
 wlc_modal_cutoff_not_converged
@@ -144,14 +144,38 @@ wlc_modal_cutoff_not_converged
 
 because the stiffest `l_p=100` branch still changes materially from degree 16
 to 20 at `Lmax=160` (especially `rho_N` and the nematic mean length).  The
-strongest supported statement is therefore:
+stiff branch was therefore continued through degrees 24 and 28, using the
+physical path `l_p=10 -> 30 -> 100` before increasing modal cutoff.  The
+independent reproduction command is
+
+```bash
+PYTHONPATH=src:. python -W error \
+  scripts/check_chapter5_wlc_stiff_modal_refinement.py
+```
+
+At `l_p=100` and `Lmax=160`, the high-mode endpoint is:
+
+| degree | `rho_I` | `rho_N` | mean I | mean N | `S_N` | `tau_WLC` | terminal weight |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 20 | 1.315757 | 2.617060 | 1.751302 | 6.221257 | 0.933049 | -0.138790 | 6.65e-10 |
+| 24 | 1.315619 | 2.621681 | 1.751247 | 6.241119 | 0.933472 | -0.138390 | 7.05e-10 |
+| 28 | 1.315598 | 2.621979 | 1.751239 | 6.242495 | 0.933502 | -0.138361 | 7.08e-10 |
+
+From degree 24 to 28, relative changes in `rho_I`, `rho_N`, mean I, and mean N
+are approximately `1.6e-5`, `1.1e-4`, `4.9e-6`, and `2.2e-4`.  All are below
+the `1e-3` modal gate.  The high-mode scan therefore reports
+
+```text
+wlc_binodal_converged
+```
+
+The strongest supported statement is now:
 
 > The finite-persistence, uniform axisymmetric WLC Chapter 5 binodal is
-> thermodynamically closed, normalizable, and length-cutoff converged on the
-> tested grid, but the stiffest branch is not yet even-Legendre-cutoff
-> converged.
+> thermodynamically closed, normalizable, length-cutoff converged, and
+> even-Legendre-cutoff converged on the tested `l_p=3...100` range.
 
 The rigid singularity remains recovered by the separate `l_p=1e8`
-monodisperse limit check.  This is not yet a claim of a modal-and-length
-converged solution for arbitrary stiffness, and it does not close Chapter 6
-or the unified solvent-dependent free energy.
+monodisperse limit check.  The finite-persistence conclusion does not claim a
+uniform error bound all the way to `l_p=infinity`, and it does not close
+Chapter 6 or the unified solvent-dependent free energy.
