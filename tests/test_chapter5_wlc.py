@@ -3,16 +3,20 @@ import pytest
 
 from chromonic.chapter5_wlc import (
     diagnose_chapter5_wlc_tail,
+    evaluate_chapter5_wlc_free_energy,
     evaluate_chapter5_wlc_phase_residual,
     evaluate_chapter5_wlc_propagator,
     even_legendre_wlc_basis,
+    solve_chapter5_wlc_fixed_composition,
     solve_chapter5_wlc_phase,
 )
 from chromonic.chapter5_annealed import (
     evaluate_chapter5_annealed_isotropic_state,
+    solve_chapter5_annealed_phase_state,
 )
 from chromonic.odf import (
     integrate,
+    legendre_p2,
     onsager_kernel_matrix,
     onsager_legendre_eigenvalue,
 )
@@ -274,4 +278,191 @@ def test_wlc_tail_is_exact_dominant_eigenvalue_exponent():
     assert tail.normalizable == bool(expected < 0.0)
     assert tail.terminal_molecular_weight == pytest.approx(
         root.result.state.terminal_molecular_weight
+    )
+
+
+def test_wlc_pressure_is_legendre_transform_of_one_free_energy():
+    basis = even_legendre_wlc_basis(maximum_degree=12, quadrature_points=96)
+    root = solve_chapter5_wlc_phase(
+        basis=basis,
+        lengths=np.array([1.0]),
+        molecular_density=5.34,
+        initial_field_coefficients=np.array(
+            [-1.6, 0.15, -0.03, 0.008, 0.0, 0.0]
+        ),
+        initial_lambda_effective=1.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        persistence_length=1e8,
+        tolerance=1e-9,
+        max_iterations=60,
+    )
+    ledger = evaluate_chapter5_wlc_free_energy(
+        state=root.result.state,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+    )
+
+    assert ledger.osmotic_pressure == pytest.approx(
+        np.dot(
+            root.result.state.aggregate_densities,
+            ledger.aggregate_chemical_potentials,
+        ) - ledger.free_energy_density,
+        rel=2e-12,
+    )
+
+
+def test_wlc_chemical_potentials_are_reminimized_density_derivatives():
+    basis = even_legendre_wlc_basis(maximum_degree=12, quadrature_points=96)
+    lengths = np.array([1.0])
+    densities = np.array([5.34])
+    initial_field = np.array([-1.6, 0.15, -0.03, 0.008, 0.0, 0.0])
+    composition = solve_chapter5_wlc_fixed_composition(
+        basis=basis,
+        lengths=lengths,
+        aggregate_densities=densities,
+        initial_field_coefficients=initial_field,
+        persistence_length=1e8,
+        excluded_volume_scale=1.0,
+        tolerance=1e-10,
+        max_iterations=60,
+    )
+    ledger = evaluate_chapter5_wlc_free_energy(
+        composition.result.state,
+        1.0,
+        0.0,
+        1.0,
+    )
+    step = 2e-5
+    plus = solve_chapter5_wlc_fixed_composition(
+        basis,
+        lengths,
+        densities + step,
+        composition.result.state.field_coefficients,
+        1e8,
+        1.0,
+        tolerance=1e-10,
+        max_iterations=60,
+    )
+    minus = solve_chapter5_wlc_fixed_composition(
+        basis,
+        lengths,
+        densities - step,
+        composition.result.state.field_coefficients,
+        1e8,
+        1.0,
+        tolerance=1e-10,
+        max_iterations=60,
+    )
+    plus_f = evaluate_chapter5_wlc_free_energy(
+        plus.result.state,
+        1.0,
+        0.0,
+        1.0,
+    )
+    minus_f = evaluate_chapter5_wlc_free_energy(
+        minus.result.state,
+        1.0,
+        0.0,
+        1.0,
+    )
+    numerical = (
+        plus_f.free_energy_density - minus_f.free_energy_density
+    ) / (2.0 * step)
+
+    assert composition.converged
+    assert plus.converged and minus.converged
+    assert numerical == pytest.approx(
+        ledger.aggregate_chemical_potentials[0],
+        rel=3e-4,
+    )
+
+
+def test_wlc_free_energy_recovers_exact_annealed_isotropic_ledger():
+    basis = even_legendre_wlc_basis(maximum_degree=12, quadrature_points=96)
+    reference = evaluate_chapter5_annealed_isotropic_state(
+        grid=basis.grid,
+        molecular_density=0.8,
+        length_cutoff=8,
+        beta=1.0,
+        stacking_energy=0.7,
+        excluded_volume_scale=0.2,
+        azimuth_points=192,
+    )
+    residual = evaluate_chapter5_wlc_phase_residual(
+        basis=basis,
+        lengths=np.arange(1, 9, dtype=float),
+        molecular_density=0.8,
+        field_coefficients=np.zeros(6),
+        lambda_effective=-np.log(reference.geometric_ratio),
+        beta=1.0,
+        stacking_energy=0.7,
+        excluded_volume_scale=0.2,
+        persistence_length=5.0,
+    )
+    ledger = evaluate_chapter5_wlc_free_energy(
+        residual.state,
+        1.0,
+        0.7,
+        0.2,
+    )
+
+    assert ledger.free_energy_density == pytest.approx(
+        reference.functional.free_energy_density,
+        rel=3e-4,
+    )
+    assert ledger.osmotic_pressure == pytest.approx(
+        reference.functional.osmotic_pressure,
+        rel=3e-4,
+    )
+
+
+def test_wlc_phase_approaches_rigid_annealed_order_and_pressure():
+    basis = even_legendre_wlc_basis(maximum_degree=20, quadrature_points=160)
+    wlc = solve_chapter5_wlc_phase(
+        basis=basis,
+        lengths=np.array([1.0]),
+        molecular_density=5.34,
+        initial_field_coefficients=np.array(
+            [-1.8, 0.2, -0.04, 0.01, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        ),
+        initial_lambda_effective=1.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        persistence_length=1e8,
+        tolerance=1e-9,
+        max_iterations=60,
+    )
+    rigid = solve_chapter5_annealed_phase_state(
+        grid=basis.grid,
+        lengths=np.array([1.0]),
+        molecular_density=5.34,
+        initial_field=np.pi / 4.0 - 0.5 * legendre_p2(basis.grid.nodes),
+        initial_beta_lambda_1=-2.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        tolerance=2e-7,
+        max_iterations=40,
+        finite_difference_step=2e-5,
+        azimuth_points=192,
+    )
+    wlc_ledger = evaluate_chapter5_wlc_free_energy(
+        wlc.result.state,
+        1.0,
+        0.0,
+        1.0,
+    )
+
+    assert wlc.converged and rigid.converged
+    assert wlc.result.state.total_order_parameter == pytest.approx(
+        rigid.result.functional.order_parameters[0],
+        abs=2e-3,
+    )
+    assert wlc_ledger.osmotic_pressure == pytest.approx(
+        rigid.result.functional.osmotic_pressure,
+        abs=2e-3,
     )

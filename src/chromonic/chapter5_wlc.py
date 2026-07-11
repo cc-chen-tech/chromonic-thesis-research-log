@@ -96,6 +96,42 @@ class Chapter5WLCTailDiagnostic:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter5WLCFreeEnergyState:
+    """Derivative-consistent WLC free-energy ledger."""
+
+    state: Chapter5WLCThermodynamicState
+    physical_log_partition_factors: np.ndarray
+    ideal_stacking_free_energy_density: float
+    single_chain_free_energy_density: float
+    excluded_free_energy_density: float
+    free_energy_density: float
+    aggregate_chemical_potentials: np.ndarray
+    osmotic_pressure: float
+
+
+@dataclass(frozen=True)
+class Chapter5WLCCompositionResidual:
+    """Onsager field residual at a prescribed aggregate composition."""
+
+    state: Chapter5WLCThermodynamicState
+    field_residuals: np.ndarray
+    residual_vector: np.ndarray
+    max_abs_residual: float
+
+
+@dataclass(frozen=True)
+class Chapter5WLCCompositionRoot:
+    """Damped-Newton field root at fixed aggregate densities."""
+
+    result: Chapter5WLCCompositionResidual
+    residual_norm_history: tuple[float, ...]
+    step_norm_history: tuple[float, ...]
+    iterations: int
+    converged: bool
+    status: str
+
+
 def even_legendre_wlc_basis(
     maximum_degree: int,
     quadrature_points: int,
@@ -509,5 +545,190 @@ def diagnose_chapter5_wlc_tail(
             "wlc_tail_normalizable"
             if normalizable
             else "wlc_tail_non_normalizable"
+        ),
+    )
+
+
+def evaluate_chapter5_wlc_free_energy(
+    state: Chapter5WLCThermodynamicState,
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+) -> Chapter5WLCFreeEnergyState:
+    """Evaluate one WLC saddle free energy and its thermodynamic derivatives."""
+
+    if not np.isfinite(beta) or beta <= 0.0:
+        raise ValueError("beta must be finite and positive")
+    if not np.isfinite(stacking_energy):
+        raise ValueError("stacking_energy must be finite")
+    if (
+        not np.isfinite(excluded_volume_scale)
+        or excluded_volume_scale < 0.0
+    ):
+        raise ValueError("excluded_volume_scale must be finite and nonnegative")
+    densities = state.aggregate_densities
+    lengths = state.propagator.lengths
+    physical_log_partitions = (
+        state.propagator.log_partition_factors
+        - state.constant_field * lengths
+    )
+    ideal_stacking = float(
+        np.dot(
+            densities,
+            np.log(densities) - 1.0 + beta * stacking_energy,
+        )
+    )
+    single_chain = float(-np.dot(densities, physical_log_partitions))
+    excluded = float(
+        excluded_volume_scale
+        * state.molecular_density**2
+        * np.dot(
+            state.basis.onsager_eigenvalues,
+            state.total_segment_odf_coefficients**2,
+        )
+    )
+    free_energy = ideal_stacking + single_chain - excluded
+    chemical_potentials = (
+        np.log(densities)
+        + beta * stacking_energy
+        - physical_log_partitions
+    )
+    return Chapter5WLCFreeEnergyState(
+        state=state,
+        physical_log_partition_factors=physical_log_partitions,
+        ideal_stacking_free_energy_density=ideal_stacking,
+        single_chain_free_energy_density=single_chain,
+        excluded_free_energy_density=excluded,
+        free_energy_density=free_energy,
+        aggregate_chemical_potentials=chemical_potentials,
+        osmotic_pressure=float(state.aggregate_density + excluded),
+    )
+
+
+def _evaluate_chapter5_wlc_composition_residual(
+    basis: Chapter5WLCBasis,
+    lengths: np.ndarray,
+    aggregate_densities: np.ndarray,
+    field_coefficients: np.ndarray,
+    persistence_length: float,
+    excluded_volume_scale: float,
+) -> Chapter5WLCCompositionResidual:
+    lengths = np.asarray(lengths, dtype=float)
+    densities = np.asarray(aggregate_densities, dtype=float)
+    field = np.asarray(field_coefficients, dtype=float)
+    if densities.shape != lengths.shape:
+        raise ValueError("aggregate_densities must match lengths")
+    if np.any(~np.isfinite(densities)) or np.any(densities <= 0.0):
+        raise ValueError("aggregate_densities must be finite and positive")
+    if (
+        not np.isfinite(excluded_volume_scale)
+        or excluded_volume_scale < 0.0
+    ):
+        raise ValueError("excluded_volume_scale must be finite and nonnegative")
+    propagator = evaluate_chapter5_wlc_propagator(
+        basis=basis,
+        lengths=lengths,
+        field_coefficients=field,
+        persistence_length=persistence_length,
+    )
+    molecular_densities = lengths * densities
+    molecular_density = float(np.sum(molecular_densities))
+    aggregate_density = float(np.sum(densities))
+    total_modes = (
+        molecular_densities @ propagator.segment_odf_coefficients
+        / molecular_density
+    )
+    constant_field = float(
+        2.0
+        * excluded_volume_scale
+        * molecular_density
+        * basis.onsager_eigenvalues[0]
+    )
+    field_residuals = (
+        field
+        - 2.0
+        * excluded_volume_scale
+        * molecular_density
+        * basis.onsager_eigenvalues[1:]
+        * total_modes[1:]
+    )
+    if len(basis.degrees) > 1:
+        order_parameters = (
+            propagator.segment_odf_coefficients[:, 1] / np.sqrt(5.0)
+        )
+        total_order = float(total_modes[1] / np.sqrt(5.0))
+    else:
+        order_parameters = np.zeros(len(lengths), dtype=float)
+        total_order = 0.0
+    state = Chapter5WLCThermodynamicState(
+        basis=basis,
+        propagator=propagator,
+        molecular_density=molecular_density,
+        aggregate_densities=densities.copy(),
+        aggregate_density=aggregate_density,
+        mean_length=molecular_density / aggregate_density,
+        segment_odf_coefficients=propagator.segment_odf_coefficients,
+        total_segment_odf_coefficients=total_modes,
+        field_coefficients=field.copy(),
+        constant_field=constant_field,
+        order_parameters=order_parameters,
+        total_order_parameter=total_order,
+        terminal_molecular_weight=float(
+            molecular_densities[-1] / molecular_density
+        ),
+    )
+    return Chapter5WLCCompositionResidual(
+        state=state,
+        field_residuals=field_residuals,
+        residual_vector=field_residuals.copy(),
+        max_abs_residual=float(np.max(np.abs(field_residuals))),
+    )
+
+
+def solve_chapter5_wlc_fixed_composition(
+    basis: Chapter5WLCBasis,
+    lengths: np.ndarray,
+    aggregate_densities: np.ndarray,
+    initial_field_coefficients: np.ndarray,
+    persistence_length: float,
+    excluded_volume_scale: float,
+    tolerance: float = 1e-9,
+    max_iterations: int = 50,
+    finite_difference_step: float = 1e-5,
+) -> Chapter5WLCCompositionRoot:
+    """Solve the WLC Onsager field for prescribed aggregate densities."""
+
+    initial = np.asarray(initial_field_coefficients, dtype=float)
+    if initial.shape != (len(basis.degrees) - 1,):
+        raise ValueError("initial_field_coefficients has the wrong shape")
+
+    def evaluate(field: np.ndarray) -> Chapter5WLCCompositionResidual:
+        return _evaluate_chapter5_wlc_composition_residual(
+            basis=basis,
+            lengths=lengths,
+            aggregate_densities=aggregate_densities,
+            field_coefficients=field,
+            persistence_length=persistence_length,
+            excluded_volume_scale=excluded_volume_scale,
+        )
+
+    _, result, residual_history, step_history = _solve_wlc_damped_newton(
+        initial_vector=initial,
+        evaluate=evaluate,
+        tolerance=tolerance,
+        max_iterations=max_iterations,
+        finite_difference_step=finite_difference_step,
+    )
+    converged = result.max_abs_residual < tolerance
+    return Chapter5WLCCompositionRoot(
+        result=result,
+        residual_norm_history=residual_history,
+        step_norm_history=step_history,
+        iterations=len(step_history),
+        converged=converged,
+        status=(
+            "wlc_composition_converged"
+            if converged
+            else "wlc_composition_not_converged"
         ),
     )
