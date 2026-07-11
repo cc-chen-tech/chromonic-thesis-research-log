@@ -3,8 +3,10 @@ import pytest
 
 from chromonic.chapter6_spherocylinder import (
     chapter6_spherocylinder_geometry,
+    diagnose_chapter6_spherocylinder_tail,
     evaluate_chapter6_spherocylinder_phase_residual,
     evaluate_chapter6_spherocylinder_free_energy,
+    evaluate_chapter6_spherocylinder_thermodynamics,
     solve_chapter6_spherocylinder_phase,
 )
 from chromonic.chapter5_wlc import even_legendre_wlc_basis
@@ -143,3 +145,120 @@ def test_zero_field_phase_residual_has_zero_modal_components():
     assert root.converged
     assert np.max(np.abs(root.result.field_residuals)) < 1e-9
     assert abs(root.result.state.total_order_parameter) < 1e-10
+
+
+def _spherocylinder_thermodynamic_example():
+    basis = even_legendre_wlc_basis(8, 96)
+    densities = np.array([0.15, 0.08, 0.03])
+    distributions = np.vstack(
+        [
+            boltzmann_odf(
+                basis.grid,
+                -amplitude * legendre_p2(basis.grid.nodes),
+            )
+            for amplitude in (0.2, 0.8, 2.0)
+        ]
+    )
+    common = dict(
+        basis=basis,
+        lengths=np.array([1.0, 2.0, 4.0]),
+        distributions=distributions,
+        solvent_density=0.25,
+        beta=1.0,
+        stacking_energy=0.6,
+        rod_diameter=0.15,
+        solvent_diameter=0.1,
+        maier_saupe_strength=0.2,
+    )
+    thermo = evaluate_chapter6_spherocylinder_thermodynamics(
+        aggregate_densities=densities,
+        **common,
+    )
+    return densities, common, thermo
+
+
+def test_spherocylinder_chemical_potentials_match_density_derivatives():
+    densities, common, thermo = _spherocylinder_thermodynamic_example()
+    step = 1e-6
+    plus = densities.copy()
+    minus = densities.copy()
+    plus[1] += step
+    minus[1] -= step
+    plus_f = evaluate_chapter6_spherocylinder_free_energy(
+        aggregate_densities=plus,
+        **common,
+    ).free_energy_density
+    minus_f = evaluate_chapter6_spherocylinder_free_energy(
+        aggregate_densities=minus,
+        **common,
+    ).free_energy_density
+
+    assert thermo.aggregate_chemical_potentials[1] == pytest.approx(
+        (plus_f - minus_f) / (2.0 * step),
+        rel=3e-5,
+    )
+
+    solvent_plus = evaluate_chapter6_spherocylinder_free_energy(
+        aggregate_densities=densities,
+        **{**common, "solvent_density": 0.25 + step},
+    ).free_energy_density
+    solvent_minus = evaluate_chapter6_spherocylinder_free_energy(
+        aggregate_densities=densities,
+        **{**common, "solvent_density": 0.25 - step},
+    ).free_energy_density
+    assert thermo.solvent_chemical_potential == pytest.approx(
+        (solvent_plus - solvent_minus) / (2.0 * step),
+        rel=3e-5,
+    )
+
+
+def test_spherocylinder_pressure_matches_both_ledger_identities():
+    densities, _, thermo = _spherocylinder_thermodynamic_example()
+    free = thermo.free_energy
+    legendre = (
+        np.dot(densities, thermo.aggregate_chemical_potentials)
+        + free.solvent_density * thermo.solvent_chemical_potential
+        - free.free_energy_density
+    )
+    virial = (
+        free.aggregate_density
+        + free.solvent_density
+        + free.rod_rod_free_energy_density
+        + free.rod_solvent_free_energy_density
+        + free.solvent_solvent_free_energy_density
+        + free.maier_saupe_free_energy_density
+    )
+
+    assert thermo.osmotic_pressure == pytest.approx(legendre)
+    assert thermo.osmotic_pressure == pytest.approx(virial)
+    assert abs(thermo.virial_identity_error) < 1e-12
+
+
+def test_spherocylinder_tail_is_effective_multiplier_minus_field_minimum():
+    basis = even_legendre_wlc_basis(8, 96)
+    root = solve_chapter6_spherocylinder_phase(
+        basis=basis,
+        length_indices=np.arange(1, 9, dtype=float),
+        molecular_density=0.2,
+        initial_field_coefficients=np.zeros(4),
+        initial_monomer_chemical_potential_effective=-1.0,
+        initial_log_aggregate_density=-2.0,
+        initial_log_solvent_density=-1.0,
+        solvent_reservoir_chemical_potential=-0.5,
+        beta=1.0,
+        stacking_energy=0.3,
+        length_unit=1.0,
+        rod_diameter=0.05,
+        solvent_diameter=0.2,
+        tolerance=1e-9,
+        max_iterations=60,
+    )
+    tail = diagnose_chapter6_spherocylinder_tail(root)
+    expected = (
+        root.result.monomer_chemical_potential_effective
+        - np.min(root.result.state.field_values)
+    )
+
+    assert root.converged
+    assert tail.tail_exponent == pytest.approx(expected)
+    assert tail.normalizable is bool(expected < 0.0)

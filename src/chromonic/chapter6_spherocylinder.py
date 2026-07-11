@@ -107,6 +107,30 @@ class Chapter6SpherocylinderPhaseRoot:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter6SpherocylinderThermodynamicState:
+    """Density derivatives and pressure from one Helmholtz ledger."""
+
+    free_energy: Chapter6SpherocylinderFreeEnergyState
+    aggregate_chemical_potentials: np.ndarray
+    solvent_chemical_potential: float
+    osmotic_pressure: float
+    virial_osmotic_pressure: float
+    virial_identity_error: float
+
+
+@dataclass(frozen=True)
+class Chapter6SpherocylinderTailDiagnostic:
+    """Exact finite-modal large-length exponent on the angular grid."""
+
+    minimum_field: float
+    monomer_chemical_potential_effective: float
+    tail_exponent: float
+    terminal_molecular_weight: float
+    normalizable: bool
+    status: str
+
+
 def _positive(value: float, name: str) -> float:
     value = float(value)
     if not np.isfinite(value) or value <= 0.0:
@@ -620,5 +644,116 @@ def solve_chapter6_spherocylinder_phase(
             "spherocylinder_phase_converged"
             if converged
             else "spherocylinder_phase_not_converged"
+        ),
+    )
+
+
+def evaluate_chapter6_spherocylinder_thermodynamics(
+    basis: Chapter5WLCBasis,
+    lengths: np.ndarray,
+    aggregate_densities: np.ndarray,
+    distributions: np.ndarray,
+    solvent_density: float,
+    beta: float,
+    stacking_energy: float,
+    rod_diameter: float,
+    solvent_diameter: float,
+    maier_saupe_strength: float = 0.0,
+) -> Chapter6SpherocylinderThermodynamicState:
+    """Evaluate all fixed-ODF density derivatives and pressure."""
+
+    free = evaluate_chapter6_spherocylinder_free_energy(
+        basis=basis,
+        lengths=lengths,
+        aggregate_densities=aggregate_densities,
+        distributions=distributions,
+        solvent_density=solvent_density,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        rod_diameter=rod_diameter,
+        solvent_diameter=solvent_diameter,
+        maier_saupe_strength=maier_saupe_strength,
+    )
+    densities = free.aggregate_densities
+    orientational = np.sum(
+        free.distributions
+        * np.log(free.distributions)
+        * basis.grid.weights[None, :],
+        axis=1,
+    )
+    pair_excluded = (
+        free.geometry.rod_pair_orientation_independent
+        + free.geometry.angular_pair_prefactors
+        * free.pair_angular_averages
+    )
+    rod_pair_mu = pair_excluded @ densities
+    meanfield_mu = (
+        -free.maier_saupe_strength
+        * free.maier_saupe_order_density
+        * free.geometry.lengths
+        * free.order_parameters
+    )
+    aggregate_mu = (
+        free.beta * free.stacking_energy
+        + np.log(densities)
+        + orientational
+        + rod_pair_mu
+        + free.solvent_density * free.geometry.rod_solvent_excluded
+        + meanfield_mu
+    )
+    solvent_mu = float(
+        np.log(free.solvent_density)
+        + free.solvent_density * free.geometry.solvent_pair_excluded
+        + np.dot(densities, free.geometry.rod_solvent_excluded)
+    )
+    pressure = float(
+        np.dot(densities, aggregate_mu)
+        + free.solvent_density * solvent_mu
+        - free.free_energy_density
+    )
+    virial_pressure = float(
+        free.aggregate_density
+        + free.solvent_density
+        + free.rod_rod_free_energy_density
+        + free.rod_solvent_free_energy_density
+        + free.solvent_solvent_free_energy_density
+        + free.maier_saupe_free_energy_density
+    )
+    return Chapter6SpherocylinderThermodynamicState(
+        free_energy=free,
+        aggregate_chemical_potentials=aggregate_mu,
+        solvent_chemical_potential=solvent_mu,
+        osmotic_pressure=pressure,
+        virial_osmotic_pressure=virial_pressure,
+        virial_identity_error=float(pressure - virial_pressure),
+    )
+
+
+def diagnose_chapter6_spherocylinder_tail(
+    root: Chapter6SpherocylinderPhaseRoot,
+) -> Chapter6SpherocylinderTailDiagnostic:
+    """Classify the annealed large-length tail from the common field."""
+
+    if not root.converged:
+        raise ValueError("a converged spherocylinder phase root is required")
+    minimum_field = float(np.min(root.result.state.field_values))
+    exponent = float(
+        root.result.monomer_chemical_potential_effective - minimum_field
+    )
+    normalizable = exponent < 0.0
+    return Chapter6SpherocylinderTailDiagnostic(
+        minimum_field=minimum_field,
+        monomer_chemical_potential_effective=(
+            root.result.monomer_chemical_potential_effective
+        ),
+        tail_exponent=exponent,
+        terminal_molecular_weight=(
+            root.result.state.terminal_molecular_weight
+        ),
+        normalizable=normalizable,
+        status=(
+            "spherocylinder_tail_normalizable"
+            if normalizable
+            else "spherocylinder_tail_non_normalizable"
         ),
     )
