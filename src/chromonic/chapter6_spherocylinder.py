@@ -131,6 +131,47 @@ class Chapter6SpherocylinderTailDiagnostic:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter6SpherocylinderCoexistenceResidual:
+    """Multiplier-eliminated explicit-solvent I-N residual."""
+
+    isotropic: Chapter6SpherocylinderPhaseRoot
+    nematic: Chapter6SpherocylinderPhaseRoot
+    isotropic_thermodynamics: Chapter6SpherocylinderThermodynamicState
+    nematic_thermodynamics: Chapter6SpherocylinderThermodynamicState
+    isotropic_molecular_density: float
+    nematic_molecular_density: float
+    monomer_chemical_potential_residual: float
+    solvent_chemical_potential_residual: float
+    pressure_residual: float
+    residual_vector: np.ndarray
+    max_abs_residual: float
+    isotropic_tail: Chapter6SpherocylinderTailDiagnostic
+    nematic_tail: Chapter6SpherocylinderTailDiagnostic
+
+
+@dataclass(frozen=True)
+class Chapter6SpherocylinderCoexistenceRoot:
+    """Branch-preserving pressure root at fixed solvent chemical potential."""
+
+    result: Chapter6SpherocylinderCoexistenceResidual
+    residual_norm_history: tuple[float, ...]
+    step_norm_history: tuple[float, ...]
+    iterations: int
+    converged: bool
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter6SpherocylinderParentComposition:
+    """Closed-parent composition generated from one coexistence tie line."""
+
+    nematic_fraction: float
+    molecular_density: float
+    solvent_density: float
+    aggregate_densities: np.ndarray
+
+
 def _positive(value: float, name: str) -> float:
     value = float(value)
     if not np.isfinite(value) or value <= 0.0:
@@ -388,6 +429,10 @@ def evaluate_chapter6_spherocylinder_phase_residual(
     ) @ basis.basis_values.T
     order_parameters = odf_coefficients[:, 1] / np.sqrt(5.0)
 
+    if not -700.0 < log_aggregate_density < 700.0:
+        raise ValueError("log aggregate density is outside representable range")
+    if not -700.0 < log_solvent_density < 700.0:
+        raise ValueError("log solvent density is outside representable range")
     aggregate_density_trial = float(np.exp(log_aggregate_density))
     solvent_density = float(np.exp(log_solvent_density))
     geometry = chapter6_spherocylinder_geometry(
@@ -413,6 +458,8 @@ def evaluate_chapter6_spherocylinder_phase_residual(
     actual_molecular_density = float(
         np.dot(indices, aggregate_densities)
     )
+    if actual_aggregate_density <= 0.0 or actual_molecular_density <= 0.0:
+        raise ValueError("aggregate mass underflow")
     weighted_modes = np.sum(
         aggregate_densities[:, None]
         * physical_lengths[:, None]
@@ -438,6 +485,11 @@ def evaluate_chapter6_spherocylinder_phase_residual(
 
     physical_monomer_mu = float(
         monomer_chemical_potential_effective
+        + 2.0
+        * diameter
+        * basis.onsager_eigenvalues[0]
+        * length_unit**2
+        * molecular_density
         + np.pi * diameter**2 * length_unit * aggregate_density_trial
         + solvent_density
         * geometry.rod_solvent_length_coefficient
@@ -755,5 +807,481 @@ def diagnose_chapter6_spherocylinder_tail(
             "spherocylinder_tail_normalizable"
             if normalizable
             else "spherocylinder_tail_non_normalizable"
+        ),
+    )
+
+
+def _spherocylinder_phase_thermodynamics(
+    root: Chapter6SpherocylinderPhaseRoot,
+    beta: float,
+    stacking_energy: float,
+    rod_diameter: float,
+    solvent_diameter: float,
+    maier_saupe_strength: float,
+) -> Chapter6SpherocylinderThermodynamicState:
+    state = root.result.state
+    return evaluate_chapter6_spherocylinder_thermodynamics(
+        basis=state.basis,
+        lengths=state.physical_lengths,
+        aggregate_densities=state.aggregate_densities,
+        distributions=state.distributions,
+        solvent_density=state.solvent_density,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        rod_diameter=rod_diameter,
+        solvent_diameter=solvent_diameter,
+        maier_saupe_strength=maier_saupe_strength,
+    )
+
+
+def _solve_chapter6_spherocylinder_isotropic_phase(
+    basis: Chapter5WLCBasis,
+    length_indices: np.ndarray,
+    molecular_density: float,
+    solvent_reservoir_chemical_potential: float,
+    beta: float,
+    stacking_energy: float,
+    length_unit: float,
+    rod_diameter: float,
+    solvent_diameter: float,
+    maier_saupe_strength: float,
+    tolerance: float,
+    max_iterations: int,
+    finite_difference_step: float,
+    scalar_seed: tuple[float, float, float] | None = None,
+) -> Chapter6SpherocylinderPhaseRoot:
+    if scalar_seed is None:
+        mean_length_seed = min(2.0, float(len(length_indices)))
+        scalar_seed = (
+            -1.0,
+            float(np.log(molecular_density / mean_length_seed)),
+            min(float(solvent_reservoir_chemical_potential), 10.0),
+        )
+    root = solve_chapter6_spherocylinder_phase(
+        basis=basis,
+        length_indices=length_indices,
+        molecular_density=molecular_density,
+        initial_field_coefficients=np.zeros(len(basis.degrees) - 1),
+        initial_monomer_chemical_potential_effective=scalar_seed[0],
+        initial_log_aggregate_density=scalar_seed[1],
+        initial_log_solvent_density=scalar_seed[2],
+        solvent_reservoir_chemical_potential=(
+            solvent_reservoir_chemical_potential
+        ),
+        beta=beta,
+        stacking_energy=stacking_energy,
+        length_unit=length_unit,
+        rod_diameter=rod_diameter,
+        solvent_diameter=solvent_diameter,
+        maier_saupe_strength=maier_saupe_strength,
+        tolerance=tolerance,
+        max_iterations=max_iterations,
+        finite_difference_step=finite_difference_step,
+    )
+    if not root.converged:
+        raise RuntimeError("isotropic spherocylinder phase did not converge")
+    if abs(root.result.state.total_order_parameter) > 1e-7:
+        raise RuntimeError("isotropic spherocylinder branch was lost")
+    return root
+
+
+def evaluate_chapter6_spherocylinder_coexistence_point(
+    basis: Chapter5WLCBasis,
+    length_indices: np.ndarray,
+    nematic_molecular_density: float,
+    initial_isotropic_molecular_density: float,
+    initial_nematic_field_coefficients: np.ndarray,
+    initial_nematic_monomer_chemical_potential_effective: float,
+    initial_nematic_log_aggregate_density: float,
+    initial_nematic_log_solvent_density: float,
+    solvent_reservoir_chemical_potential: float,
+    beta: float,
+    stacking_energy: float,
+    length_unit: float,
+    rod_diameter: float,
+    solvent_diameter: float,
+    maier_saupe_strength: float = 0.0,
+    phase_tolerance: float = 1e-8,
+    phase_max_iterations: int = 60,
+    finite_difference_step: float = 1e-5,
+) -> Chapter6SpherocylinderCoexistenceResidual:
+    """Solve one nematic and eliminate monomer chemical-potential equality."""
+
+    nematic = solve_chapter6_spherocylinder_phase(
+        basis=basis,
+        length_indices=length_indices,
+        molecular_density=nematic_molecular_density,
+        initial_field_coefficients=initial_nematic_field_coefficients,
+        initial_monomer_chemical_potential_effective=(
+            initial_nematic_monomer_chemical_potential_effective
+        ),
+        initial_log_aggregate_density=(
+            initial_nematic_log_aggregate_density
+        ),
+        initial_log_solvent_density=initial_nematic_log_solvent_density,
+        solvent_reservoir_chemical_potential=(
+            solvent_reservoir_chemical_potential
+        ),
+        beta=beta,
+        stacking_energy=stacking_energy,
+        length_unit=length_unit,
+        rod_diameter=rod_diameter,
+        solvent_diameter=solvent_diameter,
+        maier_saupe_strength=maier_saupe_strength,
+        tolerance=phase_tolerance,
+        max_iterations=phase_max_iterations,
+        finite_difference_step=finite_difference_step,
+    )
+    if not nematic.converged:
+        raise RuntimeError("nematic spherocylinder phase did not converge")
+    target_mu = nematic.result.monomer_chemical_potential
+
+    seed: tuple[float, float, float] | None = None
+
+    def evaluate_isotropic(
+        density: float,
+    ) -> tuple[float, Chapter6SpherocylinderPhaseRoot]:
+        nonlocal seed
+        root = _solve_chapter6_spherocylinder_isotropic_phase(
+            basis=basis,
+            length_indices=length_indices,
+            molecular_density=density,
+            solvent_reservoir_chemical_potential=(
+                solvent_reservoir_chemical_potential
+            ),
+            beta=beta,
+            stacking_energy=stacking_energy,
+            length_unit=length_unit,
+            rod_diameter=rod_diameter,
+            solvent_diameter=solvent_diameter,
+            maier_saupe_strength=maier_saupe_strength,
+            tolerance=min(phase_tolerance, 1e-11),
+            max_iterations=phase_max_iterations,
+            finite_difference_step=finite_difference_step,
+            scalar_seed=seed,
+        )
+        state = root.result.state
+        seed = (
+            root.result.monomer_chemical_potential_effective,
+            float(np.log(state.aggregate_density)),
+            float(np.log(state.solvent_density)),
+        )
+        return root.result.monomer_chemical_potential - target_mu, root
+
+    initial_density = _positive(
+        initial_isotropic_molecular_density,
+        "initial_isotropic_molecular_density",
+    )
+    lower_density = max(1e-10, 0.5 * initial_density)
+    upper_density = 2.0 * initial_density
+    lower_residual, lower = evaluate_isotropic(lower_density)
+    upper_residual, upper = evaluate_isotropic(upper_density)
+    for _ in range(80):
+        if lower_residual <= 0.0 <= upper_residual:
+            break
+        if lower_residual > 0.0:
+            upper_density = lower_density
+            upper_residual, upper = lower_residual, lower
+            lower_density *= 0.5
+            lower_residual, lower = evaluate_isotropic(lower_density)
+        else:
+            lower_density = upper_density
+            lower_residual, lower = upper_residual, upper
+            upper_density *= 2.0
+            upper_residual, upper = evaluate_isotropic(upper_density)
+    else:
+        raise RuntimeError("could not bracket isotropic monomer chemical potential")
+
+    isotropic = lower
+    multiplier_residual = lower_residual
+    for _ in range(100):
+        midpoint_density = float(np.sqrt(lower_density * upper_density))
+        midpoint_residual, midpoint = evaluate_isotropic(midpoint_density)
+        isotropic = midpoint
+        multiplier_residual = midpoint_residual
+        if abs(midpoint_residual) < 1e-11:
+            break
+        if midpoint_residual > 0.0:
+            upper_density, upper_residual, upper = (
+                midpoint_density,
+                midpoint_residual,
+                midpoint,
+            )
+        else:
+            lower_density, lower_residual, lower = (
+                midpoint_density,
+                midpoint_residual,
+                midpoint,
+            )
+
+    isotropic_thermo = _spherocylinder_phase_thermodynamics(
+        isotropic,
+        beta,
+        stacking_energy,
+        rod_diameter,
+        solvent_diameter,
+        maier_saupe_strength,
+    )
+    nematic_thermo = _spherocylinder_phase_thermodynamics(
+        nematic,
+        beta,
+        stacking_energy,
+        rod_diameter,
+        solvent_diameter,
+        maier_saupe_strength,
+    )
+    solvent_residual = (
+        isotropic.result.solvent_chemical_potential
+        - nematic.result.solvent_chemical_potential
+    )
+    pressure_residual = (
+        isotropic_thermo.osmotic_pressure - nematic_thermo.osmotic_pressure
+    )
+    vector = np.array(
+        [multiplier_residual, solvent_residual, pressure_residual],
+        dtype=float,
+    )
+    return Chapter6SpherocylinderCoexistenceResidual(
+        isotropic=isotropic,
+        nematic=nematic,
+        isotropic_thermodynamics=isotropic_thermo,
+        nematic_thermodynamics=nematic_thermo,
+        isotropic_molecular_density=(
+            isotropic.result.state.molecular_density
+        ),
+        nematic_molecular_density=nematic.result.state.molecular_density,
+        monomer_chemical_potential_residual=float(multiplier_residual),
+        solvent_chemical_potential_residual=float(solvent_residual),
+        pressure_residual=float(pressure_residual),
+        residual_vector=vector,
+        max_abs_residual=float(np.max(np.abs(vector))),
+        isotropic_tail=diagnose_chapter6_spherocylinder_tail(isotropic),
+        nematic_tail=diagnose_chapter6_spherocylinder_tail(nematic),
+    )
+
+
+def solve_chapter6_spherocylinder_coexistence(
+    basis: Chapter5WLCBasis,
+    length_indices: np.ndarray,
+    initial_isotropic_molecular_density: float,
+    initial_nematic_molecular_density: float,
+    initial_nematic_field_coefficients: np.ndarray,
+    initial_nematic_monomer_chemical_potential_effective: float,
+    initial_nematic_log_aggregate_density: float,
+    initial_nematic_log_solvent_density: float,
+    solvent_reservoir_chemical_potential: float,
+    beta: float,
+    stacking_energy: float,
+    length_unit: float,
+    rod_diameter: float,
+    solvent_diameter: float,
+    maier_saupe_strength: float = 0.0,
+    phase_tolerance: float = 1e-8,
+    coexistence_tolerance: float = 1e-6,
+    phase_max_iterations: int = 60,
+    coexistence_max_iterations: int = 40,
+    finite_difference_step: float = 1e-5,
+) -> Chapter6SpherocylinderCoexistenceRoot:
+    """Solve finite-cutoff I-N coexistence on the ordered rod branch."""
+
+    if not np.isfinite(coexistence_tolerance) or coexistence_tolerance <= 0.0:
+        raise ValueError("coexistence_tolerance must be finite and positive")
+    if coexistence_max_iterations < 1:
+        raise ValueError("coexistence_max_iterations must be positive")
+
+    def evaluate(
+        nematic_density: float,
+        isotropic_density_seed: float,
+        field_seed: np.ndarray,
+        mu_effective_seed: float,
+        aggregate_density_seed: float,
+        solvent_density_seed: float,
+    ) -> Chapter6SpherocylinderCoexistenceResidual:
+        point = evaluate_chapter6_spherocylinder_coexistence_point(
+            basis=basis,
+            length_indices=length_indices,
+            nematic_molecular_density=nematic_density,
+            initial_isotropic_molecular_density=isotropic_density_seed,
+            initial_nematic_field_coefficients=field_seed,
+            initial_nematic_monomer_chemical_potential_effective=(
+                mu_effective_seed
+            ),
+            initial_nematic_log_aggregate_density=np.log(
+                aggregate_density_seed
+            ),
+            initial_nematic_log_solvent_density=np.log(solvent_density_seed),
+            solvent_reservoir_chemical_potential=(
+                solvent_reservoir_chemical_potential
+            ),
+            beta=beta,
+            stacking_energy=stacking_energy,
+            length_unit=length_unit,
+            rod_diameter=rod_diameter,
+            solvent_diameter=solvent_diameter,
+            maier_saupe_strength=maier_saupe_strength,
+            phase_tolerance=phase_tolerance,
+            phase_max_iterations=phase_max_iterations,
+            finite_difference_step=finite_difference_step,
+        )
+        if abs(point.nematic.result.state.total_order_parameter) <= 1e-4:
+            raise RuntimeError("ordered spherocylinder branch was lost")
+        return point
+
+    current = evaluate(
+        nematic_density=initial_nematic_molecular_density,
+        isotropic_density_seed=initial_isotropic_molecular_density,
+        field_seed=np.asarray(initial_nematic_field_coefficients, dtype=float),
+        mu_effective_seed=(
+            initial_nematic_monomer_chemical_potential_effective
+        ),
+        aggregate_density_seed=float(
+            np.exp(initial_nematic_log_aggregate_density)
+        ),
+        solvent_density_seed=float(
+            np.exp(initial_nematic_log_solvent_density)
+        ),
+    )
+    residual_history = [current.max_abs_residual]
+    step_history: list[float] = []
+    best = current
+    bracket: tuple[
+        Chapter6SpherocylinderCoexistenceResidual,
+        Chapter6SpherocylinderCoexistenceResidual,
+    ] | None = None
+    branch_lost = False
+
+    if current.max_abs_residual >= coexistence_tolerance:
+        direction = 0.94 if current.pressure_residual < 0.0 else 1.06
+        previous = current
+        for _ in range(max(20, coexistence_max_iterations)):
+            state = previous.nematic.result
+            candidate_density = previous.nematic_molecular_density * direction
+            try:
+                candidate = evaluate(
+                    nematic_density=candidate_density,
+                    isotropic_density_seed=previous.isotropic_molecular_density,
+                    field_seed=state.state.field_coefficients,
+                    mu_effective_seed=(
+                        state.monomer_chemical_potential_effective
+                    ),
+                    aggregate_density_seed=state.state.aggregate_density,
+                    solvent_density_seed=state.state.solvent_density,
+                )
+            except RuntimeError:
+                branch_lost = True
+                break
+            step_history.append(abs(np.log(direction)))
+            residual_history.append(candidate.max_abs_residual)
+            if abs(candidate.pressure_residual) < abs(best.pressure_residual):
+                best = candidate
+            if previous.pressure_residual * candidate.pressure_residual <= 0.0:
+                bracket = (previous, candidate)
+                break
+            previous = candidate
+
+    if bracket is not None:
+        lower, upper = sorted(
+            bracket,
+            key=lambda point: point.nematic_molecular_density,
+        )
+        for _ in range(max(60, 2 * coexistence_max_iterations)):
+            midpoint_density = float(
+                np.sqrt(
+                    lower.nematic_molecular_density
+                    * upper.nematic_molecular_density
+                )
+            )
+            lower_distance = abs(
+                np.log(midpoint_density / lower.nematic_molecular_density)
+            )
+            upper_distance = abs(
+                np.log(upper.nematic_molecular_density / midpoint_density)
+            )
+            seed = lower if lower_distance <= upper_distance else upper
+            state = seed.nematic.result
+            try:
+                midpoint = evaluate(
+                    nematic_density=midpoint_density,
+                    isotropic_density_seed=seed.isotropic_molecular_density,
+                    field_seed=state.state.field_coefficients,
+                    mu_effective_seed=(
+                        state.monomer_chemical_potential_effective
+                    ),
+                    aggregate_density_seed=state.state.aggregate_density,
+                    solvent_density_seed=state.state.solvent_density,
+                )
+            except RuntimeError:
+                branch_lost = True
+                break
+            step_history.append(
+                abs(
+                    np.log(
+                        upper.nematic_molecular_density
+                        / lower.nematic_molecular_density
+                    )
+                )
+            )
+            residual_history.append(midpoint.max_abs_residual)
+            if abs(midpoint.pressure_residual) < abs(best.pressure_residual):
+                best = midpoint
+            if midpoint.max_abs_residual < coexistence_tolerance:
+                best = midpoint
+                break
+            if lower.pressure_residual * midpoint.pressure_residual <= 0.0:
+                upper = midpoint
+            else:
+                lower = midpoint
+
+    finite_converged = bool(
+        best.nematic.converged
+        and best.isotropic.converged
+        and best.max_abs_residual < coexistence_tolerance
+        and best.isotropic_molecular_density < best.nematic_molecular_density
+    )
+    if finite_converged and (
+        not best.isotropic_tail.normalizable
+        or not best.nematic_tail.normalizable
+    ):
+        status = "spherocylinder_tail_non_normalizable"
+    elif finite_converged:
+        status = "spherocylinder_binodal_converged"
+    elif branch_lost:
+        status = "spherocylinder_ordered_branch_lost"
+    else:
+        status = "spherocylinder_coexistence_not_converged"
+    return Chapter6SpherocylinderCoexistenceRoot(
+        result=best,
+        residual_norm_history=tuple(residual_history),
+        step_norm_history=tuple(step_history),
+        iterations=len(step_history),
+        converged=finite_converged,
+        status=status,
+    )
+
+
+def chapter6_spherocylinder_parent_composition(
+    root: Chapter6SpherocylinderCoexistenceRoot,
+    nematic_fraction: float,
+) -> Chapter6SpherocylinderParentComposition:
+    """Return the closed-parent composition on a coexistence tie line."""
+
+    fraction = float(nematic_fraction)
+    if not np.isfinite(fraction) or not 0.0 <= fraction <= 1.0:
+        raise ValueError("nematic_fraction must lie in [0, 1]")
+    isotropic = root.result.isotropic.result.state
+    nematic = root.result.nematic.result.state
+    return Chapter6SpherocylinderParentComposition(
+        nematic_fraction=fraction,
+        molecular_density=float(
+            (1.0 - fraction) * isotropic.molecular_density
+            + fraction * nematic.molecular_density
+        ),
+        solvent_density=float(
+            (1.0 - fraction) * isotropic.solvent_density
+            + fraction * nematic.solvent_density
+        ),
+        aggregate_densities=(
+            (1.0 - fraction) * isotropic.aggregate_densities
+            + fraction * nematic.aggregate_densities
         ),
     )

@@ -2,12 +2,15 @@ import numpy as np
 import pytest
 
 from chromonic.chapter6_spherocylinder import (
+    chapter6_spherocylinder_parent_composition,
     chapter6_spherocylinder_geometry,
     diagnose_chapter6_spherocylinder_tail,
+    evaluate_chapter6_spherocylinder_coexistence_point,
     evaluate_chapter6_spherocylinder_phase_residual,
     evaluate_chapter6_spherocylinder_free_energy,
     evaluate_chapter6_spherocylinder_thermodynamics,
     solve_chapter6_spherocylinder_phase,
+    solve_chapter6_spherocylinder_coexistence,
 )
 from chromonic.chapter5_wlc import even_legendre_wlc_basis
 from chromonic.odf import boltzmann_odf, legendre_p2, uniform_odf
@@ -234,6 +237,47 @@ def test_spherocylinder_pressure_matches_both_ledger_identities():
     assert abs(thermo.virial_identity_error) < 1e-12
 
 
+def test_phase_multiplier_matches_full_chemical_potential_per_monomer():
+    basis = even_legendre_wlc_basis(8, 96)
+    indices = np.arange(1, 4, dtype=float)
+    root = solve_chapter6_spherocylinder_phase(
+        basis=basis,
+        length_indices=indices,
+        molecular_density=0.2,
+        initial_field_coefficients=np.zeros(4),
+        initial_monomer_chemical_potential_effective=-1.0,
+        initial_log_aggregate_density=-2.0,
+        initial_log_solvent_density=-1.0,
+        solvent_reservoir_chemical_potential=-0.5,
+        beta=1.0,
+        stacking_energy=0.3,
+        length_unit=1.0,
+        rod_diameter=0.05,
+        solvent_diameter=0.2,
+        tolerance=1e-10,
+        max_iterations=60,
+    )
+    state = root.result.state
+    thermo = evaluate_chapter6_spherocylinder_thermodynamics(
+        basis=basis,
+        lengths=state.physical_lengths,
+        aggregate_densities=state.aggregate_densities,
+        distributions=state.distributions,
+        solvent_density=state.solvent_density,
+        beta=1.0,
+        stacking_energy=0.3,
+        rod_diameter=0.05,
+        solvent_diameter=0.2,
+    )
+
+    assert root.converged
+    assert np.allclose(
+        thermo.aggregate_chemical_potentials / indices,
+        root.result.monomer_chemical_potential,
+        atol=2e-9,
+    )
+
+
 def test_spherocylinder_tail_is_effective_multiplier_minus_field_minimum():
     basis = even_legendre_wlc_basis(8, 96)
     root = solve_chapter6_spherocylinder_phase(
@@ -262,3 +306,103 @@ def test_spherocylinder_tail_is_effective_multiplier_minus_field_minimum():
     assert root.converged
     assert tail.tail_exponent == pytest.approx(expected)
     assert tail.normalizable is bool(expected < 0.0)
+
+
+def test_spherocylinder_coexistence_point_eliminates_monomer_chemical_potential():
+    basis = even_legendre_wlc_basis(12, 96)
+    point = evaluate_chapter6_spherocylinder_coexistence_point(
+        basis=basis,
+        length_indices=np.arange(1, 5, dtype=float),
+        nematic_molecular_density=40.0,
+        initial_isotropic_molecular_density=2.0,
+        initial_nematic_field_coefficients=np.array(
+            [-0.7, -0.05, -0.008, -0.001, 0.0, 0.0]
+        ),
+        initial_nematic_monomer_chemical_potential_effective=-0.7,
+        initial_nematic_log_aggregate_density=np.log(40.0 / 3.5),
+        initial_nematic_log_solvent_density=-2.0,
+        solvent_reservoir_chemical_potential=-2.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        length_unit=1.0,
+        rod_diameter=0.05,
+        solvent_diameter=0.1,
+        maier_saupe_strength=0.0,
+        phase_tolerance=1e-8,
+        phase_max_iterations=60,
+    )
+
+    assert point.nematic.converged
+    assert abs(point.monomer_chemical_potential_residual) < 1e-9
+    assert np.isfinite(point.pressure_residual)
+
+
+def test_spherocylinder_slender_monodisperse_binodal_matches_onsager():
+    basis = even_legendre_wlc_basis(20, 160)
+    root = solve_chapter6_spherocylinder_coexistence(
+        basis=basis,
+        length_indices=np.array([1.0]),
+        initial_isotropic_molecular_density=4190.0,
+        initial_nematic_molecular_density=5340.0,
+        initial_nematic_field_coefficients=np.array(
+            [-1.8, 0.2, -0.04, 0.01, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        ),
+        initial_nematic_monomer_chemical_potential_effective=0.0,
+        initial_nematic_log_aggregate_density=np.log(5340.0),
+        initial_nematic_log_solvent_density=-100.0,
+        solvent_reservoir_chemical_potential=-100.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        length_unit=1.0,
+        rod_diameter=0.001,
+        solvent_diameter=0.0,
+        maier_saupe_strength=0.0,
+        phase_tolerance=1e-8,
+        coexistence_tolerance=2e-5,
+        phase_max_iterations=60,
+        coexistence_max_iterations=50,
+    )
+    concentration_i = 0.001 * root.result.isotropic_molecular_density
+    concentration_n = 0.001 * root.result.nematic_molecular_density
+
+    assert root.converged
+    assert concentration_i == pytest.approx(4.1884, rel=5e-3)
+    assert concentration_n == pytest.approx(5.3361, rel=5e-3)
+
+
+def test_spherocylinder_parent_composition_obeys_both_lever_rules():
+    basis = even_legendre_wlc_basis(20, 160)
+    root = solve_chapter6_spherocylinder_coexistence(
+        basis=basis,
+        length_indices=np.array([1.0]),
+        initial_isotropic_molecular_density=4190.0,
+        initial_nematic_molecular_density=5340.0,
+        initial_nematic_field_coefficients=np.array(
+            [-1.8, 0.2, -0.04, 0.01, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        ),
+        initial_nematic_monomer_chemical_potential_effective=0.0,
+        initial_nematic_log_aggregate_density=np.log(5340.0),
+        initial_nematic_log_solvent_density=-100.0,
+        solvent_reservoir_chemical_potential=-100.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        length_unit=1.0,
+        rod_diameter=0.001,
+        solvent_diameter=0.0,
+        phase_tolerance=1e-8,
+        coexistence_tolerance=2e-5,
+        phase_max_iterations=60,
+        coexistence_max_iterations=50,
+    )
+    parent = chapter6_spherocylinder_parent_composition(root, 0.35)
+    isotropic = root.result.isotropic.result.state
+    nematic = root.result.nematic.result.state
+
+    assert parent.molecular_density == pytest.approx(
+        0.65 * isotropic.molecular_density
+        + 0.35 * nematic.molecular_density
+    )
+    assert parent.solvent_density == pytest.approx(
+        0.65 * isotropic.solvent_density
+        + 0.35 * nematic.solvent_density
+    )
