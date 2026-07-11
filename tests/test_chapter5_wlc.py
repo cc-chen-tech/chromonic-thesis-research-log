@@ -9,6 +9,7 @@ from chromonic.chapter5_wlc import (
     evaluate_chapter5_wlc_phase_residual,
     evaluate_chapter5_wlc_propagator,
     even_legendre_wlc_basis,
+    scan_chapter5_wlc_refinement,
     solve_chapter5_wlc_fixed_composition,
     solve_chapter5_wlc_coexistence,
     solve_chapter5_wlc_phase,
@@ -572,3 +573,27 @@ def test_wlc_rigid_monodisperse_binodal_matches_annealed_reference():
         + root.result.nematic_molecular_density
     )
     assert chapter5_wlc_nematic_fraction(root, midpoint) == pytest.approx(0.5)
+
+
+def test_wlc_refinement_preserves_requested_mode_and_length_order():
+    scan = scan_chapter5_wlc_refinement(
+        persistence_lengths=(10.0,),
+        maximum_degrees=(4, 6),
+        length_cutoffs=(2, 3),
+        quadrature_points=64,
+        azimuth_points=64,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        initial_isotropic_molecular_density=3.2,
+        initial_nematic_molecular_density=4.3,
+        phase_tolerance=1e-7,
+        coexistence_tolerance=2e-5,
+        phase_max_iterations=60,
+        coexistence_max_iterations=40,
+        finite_difference_step=2e-5,
+    )
+
+    assert [point.maximum_degree for point in scan.points] == [4, 4, 6, 6]
+    assert [point.length_cutoff for point in scan.points] == [2, 3, 2, 3]
+    assert all(point.root.converged for point in scan.points)

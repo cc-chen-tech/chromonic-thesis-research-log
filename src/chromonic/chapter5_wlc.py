@@ -163,6 +163,36 @@ class Chapter5WLCCoexistenceRoot:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter5WLCRefinementPoint:
+    """One persistence, modal-cutoff, and length-cutoff WLC result."""
+
+    persistence_length: float
+    maximum_degree: int
+    length_cutoff: int
+    root: Chapter5WLCCoexistenceRoot
+    isotropic_mean_length: float
+    nematic_mean_length: float
+    terminal_molecular_weight: float
+    dominant_eigenvalue: float
+    tail_exponent: float
+    phase_residual: float
+    multiplier_residual: float
+    pressure_residual: float
+
+
+@dataclass(frozen=True)
+class Chapter5WLCRefinementScan:
+    """Ordered WLC cutoff-refinement table and bounded verdict."""
+
+    points: tuple[Chapter5WLCRefinementPoint, ...]
+    finite_roots_converged: bool
+    tails_normalizable: bool
+    length_cutoff_converged: bool
+    modal_cutoff_converged: bool
+    status: str
+
+
 def even_legendre_wlc_basis(
     maximum_degree: int,
     quadrature_points: int,
@@ -1095,3 +1125,214 @@ def chapter5_wlc_nematic_fraction(
     if fraction < -1e-12 or fraction > 1.0 + 1e-12:
         raise ValueError("total molecular density lies outside the coexistence tie line")
     return float(np.clip(fraction, 0.0, 1.0))
+
+
+def _relative_change(left: float, right: float) -> float:
+    scale = max(abs(left), abs(right), 1e-12)
+    return abs(left - right) / scale
+
+
+def scan_chapter5_wlc_refinement(
+    persistence_lengths: tuple[float, ...],
+    maximum_degrees: tuple[int, ...],
+    length_cutoffs: tuple[int, ...],
+    quadrature_points: int,
+    azimuth_points: int,
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+    initial_isotropic_molecular_density: float,
+    initial_nematic_molecular_density: float,
+    phase_tolerance: float = 1e-8,
+    coexistence_tolerance: float = 1e-6,
+    phase_max_iterations: int = 50,
+    coexistence_max_iterations: int = 30,
+    finite_difference_step: float = 1e-5,
+) -> Chapter5WLCRefinementScan:
+    """Continue WLC coexistence across persistence, modal, and length cutoffs."""
+
+    if not persistence_lengths or not maximum_degrees or not length_cutoffs:
+        raise ValueError("all WLC refinement axes must be nonempty")
+    if any(value <= 0.0 for value in persistence_lengths):
+        raise ValueError("persistence lengths must be positive")
+    if any(value < 2 or value % 2 for value in maximum_degrees):
+        raise ValueError("maximum degrees must be positive and even")
+    if any(value < 1 for value in length_cutoffs):
+        raise ValueError("length cutoffs must be positive")
+
+    points: list[Chapter5WLCRefinementPoint] = []
+    previous_persistence: dict[
+        tuple[int, int], Chapter5WLCRefinementPoint
+    ] = {}
+    for persistence_length in persistence_lengths:
+        current_persistence: dict[
+            tuple[int, int], Chapter5WLCRefinementPoint
+        ] = {}
+        for degree_index, maximum_degree in enumerate(maximum_degrees):
+            basis = even_legendre_wlc_basis(
+                maximum_degree=maximum_degree,
+                quadrature_points=quadrature_points,
+            )
+            previous_length: Chapter5WLCRefinementPoint | None = None
+            for length_cutoff in length_cutoffs:
+                seed = previous_persistence.get((maximum_degree, length_cutoff))
+                if seed is None and degree_index > 0:
+                    seed = current_persistence.get(
+                        (maximum_degrees[degree_index - 1], length_cutoff)
+                    )
+                if seed is None:
+                    seed = previous_length
+
+                mode_count = len(basis.degrees) - 1
+                field_seed = np.zeros(mode_count, dtype=float)
+                field_seed[: min(4, mode_count)] = np.array(
+                    [-1.5, 0.15, -0.03, 0.006],
+                    dtype=float,
+                )[: min(4, mode_count)]
+                isotropic_seed = initial_isotropic_molecular_density
+                nematic_seed = initial_nematic_molecular_density
+                lambda_seed = 2.0
+                if seed is not None:
+                    seed_state = seed.root.result.nematic.result
+                    old_field = seed_state.state.field_coefficients
+                    field_seed[: min(mode_count, len(old_field))] = old_field[
+                        : min(mode_count, len(old_field))
+                    ]
+                    isotropic_seed = (
+                        seed.root.result.isotropic_molecular_density
+                    )
+                    nematic_seed = seed.root.result.nematic_molecular_density
+                    lambda_seed = seed_state.lambda_effective
+
+                root = solve_chapter5_wlc_coexistence(
+                    basis=basis,
+                    lengths=np.arange(1, length_cutoff + 1, dtype=float),
+                    initial_isotropic_molecular_density=isotropic_seed,
+                    initial_nematic_molecular_density=nematic_seed,
+                    initial_field_coefficients=field_seed,
+                    initial_lambda_effective=lambda_seed,
+                    beta=beta,
+                    stacking_energy=stacking_energy,
+                    excluded_volume_scale=excluded_volume_scale,
+                    persistence_length=persistence_length,
+                    phase_tolerance=phase_tolerance,
+                    coexistence_tolerance=coexistence_tolerance,
+                    phase_max_iterations=phase_max_iterations,
+                    coexistence_max_iterations=coexistence_max_iterations,
+                    finite_difference_step=finite_difference_step,
+                    azimuth_points=azimuth_points,
+                )
+                result = root.result
+                phase = result.nematic.result
+                isotropic_mean = (
+                    result.isotropic_molecular_density
+                    / result.isotropic.functional.aggregate_density
+                )
+                point = Chapter5WLCRefinementPoint(
+                    persistence_length=float(persistence_length),
+                    maximum_degree=int(maximum_degree),
+                    length_cutoff=int(length_cutoff),
+                    root=root,
+                    isotropic_mean_length=float(isotropic_mean),
+                    nematic_mean_length=phase.state.mean_length,
+                    terminal_molecular_weight=(
+                        phase.state.terminal_molecular_weight
+                    ),
+                    dominant_eigenvalue=result.tail.dominant_eigenvalue,
+                    tail_exponent=result.tail.tail_exponent,
+                    phase_residual=phase.max_abs_residual,
+                    multiplier_residual=abs(result.multiplier_residual),
+                    pressure_residual=abs(result.pressure_residual),
+                )
+                points.append(point)
+                current_persistence[(maximum_degree, length_cutoff)] = point
+                previous_length = point
+        previous_persistence = current_persistence
+
+    finite_roots = all(point.root.converged for point in points)
+    tails = all(point.tail_exponent < 0.0 for point in points)
+    length_converged = len(length_cutoffs) >= 2
+    if length_converged:
+        for persistence_length in persistence_lengths:
+            selected = [
+                point
+                for point in points
+                if point.persistence_length == persistence_length
+                and point.maximum_degree == maximum_degrees[-1]
+            ]
+            left, right = selected[-2:]
+            changes = (
+                _relative_change(
+                    left.root.result.isotropic_molecular_density,
+                    right.root.result.isotropic_molecular_density,
+                ),
+                _relative_change(
+                    left.root.result.nematic_molecular_density,
+                    right.root.result.nematic_molecular_density,
+                ),
+                _relative_change(
+                    left.isotropic_mean_length,
+                    right.isotropic_mean_length,
+                ),
+                _relative_change(
+                    left.nematic_mean_length,
+                    right.nematic_mean_length,
+                ),
+            )
+            length_converged = bool(
+                length_converged
+                and right.terminal_molecular_weight < 1e-4
+                and max(changes) < 1e-3
+            )
+
+    modal_converged = len(maximum_degrees) >= 2
+    if modal_converged:
+        for persistence_length in persistence_lengths:
+            selected = [
+                point
+                for point in points
+                if point.persistence_length == persistence_length
+                and point.length_cutoff == length_cutoffs[-1]
+                and point.maximum_degree in maximum_degrees[-2:]
+            ]
+            left, right = selected
+            changes = (
+                _relative_change(
+                    left.root.result.isotropic_molecular_density,
+                    right.root.result.isotropic_molecular_density,
+                ),
+                _relative_change(
+                    left.root.result.nematic_molecular_density,
+                    right.root.result.nematic_molecular_density,
+                ),
+                _relative_change(
+                    left.isotropic_mean_length,
+                    right.isotropic_mean_length,
+                ),
+                _relative_change(
+                    left.nematic_mean_length,
+                    right.nematic_mean_length,
+                ),
+            )
+            modal_converged = bool(
+                modal_converged and max(changes) < 1e-3
+            )
+
+    if not finite_roots:
+        status = "wlc_coexistence_not_converged"
+    elif not tails:
+        status = "wlc_tail_non_normalizable"
+    elif not length_converged:
+        status = "wlc_length_cutoff_not_converged"
+    elif not modal_converged:
+        status = "wlc_modal_cutoff_not_converged"
+    else:
+        status = "wlc_binodal_converged"
+    return Chapter5WLCRefinementScan(
+        points=tuple(points),
+        finite_roots_converged=finite_roots,
+        tails_normalizable=tails,
+        length_cutoff_converged=length_converged,
+        modal_cutoff_converged=modal_converged,
+        status=status,
+    )
