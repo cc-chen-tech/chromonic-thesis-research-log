@@ -2,12 +2,15 @@ import numpy as np
 import pytest
 
 from chromonic.chapter5_wlc import (
+    chapter5_wlc_nematic_fraction,
     diagnose_chapter5_wlc_tail,
     evaluate_chapter5_wlc_free_energy,
+    evaluate_chapter5_wlc_coexistence_point,
     evaluate_chapter5_wlc_phase_residual,
     evaluate_chapter5_wlc_propagator,
     even_legendre_wlc_basis,
     solve_chapter5_wlc_fixed_composition,
+    solve_chapter5_wlc_coexistence,
     solve_chapter5_wlc_phase,
 )
 from chromonic.chapter5_annealed import (
@@ -466,3 +469,106 @@ def test_wlc_phase_approaches_rigid_annealed_order_and_pressure():
         rigid.result.functional.osmotic_pressure,
         abs=2e-3,
     )
+
+
+def test_wlc_coexistence_point_eliminates_physical_multiplier():
+    basis = even_legendre_wlc_basis(maximum_degree=12, quadrature_points=96)
+    point = evaluate_chapter5_wlc_coexistence_point(
+        basis=basis,
+        lengths=np.arange(1, 4, dtype=float),
+        nematic_molecular_density=4.3,
+        initial_isotropic_molecular_density=3.1,
+        initial_field_coefficients=np.array(
+            [-1.5, 0.15, -0.03, 0.006, 0.0, 0.0]
+        ),
+        initial_lambda_effective=2.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        persistence_length=10.0,
+        phase_tolerance=1e-8,
+        phase_max_iterations=60,
+        finite_difference_step=1e-5,
+        azimuth_points=96,
+    )
+
+    assert point.nematic.converged
+    assert abs(point.multiplier_residual) < 1e-10
+    assert np.isfinite(point.pressure_residual)
+
+
+def test_wlc_coexistence_closes_ordered_fractionating_root():
+    basis = even_legendre_wlc_basis(maximum_degree=12, quadrature_points=96)
+    root = solve_chapter5_wlc_coexistence(
+        basis=basis,
+        lengths=np.arange(1, 4, dtype=float),
+        initial_isotropic_molecular_density=3.1,
+        initial_nematic_molecular_density=4.3,
+        initial_field_coefficients=np.array(
+            [-1.5, 0.15, -0.03, 0.006, 0.0, 0.0]
+        ),
+        initial_lambda_effective=2.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        persistence_length=10.0,
+        phase_tolerance=1e-8,
+        coexistence_tolerance=1e-6,
+        phase_max_iterations=60,
+        coexistence_max_iterations=40,
+        finite_difference_step=1e-5,
+        azimuth_points=96,
+    )
+
+    assert root.converged
+    assert (
+        root.result.isotropic_molecular_density
+        < root.result.nematic_molecular_density
+    )
+    assert abs(root.result.multiplier_residual) < 1e-6
+    assert abs(root.result.pressure_residual) < 1e-6
+    assert root.result.nematic.result.state.total_order_parameter > 0.1
+    isotropic_mean = (
+        root.result.isotropic_molecular_density
+        / root.result.isotropic.functional.aggregate_density
+    )
+    assert root.result.nematic.result.state.mean_length > isotropic_mean
+
+
+def test_wlc_rigid_monodisperse_binodal_matches_annealed_reference():
+    basis = even_legendre_wlc_basis(maximum_degree=20, quadrature_points=160)
+    root = solve_chapter5_wlc_coexistence(
+        basis=basis,
+        lengths=np.array([1.0]),
+        initial_isotropic_molecular_density=4.19,
+        initial_nematic_molecular_density=5.34,
+        initial_field_coefficients=np.array(
+            [-1.8, 0.2, -0.04, 0.01, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        ),
+        initial_lambda_effective=2.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        persistence_length=1e8,
+        phase_tolerance=1e-8,
+        coexistence_tolerance=2e-5,
+        phase_max_iterations=60,
+        coexistence_max_iterations=40,
+        finite_difference_step=1e-5,
+        azimuth_points=160,
+    )
+
+    assert root.converged
+    assert root.result.isotropic_molecular_density == pytest.approx(
+        4.1884,
+        rel=3e-3,
+    )
+    assert root.result.nematic_molecular_density == pytest.approx(
+        5.3361,
+        rel=3e-3,
+    )
+    midpoint = 0.5 * (
+        root.result.isotropic_molecular_density
+        + root.result.nematic_molecular_density
+    )
+    assert chapter5_wlc_nematic_fraction(root, midpoint) == pytest.approx(0.5)

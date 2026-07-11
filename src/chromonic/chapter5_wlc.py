@@ -6,6 +6,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from chromonic.chapter5_annealed import (
+    Chapter5AnnealedIsotropicState,
+    evaluate_chapter5_annealed_isotropic_state,
+)
 from chromonic.odf import (
     AngularGrid,
     axisymmetric_grid,
@@ -125,6 +129,33 @@ class Chapter5WLCCompositionRoot:
     """Damped-Newton field root at fixed aggregate densities."""
 
     result: Chapter5WLCCompositionResidual
+    residual_norm_history: tuple[float, ...]
+    step_norm_history: tuple[float, ...]
+    iterations: int
+    converged: bool
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter5WLCCoexistenceResidual:
+    """Physical-multiplier-eliminated WLC I-N residual."""
+
+    isotropic: Chapter5AnnealedIsotropicState
+    nematic: Chapter5WLCPhaseRoot
+    isotropic_molecular_density: float
+    nematic_molecular_density: float
+    multiplier_residual: float
+    pressure_residual: float
+    residual_vector: np.ndarray
+    max_abs_residual: float
+    tail: Chapter5WLCTailDiagnostic
+
+
+@dataclass(frozen=True)
+class Chapter5WLCCoexistenceRoot:
+    """Branch-preserving pressure root after multiplier elimination."""
+
+    result: Chapter5WLCCoexistenceResidual
     residual_norm_history: tuple[float, ...]
     step_norm_history: tuple[float, ...]
     iterations: int
@@ -732,3 +763,335 @@ def solve_chapter5_wlc_fixed_composition(
             else "wlc_composition_not_converged"
         ),
     )
+
+
+def _solve_wlc_isotropic_density_for_physical_lambda(
+    basis: Chapter5WLCBasis,
+    length_cutoff: int,
+    target_physical_lambda: float,
+    initial_molecular_density: float,
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+    azimuth_points: int,
+) -> Chapter5AnnealedIsotropicState:
+    lengths = np.arange(1, length_cutoff + 1, dtype=float)
+
+    def physical_lambda_at(density: float) -> float:
+        target_log_mass = float(np.log(density))
+
+        def log_mass(log_ratio: float) -> float:
+            terms = (
+                np.log(lengths)
+                - beta * stacking_energy
+                + log_ratio * lengths
+            )
+            shift = float(np.max(terms))
+            return float(shift + np.log(np.sum(np.exp(terms - shift))))
+
+        lower_log_ratio = -1000.0
+        upper_log_ratio = 10.0
+        for _ in range(200):
+            midpoint = 0.5 * (lower_log_ratio + upper_log_ratio)
+            if log_mass(midpoint) > target_log_mass:
+                upper_log_ratio = midpoint
+            else:
+                lower_log_ratio = midpoint
+        log_ratio = 0.5 * (lower_log_ratio + upper_log_ratio)
+        constant_field = (
+            2.0
+            * excluded_volume_scale
+            * density
+            * basis.onsager_eigenvalues[0]
+        )
+        return float(-log_ratio - constant_field)
+
+    lower_density = min(1e-10, 0.01 * initial_molecular_density)
+    upper_density = max(1.0, initial_molecular_density)
+    lower_residual = (
+        physical_lambda_at(lower_density) - target_physical_lambda
+    )
+    upper_residual = (
+        physical_lambda_at(upper_density) - target_physical_lambda
+    )
+    while lower_residual < 0.0:
+        lower_density *= 0.1
+        lower_residual = (
+            physical_lambda_at(lower_density) - target_physical_lambda
+        )
+    while upper_residual > 0.0:
+        upper_density *= 2.0
+        if upper_density > 1e6:
+            raise RuntimeError("could not bracket isotropic WLC multiplier")
+        upper_residual = (
+            physical_lambda_at(upper_density) - target_physical_lambda
+        )
+    for _ in range(120):
+        midpoint_density = 0.5 * (lower_density + upper_density)
+        residual = (
+            physical_lambda_at(midpoint_density) - target_physical_lambda
+        )
+        if abs(residual) < 1e-12:
+            lower_density = midpoint_density
+            upper_density = midpoint_density
+            break
+        if residual > 0.0:
+            lower_density = midpoint_density
+        else:
+            upper_density = midpoint_density
+    return evaluate_chapter5_annealed_isotropic_state(
+        grid=basis.grid,
+        molecular_density=0.5 * (lower_density + upper_density),
+        length_cutoff=length_cutoff,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        excluded_volume_scale=excluded_volume_scale,
+        azimuth_points=azimuth_points,
+    )
+
+
+def evaluate_chapter5_wlc_coexistence_point(
+    basis: Chapter5WLCBasis,
+    lengths: np.ndarray,
+    nematic_molecular_density: float,
+    initial_isotropic_molecular_density: float,
+    initial_field_coefficients: np.ndarray,
+    initial_lambda_effective: float,
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+    persistence_length: float,
+    phase_tolerance: float = 1e-8,
+    phase_max_iterations: int = 50,
+    finite_difference_step: float = 1e-5,
+    azimuth_points: int = 192,
+) -> Chapter5WLCCoexistenceResidual:
+    """Solve one WLC nematic and eliminate physical multiplier equality."""
+
+    lengths = np.asarray(lengths, dtype=float)
+    nematic = solve_chapter5_wlc_phase(
+        basis=basis,
+        lengths=lengths,
+        molecular_density=nematic_molecular_density,
+        initial_field_coefficients=initial_field_coefficients,
+        initial_lambda_effective=initial_lambda_effective,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        excluded_volume_scale=excluded_volume_scale,
+        persistence_length=persistence_length,
+        tolerance=phase_tolerance,
+        max_iterations=phase_max_iterations,
+        finite_difference_step=finite_difference_step,
+    )
+    if not nematic.converged:
+        raise RuntimeError("WLC ordered phase did not converge")
+    isotropic = _solve_wlc_isotropic_density_for_physical_lambda(
+        basis=basis,
+        length_cutoff=len(lengths),
+        target_physical_lambda=nematic.result.physical_lambda,
+        initial_molecular_density=initial_isotropic_molecular_density,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        excluded_volume_scale=excluded_volume_scale,
+        azimuth_points=azimuth_points,
+    )
+    ledger = evaluate_chapter5_wlc_free_energy(
+        state=nematic.result.state,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        excluded_volume_scale=excluded_volume_scale,
+    )
+    multiplier = isotropic.beta_lambda_1 - nematic.result.physical_lambda
+    pressure = isotropic.functional.osmotic_pressure - ledger.osmotic_pressure
+    vector = np.array([multiplier, pressure], dtype=float)
+    return Chapter5WLCCoexistenceResidual(
+        isotropic=isotropic,
+        nematic=nematic,
+        isotropic_molecular_density=isotropic.functional.molecular_density,
+        nematic_molecular_density=float(nematic_molecular_density),
+        multiplier_residual=float(multiplier),
+        pressure_residual=float(pressure),
+        residual_vector=vector,
+        max_abs_residual=float(np.max(np.abs(vector))),
+        tail=diagnose_chapter5_wlc_tail(nematic),
+    )
+
+
+def solve_chapter5_wlc_coexistence(
+    basis: Chapter5WLCBasis,
+    lengths: np.ndarray,
+    initial_isotropic_molecular_density: float,
+    initial_nematic_molecular_density: float,
+    initial_field_coefficients: np.ndarray,
+    initial_lambda_effective: float,
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+    persistence_length: float,
+    phase_tolerance: float = 1e-8,
+    coexistence_tolerance: float = 1e-6,
+    phase_max_iterations: int = 50,
+    coexistence_max_iterations: int = 30,
+    finite_difference_step: float = 1e-5,
+    azimuth_points: int = 192,
+) -> Chapter5WLCCoexistenceRoot:
+    """Solve finite-cutoff WLC I-N coexistence on the ordered branch."""
+
+    if not np.isfinite(coexistence_tolerance) or coexistence_tolerance <= 0.0:
+        raise ValueError("coexistence_tolerance must be finite and positive")
+    if coexistence_max_iterations < 1:
+        raise ValueError("coexistence_max_iterations must be positive")
+    lengths = np.asarray(lengths, dtype=float)
+
+    def evaluate(
+        nematic_density: float,
+        isotropic_density_seed: float,
+        field_seed: np.ndarray,
+        lambda_seed: float,
+    ) -> Chapter5WLCCoexistenceResidual:
+        point = evaluate_chapter5_wlc_coexistence_point(
+            basis=basis,
+            lengths=lengths,
+            nematic_molecular_density=nematic_density,
+            initial_isotropic_molecular_density=isotropic_density_seed,
+            initial_field_coefficients=field_seed,
+            initial_lambda_effective=lambda_seed,
+            beta=beta,
+            stacking_energy=stacking_energy,
+            excluded_volume_scale=excluded_volume_scale,
+            persistence_length=persistence_length,
+            phase_tolerance=phase_tolerance,
+            phase_max_iterations=phase_max_iterations,
+            finite_difference_step=finite_difference_step,
+            azimuth_points=azimuth_points,
+        )
+        if abs(point.nematic.result.state.total_order_parameter) <= 1e-4:
+            raise RuntimeError("WLC ordered branch was lost")
+        return point
+
+    current = evaluate(
+        nematic_density=initial_nematic_molecular_density,
+        isotropic_density_seed=initial_isotropic_molecular_density,
+        field_seed=np.asarray(initial_field_coefficients, dtype=float),
+        lambda_seed=initial_lambda_effective,
+    )
+    residual_history = [current.max_abs_residual]
+    step_history: list[float] = []
+    best = current
+    bracket: tuple[
+        Chapter5WLCCoexistenceResidual,
+        Chapter5WLCCoexistenceResidual,
+    ] | None = None
+    branch_lost = False
+
+    if current.max_abs_residual >= coexistence_tolerance:
+        direction = 0.94 if current.pressure_residual < 0.0 else 1.06
+        previous = current
+        for _ in range(max(20, coexistence_max_iterations)):
+            state = previous.nematic.result
+            candidate_density = previous.nematic_molecular_density * direction
+            try:
+                candidate = evaluate(
+                    nematic_density=candidate_density,
+                    isotropic_density_seed=previous.isotropic_molecular_density,
+                    field_seed=state.state.field_coefficients,
+                    lambda_seed=state.lambda_effective,
+                )
+            except RuntimeError:
+                branch_lost = True
+                break
+            step_history.append(abs(np.log(direction)))
+            residual_history.append(candidate.max_abs_residual)
+            if abs(candidate.pressure_residual) < abs(best.pressure_residual):
+                best = candidate
+            if previous.pressure_residual * candidate.pressure_residual <= 0.0:
+                bracket = (previous, candidate)
+                break
+            previous = candidate
+
+    if bracket is not None:
+        lower, upper = sorted(
+            bracket,
+            key=lambda point: point.nematic_molecular_density,
+        )
+        for _ in range(max(60, 2 * coexistence_max_iterations)):
+            midpoint_density = float(
+                np.sqrt(
+                    lower.nematic_molecular_density
+                    * upper.nematic_molecular_density
+                )
+            )
+            lower_distance = abs(
+                np.log(midpoint_density / lower.nematic_molecular_density)
+            )
+            upper_distance = abs(
+                np.log(upper.nematic_molecular_density / midpoint_density)
+            )
+            seed = lower if lower_distance <= upper_distance else upper
+            seed_state = seed.nematic.result
+            try:
+                midpoint = evaluate(
+                    nematic_density=midpoint_density,
+                    isotropic_density_seed=seed.isotropic_molecular_density,
+                    field_seed=seed_state.state.field_coefficients,
+                    lambda_seed=seed_state.lambda_effective,
+                )
+            except RuntimeError:
+                branch_lost = True
+                break
+            step_history.append(
+                abs(
+                    np.log(
+                        upper.nematic_molecular_density
+                        / lower.nematic_molecular_density
+                    )
+                )
+            )
+            residual_history.append(midpoint.max_abs_residual)
+            if abs(midpoint.pressure_residual) < abs(best.pressure_residual):
+                best = midpoint
+            if midpoint.max_abs_residual < coexistence_tolerance:
+                best = midpoint
+                break
+            if lower.pressure_residual * midpoint.pressure_residual <= 0.0:
+                upper = midpoint
+            else:
+                lower = midpoint
+
+    finite_root_converged = bool(
+        best.nematic.converged
+        and best.max_abs_residual < coexistence_tolerance
+        and best.isotropic_molecular_density < best.nematic_molecular_density
+    )
+    if finite_root_converged and not best.tail.normalizable:
+        status = "wlc_tail_non_normalizable"
+    elif finite_root_converged:
+        status = "wlc_binodal_converged"
+    elif branch_lost:
+        status = "wlc_ordered_branch_lost"
+    else:
+        status = "wlc_coexistence_not_converged"
+    return Chapter5WLCCoexistenceRoot(
+        result=best,
+        residual_norm_history=tuple(residual_history),
+        step_norm_history=tuple(step_history),
+        iterations=len(step_history),
+        converged=finite_root_converged,
+        status=status,
+    )
+
+
+def chapter5_wlc_nematic_fraction(
+    root: Chapter5WLCCoexistenceRoot,
+    total_molecular_density: float,
+) -> float:
+    """Return the nematic fraction from the molecular-density lever rule."""
+
+    rho_i = root.result.isotropic_molecular_density
+    rho_n = root.result.nematic_molecular_density
+    if rho_n <= rho_i:
+        raise ValueError("nematic coexistence density must exceed isotropic density")
+    fraction = (float(total_molecular_density) - rho_i) / (rho_n - rho_i)
+    if fraction < -1e-12 or fraction > 1.0 + 1e-12:
+        raise ValueError("total molecular density lies outside the coexistence tie line")
+    return float(np.clip(fraction, 0.0, 1.0))
