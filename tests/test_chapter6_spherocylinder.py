@@ -9,6 +9,7 @@ from chromonic.chapter6_spherocylinder import (
     evaluate_chapter6_spherocylinder_phase_residual,
     evaluate_chapter6_spherocylinder_free_energy,
     evaluate_chapter6_spherocylinder_thermodynamics,
+    scan_chapter6_spherocylinder_refinement,
     solve_chapter6_spherocylinder_phase,
     solve_chapter6_spherocylinder_coexistence,
 )
@@ -405,4 +406,70 @@ def test_spherocylinder_parent_composition_obeys_both_lever_rules():
     assert parent.solvent_density == pytest.approx(
         0.65 * isotropic.solvent_density
         + 0.35 * nematic.solvent_density
+    )
+
+
+def test_spherocylinder_refinement_preserves_solvent_mode_length_order():
+    scan = scan_chapter6_spherocylinder_refinement(
+        solvent_reservoir_chemical_potentials=(-4.0, -2.0),
+        maximum_degrees=(4, 6),
+        length_cutoffs=(2, 3),
+        quadrature_points=64,
+        beta=1.0,
+        stacking_energy=0.0,
+        length_unit=1.0,
+        rod_diameter=0.05,
+        solvent_diameter=0.1,
+        maier_saupe_strength=0.0,
+        initial_isotropic_molecular_density=40.0,
+        initial_nematic_molecular_density=60.0,
+        phase_tolerance=1e-7,
+        coexistence_tolerance=2e-5,
+        phase_max_iterations=60,
+        coexistence_max_iterations=40,
+    )
+
+    assert len(scan.points) == 8
+    assert [
+        point.solvent_reservoir_chemical_potential
+        for point in scan.points[:4]
+    ] == [-4.0, -4.0, -4.0, -4.0]
+    assert all(point.root.converged for point in scan.points)
+
+
+def test_maier_saupe_field_enters_only_p2_mode():
+    basis = even_legendre_wlc_basis(8, 96)
+    common = dict(
+        basis=basis,
+        length_indices=np.arange(1, 5, dtype=float),
+        molecular_density=20.0,
+        field_coefficients=np.array([-0.5, -0.04, -0.006, 0.0]),
+        monomer_chemical_potential_effective=-0.5,
+        log_aggregate_density=np.log(7.0),
+        log_solvent_density=-2.0,
+        solvent_reservoir_chemical_potential=-2.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        length_unit=1.0,
+        rod_diameter=0.05,
+        solvent_diameter=0.1,
+    )
+    without = evaluate_chapter6_spherocylinder_phase_residual(
+        maier_saupe_strength=0.0,
+        **common,
+    )
+    with_strength = evaluate_chapter6_spherocylinder_phase_residual(
+        maier_saupe_strength=0.2,
+        **common,
+    )
+
+    assert np.allclose(
+        with_strength.state.meanfield_target_coefficients[1:],
+        0.0,
+        atol=1e-14,
+    )
+    assert with_strength.state.meanfield_target_coefficients[0] < 0.0
+    assert np.allclose(
+        with_strength.state.excluded_target_coefficients,
+        without.state.excluded_target_coefficients,
     )

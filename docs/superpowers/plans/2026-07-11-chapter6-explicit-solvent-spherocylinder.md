@@ -644,8 +644,8 @@ def test_spherocylinder_refinement_preserves_solvent_mode_length_order():
         rod_diameter=0.05,
         solvent_diameter=0.1,
         maier_saupe_strength=0.0,
-        initial_isotropic_molecular_density=25.0,
-        initial_nematic_molecular_density=40.0,
+        initial_isotropic_molecular_density=40.0,
+        initial_nematic_molecular_density=60.0,
         phase_tolerance=1e-7,
         coexistence_tolerance=2e-5,
         phase_max_iterations=60,
@@ -663,7 +663,10 @@ def test_spherocylinder_refinement_preserves_solvent_mode_length_order():
 Continuation order is solvent activity, modal cutoff, then length cutoff.
 Inherit the same-mode/same-length previous solvent point first, then the
 previous mode at the same length, then the previous length.  Zero-pad added
-field modes.
+field modes.  When increasing `Lmax`, retain the field and density seeds but
+replace a non-normalizable multiplier seed by
+`min(mu_eff, min(Psi_bar)-0.05)` so the newly added tail starts inside the
+normalizable basin instead of overwhelming the mass residual.
 
 Classify in this order:
 
