@@ -110,6 +110,50 @@ class Chapter6WLCSolventTailDiagnostic:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter6WLCSolventCoexistenceResidual:
+    """Monomer, solvent, and pressure residual at one I-N candidate."""
+
+    isotropic: Chapter6WLCSolventPhaseRoot
+    nematic: Chapter6WLCSolventPhaseRoot
+    isotropic_thermodynamics: Chapter6WLCSolventThermodynamicState
+    nematic_thermodynamics: Chapter6WLCSolventThermodynamicState
+    isotropic_molecular_density: float
+    nematic_molecular_density: float
+    monomer_chemical_potential_residual: float
+    solvent_chemical_potential_residual: float
+    pressure_residual: float
+    residual_vector: np.ndarray
+    max_abs_residual: float
+    isotropic_tail: Chapter6WLCSolventTailDiagnostic
+    nematic_tail: Chapter6WLCSolventTailDiagnostic
+
+
+@dataclass(frozen=True)
+class Chapter6WLCSolventCoexistenceRoot:
+    """Branch-preserving explicit-solvent WLC I-N pressure root."""
+
+    result: Chapter6WLCSolventCoexistenceResidual
+    residual_norm_history: tuple[float, ...]
+    step_norm_history: tuple[float, ...]
+    iterations: int
+    converged: bool
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter6WLCSolventParentComposition:
+    """Closed-parent molecular and solvent lever-rule reconstruction."""
+
+    nematic_fraction: float
+    parent_molecular_density: float
+    parent_solvent_density: float
+    isotropic_molecular_density: float
+    nematic_molecular_density: float
+    isotropic_solvent_density: float
+    nematic_solvent_density: float
+
+
 def _positive(value: float, name: str) -> float:
     value = float(value)
     if not np.isfinite(value) or value <= 0.0:
@@ -618,4 +662,444 @@ def diagnose_chapter6_wlc_solvent_tail(
             if exponent < 0.0
             else "wlc_solvent_tail_non_normalizable"
         ),
+    )
+
+
+def _solve_chapter6_wlc_solvent_isotropic_phase(
+    basis: Chapter5WLCBasis,
+    length_indices: np.ndarray,
+    molecular_density: float,
+    solvent_reservoir_chemical_potential: float,
+    beta: float,
+    stacking_energy: float,
+    length_unit: float,
+    rod_diameter: float,
+    solvent_diameter: float,
+    persistence_length: float,
+    maier_saupe_strength: float,
+    tolerance: float,
+    max_iterations: int,
+    finite_difference_step: float,
+    scalar_seed: tuple[float, float, float] | None = None,
+) -> Chapter6WLCSolventPhaseRoot:
+    density = float(molecular_density)
+    if scalar_seed is None:
+        mu_seed = -1.0
+        aggregate_seed = max(1e-12, density / 2.0)
+        solvent_seed = max(
+            1e-12,
+            float(np.exp(np.clip(solvent_reservoir_chemical_potential, -50, 50))),
+        )
+        scalar_seed = (
+            mu_seed,
+            float(np.log(aggregate_seed)),
+            float(np.log(solvent_seed)),
+        )
+    return solve_chapter6_wlc_solvent_phase(
+        basis=basis,
+        length_indices=length_indices,
+        molecular_density=density,
+        initial_field_coefficients=np.zeros(len(basis.degrees) - 1),
+        initial_monomer_chemical_potential_effective=scalar_seed[0],
+        initial_log_aggregate_density=scalar_seed[1],
+        initial_log_solvent_density=scalar_seed[2],
+        solvent_reservoir_chemical_potential=solvent_reservoir_chemical_potential,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        length_unit=length_unit,
+        rod_diameter=rod_diameter,
+        solvent_diameter=solvent_diameter,
+        persistence_length=persistence_length,
+        maier_saupe_strength=maier_saupe_strength,
+        tolerance=tolerance,
+        max_iterations=max_iterations,
+        finite_difference_step=finite_difference_step,
+    )
+
+
+def evaluate_chapter6_wlc_solvent_coexistence_point(
+    basis: Chapter5WLCBasis,
+    length_indices: np.ndarray,
+    nematic_molecular_density: float,
+    initial_isotropic_molecular_density: float,
+    initial_nematic_field_coefficients: np.ndarray,
+    initial_nematic_monomer_chemical_potential_effective: float,
+    initial_nematic_log_aggregate_density: float,
+    initial_nematic_log_solvent_density: float,
+    solvent_reservoir_chemical_potential: float,
+    beta: float,
+    stacking_energy: float,
+    length_unit: float,
+    rod_diameter: float,
+    solvent_diameter: float,
+    persistence_length: float,
+    maier_saupe_strength: float = 0.0,
+    phase_tolerance: float = 1e-8,
+    phase_max_iterations: int = 60,
+    finite_difference_step: float = 1e-5,
+) -> Chapter6WLCSolventCoexistenceResidual:
+    """Eliminate isotropic density at fixed nematic density and reservoir."""
+
+    nematic = solve_chapter6_wlc_solvent_phase(
+        basis=basis,
+        length_indices=length_indices,
+        molecular_density=nematic_molecular_density,
+        initial_field_coefficients=initial_nematic_field_coefficients,
+        initial_monomer_chemical_potential_effective=(
+            initial_nematic_monomer_chemical_potential_effective
+        ),
+        initial_log_aggregate_density=initial_nematic_log_aggregate_density,
+        initial_log_solvent_density=initial_nematic_log_solvent_density,
+        solvent_reservoir_chemical_potential=solvent_reservoir_chemical_potential,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        length_unit=length_unit,
+        rod_diameter=rod_diameter,
+        solvent_diameter=solvent_diameter,
+        persistence_length=persistence_length,
+        maier_saupe_strength=maier_saupe_strength,
+        tolerance=phase_tolerance,
+        max_iterations=phase_max_iterations,
+        finite_difference_step=finite_difference_step,
+    )
+    if not nematic.converged:
+        raise RuntimeError("nematic WLC-solvent phase did not converge")
+    if nematic.result.state.total_order_parameter <= 1e-4:
+        raise RuntimeError("ordered WLC-solvent branch was lost")
+    target_mu = nematic.result.monomer_chemical_potential
+    seed: tuple[float, float, float] | None = None
+
+    def isotropic_at(
+        density: float,
+    ) -> tuple[float, Chapter6WLCSolventPhaseRoot]:
+        nonlocal seed
+        root = _solve_chapter6_wlc_solvent_isotropic_phase(
+            basis=basis,
+            length_indices=length_indices,
+            molecular_density=density,
+            solvent_reservoir_chemical_potential=(
+                solvent_reservoir_chemical_potential
+            ),
+            beta=beta,
+            stacking_energy=stacking_energy,
+            length_unit=length_unit,
+            rod_diameter=rod_diameter,
+            solvent_diameter=solvent_diameter,
+            persistence_length=persistence_length,
+            maier_saupe_strength=maier_saupe_strength,
+            tolerance=min(phase_tolerance, 1e-10),
+            max_iterations=phase_max_iterations,
+            finite_difference_step=finite_difference_step,
+            scalar_seed=seed,
+        )
+        if not root.converged:
+            raise RuntimeError("isotropic WLC-solvent phase did not converge")
+        state = root.result.state
+        seed = (
+            root.result.monomer_chemical_potential_effective,
+            float(np.log(state.aggregate_density)),
+            float(np.log(state.solvent_density)),
+        )
+        return root.result.monomer_chemical_potential - target_mu, root
+
+    initial_density = _positive(
+        initial_isotropic_molecular_density,
+        "initial_isotropic_molecular_density",
+    )
+    lower_density = max(1e-10, 0.5 * initial_density)
+    upper_density = 2.0 * initial_density
+    lower_residual, lower = isotropic_at(lower_density)
+    upper_residual, upper = isotropic_at(upper_density)
+    for _ in range(80):
+        if lower_residual <= 0.0 <= upper_residual:
+            break
+        if lower_residual > 0.0:
+            upper_density, upper_residual, upper = (
+                lower_density,
+                lower_residual,
+                lower,
+            )
+            lower_density *= 0.5
+            lower_residual, lower = isotropic_at(lower_density)
+        else:
+            lower_density, lower_residual, lower = (
+                upper_density,
+                upper_residual,
+                upper,
+            )
+            upper_density *= 2.0
+            upper_residual, upper = isotropic_at(upper_density)
+    else:
+        raise RuntimeError("could not bracket isotropic WLC-solvent multiplier")
+
+    isotropic = lower
+    multiplier_residual = lower_residual
+    for _ in range(100):
+        midpoint_density = float(np.sqrt(lower_density * upper_density))
+        midpoint_residual, midpoint = isotropic_at(midpoint_density)
+        isotropic = midpoint
+        multiplier_residual = midpoint_residual
+        if abs(midpoint_residual) < 1e-11:
+            break
+        if midpoint_residual > 0.0:
+            upper_density, upper_residual, upper = (
+                midpoint_density,
+                midpoint_residual,
+                midpoint,
+            )
+        else:
+            lower_density, lower_residual, lower = (
+                midpoint_density,
+                midpoint_residual,
+                midpoint,
+            )
+
+    isotropic_thermo = evaluate_chapter6_wlc_solvent_thermodynamics(
+        isotropic.result,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        maier_saupe_strength=maier_saupe_strength,
+    )
+    nematic_thermo = evaluate_chapter6_wlc_solvent_thermodynamics(
+        nematic.result,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        maier_saupe_strength=maier_saupe_strength,
+    )
+    solvent_residual = float(
+        isotropic.result.solvent_chemical_potential
+        - nematic.result.solvent_chemical_potential
+    )
+    pressure_residual = float(
+        isotropic_thermo.osmotic_pressure - nematic_thermo.osmotic_pressure
+    )
+    vector = np.array(
+        [multiplier_residual, solvent_residual, pressure_residual],
+        dtype=float,
+    )
+    return Chapter6WLCSolventCoexistenceResidual(
+        isotropic=isotropic,
+        nematic=nematic,
+        isotropic_thermodynamics=isotropic_thermo,
+        nematic_thermodynamics=nematic_thermo,
+        isotropic_molecular_density=isotropic.result.state.molecular_density,
+        nematic_molecular_density=nematic.result.state.molecular_density,
+        monomer_chemical_potential_residual=float(multiplier_residual),
+        solvent_chemical_potential_residual=solvent_residual,
+        pressure_residual=pressure_residual,
+        residual_vector=vector,
+        max_abs_residual=float(np.max(np.abs(vector))),
+        isotropic_tail=diagnose_chapter6_wlc_solvent_tail(isotropic),
+        nematic_tail=diagnose_chapter6_wlc_solvent_tail(nematic),
+    )
+
+
+def solve_chapter6_wlc_solvent_coexistence(
+    basis: Chapter5WLCBasis,
+    length_indices: np.ndarray,
+    initial_isotropic_molecular_density: float,
+    initial_nematic_molecular_density: float,
+    initial_nematic_field_coefficients: np.ndarray,
+    initial_nematic_monomer_chemical_potential_effective: float,
+    initial_nematic_log_aggregate_density: float,
+    initial_nematic_log_solvent_density: float,
+    solvent_reservoir_chemical_potential: float,
+    beta: float,
+    stacking_energy: float,
+    length_unit: float,
+    rod_diameter: float,
+    solvent_diameter: float,
+    persistence_length: float,
+    maier_saupe_strength: float = 0.0,
+    phase_tolerance: float = 1e-8,
+    coexistence_tolerance: float = 1e-6,
+    phase_max_iterations: int = 60,
+    coexistence_max_iterations: int = 40,
+    finite_difference_step: float = 1e-5,
+) -> Chapter6WLCSolventCoexistenceRoot:
+    """Solve pressure equality after eliminating both chemical potentials."""
+
+    coexistence_tolerance = _positive(
+        coexistence_tolerance,
+        "coexistence_tolerance",
+    )
+    if coexistence_max_iterations < 1:
+        raise ValueError("coexistence_max_iterations must be positive")
+
+    def evaluate(
+        nematic_density: float,
+        isotropic_density_seed: float,
+        field_seed: np.ndarray,
+        mu_effective_seed: float,
+        aggregate_density_seed: float,
+        solvent_density_seed: float,
+    ) -> Chapter6WLCSolventCoexistenceResidual:
+        return evaluate_chapter6_wlc_solvent_coexistence_point(
+            basis=basis,
+            length_indices=length_indices,
+            nematic_molecular_density=nematic_density,
+            initial_isotropic_molecular_density=isotropic_density_seed,
+            initial_nematic_field_coefficients=field_seed,
+            initial_nematic_monomer_chemical_potential_effective=(
+                mu_effective_seed
+            ),
+            initial_nematic_log_aggregate_density=float(
+                np.log(aggregate_density_seed)
+            ),
+            initial_nematic_log_solvent_density=float(
+                np.log(solvent_density_seed)
+            ),
+            solvent_reservoir_chemical_potential=(
+                solvent_reservoir_chemical_potential
+            ),
+            beta=beta,
+            stacking_energy=stacking_energy,
+            length_unit=length_unit,
+            rod_diameter=rod_diameter,
+            solvent_diameter=solvent_diameter,
+            persistence_length=persistence_length,
+            maier_saupe_strength=maier_saupe_strength,
+            phase_tolerance=phase_tolerance,
+            phase_max_iterations=phase_max_iterations,
+            finite_difference_step=finite_difference_step,
+        )
+
+    current = evaluate(
+        nematic_density=_positive(
+            initial_nematic_molecular_density,
+            "initial_nematic_molecular_density",
+        ),
+        isotropic_density_seed=initial_isotropic_molecular_density,
+        field_seed=np.asarray(initial_nematic_field_coefficients, dtype=float),
+        mu_effective_seed=initial_nematic_monomer_chemical_potential_effective,
+        aggregate_density_seed=float(np.exp(initial_nematic_log_aggregate_density)),
+        solvent_density_seed=float(np.exp(initial_nematic_log_solvent_density)),
+    )
+    best = current
+    residual_history = [current.max_abs_residual]
+    step_history: list[float] = []
+    bracket: tuple[
+        Chapter6WLCSolventCoexistenceResidual,
+        Chapter6WLCSolventCoexistenceResidual,
+    ] | None = None
+    branch_lost = False
+
+    if current.max_abs_residual >= coexistence_tolerance:
+        direction = 0.94 if current.pressure_residual < 0.0 else 1.06
+        previous = current
+        for _ in range(max(20, coexistence_max_iterations)):
+            state = previous.nematic.result
+            candidate_density = previous.nematic_molecular_density * direction
+            try:
+                candidate = evaluate(
+                    nematic_density=candidate_density,
+                    isotropic_density_seed=previous.isotropic_molecular_density,
+                    field_seed=state.state.field_coefficients,
+                    mu_effective_seed=state.monomer_chemical_potential_effective,
+                    aggregate_density_seed=state.state.aggregate_density,
+                    solvent_density_seed=state.state.solvent_density,
+                )
+            except RuntimeError:
+                branch_lost = True
+                break
+            step_history.append(abs(float(np.log(direction))))
+            residual_history.append(candidate.max_abs_residual)
+            if candidate.max_abs_residual < best.max_abs_residual:
+                best = candidate
+            if previous.pressure_residual * candidate.pressure_residual <= 0.0:
+                bracket = (previous, candidate)
+                break
+            previous = candidate
+
+    if bracket is not None:
+        left, right = bracket
+        if left.nematic_molecular_density > right.nematic_molecular_density:
+            left, right = right, left
+        for _ in range(coexistence_max_iterations):
+            midpoint_density = float(
+                np.sqrt(
+                    left.nematic_molecular_density
+                    * right.nematic_molecular_density
+                )
+            )
+            seed = (
+                left
+                if abs(np.log(midpoint_density / left.nematic_molecular_density))
+                <= abs(np.log(right.nematic_molecular_density / midpoint_density))
+                else right
+            )
+            state = seed.nematic.result
+            midpoint = evaluate(
+                nematic_density=midpoint_density,
+                isotropic_density_seed=seed.isotropic_molecular_density,
+                field_seed=state.state.field_coefficients,
+                mu_effective_seed=state.monomer_chemical_potential_effective,
+                aggregate_density_seed=state.state.aggregate_density,
+                solvent_density_seed=state.state.solvent_density,
+            )
+            step_history.append(
+                abs(float(np.log(right.nematic_molecular_density / left.nematic_molecular_density)))
+            )
+            residual_history.append(midpoint.max_abs_residual)
+            if midpoint.max_abs_residual < best.max_abs_residual:
+                best = midpoint
+            if midpoint.max_abs_residual < coexistence_tolerance:
+                best = midpoint
+                break
+            if left.pressure_residual * midpoint.pressure_residual <= 0.0:
+                right = midpoint
+            else:
+                left = midpoint
+
+    finite_root = bool(
+        best.max_abs_residual < coexistence_tolerance
+        and best.nematic.result.state.total_order_parameter > 1e-4
+        and best.isotropic_molecular_density < best.nematic_molecular_density
+    )
+    if finite_root and not (
+        best.isotropic_tail.normalizable and best.nematic_tail.normalizable
+    ):
+        status = "wlc_solvent_tail_non_normalizable"
+    elif finite_root:
+        status = "wlc_solvent_binodal_converged"
+    elif branch_lost:
+        status = "wlc_solvent_ordered_branch_lost"
+    else:
+        status = "wlc_solvent_coexistence_not_converged"
+    return Chapter6WLCSolventCoexistenceRoot(
+        result=best,
+        residual_norm_history=tuple(residual_history),
+        step_norm_history=tuple(step_history),
+        iterations=len(step_history),
+        converged=finite_root,
+        status=status,
+    )
+
+
+def chapter6_wlc_solvent_parent_composition(
+    root: Chapter6WLCSolventCoexistenceRoot,
+    nematic_fraction: float,
+) -> Chapter6WLCSolventParentComposition:
+    """Reconstruct a closed parent from one semi-grand coexistence tie line."""
+
+    if not root.converged:
+        raise ValueError("a converged WLC-solvent coexistence root is required")
+    fraction = float(nematic_fraction)
+    if not np.isfinite(fraction) or not 0.0 <= fraction <= 1.0:
+        raise ValueError("nematic_fraction must lie between zero and one")
+    result = root.result
+    rho_i = result.isotropic_molecular_density
+    rho_n = result.nematic_molecular_density
+    solvent_i = result.isotropic.result.state.solvent_density
+    solvent_n = result.nematic.result.state.solvent_density
+    return Chapter6WLCSolventParentComposition(
+        nematic_fraction=fraction,
+        parent_molecular_density=float((1.0 - fraction) * rho_i + fraction * rho_n),
+        parent_solvent_density=float(
+            (1.0 - fraction) * solvent_i + fraction * solvent_n
+        ),
+        isotropic_molecular_density=rho_i,
+        nematic_molecular_density=rho_n,
+        isotropic_solvent_density=solvent_i,
+        nematic_solvent_density=solvent_n,
     )

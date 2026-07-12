@@ -3,10 +3,13 @@ import pytest
 
 from chromonic.chapter5_wlc import even_legendre_wlc_basis
 from chromonic.chapter6_wlc_solvent import (
+    chapter6_wlc_solvent_parent_composition,
     diagnose_chapter6_wlc_solvent_tail,
+    evaluate_chapter6_wlc_solvent_coexistence_point,
     evaluate_chapter6_wlc_solvent_phase_residual,
     evaluate_chapter6_wlc_solvent_free_energy,
     evaluate_chapter6_wlc_solvent_thermodynamics,
+    solve_chapter6_wlc_solvent_coexistence,
     solve_chapter6_wlc_solvent_phase,
 )
 from chromonic.odf import boltzmann_odf
@@ -316,4 +319,117 @@ def test_reminimized_semigrand_density_derivative_is_monomer_mu():
         root.result.monomer_chemical_potential,
         rel=2e-6,
         abs=2e-6,
+    )
+
+
+def test_wlc_solvent_coexistence_point_eliminates_monomer_and_solvent_mu():
+    basis = even_legendre_wlc_basis(12, 128)
+    point = evaluate_chapter6_wlc_solvent_coexistence_point(
+        basis=basis,
+        length_indices=np.arange(1, 21, dtype=float),
+        nematic_molecular_density=40.0,
+        initial_isotropic_molecular_density=20.0,
+        initial_nematic_field_coefficients=np.array(
+            [-1.0, -0.1, -0.02, -0.004, -0.001, 0.0]
+        ),
+        initial_nematic_monomer_chemical_potential_effective=-1.0,
+        initial_nematic_log_aggregate_density=np.log(40.0 / 3.0),
+        initial_nematic_log_solvent_density=-4.0,
+        solvent_reservoir_chemical_potential=-4.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        length_unit=1.0,
+        rod_diameter=0.05,
+        solvent_diameter=0.1,
+        persistence_length=10.0,
+        maier_saupe_strength=0.0,
+        phase_tolerance=1e-9,
+        phase_max_iterations=60,
+    )
+
+    assert point.isotropic.converged and point.nematic.converged
+    assert abs(point.monomer_chemical_potential_residual) < 1e-9
+    assert abs(point.solvent_chemical_potential_residual) < 1e-9
+    assert np.isfinite(point.pressure_residual)
+    assert point.nematic.result.state.total_order_parameter > 0.7
+    assert point.isotropic_tail.normalizable
+    assert point.nematic_tail.normalizable
+
+
+def test_wlc_solvent_coexistence_closes_normalizable_fractionating_root():
+    basis = even_legendre_wlc_basis(12, 128)
+    root = solve_chapter6_wlc_solvent_coexistence(
+        basis=basis,
+        length_indices=np.arange(1, 21, dtype=float),
+        initial_isotropic_molecular_density=20.0,
+        initial_nematic_molecular_density=40.0,
+        initial_nematic_field_coefficients=np.array(
+            [-1.0, -0.1, -0.02, -0.004, -0.001, 0.0]
+        ),
+        initial_nematic_monomer_chemical_potential_effective=-1.0,
+        initial_nematic_log_aggregate_density=np.log(40.0 / 3.0),
+        initial_nematic_log_solvent_density=-4.0,
+        solvent_reservoir_chemical_potential=-4.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        length_unit=1.0,
+        rod_diameter=0.05,
+        solvent_diameter=0.1,
+        persistence_length=10.0,
+        maier_saupe_strength=0.0,
+        phase_tolerance=1e-8,
+        coexistence_tolerance=2e-5,
+        phase_max_iterations=60,
+        coexistence_max_iterations=40,
+    )
+    result = root.result
+
+    assert root.converged
+    assert result.isotropic_molecular_density < result.nematic_molecular_density
+    assert abs(result.monomer_chemical_potential_residual) < 1e-8
+    assert abs(result.solvent_chemical_potential_residual) < 1e-8
+    assert abs(result.pressure_residual) < 2e-5
+    assert result.isotropic_tail.normalizable
+    assert result.nematic_tail.normalizable
+    assert (
+        result.nematic.result.state.mean_length
+        > result.isotropic.result.state.mean_length
+    )
+    assert result.nematic.result.state.total_order_parameter > 0.4
+
+
+def test_wlc_solvent_parent_composition_obeys_molecular_and_solvent_levers():
+    basis = even_legendre_wlc_basis(12, 128)
+    root = solve_chapter6_wlc_solvent_coexistence(
+        basis=basis,
+        length_indices=np.arange(1, 21, dtype=float),
+        initial_isotropic_molecular_density=20.0,
+        initial_nematic_molecular_density=40.0,
+        initial_nematic_field_coefficients=np.array(
+            [-1.0, -0.1, -0.02, -0.004, -0.001, 0.0]
+        ),
+        initial_nematic_monomer_chemical_potential_effective=-1.0,
+        initial_nematic_log_aggregate_density=np.log(40.0 / 3.0),
+        initial_nematic_log_solvent_density=-4.0,
+        solvent_reservoir_chemical_potential=-4.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        length_unit=1.0,
+        rod_diameter=0.05,
+        solvent_diameter=0.1,
+        persistence_length=10.0,
+        phase_tolerance=1e-8,
+        coexistence_tolerance=2e-5,
+    )
+    parent = chapter6_wlc_solvent_parent_composition(root, 0.35)
+    result = root.result
+
+    assert parent.nematic_fraction == pytest.approx(0.35)
+    assert parent.parent_molecular_density == pytest.approx(
+        0.65 * result.isotropic_molecular_density
+        + 0.35 * result.nematic_molecular_density
+    )
+    assert parent.parent_solvent_density == pytest.approx(
+        0.65 * result.isotropic.result.state.solvent_density
+        + 0.35 * result.nematic.result.state.solvent_density
     )
