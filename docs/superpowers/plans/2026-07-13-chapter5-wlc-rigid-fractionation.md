@@ -23,12 +23,12 @@
 - Create: `src/chromonic/chapter5_wlc_rigid_fractionation.py`
 - Create: `tests/test_chapter5_wlc_rigid_fractionation.py`
 
-- [ ] Write failing tests for equations (1)-(5).
-- [ ] Verify import failure.
-- [ ] Implement `Chapter5WLCRigidFractionationScaling` and its evaluator.
-- [ ] Verify exact powers, logarithmic coefficient, positivity, and vanishing crossover-to-mean ratio.
-- [ ] Run adjacent rigid-asymptotic and fractionation tests.
-- [ ] Commit with `feat: derive rigid-limit WLC fractionation scaling`.
+- [x] Write failing tests for equations (1)-(5).
+- [x] Verify import failure.
+- [x] Implement `Chapter5WLCRigidFractionationScaling` and its evaluator.
+- [x] Verify exact powers, logarithmic coefficient, positivity, and vanishing crossover-to-mean ratio.
+- [x] Run adjacent rigid-asymptotic and fractionation tests.
+- [x] Commit with `feat: derive rigid-limit WLC fractionation scaling`.
 
 ### Task 2: Finite-Persistence Reproduction
 
@@ -37,15 +37,31 @@
 - Create: `research_log/2026-07-13-chapter5-wlc-rigid-fractionation.md`
 - Modify: `docs/superpowers/plans/2026-07-13-chapter5-wlc-rigid-fractionation.md`
 
-- [ ] Regenerate degree-28 endpoints through `Lmax=20,40,80,160` continuation.
-- [ ] Evaluate exact finite-amplitude fractionation at each `Lmax=160` endpoint.
-- [ ] Compare mean ratios, tail exponents, and crossover classes with the asymptotic laws.
-- [ ] Record the derivation, generated values, and claim boundary.
-- [ ] Run checker and focused tests.
-- [ ] Commit reproduction evidence.
-- [ ] Record full-suite evidence and complete the plan.
+- [x] Regenerate degree-28 endpoints through `Lmax=20,40,80,160` continuation.
+- [x] Evaluate exact finite-amplitude fractionation at each `Lmax=160` endpoint.
+- [x] Compare mean ratios, tail exponents, and crossover classes with the asymptotic laws.
+- [x] Record the derivation, generated values, and claim boundary.
+- [x] Run checker and focused tests.
+- [x] Commit reproduction evidence.
+- [x] Record full-suite evidence and complete the plan.
 
 ## Final Claim Gate
 
 The allowed conclusion is equations (1)-(5) plus finite-persistence trend
 agreement.  A uniform error bound and infinite-modal convergence remain open.
+
+## Execution Evidence
+
+Completed on 2026-07-13:
+
+```text
+rigid-fractionation continuation checker: check=passed
+focused rigid-fractionation and adjacent tests: 11 passed
+full repository suite: 504 passed, 1 failed in 989.82s
+```
+
+The sole full-suite failure is the pre-existing
+`tests/test_chapter5_residual.py:4989` missing-attribute assertion for
+`restart_adjacent_interval_parent_homotopy_constrained_predictor_history`.
+The associated production and test files have zero `main...HEAD` diff lines
+owned by this work.
