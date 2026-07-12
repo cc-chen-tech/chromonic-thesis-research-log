@@ -8,6 +8,8 @@ from chromonic.chapter5_wlc import (
 from chromonic.chapter5_wlc_rigid_asymptotics import (
     chapter5_wlc_pole_field_geometry,
     evaluate_chapter5_wlc_harmonic_localization,
+    evaluate_chapter5_wlc_rigid_binodal_scaling,
+    solve_chapter5_wlc_rigid_binodal_asymptote,
 )
 
 
@@ -77,3 +79,60 @@ def test_harmonic_gap_and_overlap_errors_decrease_with_persistence():
     assert np.all(np.diff(overlap_errors) < 0.0)
     assert gap_errors[-1] < 0.03
     assert overlap_errors[-1] < 0.08
+
+
+def test_rigid_binodal_constants_close_limiting_balances():
+    asymptote = solve_chapter5_wlc_rigid_binodal_asymptote(
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+    )
+    rho_i = asymptote.isotropic_molecular_density
+    ratio_i = asymptote.isotropic_geometric_ratio
+    physical_multiplier = -np.log(ratio_i) - 0.5 * np.pi * rho_i
+    nematic_pressure = (
+        asymptote.nematic_density_amplitude ** (5.0 / 3.0)
+        * np.pi ** (1.0 / 3.0)
+        / np.sqrt(2.0)
+    )
+    leading_mass_amplitude = (
+        2.0
+        * asymptote.stacking_prefactor
+        * asymptote.mean_length_amplitude**2
+        / asymptote.localization_amplitude
+    )
+
+    assert physical_multiplier == pytest.approx(0.0, abs=2e-12)
+    assert nematic_pressure == pytest.approx(
+        asymptote.isotropic_osmotic_pressure,
+        rel=2e-12,
+    )
+    assert leading_mass_amplitude == pytest.approx(
+        asymptote.nematic_density_amplitude,
+        rel=2e-12,
+    )
+
+
+def test_rigid_binodal_prediction_has_derived_powers():
+    asymptote = solve_chapter5_wlc_rigid_binodal_asymptote(
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+    )
+    low = evaluate_chapter5_wlc_rigid_binodal_scaling(asymptote, 100.0)
+    high = evaluate_chapter5_wlc_rigid_binodal_scaling(asymptote, 10000.0)
+    scale = 100.0
+
+    assert high.nematic_molecular_density / low.nematic_molecular_density == pytest.approx(
+        scale ** (1.0 / 5.0)
+    )
+    assert high.nematic_mean_length / low.nematic_mean_length == pytest.approx(
+        scale**0.5
+    )
+    assert high.tail_gap / low.tail_gap == pytest.approx(scale**-0.5)
+    assert high.order_parameter_defect / low.order_parameter_defect == pytest.approx(
+        scale ** (-4.0 / 5.0)
+    )
+    assert high.modal_scale / low.modal_scale == pytest.approx(
+        scale ** (2.0 / 5.0)
+    )
