@@ -28,7 +28,7 @@
 - Consumes: `Chapter5WLCConstrainedState` and `evaluate_chapter5_wlc_phase_residual(...)`.
 - Produces: `Chapter5WLCFractionationTangent` and `evaluate_chapter5_wlc_fractionation_tangent(...)`.
 
-- [ ] **Step 1: Write failing tests for equations (1)-(4)**
+- [x] **Step 1: Write failing tests for equations (1)-(4)**
 
 At a converged constrained state near `a=-1.3`, require:
 
@@ -43,25 +43,25 @@ assert tangent.mean_log_length_derivative == pytest.approx(
 )
 ```
 
-- [ ] **Step 2: Run the focused test and verify import failure**
+- [x] **Step 2: Run the focused test and verify import failure**
 
 Run: `PYTHONPATH=src:. pytest tests/test_chapter5_wlc_finite_fractionation.py -q`
 
 Expected: collection fails because the module does not exist.
 
-- [ ] **Step 3: Implement implicit differentiation**
+- [x] **Step 3: Implement implicit differentiation**
 
 Build centered finite-difference matrices for `partial_x R_s` and
 `partial_a R_s`, solve equation (1), and evaluate equations (2)-(4) directly
 from exact segment ODF coefficients.
 
-- [ ] **Step 4: Add independent re-solved finite-difference tests**
+- [x] **Step 4: Add independent re-solved finite-difference tests**
 
 Re-solve constrained states at `a+h` and `a-h`.  Compare each length-class
 `d log rho_l/da`, `d lambda_eff/da`, and `d log<l>/da` with the implicit
 tangent using `h=2e-4` and relative tolerance `2e-5`.
 
-- [ ] **Step 5: Run focused and adjacent tests, then commit**
+- [x] **Step 5: Run focused and adjacent tests, then commit**
 
 ```bash
 PYTHONPATH=src:. pytest \
@@ -85,29 +85,29 @@ git commit -m "feat: derive finite-amplitude WLC fractionation tangent"
 - Consumes: `Chapter5WLCCoexistenceRoot`.
 - Produces: `Chapter5WLCCoexistenceFractionationLaw` and `evaluate_chapter5_wlc_coexistence_fractionation(...)`.
 
-- [ ] **Step 1: Write failing decomposition tests**
+- [x] **Step 1: Write failing decomposition tests**
 
 Solve the normalizable `Lmax=20`, `P12`, `l_p=10` coexistence state and require
 the sum of orientational advantage, density penalty, and physical-multiplier
 mismatch to reproduce direct log density ratios below `1e-10`.
 
-- [ ] **Step 2: Implement equations (5)-(7)**
+- [x] **Step 2: Implement equations (5)-(7)**
 
 Compute direct ratios, all three decomposition terms, tail exponents, relative
 tail exponent, crossover classes, mean-length ratio, and normalizability.
 
-- [ ] **Step 3: Verify the physical reproduction case**
+- [x] **Step 3: Verify the physical reproduction case**
 
 Require depleted lengths `1..3`, enriched lengths `4..20`, crossover `3/4`,
 positive relative tail exponent, negative I and N tail exponents, and
 `<l>_N/<l>_I>1`.
 
-- [ ] **Step 4: Verify the spectral slope**
+- [x] **Step 4: Verify the spectral slope**
 
 For the last five length classes, compare finite differences of direct log
 ratios with the relative tail exponent to absolute tolerance `2e-4`.
 
-- [ ] **Step 5: Run focused and adjacent tests, then commit**
+- [x] **Step 5: Run focused and adjacent tests, then commit**
 
 ```bash
 PYTHONPATH=src:. pytest \
@@ -128,19 +128,19 @@ git commit -m "feat: derive WLC coexistence fractionation law"
 - Create: `research_log/2026-07-13-chapter5-wlc-finite-fractionation.md`
 - Modify: `docs/superpowers/plans/2026-07-13-chapter5-wlc-finite-fractionation.md`
 
-- [ ] **Step 1: Add a deterministic reproduction script**
+- [x] **Step 1: Add a deterministic reproduction script**
 
 Print tangent closure, mean-length response, crossover, coexistence densities,
 mean lengths, three ratio components by length, both tail exponents, and the
 relative spectral slope.  End with `check=passed` only when all specification
 gates hold.
 
-- [ ] **Step 2: Record the derivation and physical mechanism**
+- [x] **Step 2: Record the derivation and physical mechanism**
 
 Document equations (1)-(7), explain why common `J` cancels directly, and state
 how density gap and persistence compete to select the crossover.
 
-- [ ] **Step 3: Run checker and focused regression**
+- [x] **Step 3: Run checker and focused regression**
 
 ```bash
 PYTHONPATH=src:. python -W error \
@@ -152,7 +152,7 @@ PYTHONPATH=src:. pytest \
   tests/test_chapter5_wlc_subcritical.py -q
 ```
 
-- [ ] **Step 4: Commit the reproduction evidence**
+- [x] **Step 4: Commit the reproduction evidence**
 
 ```bash
 git add scripts/check_chapter5_wlc_finite_fractionation.py \
@@ -160,7 +160,7 @@ git add scripts/check_chapter5_wlc_finite_fractionation.py \
 git commit -m "research: validate finite-amplitude WLC fractionation"
 ```
 
-- [ ] **Step 5: Run full regression and ownership audit**
+- [x] **Step 5: Run full regression and ownership audit**
 
 ```bash
 PYTHONPATH=src:. pytest -q -W error::RuntimeWarning
@@ -169,7 +169,7 @@ git diff main...HEAD -- \
   tests/test_chapter5_residual.py
 ```
 
-- [ ] **Step 6: Record exact evidence and commit the completed plan**
+- [x] **Step 6: Record exact evidence and commit the completed plan**
 
 Update this file with exact command output.  Any unrelated existing failure
 must remain separate from the fractionation result.
@@ -180,3 +180,19 @@ The allowed conclusion is that annealed-WLC fractionation has an exact
 finite-amplitude local response law, an exact coexistence ratio decomposition,
 and a spectral long-chain enrichment criterion.  Universal monotonicity and
 infinite-modal convergence remain unproved.
+
+## Execution Evidence
+
+Completed on 2026-07-13:
+
+```text
+finite-fractionation reproduction script: check=passed
+focused tangent, coexistence, reduced-profile, and weak-order tests: 35 passed
+full repository suite: 501 passed, 1 failed in 860.37s
+```
+
+The sole full-suite failure is the pre-existing
+`tests/test_chapter5_residual.py:4989` missing-attribute assertion for
+`restart_adjacent_interval_parent_homotopy_constrained_predictor_history`.
+The production and test files involved have zero `main...HEAD` diff lines
+owned by this finite-fractionation work.
