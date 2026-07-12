@@ -8,6 +8,7 @@ from chromonic.chapter6_wlc_solvent import (
 )
 from chromonic.chapter6_wlc_solvent_asymptotics import (
     chapter6_wlc_solvent_fixed_meanfield_persistence_ceiling,
+    evaluate_chapter6_wlc_solvent_meanfield_branch_scaling,
     evaluate_chapter6_wlc_solvent_meanfield_crossover,
     solve_chapter6_wlc_solvent_rigid_asymptote,
 )
@@ -34,17 +35,25 @@ def main() -> None:
     )
     print("critical_scaled_U fixed_U persistence_ceiling")
     print(f"{critical:.12g} {fixed_strength:.12g} {ceiling:.12g}")
-    print("fraction scaled_U turning maximum roots status")
+    print(
+        "fraction scaled_U turning maximum roots inverse_compressibility branch_status status"
+    )
     for fraction in (0.0, 0.5, 0.9, 1.0, 1.1):
         crossover = evaluate_chapter6_wlc_solvent_meanfield_crossover(
             asymptote,
             scaled_maier_saupe_strength=fraction * critical,
         )
         roots = ",".join(f"{root:.12g}" for root in crossover.density_amplitudes)
+        inverse_compressibility = ",".join(
+            f"{branch.scaled_inverse_compressibility:.12g}"
+            for branch in crossover.branches
+        )
+        branch_status = ",".join(branch.status for branch in crossover.branches)
         print(
             f"{fraction:.12g} {crossover.scaled_maier_saupe_strength:.12g} "
             f"{crossover.turning_density_amplitude:.12g} "
             f"{crossover.maximum_pressure:.12g} {roots or '-'} "
+            f"{inverse_compressibility or '-'} {branch_status or '-'} "
             f"{crossover.status}"
         )
 
@@ -70,8 +79,8 @@ def main() -> None:
         convergence_tolerance=0.1,
     )
     print(
-        "lp scaled_U scaled_ratio rhoI rhoN S tail pressure_residual "
-        "converged status"
+        "lp scaled_U scaled_ratio rhoI rhoN S tail actual_mu predicted_mu "
+        "density_ratio stable pressure_residual converged status"
     )
     failed = False
     for persistence in persistence_lengths:
@@ -82,6 +91,27 @@ def main() -> None:
         )
         result = point.root.result
         scaled_strength = fixed_strength * persistence ** (2.0 / 5.0)
+        crossover = evaluate_chapter6_wlc_solvent_meanfield_crossover(
+            asymptote,
+            scaled_maier_saupe_strength=scaled_strength,
+        )
+        if crossover.branch_exists:
+            branch_scaling = evaluate_chapter6_wlc_solvent_meanfield_branch_scaling(
+                asymptote,
+                crossover,
+                branch_index=0,
+                persistence_length=persistence,
+            )
+            predicted_mu = branch_scaling.physical_monomer_chemical_potential
+            density_ratio = (
+                result.nematic_molecular_density
+                / branch_scaling.nematic_molecular_density
+            )
+            stable = branch_scaling.mechanically_stable
+        else:
+            predicted_mu = float("nan")
+            density_ratio = float("nan")
+            stable = False
         print(
             f"{persistence:.12g} {scaled_strength:.12g} "
             f"{scaled_strength / critical:.12g} "
@@ -89,6 +119,9 @@ def main() -> None:
             f"{result.nematic_molecular_density:.12g} "
             f"{result.nematic.result.state.total_order_parameter:.12g} "
             f"{point.nematic_tail_exponent:.12g} "
+            f"{result.nematic.result.monomer_chemical_potential:.12g} "
+            f"{predicted_mu:.12g} {density_ratio:.12g} "
+            f"{str(stable).lower()} "
             f"{abs(result.pressure_residual):.12g} "
             f"{str(point.root.converged).lower()} {point.root.status}"
         )

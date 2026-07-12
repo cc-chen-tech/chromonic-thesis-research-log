@@ -2,9 +2,10 @@ import numpy as np
 import pytest
 
 from chromonic.chapter6_wlc_solvent_asymptotics import (
+    chapter6_wlc_solvent_fixed_meanfield_persistence_ceiling,
+    evaluate_chapter6_wlc_solvent_meanfield_branch_scaling,
     evaluate_chapter6_wlc_solvent_meanfield_crossover,
     evaluate_chapter6_wlc_solvent_rigid_scaling,
-    chapter6_wlc_solvent_fixed_meanfield_persistence_ceiling,
     solve_chapter6_wlc_solvent_rigid_asymptote,
 )
 from chromonic.chapter5_wlc import even_legendre_wlc_basis
@@ -198,6 +199,15 @@ def test_wlc_solvent_rigid_asymptote_validates_physical_parameters():
             solvent_diameter=0.1,
             solvent_reservoir_chemical_potential=-4.0,
         )
+    with pytest.raises(ValueError, match="solvent_diameter"):
+        solve_chapter6_wlc_solvent_rigid_asymptote(
+            beta=1.0,
+            stacking_energy=0.0,
+            length_unit=1.0,
+            rod_diameter=0.05,
+            solvent_diameter=-0.1,
+            solvent_reservoir_chemical_potential=-4.0,
+        )
 
 
 def test_meanfield_crossover_recovers_onsager_amplitude_at_zero_strength():
@@ -291,12 +301,122 @@ def test_fixed_meanfield_persistence_ceiling_inverts_scaled_strength():
         crossover.critical_scaled_maier_saupe_strength,
         rel=2e-13,
     )
-    with pytest.raises(ValueError, match="solvent_diameter"):
-        solve_chapter6_wlc_solvent_rigid_asymptote(
-            beta=1.0,
-            stacking_energy=0.0,
-            length_unit=1.0,
-            rod_diameter=0.05,
-            solvent_diameter=-0.1,
-            solvent_reservoir_chemical_potential=-4.0,
-        )
+
+
+def test_meanfield_subcritical_branches_have_opposite_compressibility():
+    asymptote = _reference_asymptote()
+    reference = evaluate_chapter6_wlc_solvent_meanfield_crossover(
+        asymptote,
+        scaled_maier_saupe_strength=0.0,
+    )
+    crossover = evaluate_chapter6_wlc_solvent_meanfield_crossover(
+        asymptote,
+        scaled_maier_saupe_strength=0.9
+        * reference.critical_scaled_maier_saupe_strength,
+    )
+
+    lower, upper = crossover.branches
+    assert lower.density_amplitude < crossover.turning_density_amplitude
+    assert lower.pressure_slope > 0.0
+    assert lower.scaled_inverse_compressibility > 0.0
+    assert lower.mechanically_stable
+    assert lower.status == "meanfield_lower_branch_stable"
+    assert upper.density_amplitude > crossover.turning_density_amplitude
+    assert upper.pressure_slope < 0.0
+    assert upper.scaled_inverse_compressibility < 0.0
+    assert not upper.mechanically_stable
+    assert upper.status == "meanfield_upper_branch_unstable"
+
+
+def test_meanfield_saddle_node_is_marginal():
+    asymptote = _reference_asymptote()
+    reference = evaluate_chapter6_wlc_solvent_meanfield_crossover(
+        asymptote,
+        scaled_maier_saupe_strength=0.0,
+    )
+    critical = evaluate_chapter6_wlc_solvent_meanfield_crossover(
+        asymptote,
+        scaled_maier_saupe_strength=(reference.critical_scaled_maier_saupe_strength),
+    )
+
+    (branch,) = critical.branches
+    assert branch.pressure_slope == pytest.approx(0.0, abs=2e-13)
+    assert branch.scaled_inverse_compressibility == pytest.approx(0.0, abs=2e-14)
+    assert not branch.mechanically_stable
+    assert branch.status == "meanfield_saddle_node_marginal"
+
+
+def test_meanfield_zero_strength_branch_recovers_rigid_tail_amplitudes():
+    asymptote = _reference_asymptote()
+    crossover = evaluate_chapter6_wlc_solvent_meanfield_crossover(
+        asymptote,
+        scaled_maier_saupe_strength=0.0,
+    )
+    (branch,) = crossover.branches
+
+    assert branch.localization_amplitude == pytest.approx(
+        asymptote.localization_amplitude,
+        rel=2e-13,
+    )
+    assert branch.mean_length_amplitude == pytest.approx(
+        asymptote.mean_length_amplitude,
+        rel=2e-13,
+    )
+    assert branch.tail_gap_amplitude == pytest.approx(
+        asymptote.tail_gap_amplitude,
+        rel=2e-13,
+    )
+    assert branch.stretched_exponential_amplitude == pytest.approx(
+        asymptote.chain_length_stretched_exponential_amplitude,
+        rel=2e-13,
+    )
+    assert branch.monomer_chemical_potential_amplitude == pytest.approx(
+        2.0 * asymptote.localization_amplitude,
+        rel=2e-13,
+    )
+
+
+def test_meanfield_branch_scaling_closes_tail_and_chemical_potential():
+    asymptote = _reference_asymptote()
+    reference = evaluate_chapter6_wlc_solvent_meanfield_crossover(
+        asymptote,
+        scaled_maier_saupe_strength=0.0,
+    )
+    crossover = evaluate_chapter6_wlc_solvent_meanfield_crossover(
+        asymptote,
+        scaled_maier_saupe_strength=0.9
+        * reference.critical_scaled_maier_saupe_strength,
+    )
+    branch = crossover.branches[0]
+    scaling = evaluate_chapter6_wlc_solvent_meanfield_branch_scaling(
+        asymptote,
+        crossover,
+        branch_index=0,
+        persistence_length=100.0,
+    )
+    expected_factor = np.exp(
+        branch.stretched_exponential_amplitude * 100.0 ** (1.0 / 5.0)
+    )
+
+    assert scaling.nematic_mean_length == pytest.approx(
+        branch.mean_length_amplitude * 10.0 * expected_factor,
+        rel=2e-13,
+    )
+    assert scaling.tail_gap == pytest.approx(
+        branch.tail_gap_amplitude / (10.0 * expected_factor),
+        rel=2e-13,
+    )
+    assert scaling.nematic_mean_length * scaling.tail_gap == pytest.approx(
+        1.0,
+        rel=2e-13,
+    )
+    assert scaling.order_parameter_defect == pytest.approx(
+        branch.order_defect_amplitude * 100.0 ** (-4.0 / 5.0),
+        rel=2e-13,
+    )
+    assert scaling.physical_monomer_chemical_potential == pytest.approx(
+        branch.monomer_chemical_potential_amplitude * 100.0 ** (-1.0 / 5.0)
+        - scaling.tail_gap,
+        rel=2e-13,
+    )
+    assert scaling.physical_monomer_chemical_potential > 0.0

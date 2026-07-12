@@ -70,6 +70,43 @@ class Chapter6WLCSolventRigidScaling:
 
 
 @dataclass(frozen=True)
+class Chapter6WLCSolventMeanFieldBranch:
+    """One root-resolved high-persistence mean-field branch."""
+
+    density_amplitude: float
+    pressure_slope: float
+    scaled_inverse_compressibility: float
+    localization_amplitude: float
+    mean_length_amplitude: float
+    tail_gap_amplitude: float
+    stretched_exponential_amplitude: float
+    order_defect_amplitude: float
+    solvent_expulsion_amplitude: float
+    monomer_chemical_potential_amplitude: float
+    mechanically_stable: bool
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter6WLCSolventMeanFieldBranchScaling:
+    """Finite-persistence leading prediction on one mean-field branch."""
+
+    persistence_length: float
+    scaled_maier_saupe_strength: float
+    branch_index: int
+    nematic_molecular_density: float
+    nematic_mean_length: float
+    tail_gap: float
+    order_parameter: float
+    order_parameter_defect: float
+    physical_monomer_chemical_potential: float
+    nematic_solvent_log_density: float
+    nematic_solvent_density: float
+    mechanically_stable: bool
+    status: str
+
+
+@dataclass(frozen=True)
 class Chapter6WLCSolventMeanFieldCrossover:
     """Leading pressure-root topology for ``U=Uhat l_p^(-2/5)``."""
 
@@ -79,6 +116,7 @@ class Chapter6WLCSolventMeanFieldCrossover:
     turning_density_amplitude: float
     maximum_pressure: float
     density_amplitudes: tuple[float, ...]
+    branches: tuple[Chapter6WLCSolventMeanFieldBranch, ...]
     branch_exists: bool
     status: str
 
@@ -427,6 +465,62 @@ def _bisect_positive_root(function, lower: float, upper: float) -> float:
     return float(0.5 * (left + right))
 
 
+def _meanfield_branch(
+    asymptote: Chapter6WLCSolventRigidAsymptote,
+    scaled_strength: float,
+    pressure_coefficient: float,
+    density_amplitude: float,
+) -> Chapter6WLCSolventMeanFieldBranch:
+    density = float(density_amplitude)
+    pressure_slope = float(
+        5.0 * pressure_coefficient * density ** (2.0 / 3.0) / 3.0
+        - scaled_strength * asymptote.length_unit**2 * density
+    )
+    inverse_compressibility = float(pressure_slope / density)
+    localization = float(
+        (asymptote.angular_excluded_scale * density * np.sqrt(np.pi)) ** (2.0 / 3.0)
+    )
+    mean_length = float(
+        np.sqrt(density * localization / (2.0 * asymptote.stacking_prefactor))
+    )
+    stretched_exponential = float(
+        0.5 * np.pi * asymptote.rod_diameter**2 * asymptote.length_unit * density
+    )
+    monomer_amplitude = float(
+        2.0 * localization - scaled_strength * asymptote.length_unit**2 * density
+    )
+    slope_scale = max(
+        1.0,
+        abs(5.0 * pressure_coefficient * density ** (2.0 / 3.0) / 3.0),
+    )
+    marginal = abs(pressure_slope) <= 2e-12 * slope_scale
+    if marginal:
+        stable = False
+        status = "meanfield_saddle_node_marginal"
+    elif pressure_slope > 0.0:
+        stable = True
+        status = "meanfield_lower_branch_stable"
+    else:
+        stable = False
+        status = "meanfield_upper_branch_unstable"
+    return Chapter6WLCSolventMeanFieldBranch(
+        density_amplitude=density,
+        pressure_slope=pressure_slope,
+        scaled_inverse_compressibility=inverse_compressibility,
+        localization_amplitude=localization,
+        mean_length_amplitude=mean_length,
+        tail_gap_amplitude=float(1.0 / mean_length),
+        stretched_exponential_amplitude=stretched_exponential,
+        order_defect_amplitude=float(3.0 / (2.0 * localization)),
+        solvent_expulsion_amplitude=float(
+            asymptote.rod_solvent_length_coefficient * density
+        ),
+        monomer_chemical_potential_amplitude=monomer_amplitude,
+        mechanically_stable=stable,
+        status=status,
+    )
+
+
 def evaluate_chapter6_wlc_solvent_meanfield_crossover(
     asymptote: Chapter6WLCSolventRigidAsymptote,
     scaled_maier_saupe_strength: float,
@@ -451,13 +545,22 @@ def evaluate_chapter6_wlc_solvent_meanfield_crossover(
         * (coefficient / (6.0 * pressure)) ** (1.0 / 5.0)
     )
     if strength == 0.0:
+        density = asymptote.nematic_density_amplitude
         return Chapter6WLCSolventMeanFieldCrossover(
             scaled_maier_saupe_strength=0.0,
             critical_scaled_maier_saupe_strength=critical,
             pressure_coefficient=coefficient,
             turning_density_amplitude=float("inf"),
             maximum_pressure=float("inf"),
-            density_amplitudes=(asymptote.nematic_density_amplitude,),
+            density_amplitudes=(density,),
+            branches=(
+                _meanfield_branch(
+                    asymptote,
+                    scaled_strength=0.0,
+                    pressure_coefficient=coefficient,
+                    density_amplitude=density,
+                ),
+            ),
             branch_exists=True,
             status="meanfield_crossover_onsager_limit",
         )
@@ -476,6 +579,14 @@ def evaluate_chapter6_wlc_solvent_meanfield_crossover(
             turning_density_amplitude=turning,
             maximum_pressure=maximum,
             density_amplitudes=(turning,),
+            branches=(
+                _meanfield_branch(
+                    asymptote,
+                    scaled_strength=strength,
+                    pressure_coefficient=coefficient,
+                    density_amplitude=turning,
+                ),
+            ),
             branch_exists=True,
             status="meanfield_crossover_saddle_node",
         )
@@ -487,6 +598,7 @@ def evaluate_chapter6_wlc_solvent_meanfield_crossover(
             turning_density_amplitude=turning,
             maximum_pressure=maximum,
             density_amplitudes=(),
+            branches=(),
             branch_exists=False,
             status="meanfield_crossover_no_pressure_root",
         )
@@ -510,8 +622,77 @@ def evaluate_chapter6_wlc_solvent_meanfield_crossover(
         turning_density_amplitude=turning,
         maximum_pressure=maximum,
         density_amplitudes=(lower_root, upper_root),
+        branches=(
+            _meanfield_branch(
+                asymptote,
+                scaled_strength=strength,
+                pressure_coefficient=coefficient,
+                density_amplitude=lower_root,
+            ),
+            _meanfield_branch(
+                asymptote,
+                scaled_strength=strength,
+                pressure_coefficient=coefficient,
+                density_amplitude=upper_root,
+            ),
+        ),
         branch_exists=True,
         status="meanfield_crossover_two_pressure_roots",
+    )
+
+
+def evaluate_chapter6_wlc_solvent_meanfield_branch_scaling(
+    asymptote: Chapter6WLCSolventRigidAsymptote,
+    crossover: Chapter6WLCSolventMeanFieldCrossover,
+    branch_index: int,
+    persistence_length: float,
+) -> Chapter6WLCSolventMeanFieldBranchScaling:
+    """Evaluate tail and chemical-potential scaling on one amplitude root."""
+
+    persistence = _positive(persistence_length, "persistence_length")
+    if not isinstance(branch_index, (int, np.integer)):
+        raise TypeError("branch_index must be an integer")
+    if not 0 <= branch_index < len(crossover.branches):
+        raise ValueError("branch_index does not identify an existing branch")
+    branch = crossover.branches[branch_index]
+    persistence_power = persistence ** (1.0 / 5.0)
+    stretched_factor = float(
+        np.exp(
+            np.clip(
+                branch.stretched_exponential_amplitude * persistence_power,
+                -700.0,
+                700.0,
+            )
+        )
+    )
+    density = branch.density_amplitude * persistence_power
+    mean_length = branch.mean_length_amplitude * np.sqrt(persistence) * stretched_factor
+    tail_gap = branch.tail_gap_amplitude / (np.sqrt(persistence) * stretched_factor)
+    order_defect = branch.order_defect_amplitude * persistence ** (-4.0 / 5.0)
+    physical_mu = (
+        branch.monomer_chemical_potential_amplitude * persistence ** (-1.0 / 5.0)
+        - tail_gap
+    )
+    solvent_log_density = float(
+        asymptote.solvent_reservoir_chemical_potential
+        - asymptote.rod_solvent_length_coefficient * density
+    )
+    return Chapter6WLCSolventMeanFieldBranchScaling(
+        persistence_length=persistence,
+        scaled_maier_saupe_strength=(crossover.scaled_maier_saupe_strength),
+        branch_index=int(branch_index),
+        nematic_molecular_density=float(density),
+        nematic_mean_length=float(mean_length),
+        tail_gap=float(tail_gap),
+        order_parameter=float(1.0 - order_defect),
+        order_parameter_defect=float(order_defect),
+        physical_monomer_chemical_potential=float(physical_mu),
+        nematic_solvent_log_density=solvent_log_density,
+        nematic_solvent_density=float(
+            np.exp(np.clip(solvent_log_density, -745.0, 700.0))
+        ),
+        mechanically_stable=branch.mechanically_stable,
+        status=branch.status,
     )
 
 
