@@ -1,0 +1,23 @@
+# Chapter 6 WLC-Solvent Mean-Field Crossover Plan
+
+**Goal:** Close the leading Onsager/Maier-Saupe competition in the
+high-persistence explicit-solvent WLC theory.
+
+## Task 1: Amplitude equation
+
+- [ ] Add failing tests for the distinguished scaling and pressure equation.
+- [ ] Implement the analytic critical scaled attraction and turning point.
+- [ ] Verify the `Uhat=0` Onsager limit.
+
+## Task 2: Branch topology
+
+- [ ] Implement bracketed lower and upper amplitude roots.
+- [ ] Verify subcritical double-root topology and supercritical branch loss.
+- [ ] Implement the fixed-`U` persistence ceiling.
+
+## Task 3: Evidence
+
+- [ ] Generate reference constants and branch tables.
+- [ ] Write the research ledger and bounded physical interpretation.
+- [ ] Run focused, adjacent, and full tests plus ownership audit.
+- [ ] Commit only owned files.
