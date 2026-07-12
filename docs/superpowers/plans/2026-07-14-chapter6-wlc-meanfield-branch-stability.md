@@ -23,6 +23,6 @@ leading chemical-potential and tail asymptotics.
 
 ## Task 4: Evidence
 
-- [ ] Write the research ledger and update the mean-field claim boundary.
-- [ ] Run focused, adjacent, and full tests plus ownership audit.
-- [ ] Commit only owned files.
+- [x] Write the research ledger and update the mean-field claim boundary.
+- [x] Run focused, adjacent, and full tests plus ownership audit.
+- [x] Commit only owned files.
