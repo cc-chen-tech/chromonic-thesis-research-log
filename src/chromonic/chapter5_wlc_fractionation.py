@@ -6,6 +6,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from chromonic.chapter5_wlc import (
+    Chapter5WLCBasis,
+    evaluate_chapter5_wlc_propagator,
+)
 from chromonic.chapter5_wlc_bifurcation import (
     chapter5_wlc_infinite_susceptibility,
     wlc_single_chain_susceptibility,
@@ -46,6 +50,18 @@ class Chapter5WLCInfiniteFractionationState:
     effective_susceptibility: float
     mean_length_field_coefficient: float
     mean_length_order_coefficient: float
+
+
+@dataclass(frozen=True)
+class Chapter5WLCImposedFieldMassState:
+    """Exact WLC mass-action state in an externally imposed angular field."""
+
+    molecular_density: float
+    aggregate_density: float
+    mean_length: float
+    lambda_effective: float
+    aggregate_densities: np.ndarray
+    molecular_density_residual: float
 
 
 def wlc_quadratic_log_partition_coefficient(
@@ -228,4 +244,74 @@ def evaluate_chapter5_wlc_infinite_fractionation(
         effective_susceptibility=float(susceptibility),
         mean_length_field_coefficient=float(field_coefficient),
         mean_length_order_coefficient=order_coefficient,
+    )
+
+
+def solve_chapter5_wlc_imposed_field_mass(
+    basis: Chapter5WLCBasis,
+    lengths: np.ndarray,
+    molecular_density: float,
+    field_coefficients: np.ndarray,
+    beta: float,
+    stacking_energy: float,
+    persistence_length: float,
+) -> Chapter5WLCImposedFieldMassState:
+    """Solve only the annealed mass constraint in a prescribed WLC field."""
+
+    contours = np.asarray(lengths, dtype=float)
+    density = float(molecular_density)
+    beta = float(beta)
+    stacking_energy = float(stacking_energy)
+    if contours.ndim != 1 or len(contours) == 0:
+        raise ValueError("lengths must be a nonempty one-dimensional array")
+    if np.any(~np.isfinite(contours)) or np.any(contours <= 0.0):
+        raise ValueError("lengths must be finite and positive")
+    if np.any(np.diff(contours) <= 0.0):
+        raise ValueError("lengths must be strictly increasing")
+    if not np.isfinite(density) or density <= 0.0:
+        raise ValueError("molecular_density must be finite and positive")
+    if not np.isfinite(beta) or beta <= 0.0:
+        raise ValueError("beta must be finite and positive")
+    if not np.isfinite(stacking_energy):
+        raise ValueError("stacking_energy must be finite")
+
+    propagator = evaluate_chapter5_wlc_propagator(
+        basis=basis,
+        lengths=contours,
+        field_coefficients=np.asarray(field_coefficients, dtype=float),
+        persistence_length=persistence_length,
+    )
+    base_logs = -beta * stacking_energy + propagator.log_partition_factors
+
+    def mass(lambda_effective: float) -> float:
+        logs = base_logs - lambda_effective * contours
+        if float(np.max(logs)) > 700.0:
+            return np.inf
+        return float(np.dot(contours, np.exp(logs)))
+
+    lower = -1.0
+    while mass(lower) < density:
+        lower *= 2.0
+    upper = 1.0
+    while mass(upper) > density:
+        upper *= 2.0
+    for _ in range(160):
+        midpoint = 0.5 * (lower + upper)
+        if mass(midpoint) > density:
+            lower = midpoint
+        else:
+            upper = midpoint
+    lambda_effective = 0.5 * (lower + upper)
+    aggregate_densities = np.exp(
+        base_logs - lambda_effective * contours
+    )
+    actual_density = float(np.dot(contours, aggregate_densities))
+    aggregate_density = float(np.sum(aggregate_densities))
+    return Chapter5WLCImposedFieldMassState(
+        molecular_density=actual_density,
+        aggregate_density=aggregate_density,
+        mean_length=actual_density / aggregate_density,
+        lambda_effective=float(lambda_effective),
+        aggregate_densities=aggregate_densities,
+        molecular_density_residual=actual_density - density,
     )

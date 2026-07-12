@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 
+from chromonic.chapter5_wlc import even_legendre_wlc_basis
 from chromonic.chapter5_wlc_bifurcation import (
     wlc_single_chain_susceptibility,
 )
@@ -8,6 +9,7 @@ from chromonic.chapter5_wlc_fractionation import (
     evaluate_chapter5_wlc_finite_fractionation,
     evaluate_chapter5_wlc_infinite_fractionation,
     chapter5_wlc_rigid_fractionation_coefficient,
+    solve_chapter5_wlc_imposed_field_mass,
     wlc_quadratic_log_partition_coefficient,
 )
 
@@ -172,3 +174,54 @@ def test_infinite_fractionation_is_continuous_at_rigid_limit():
         rigid.mean_length_order_coefficient,
         rel=2e-7,
     )
+
+
+def test_full_propagator_mean_length_has_predicted_quadratic_response():
+    basis = even_legendre_wlc_basis(8, 160)
+    lengths = np.arange(1, 121, dtype=float)
+    molecular_density = 2.0
+    ratio = 0.5
+    reference = evaluate_chapter5_wlc_finite_fractionation(
+        lengths=lengths,
+        aggregate_densities=ratio**lengths,
+        angular_degree=2,
+        persistence_length=10.0,
+    )
+    field_amplitude = 2e-3
+    plus = solve_chapter5_wlc_imposed_field_mass(
+        basis=basis,
+        lengths=lengths,
+        molecular_density=molecular_density,
+        field_coefficients=np.array([field_amplitude, 0.0, 0.0, 0.0]),
+        beta=1.0,
+        stacking_energy=0.0,
+        persistence_length=10.0,
+    )
+    minus = solve_chapter5_wlc_imposed_field_mass(
+        basis=basis,
+        lengths=lengths,
+        molecular_density=molecular_density,
+        field_coefficients=np.array([-field_amplitude, 0.0, 0.0, 0.0]),
+        beta=1.0,
+        stacking_energy=0.0,
+        persistence_length=10.0,
+    )
+    zero = solve_chapter5_wlc_imposed_field_mass(
+        basis=basis,
+        lengths=lengths,
+        molecular_density=molecular_density,
+        field_coefficients=np.zeros(4),
+        beta=1.0,
+        stacking_energy=0.0,
+        persistence_length=10.0,
+    )
+    symmetric_coefficient = (
+        0.5 * (plus.mean_length + minus.mean_length) / zero.mean_length - 1.0
+    ) / field_amplitude**2
+
+    assert symmetric_coefficient == pytest.approx(
+        reference.mean_length_field_coefficient,
+        rel=2e-4,
+    )
+    assert abs(plus.molecular_density_residual) < 2e-12
+    assert abs(minus.molecular_density_residual) < 2e-12
