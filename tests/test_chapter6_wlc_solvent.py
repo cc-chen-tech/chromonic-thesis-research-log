@@ -10,6 +10,7 @@ from chromonic.chapter6_wlc_solvent import (
     evaluate_chapter6_wlc_solvent_free_energy,
     evaluate_chapter6_wlc_solvent_thermodynamics,
     solve_chapter6_wlc_solvent_coexistence,
+    scan_chapter6_wlc_solvent_refinement,
     solve_chapter6_wlc_solvent_phase,
 )
 from chromonic.odf import boltzmann_odf
@@ -433,3 +434,54 @@ def test_wlc_solvent_parent_composition_obeys_molecular_and_solvent_levers():
         0.65 * result.isotropic.result.state.solvent_density
         + 0.35 * result.nematic.result.state.solvent_density
     )
+
+
+def test_wlc_solvent_refinement_preserves_requested_axes_and_separate_verdicts():
+    scan = scan_chapter6_wlc_solvent_refinement(
+        solvent_reservoir_chemical_potentials=(-4.0, -3.0),
+        persistence_lengths=(10.0,),
+        maximum_degrees=(12,),
+        length_cutoffs=(20,),
+        quadrature_points=96,
+        beta=1.0,
+        stacking_energy=0.0,
+        length_unit=1.0,
+        rod_diameter=0.05,
+        solvent_diameter=0.1,
+        maier_saupe_strength=0.0,
+        initial_isotropic_molecular_density=20.0,
+        initial_nematic_molecular_density=40.0,
+        phase_tolerance=1e-8,
+        coexistence_tolerance=3e-5,
+        phase_max_iterations=60,
+        coexistence_max_iterations=40,
+    )
+    axes = [
+        (
+            point.solvent_reservoir_chemical_potential,
+            point.persistence_length,
+            point.maximum_degree,
+            point.length_cutoff,
+        )
+        for point in scan.points
+    ]
+
+    assert axes == [
+        (-4.0, 10.0, 12, 20),
+        (-3.0, 10.0, 12, 20),
+    ]
+    assert scan.finite_roots_converged
+    assert scan.tails_normalizable == all(
+        point.isotropic_tail_exponent < 0.0
+        and point.nematic_tail_exponent < 0.0
+        for point in scan.points
+    )
+    assert scan.length_cutoff_converged is False
+    assert scan.modal_cutoff_converged is False
+    assert all(point.phase_residual < 1e-7 for point in scan.points)
+    assert scan.status in {
+        "wlc_solvent_binodal_converged",
+        "wlc_solvent_tail_non_normalizable",
+        "wlc_solvent_length_cutoff_not_converged",
+        "wlc_solvent_modal_cutoff_not_converged",
+    }

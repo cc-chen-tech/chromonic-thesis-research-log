@@ -10,6 +10,7 @@ from chromonic.chapter5_wlc import (
     Chapter5WLCBasis,
     Chapter5WLCPropagatorState,
     evaluate_chapter5_wlc_propagator,
+    even_legendre_wlc_basis,
 )
 from chromonic.chapter6_spherocylinder import (
     Chapter6SpherocylinderGeometry,
@@ -152,6 +153,40 @@ class Chapter6WLCSolventParentComposition:
     nematic_molecular_density: float
     isotropic_solvent_density: float
     nematic_solvent_density: float
+
+
+@dataclass(frozen=True)
+class Chapter6WLCSolventRefinementPoint:
+    """One solvent, persistence, modal, and length-cutoff coexistence point."""
+
+    solvent_reservoir_chemical_potential: float
+    persistence_length: float
+    maximum_degree: int
+    length_cutoff: int
+    root: Chapter6WLCSolventCoexistenceRoot
+    isotropic_mean_length: float
+    nematic_mean_length: float
+    isotropic_solvent_density: float
+    nematic_solvent_density: float
+    isotropic_tail_exponent: float
+    nematic_tail_exponent: float
+    terminal_molecular_weight: float
+    phase_residual: float
+    monomer_chemical_potential_residual: float
+    solvent_chemical_potential_residual: float
+    pressure_residual: float
+
+
+@dataclass(frozen=True)
+class Chapter6WLCSolventRefinementScan:
+    """Ordered WLC-solvent refinement table and independent verdicts."""
+
+    points: tuple[Chapter6WLCSolventRefinementPoint, ...]
+    finite_roots_converged: bool
+    tails_normalizable: bool
+    length_cutoff_converged: bool
+    modal_cutoff_converged: bool
+    status: str
 
 
 def _positive(value: float, name: str) -> float:
@@ -1102,4 +1137,267 @@ def chapter6_wlc_solvent_parent_composition(
         nematic_molecular_density=rho_n,
         isotropic_solvent_density=solvent_i,
         nematic_solvent_density=solvent_n,
+    )
+
+
+def _relative_change(left: float, right: float) -> float:
+    return float(abs(left - right) / max(abs(left), abs(right), 1e-12))
+
+
+def scan_chapter6_wlc_solvent_refinement(
+    solvent_reservoir_chemical_potentials: tuple[float, ...],
+    persistence_lengths: tuple[float, ...],
+    maximum_degrees: tuple[int, ...],
+    length_cutoffs: tuple[int, ...],
+    quadrature_points: int,
+    beta: float,
+    stacking_energy: float,
+    length_unit: float,
+    rod_diameter: float,
+    solvent_diameter: float,
+    maier_saupe_strength: float,
+    initial_isotropic_molecular_density: float,
+    initial_nematic_molecular_density: float,
+    phase_tolerance: float = 1e-8,
+    coexistence_tolerance: float = 2e-5,
+    phase_max_iterations: int = 60,
+    coexistence_max_iterations: int = 40,
+    finite_difference_step: float = 1e-5,
+    convergence_tolerance: float = 0.08,
+) -> Chapter6WLCSolventRefinementScan:
+    """Continue coexistence across solvent, persistence, mode, and length."""
+
+    if (
+        not solvent_reservoir_chemical_potentials
+        or not persistence_lengths
+        or not maximum_degrees
+        or not length_cutoffs
+    ):
+        raise ValueError("all WLC-solvent refinement axes must be nonempty")
+    if any(value <= 0.0 for value in persistence_lengths):
+        raise ValueError("persistence lengths must be positive")
+    if any(value < 2 or value % 2 for value in maximum_degrees):
+        raise ValueError("maximum degrees must be positive and even")
+    if any(value < 1 for value in length_cutoffs):
+        raise ValueError("length cutoffs must be positive")
+    convergence_tolerance = _positive(
+        convergence_tolerance,
+        "convergence_tolerance",
+    )
+
+    points: list[Chapter6WLCSolventRefinementPoint] = []
+    previous_solvent: dict[
+        tuple[float, int, int], Chapter6WLCSolventRefinementPoint
+    ] = {}
+    for solvent_mu in solvent_reservoir_chemical_potentials:
+        current_solvent: dict[
+            tuple[float, int, int], Chapter6WLCSolventRefinementPoint
+        ] = {}
+        previous_persistence: dict[
+            tuple[int, int], Chapter6WLCSolventRefinementPoint
+        ] = {}
+        for persistence in persistence_lengths:
+            current_persistence: dict[
+                tuple[int, int], Chapter6WLCSolventRefinementPoint
+            ] = {}
+            for degree_index, maximum_degree in enumerate(maximum_degrees):
+                basis = even_legendre_wlc_basis(
+                    maximum_degree,
+                    quadrature_points,
+                )
+                previous_length: Chapter6WLCSolventRefinementPoint | None = None
+                for length_cutoff in length_cutoffs:
+                    seed = previous_solvent.get(
+                        (persistence, maximum_degree, length_cutoff)
+                    )
+                    if seed is None:
+                        seed = previous_persistence.get(
+                            (maximum_degree, length_cutoff)
+                        )
+                    if seed is None and degree_index > 0:
+                        seed = current_persistence.get(
+                            (maximum_degrees[degree_index - 1], length_cutoff)
+                        )
+                    if seed is None:
+                        seed = previous_length
+
+                    mode_count = len(basis.degrees) - 1
+                    field_seed = np.zeros(mode_count)
+                    default = np.array([-1.0, -0.1, -0.02, -0.004, -0.001])
+                    field_seed[: min(mode_count, len(default))] = default[
+                        : min(mode_count, len(default))
+                    ]
+                    isotropic_seed = initial_isotropic_molecular_density
+                    nematic_seed = initial_nematic_molecular_density
+                    mu_effective_seed = -1.0
+                    aggregate_seed = max(1e-12, nematic_seed / 3.0)
+                    solvent_seed = max(
+                        1e-12,
+                        float(np.exp(np.clip(solvent_mu, -50, 50))),
+                    )
+                    if seed is not None:
+                        previous = seed.root.result
+                        previous_nematic = previous.nematic.result
+                        old_field = previous_nematic.state.field_coefficients
+                        field_seed[: min(mode_count, len(old_field))] = old_field[
+                            : min(mode_count, len(old_field))
+                        ]
+                        isotropic_seed = previous.isotropic_molecular_density
+                        nematic_seed = previous.nematic_molecular_density
+                        mu_effective_seed = (
+                            previous_nematic.monomer_chemical_potential_effective
+                        )
+                        aggregate_seed = previous_nematic.state.aggregate_density
+                        solvent_seed = previous_nematic.state.solvent_density
+
+                    root = solve_chapter6_wlc_solvent_coexistence(
+                        basis=basis,
+                        length_indices=np.arange(
+                            1,
+                            length_cutoff + 1,
+                            dtype=float,
+                        ),
+                        initial_isotropic_molecular_density=isotropic_seed,
+                        initial_nematic_molecular_density=nematic_seed,
+                        initial_nematic_field_coefficients=field_seed,
+                        initial_nematic_monomer_chemical_potential_effective=(
+                            mu_effective_seed
+                        ),
+                        initial_nematic_log_aggregate_density=float(
+                            np.log(aggregate_seed)
+                        ),
+                        initial_nematic_log_solvent_density=float(
+                            np.log(solvent_seed)
+                        ),
+                        solvent_reservoir_chemical_potential=solvent_mu,
+                        beta=beta,
+                        stacking_energy=stacking_energy,
+                        length_unit=length_unit,
+                        rod_diameter=rod_diameter,
+                        solvent_diameter=solvent_diameter,
+                        persistence_length=persistence,
+                        maier_saupe_strength=maier_saupe_strength,
+                        phase_tolerance=phase_tolerance,
+                        coexistence_tolerance=coexistence_tolerance,
+                        phase_max_iterations=phase_max_iterations,
+                        coexistence_max_iterations=coexistence_max_iterations,
+                        finite_difference_step=finite_difference_step,
+                    )
+                    result = root.result
+                    iso_state = result.isotropic.result.state
+                    nem_state = result.nematic.result.state
+                    point = Chapter6WLCSolventRefinementPoint(
+                        solvent_reservoir_chemical_potential=float(solvent_mu),
+                        persistence_length=float(persistence),
+                        maximum_degree=int(maximum_degree),
+                        length_cutoff=int(length_cutoff),
+                        root=root,
+                        isotropic_mean_length=iso_state.mean_length,
+                        nematic_mean_length=nem_state.mean_length,
+                        isotropic_solvent_density=iso_state.solvent_density,
+                        nematic_solvent_density=nem_state.solvent_density,
+                        isotropic_tail_exponent=result.isotropic_tail.tail_exponent,
+                        nematic_tail_exponent=result.nematic_tail.tail_exponent,
+                        terminal_molecular_weight=nem_state.terminal_molecular_weight,
+                        phase_residual=max(
+                            result.isotropic.result.max_abs_residual,
+                            result.nematic.result.max_abs_residual,
+                        ),
+                        monomer_chemical_potential_residual=abs(
+                            result.monomer_chemical_potential_residual
+                        ),
+                        solvent_chemical_potential_residual=abs(
+                            result.solvent_chemical_potential_residual
+                        ),
+                        pressure_residual=abs(result.pressure_residual),
+                    )
+                    points.append(point)
+                    current_persistence[(maximum_degree, length_cutoff)] = point
+                    current_solvent[(persistence, maximum_degree, length_cutoff)] = point
+                    previous_length = point
+            previous_persistence = current_persistence
+        previous_solvent = current_solvent
+
+    finite_roots = bool(all(point.root.converged for point in points))
+    tails = bool(
+        all(
+            point.isotropic_tail_exponent < 0.0
+            and point.nematic_tail_exponent < 0.0
+            for point in points
+        )
+    )
+    length_converged = len(length_cutoffs) >= 2
+    if length_converged:
+        for solvent_mu in solvent_reservoir_chemical_potentials:
+            for persistence in persistence_lengths:
+                for degree in maximum_degrees:
+                    subset = [
+                        point
+                        for point in points
+                        if point.solvent_reservoir_chemical_potential == solvent_mu
+                        and point.persistence_length == persistence
+                        and point.maximum_degree == degree
+                    ]
+                    left, right = subset[-2:]
+                    values = (
+                        _relative_change(
+                            left.root.result.isotropic_molecular_density,
+                            right.root.result.isotropic_molecular_density,
+                        ),
+                        _relative_change(
+                            left.root.result.nematic_molecular_density,
+                            right.root.result.nematic_molecular_density,
+                        ),
+                        _relative_change(
+                            left.nematic_mean_length,
+                            right.nematic_mean_length,
+                        ),
+                    )
+                    length_converged = length_converged and max(values) < convergence_tolerance
+    modal_converged = len(maximum_degrees) >= 2
+    if modal_converged:
+        final_length = length_cutoffs[-1]
+        for solvent_mu in solvent_reservoir_chemical_potentials:
+            for persistence in persistence_lengths:
+                subset = [
+                    point
+                    for point in points
+                    if point.solvent_reservoir_chemical_potential == solvent_mu
+                    and point.persistence_length == persistence
+                    and point.length_cutoff == final_length
+                ]
+                left, right = subset[-2:]
+                values = (
+                    _relative_change(
+                        left.root.result.isotropic_molecular_density,
+                        right.root.result.isotropic_molecular_density,
+                    ),
+                    _relative_change(
+                        left.root.result.nematic_molecular_density,
+                        right.root.result.nematic_molecular_density,
+                    ),
+                    _relative_change(
+                        left.nematic_mean_length,
+                        right.nematic_mean_length,
+                    ),
+                )
+                modal_converged = modal_converged and max(values) < convergence_tolerance
+
+    if not finite_roots:
+        status = "wlc_solvent_coexistence_not_converged"
+    elif not tails:
+        status = "wlc_solvent_tail_non_normalizable"
+    elif not length_converged:
+        status = "wlc_solvent_length_cutoff_not_converged"
+    elif not modal_converged:
+        status = "wlc_solvent_modal_cutoff_not_converged"
+    else:
+        status = "wlc_solvent_binodal_converged"
+    return Chapter6WLCSolventRefinementScan(
+        points=tuple(points),
+        finite_roots_converged=finite_roots,
+        tails_normalizable=tails,
+        length_cutoff_converged=bool(length_converged),
+        modal_cutoff_converged=bool(modal_converged),
+        status=status,
     )
