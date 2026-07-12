@@ -19,5 +19,5 @@ high-persistence explicit-solvent WLC theory.
 
 - [x] Generate reference constants and branch tables.
 - [x] Write the research ledger and bounded physical interpretation.
-- [ ] Run focused, adjacent, and full tests plus ownership audit.
-- [ ] Commit only owned files.
+- [x] Run focused, adjacent, and full tests plus ownership audit.
+- [x] Commit only owned files.
