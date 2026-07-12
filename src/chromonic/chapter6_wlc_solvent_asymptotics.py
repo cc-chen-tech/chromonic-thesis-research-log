@@ -39,6 +39,7 @@ class Chapter6WLCSolventRigidAsymptote:
     order_defect_amplitude: float
     modal_scale_amplitude: float
     solvent_expulsion_amplitude: float
+    chain_length_stretched_exponential_amplitude: float
     aggregate_density_amplitude: float
     rod_length_pair_pressure_amplitude: float
     rod_end_pair_pressure_amplitude: float
@@ -282,6 +283,9 @@ def solve_chapter6_wlc_solvent_rigid_asymptote(
     )
     mean_length = float(np.sqrt(pressure / (np.sqrt(2.0) * prefactor)))
     aggregate_amplitude = density_amplitude / mean_length
+    stretched_exponential = float(
+        0.5 * np.pi * diameter**2 * length_unit * density_amplitude
+    )
     length_pair_amplitude = float(
         np.pi * diameter**2 * length_unit * density_amplitude * aggregate_amplitude
     )
@@ -315,6 +319,7 @@ def solve_chapter6_wlc_solvent_rigid_asymptote(
         order_defect_amplitude=float(3.0 / (2.0 * localization)),
         modal_scale_amplitude=float(np.sqrt(localization)),
         solvent_expulsion_amplitude=float(cross_length * density_amplitude),
+        chain_length_stretched_exponential_amplitude=stretched_exponential,
         aggregate_density_amplitude=float(aggregate_amplitude),
         rod_length_pair_pressure_amplitude=length_pair_amplitude,
         rod_end_pair_pressure_amplitude=end_pair_amplitude,
@@ -328,12 +333,21 @@ def evaluate_chapter6_wlc_solvent_rigid_scaling(
     """Evaluate the leading solvent-renormalized powers at finite ``l_p``."""
 
     persistence = _positive(persistence_length, "persistence_length")
-    density = asymptote.nematic_density_amplitude * persistence ** (1.0 / 5.0)
-    aggregate_density = asymptote.aggregate_density_amplitude * persistence ** (
-        -3.0 / 10.0
+    stretched_exponent = (
+        asymptote.chain_length_stretched_exponential_amplitude
+        * persistence ** (1.0 / 5.0)
     )
-    mean_length = asymptote.mean_length_amplitude * np.sqrt(persistence)
-    tail_gap = asymptote.tail_gap_amplitude / np.sqrt(persistence)
+    stretched_factor = float(np.exp(np.clip(stretched_exponent, -700.0, 700.0)))
+    density = asymptote.nematic_density_amplitude * persistence ** (1.0 / 5.0)
+    aggregate_density = (
+        asymptote.aggregate_density_amplitude
+        * persistence ** (-3.0 / 10.0)
+        / stretched_factor
+    )
+    mean_length = (
+        asymptote.mean_length_amplitude * np.sqrt(persistence) * stretched_factor
+    )
+    tail_gap = asymptote.tail_gap_amplitude / (np.sqrt(persistence) * stretched_factor)
     order_defect = asymptote.order_defect_amplitude * persistence ** (-4.0 / 5.0)
     localization = asymptote.localization_amplitude * persistence ** (4.0 / 5.0)
     curvature = asymptote.curvature_amplitude * persistence ** (3.0 / 5.0)
@@ -345,10 +359,14 @@ def evaluate_chapter6_wlc_solvent_rigid_scaling(
     )
     solvent_density = float(np.exp(np.clip(solvent_log_density, -745.0, 700.0)))
     length_pair_pressure = (
-        asymptote.rod_length_pair_pressure_amplitude * persistence ** (-1.0 / 10.0)
+        asymptote.rod_length_pair_pressure_amplitude
+        * persistence ** (-1.0 / 10.0)
+        / stretched_factor
     )
-    end_pair_pressure = asymptote.rod_end_pair_pressure_amplitude * persistence ** (
-        -3.0 / 5.0
+    end_pair_pressure = (
+        asymptote.rod_end_pair_pressure_amplitude
+        * persistence ** (-3.0 / 5.0)
+        / stretched_factor**2
     )
     rod_solvent_pressure = solvent_density * (
         asymptote.rod_solvent_length_coefficient * density

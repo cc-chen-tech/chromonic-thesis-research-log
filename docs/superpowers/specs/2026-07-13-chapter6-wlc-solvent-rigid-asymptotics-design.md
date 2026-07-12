@@ -51,12 +51,11 @@ Pi_I* = rho_a + rho_s + pi d rho^2/4
 
 ## Nematic solvent expulsion
 
-The Chapter 5 polar WLC boundary layer remains
+The Chapter 5 polar WLC boundary layer still fixes
 
 ```text
 rho_N ~ R l_p^(1/5),
-alpha ~ A l_p^(4/5),
-<l>_N ~ M l_p^(1/2).
+alpha ~ A l_p^(4/5).
 ```
 
 The solvent equation in the nematic phase gives
@@ -71,16 +70,18 @@ singular nematic boundary layer.  Its cross pressure is exponentially small.
 
 ## Leading powers and prefactors
 
-Because the nematic solvent vanishes and `rho_a,N=rho_N/<l>_N`, the
-orientation-independent pair pressures scale as
+The orientation-independent length term has two distinct roles.  Its pressure
+is `pi D^2 L_0 rho_N rho_a,N`, but its derivative also contributes the
+length-independent cost `pi D^2 L_0 rho_N` to every aggregate.  Hence the
+dominant tail amplitude is
 
 ```text
-pi D^2 L_0 rho_N rho_a,N = O(l_p^-1/10),
-2 pi D^3 rho_a,N^2/3     = O(l_p^-3/5).            (6)
+q_N = exp[-beta J-pi D^2 L_0 rho_N+o(1)].          (6)
 ```
 
-They are subleading and do not change the Chapter 5 exponents.  They do
-produce a slowly decaying `l_p^-1/10` preasymptotic correction.
+This term is subleading in pressure but singular in the annealed mass action.
+It changes the Chapter 5 pure length and tail powers into stretched
+exponentials.
 
 With `q=exp(-beta J)` and `Pi_I*` from equation (4),
 
@@ -91,29 +92,39 @@ K = (d R sqrt(pi))^(4/3),                          (9)
 M = sqrt(Pi_I*/(sqrt(2)q)),                       (10)
 C_tau = 1/M,                                      (11)
 C_S = 3/(2A),                                     (12)
-C_L = sqrt(A).                                    (13)
+C_L = sqrt(A),                                    (13)
+B = pi D^2 L_0 R/2.                               (14)
 ```
 
 Therefore
 
 ```text
 rho_N       ~ R l_p^(1/5),
-<l>_N       ~ M l_p^(1/2),
--tau_N      ~ C_tau l_p^(-1/2),
+<l>_N       ~ M l_p^(1/2) exp(B l_p^(1/5)),
+-tau_N      ~ C_tau l_p^(-1/2) exp(-B l_p^(1/5)),
 1-S_N       ~ C_S l_p^(-4/5),
 k            ~ K l_p^(3/5),
-modal scale ~ C_L l_p^(2/5).                      (14)
+modal scale ~ C_L l_p^(2/5).                      (15)
 ```
 
-Explicit solvent changes equations (7)-(13) only through the isotropic root
-and pressure.  It does not change the powers in equation (14).
+Consequently
+
+```text
+rho_a,N ~ (R/M)l_p^(-3/10)exp(-B l_p^(1/5)),
+Pi_length ~ l_p^(-1/10)exp(-B l_p^(1/5)),
+Pi_end ~ l_p^(-3/5)exp(-2B l_p^(1/5)).             (16)
+```
+
+Explicit solvent changes the algebraic prefactors through the isotropic root
+and pressure.  Finite cylinder diameter adds the stretched-exponential factor;
+the Chapter 5 pure powers are recovered when `D^2 L_0 R -> 0`.
 
 ## Maier-Saupe relevance
 
 At fixed `U>0`, the nematic mean-field pressure scales as
 
 ```text
-Pi_MS ~ -U L_0^2 rho_N^2/2 = O(l_p^(2/5)).        (15)
+Pi_MS ~ -U L_0^2 rho_N^2/2 = O(l_p^(2/5)).        (17)
 ```
 
 This is larger than the `O(1)` Onsager pressure balance.  Therefore fixed
@@ -127,9 +138,9 @@ This is larger than the `O(1)` Onsager pressure balance.  Therefore fixed
 2. Equation (4) equals the isotropic virial pressure evaluated independently.
 3. Setting `D_s=0` and taking `mu_s^R` very negative recovers the corresponding
    no-solvent spherocylinder limit, not the diameter-one Chapter 5 units.
-4. Equations (7)-(13) close the leading mass and pressure balances.
-5. The predicted solvent logarithm and correction powers are evaluated at
-   finite persistence without exponent fitting.
+4. Equations (7)-(14) close the leading mass and pressure balances.
+5. The predicted solvent logarithm, stretched exponential, and correction
+   hierarchy are evaluated at finite persistence without exponent fitting.
 6. Existing Chapter 5 rigid-asymptotic and Chapter 6 WLC-solvent tests remain
    unchanged and pass.
 

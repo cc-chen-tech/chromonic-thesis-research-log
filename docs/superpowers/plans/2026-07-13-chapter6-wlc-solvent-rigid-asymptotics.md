@@ -23,13 +23,13 @@ energy files.
 
 ## Task 3: Nonlinear-binodal comparison
 
-- [ ] Build a reproduction script using existing Chapter 6 WLC-solvent roots.
-- [ ] Compare scaled observables with derived constants without regression.
-- [ ] Distinguish preasymptotic disagreement from failed thermodynamic roots.
+- [x] Build a reproduction script using existing Chapter 6 WLC-solvent roots.
+- [x] Compare scaled observables with derived constants without regression.
+- [x] Distinguish preasymptotic disagreement from failed thermodynamic roots.
 
 ## Task 4: Evidence and delivery
 
-- [ ] Write the research ledger with equations, generated values, and claim
+- [x] Write the research ledger with equations, generated values, and claim
   boundaries.
 - [ ] Run focused, adjacent, and full verification plus ownership audit.
 - [ ] Commit only files owned by this plan.

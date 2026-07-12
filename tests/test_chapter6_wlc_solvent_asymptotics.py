@@ -131,6 +131,14 @@ def test_wlc_solvent_rigid_prefactors_close_mass_and_pressure_balances():
         1.45079636309,
         rel=2e-10,
     )
+    assert asymptote.chain_length_stretched_exponential_amplitude == pytest.approx(
+        0.5
+        * np.pi
+        * asymptote.rod_diameter**2
+        * asymptote.length_unit
+        * asymptote.nematic_density_amplitude,
+        rel=2e-13,
+    )
 
 
 def test_wlc_solvent_rigid_scaling_has_derived_powers_and_expulsion():
@@ -138,29 +146,35 @@ def test_wlc_solvent_rigid_scaling_has_derived_powers_and_expulsion():
     low = evaluate_chapter6_wlc_solvent_rigid_scaling(asymptote, 100.0)
     high = evaluate_chapter6_wlc_solvent_rigid_scaling(asymptote, 10000.0)
     scale = 100.0
+    exponential_ratio = np.exp(
+        asymptote.chain_length_stretched_exponential_amplitude
+        * (10000.0 ** (1.0 / 5.0) - 100.0 ** (1.0 / 5.0))
+    )
 
     assert (
         high.nematic_molecular_density / low.nematic_molecular_density
         == pytest.approx(scale ** (1.0 / 5.0))
     )
     assert high.nematic_mean_length / low.nematic_mean_length == pytest.approx(
-        scale**0.5
+        scale**0.5 * exponential_ratio
     )
-    assert high.tail_gap / low.tail_gap == pytest.approx(scale**-0.5)
+    assert high.tail_gap / low.tail_gap == pytest.approx(
+        scale**-0.5 / exponential_ratio
+    )
     assert high.order_parameter_defect / low.order_parameter_defect == pytest.approx(
         scale ** (-4.0 / 5.0)
     )
     assert high.modal_scale / low.modal_scale == pytest.approx(scale ** (2.0 / 5.0))
     assert (
         high.nematic_aggregate_density / low.nematic_aggregate_density
-        == pytest.approx(scale ** (-3.0 / 10.0))
+        == pytest.approx(scale ** (-3.0 / 10.0) / exponential_ratio)
     )
     assert (
         high.rod_length_pair_pressure / low.rod_length_pair_pressure
-        == pytest.approx(scale ** (-1.0 / 10.0))
+        == pytest.approx(scale ** (-1.0 / 10.0) / exponential_ratio)
     )
     assert high.rod_end_pair_pressure / low.rod_end_pair_pressure == pytest.approx(
-        scale ** (-3.0 / 5.0)
+        scale ** (-3.0 / 5.0) / exponential_ratio**2
     )
     assert high.nematic_solvent_log_density < low.nematic_solvent_log_density
     assert high.nematic_solvent_density < low.nematic_solvent_density
