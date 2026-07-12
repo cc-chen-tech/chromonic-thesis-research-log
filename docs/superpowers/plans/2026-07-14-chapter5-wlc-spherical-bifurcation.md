@@ -30,7 +30,7 @@
 - Consumes: `evaluate_chapter5_wlc_bifurcation(...)` and its degree-resolved susceptibility densities.
 - Produces: `Chapter5WLCSphericalSpectrum` and `evaluate_chapter5_wlc_spherical_spectrum(...)`.
 
-- [ ] **Step 1: Write failing spectrum tests**
+- [x] **Step 1: Write failing spectrum tests**
 
 Add tests that import the new API and assert:
 
@@ -58,7 +58,7 @@ compares the unique degree gains to `evaluate_chapter5_wlc_bifurcation(...)`.
 Add validation tests for negative `U`, odd degrees, duplicate degrees, and
 `d=U=0`.
 
-- [ ] **Step 2: Run tests and verify RED**
+- [x] **Step 2: Run tests and verify RED**
 
 Run:
 
@@ -68,7 +68,7 @@ pytest -q tests/test_chapter5_wlc_spherical_bifurcation.py
 
 Expected: collection error because the module does not exist.
 
-- [ ] **Step 3: Implement the spectrum**
+- [x] **Step 3: Implement the spectrum**
 
 Define an immutable dataclass containing the axisymmetric source state,
 couplings, effective scale, degree labels, `(l,m)` labels, separated Onsager
@@ -93,7 +93,7 @@ meanfield_gain = np.where(l == 2, U * Xi_l / 5.0, 0.0)
 and expand each value over `m=-l,...,l` using `np.repeat` and concatenated
 integer ranges.
 
-- [ ] **Step 4: Run spectrum tests and verify GREEN**
+- [x] **Step 4: Run spectrum tests and verify GREEN**
 
 Run the same pytest command. Expected: all Task 1 tests pass.
 
@@ -107,7 +107,7 @@ Run the same pytest command. Expected: all Task 1 tests pass.
 - Consumes: `solve_chapter5_wlc_infinite_spinodal`, `chapter5_wlc_rigid_spinodal`, and `chapter5_wlc_high_stiffness_spinodal` at the effective scale.
 - Produces: `Chapter5WLCUnifiedSpinodal`, `solve_chapter5_wlc_unified_infinite_spinodal(...)`, `chapter5_wlc_unified_rigid_spinodal(...)`, and `chapter5_wlc_unified_high_stiffness_spinodal(...)`.
 
-- [ ] **Step 1: Write failing unified-root tests**
+- [x] **Step 1: Write failing unified-root tests**
 
 Add tests asserting:
 
@@ -129,11 +129,11 @@ endpoint, assert
 For `l_p=2000,4000`, compare exact roots to the first-order high-stiffness
 formula and assert the error ratio is approximately four.
 
-- [ ] **Step 2: Run the new root tests and verify RED**
+- [x] **Step 2: Run the new root tests and verify RED**
 
 Expected: imports or attributes for the root API are missing.
 
-- [ ] **Step 3: Implement root wrappers with decomposed gains**
+- [x] **Step 3: Implement root wrappers with decomposed gains**
 
 Use the exact effective-scale equivalence for the root density, ratio, mean
 length, and susceptibility. Reconstruct
@@ -148,7 +148,7 @@ and return both components plus their sum and residual. The rigid and
 high-stiffness functions call the validated existing formulas at `d_eff` and
 return the unified result or density without duplicating their bisection.
 
-- [ ] **Step 4: Run all spherical-bifurcation tests and verify GREEN**
+- [x] **Step 4: Run all spherical-bifurcation tests and verify GREEN**
 
 Run:
 
@@ -170,7 +170,7 @@ Expected: all Task 1 and Task 2 tests pass.
 - Consumes: the new spectrum/root API and the existing Chapter 6 phase residual.
 - Produces: a reproducible spectrum/spinodal table and a bounded theory claim.
 
-- [ ] **Step 1: Add the Chapter 6 Jacobian regression test**
+- [x] **Step 1: Add the Chapter 6 Jacobian regression test**
 
 Solve a low-density isotropic Chapter 6 spherocylinder phase with `L_0=1`,
 then central-different its `P2` field residual at fixed scalar variables. With
@@ -183,7 +183,7 @@ expected = 1.0 - (np.pi*D/16.0 + U/5.0) * Xi_rigid
 assert the numerical derivative matches `expected` within `2e-7`. This
 independently checks the sign and `U/5` normalization.
 
-- [ ] **Step 2: Run the Jacobian test and verify it passes only with the derived coefficient**
+- [x] **Step 2: Run the Jacobian test and verify it passes only with the derived coefficient**
 
 Run:
 
@@ -193,7 +193,7 @@ pytest -q tests/test_chapter5_wlc_spherical_bifurcation.py::test_unified_p2_eige
 
 Expected: pass; changing `U/5` to `U` would fail.
 
-- [ ] **Step 3: Add the reproduction script**
+- [x] **Step 3: Add the reproduction script**
 
 Print:
 
@@ -205,14 +205,14 @@ Print:
 The script must reject a failed degeneracy, gain closure, monotone-`U`
 threshold, or high-stiffness remainder check and finish with `check=passed`.
 
-- [ ] **Step 4: Write the research ledger**
+- [x] **Step 4: Write the research ledger**
 
 Document equations (1)-(10), generated values, the Chapter 6 Jacobian check,
 and the exact claim boundary: the fivefold `Y_2m` subspace is the linear
 instability, while uniaxial/biaxial selection, binodal coexistence, and
 finite-`q` positional order remain nonlinear problems.
 
-- [ ] **Step 5: Verify and commit**
+- [x] **Step 5: Verify and commit**
 
 Run:
 

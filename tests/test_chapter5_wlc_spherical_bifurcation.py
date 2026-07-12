@@ -32,6 +32,53 @@ def _spectrum(maier_saupe_strength=0.4):
     )
 
 
+def test_nonaxisymmetric_y22_obeys_full_sphere_onsager_and_p2_eigenvalues():
+    nodes, node_weights = np.polynomial.legendre.leggauss(48)
+    azimuth_count = 192
+    azimuths = 2.0 * np.pi * np.arange(azimuth_count) / azimuth_count
+    transverse = np.sqrt(1.0 - nodes[:, None] ** 2)
+    x = (transverse * np.cos(azimuths)[None, :]).ravel()
+    y = (transverse * np.sin(azimuths)[None, :]).ravel()
+    z = np.broadcast_to(
+        nodes[:, None],
+        (len(nodes), azimuth_count),
+    ).ravel()
+    weights = np.broadcast_to(
+        (node_weights / (2.0 * azimuth_count))[:, None],
+        (len(nodes), azimuth_count),
+    ).ravel()
+    y22_real = 0.5 * np.sqrt(15.0) * (x**2 - y**2)
+    targets = np.array(
+        [
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [1.0 / np.sqrt(2.0), 0.0, 1.0 / np.sqrt(2.0)],
+            [0.3, 0.4, np.sqrt(0.75)],
+        ]
+    )
+
+    assert np.dot(weights, y22_real**2) == pytest.approx(1.0, abs=2e-13)
+    for target in targets:
+        dot = target[0] * x + target[1] * y + target[2] * z
+        target_y22 = 0.5 * np.sqrt(15.0) * (
+            target[0] ** 2 - target[1] ** 2
+        )
+        onsager_action = np.dot(
+            weights,
+            np.sqrt(np.maximum(0.0, 1.0 - dot**2)) * y22_real,
+        )
+        p2_action = np.dot(
+            weights,
+            0.5 * (3.0 * dot**2 - 1.0) * y22_real,
+        )
+
+        assert onsager_action == pytest.approx(
+            -np.pi * target_y22 / 32.0,
+            abs=5e-6,
+        )
+        assert p2_action == pytest.approx(target_y22 / 5.0, abs=2e-13)
+
+
 def test_spherical_spectrum_has_exact_rotational_degeneracies():
     spectrum = _spectrum()
 
@@ -58,6 +105,29 @@ def test_spherical_spectrum_has_exact_rotational_degeneracies():
         assert np.all(
             spectrum.mode_residual_eigenvalues[selected]
             == spectrum.degree_residual_eigenvalues[index]
+        )
+
+
+def test_finite_wlc_susceptibility_density_matches_direct_analytic_sum():
+    spectrum = _spectrum()
+    state = spectrum.axisymmetric_state
+    for index, degree in enumerate(state.angular_degrees):
+        rate = degree * (degree + 1.0) / (2.0 * state.persistence_length)
+        scaled = rate * state.lengths
+        chain_response = (
+            2.0
+            * state.lengths
+            * (scaled - 1.0 + np.exp(-scaled))
+            / scaled**2
+        )
+        direct = np.dot(
+            state.lengths * state.aggregate_densities,
+            chain_response,
+        )
+
+        assert state.modal_susceptibility_densities[index] == pytest.approx(
+            direct,
+            rel=3e-15,
         )
 
 
