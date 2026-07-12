@@ -1,6 +1,6 @@
 # Chapter 5 WLC Rigid-Singularity Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Implement and verify the high-persistence angular boundary-layer and annealed-binodal scaling theory.
 
@@ -27,7 +27,7 @@
 **Interfaces:**
 - Produces `Chapter5WLCPoleGeometry`, `Chapter5WLCHarmonicLocalization`, `chapter5_wlc_pole_field_geometry`, and `evaluate_chapter5_wlc_harmonic_localization`.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 Verify the modal pole value and curvature
 
@@ -41,18 +41,18 @@ field at `l_p=100,1000,10000`, compare exact dominant eigenvalue gap and
 constant-mode overlap with `sqrt(k/l_p)` and `2/sqrt(k l_p)` and require errors
 to decrease.
 
-- [ ] **Step 2: Verify RED**
+- [x] **Step 2: Verify RED**
 
 ```bash
 PYTHONPATH=src:. pytest -q tests/test_chapter5_wlc_rigid_asymptotics.py \
   -W error::RuntimeWarning
 ```
 
-- [ ] **Step 3: Implement pole derivatives and harmonic formulas**
+- [x] **Step 3: Implement pole derivatives and harmonic formulas**
 
 Use exact Legendre values at `mu=1`; reject nonpositive pole curvature.
 
-- [ ] **Step 4: Verify GREEN and commit**
+- [x] **Step 4: Verify GREEN and commit**
 
 ```bash
 PYTHONPATH=src:. pytest -q tests/test_chapter5_wlc_rigid_asymptotics.py \
@@ -74,22 +74,22 @@ git commit -m "feat: derive WLC polar boundary layer"
 **Interfaces:**
 - Produces `Chapter5WLCRigidBinodalAsymptote`, `solve_chapter5_wlc_rigid_binodal_asymptote`, and `evaluate_chapter5_wlc_rigid_binodal_scaling`.
 
-- [ ] **Step 1: Add failing balance tests**
+- [x] **Step 1: Add failing balance tests**
 
 Require the limiting isotropic state to satisfy `mu_I=0`; require the returned
 nematic-density amplitude to reproduce `Pi_I*`; and verify the powers
 `1/5,1/2,-1/2,-4/5,2/5` for density, mean length, tail gap, order defect, and
 modal demand.
 
-- [ ] **Step 2: Verify RED**
+- [x] **Step 2: Verify RED**
 
-- [ ] **Step 3: Implement the reduced asymptote**
+- [x] **Step 3: Implement the reduced asymptote**
 
 Solve the isotropic scalar root by bisection. Return all prefactors and a
 finite-`l_p` prediction containing `rho_I,rho_N,m_N,delta,S_N`, `alpha`, `k`,
 and modal scale.
 
-- [ ] **Step 4: Run and commit**
+- [x] **Step 4: Run and commit**
 
 ```bash
 PYTHONPATH=src:. pytest -q tests/test_chapter5_wlc_rigid_asymptotics.py \
@@ -110,7 +110,7 @@ git commit -m "feat: derive singular WLC binodal scaling"
 **Interfaces:**
 - Runs the converged path `l_p=10,30,100`, degree 28, `Lmax=20,40,80,160`, then compares generated endpoints with asymptotic powers.
 
-- [ ] **Step 1: Implement the reproduction script**
+- [x] **Step 1: Implement the reproduction script**
 
 Print endpoints and the scaled combinations
 
@@ -123,7 +123,7 @@ delta*l_p^(1/2),
 
 plus effective exponents from `l_p=30 -> 100`.
 
-- [ ] **Step 2: Run focused and adjacent tests**
+- [x] **Step 2: Run focused and adjacent tests**
 
 ```bash
 PYTHONPATH=src:. pytest -q tests/test_chapter5_wlc_rigid_asymptotics.py \
@@ -132,7 +132,7 @@ PYTHONPATH=src:. pytest -q tests/test_chapter5_wlc_rigid_asymptotics.py \
   -W error::RuntimeWarning
 ```
 
-- [ ] **Step 3: Run the script**
+- [x] **Step 3: Run the script**
 
 ```bash
 PYTHONPATH=src:. python -W error \
@@ -142,7 +142,7 @@ PYTHONPATH=src:. python -W error \
 The checker requires finite roots and negative tails, but reports finite-`l_p`
 prefactor deviations rather than treating them as failures.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add scripts/check_chapter5_wlc_rigid_asymptotics.py
@@ -161,12 +161,12 @@ git commit -m "research: check WLC rigid-limit scaling"
 **Interfaces:**
 - Produces the derivation, generated table, and bounded conclusion.
 
-- [ ] **Step 1: Write the research log**
+- [x] **Step 1: Write the research log**
 
 Include the harmonic equations, Gaussian curvature integral, pressure scaling,
 prefactors, generated effective exponents, and noncommuting-limit statement.
 
-- [ ] **Step 2: Run the full suite and ownership audit**
+- [x] **Step 2: Run the full suite and ownership audit**
 
 ```bash
 PYTHONPATH=src:. pytest -q -W error::RuntimeWarning
@@ -175,7 +175,7 @@ git diff main...HEAD -- \
 git diff --check
 ```
 
-- [ ] **Step 3: Mark complete and commit**
+- [x] **Step 3: Mark complete and commit**
 
 ```bash
 git add research_log/2026-07-12-chapter5-wlc-rigid-asymptotics.md \
@@ -194,3 +194,18 @@ The strongest allowed claim is:
 > `<l>_N~l_p^(1/2)`, `-tau~l_p^(-1/2)`, and `1-S_N~l_p^(-4/5)`.
 
 Do not claim a rigorous all-orders error bound.
+
+## Execution Evidence
+
+Completed on 2026-07-12:
+
+```text
+rigid-asymptotic plus adjacent WLC tests: 60 passed in 35.66s
+generated binodal trend checker: check=passed
+full repository suite: 484 passed, 1 failed in 940.55s
+```
+
+The sole full-suite failure remains the pre-existing
+`tests/test_chapter5_residual.py:4989` missing-attribute assertion.
+`git diff main...HEAD` is empty for that test and its production module, so it
+is outside this plan's ownership.
