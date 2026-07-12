@@ -1,6 +1,6 @@
 # Chapter 5 Annealed WLC Bifurcation Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Derive, implement, and independently verify the analytic isotropic-to-nematic spinodal of the annealed Chapter 5 WLC model.
 
@@ -29,7 +29,7 @@
 - Consumes: positive contour lengths, positive even angular degree, and positive persistence length.
 - Produces: `wlc_single_chain_susceptibility(lengths, angular_degree, persistence_length) -> np.ndarray`.
 
-- [ ] **Step 1: Write rigid, flexible, and validation tests**
+- [x] **Step 1: Write rigid, flexible, and validation tests**
 
 ```python
 def test_single_chain_susceptibility_has_controlled_limits():
@@ -64,7 +64,7 @@ def test_single_chain_susceptibility_matches_partition_second_derivative():
     assert np.allclose(second, expected, rtol=2e-5, atol=2e-8)
 ```
 
-- [ ] **Step 2: Run tests and verify RED**
+- [x] **Step 2: Run tests and verify RED**
 
 Run:
 
@@ -76,7 +76,7 @@ PYTHONPATH=src:. pytest -q \
 
 Expected: import failure because the new module does not exist.
 
-- [ ] **Step 3: Implement the stable closed form**
+- [x] **Step 3: Implement the stable closed form**
 
 Use
 
@@ -93,7 +93,7 @@ chi_l/l = 1-x/3+x^2/12-x^3/60+x^4/360.
 
 Validate all arrays and scalars before evaluation.
 
-- [ ] **Step 4: Run Task 1 tests and commit**
+- [x] **Step 4: Run Task 1 tests and commit**
 
 ```bash
 PYTHONPATH=src:. pytest -q \
@@ -117,7 +117,7 @@ git commit -m "feat: derive WLC single-chain susceptibility"
 - Consumes: fixed molecular density, finite length cutoff, thermodynamic controls, and retained even degrees.
 - Produces: `Chapter5WLCBifurcationState` and `evaluate_chapter5_wlc_bifurcation(...)`.
 
-- [ ] **Step 1: Add modal-spectrum tests**
+- [x] **Step 1: Add modal-spectrum tests**
 
 ```python
 def test_finite_bifurcation_gain_matches_full_residual_jacobian():
@@ -167,11 +167,11 @@ def test_p2_is_the_leading_finite_wlc_mode():
     assert state.modal_gains[0] == pytest.approx(max(state.modal_gains))
 ```
 
-- [ ] **Step 2: Run the new tests and verify RED**
+- [x] **Step 2: Run the new tests and verify RED**
 
 Expected: missing dataclass and evaluator.
 
-- [ ] **Step 3: Implement finite geometric mass balance and modal gains**
+- [x] **Step 3: Implement finite geometric mass balance and modal gains**
 
 Solve `sum_l l exp(-beta J) r^l=rho` by bisection in `log r`.  Then compute
 
@@ -183,7 +183,7 @@ residual eigenvalue = 1-g_L.
 
 Return the full ordered arrays and identify the largest gain.
 
-- [ ] **Step 4: Run tests and commit**
+- [x] **Step 4: Run tests and commit**
 
 ```bash
 PYTHONPATH=src:. pytest -q \
@@ -206,7 +206,7 @@ git commit -m "feat: derive annealed WLC modal instability"
 **Interfaces:**
 - Produces: `Chapter5WLCSpinodal`, `chapter5_wlc_infinite_susceptibility`, and `solve_chapter5_wlc_infinite_spinodal`.
 
-- [ ] **Step 1: Test geometric sum and cutoff convergence**
+- [x] **Step 1: Test geometric sum and cutoff convergence**
 
 ```python
 def test_infinite_susceptibility_matches_direct_geometric_sum():
@@ -233,11 +233,11 @@ def test_finite_spinodal_converges_to_infinite_support():
     )
 ```
 
-- [ ] **Step 2: Verify RED**
+- [x] **Step 2: Verify RED**
 
 Expected: missing infinite susceptibility and spinodal solvers.
 
-- [ ] **Step 3: Implement equation (2) and bracketed scalar roots**
+- [x] **Step 3: Implement equation (2) and bracketed scalar roots**
 
 Use extended precision and `expm1` for
 
@@ -249,7 +249,7 @@ and solve `(d pi/16) rho chi_bar-1=0` with a monotone positive-density
 bisection.  The finite solver uses the Task 2 evaluator and the same gain-zero
 criterion.
 
-- [ ] **Step 4: Run tests and commit**
+- [x] **Step 4: Run tests and commit**
 
 ```bash
 PYTHONPATH=src:. pytest -q \
@@ -272,7 +272,7 @@ git commit -m "feat: solve the annealed WLC spinodal"
 **Interfaces:**
 - Produces: `chapter5_wlc_rigid_spinodal` and `chapter5_wlc_high_stiffness_spinodal`.
 
-- [ ] **Step 1: Add exact-limit and error-order tests**
+- [x] **Step 1: Add exact-limit and error-order tests**
 
 ```python
 def test_rigid_spinodal_satisfies_closed_moment_equation():
@@ -297,11 +297,11 @@ def test_high_stiffness_formula_has_second_order_remainder():
     assert rigid.mean_length > 1.0
 ```
 
-- [ ] **Step 2: Verify RED**
+- [x] **Step 2: Verify RED**
 
 Expected: missing rigid and asymptotic functions.
 
-- [ ] **Step 3: Implement equations (4)-(6)**
+- [x] **Step 3: Implement equations (4)-(6)**
 
 Solve the rigid scalar equation and return
 
@@ -312,7 +312,7 @@ rho_asym = rho_0 [1+(2m_0-1)/l_p].
 Also expose the long-chain flexible limiting density `24/(pi d l_p)` as a
 pure formula used by the checker and tests.
 
-- [ ] **Step 4: Run tests and commit**
+- [x] **Step 4: Run tests and commit**
 
 ```bash
 PYTHONPATH=src:. pytest -q \
@@ -336,7 +336,7 @@ git commit -m "feat: derive stiff WLC spinodal asymptotics"
 - The script prints only generated analytic/numerical comparisons and exits nonzero if an identity fails.
 - The research log states the derivation, results, and spinodal/binodal boundary.
 
-- [ ] **Step 1: Implement the checker**
+- [x] **Step 1: Implement the checker**
 
 Print:
 
@@ -357,7 +357,7 @@ high-stiffness scaled remainder
 check=passed
 ```
 
-- [ ] **Step 2: Run focused and adjacent tests**
+- [x] **Step 2: Run focused and adjacent tests**
 
 ```bash
 PYTHONPATH=src:. pytest -q \
@@ -365,7 +365,7 @@ PYTHONPATH=src:. pytest -q \
   tests/test_chapter5_wlc.py -W error::RuntimeWarning
 ```
 
-- [ ] **Step 3: Run the checker**
+- [x] **Step 3: Run the checker**
 
 ```bash
 PYTHONPATH=src:. python -W error \
@@ -374,13 +374,13 @@ PYTHONPATH=src:. python -W error \
 
 Expected final line: `check=passed`.
 
-- [ ] **Step 4: Write the research log**
+- [x] **Step 4: Write the research log**
 
 Include the exact response integral, modal criterion, geometric closed form,
 rigid and long-chain limits, generated table, Jacobian errors, and the explicit
 statement that this is an isotropic spinodal rather than the I-N binodal.
 
-- [ ] **Step 5: Commit the reproduction artifacts**
+- [x] **Step 5: Commit the reproduction artifacts**
 
 ```bash
 git add scripts/check_chapter5_wlc_bifurcation.py \
@@ -399,7 +399,7 @@ git commit -m "research: verify annealed WLC bifurcation law"
 **Interfaces:**
 - Produces final verification evidence without absorbing unrelated dirty-tree changes.
 
-- [ ] **Step 1: Run the complete suite**
+- [x] **Step 1: Run the complete suite**
 
 ```bash
 PYTHONPATH=src:. pytest -q -W error::RuntimeWarning
@@ -409,7 +409,7 @@ The previously known unrelated failure is
 `tests/test_chapter5_residual.py:4989`, where a pre-existing prototype lacks
 `restart_adjacent_interval_parent_homotopy_constrained_predictor_history`.
 
-- [ ] **Step 2: Verify ownership and formatting**
+- [x] **Step 2: Verify ownership and formatting**
 
 ```bash
 git diff main...HEAD -- \
@@ -418,7 +418,7 @@ git diff --check
 git status --short
 ```
 
-- [ ] **Step 3: Mark this plan complete and commit only this plan file**
+- [x] **Step 3: Mark this plan complete and commit only this plan file**
 
 ```bash
 git add docs/superpowers/plans/2026-07-12-chapter5-wlc-bifurcation.md
@@ -438,3 +438,18 @@ The strongest allowed statement after all tasks pass is:
 
 Do not claim that the first-order binodal, nonlinear amplitude equation, or
 coexistence fractionation law has been derived in this stage.
+
+## Execution Evidence
+
+Completed on 2026-07-12:
+
+```text
+focused WLC bifurcation plus adjacent WLC tests: 38 passed in 35.88s
+analytic reproduction script: check=passed
+full repository suite: 462 passed, 1 failed in 738.19s
+```
+
+The sole full-suite failure is the pre-existing
+`tests/test_chapter5_residual.py:4989` missing-attribute assertion named above.
+`git diff main...HEAD` is empty for both that test and its production module,
+so it is outside this plan's ownership.
