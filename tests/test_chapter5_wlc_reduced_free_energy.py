@@ -7,6 +7,7 @@ from chromonic.chapter5_annealed import (
 from chromonic.chapter5_wlc import (
     even_legendre_wlc_basis,
     evaluate_chapter5_wlc_free_energy,
+    solve_chapter5_wlc_coexistence,
     solve_chapter5_wlc_phase,
 )
 from chromonic.chapter5_wlc_reduced_free_energy import (
@@ -247,3 +248,77 @@ def test_reduced_free_energy_is_stationary_at_nematic_residual_root():
     derivative = (values[1] - values[0]) / (2.0 * step)
 
     assert abs(derivative) < 2e-5
+
+
+def test_reduced_stationary_states_reproduce_coexistence_endpoints():
+    basis = even_legendre_wlc_basis(12, 96)
+    lengths = np.arange(1, 4, dtype=float)
+    coexistence = solve_chapter5_wlc_coexistence(
+        basis=basis,
+        lengths=lengths,
+        initial_isotropic_molecular_density=3.1,
+        initial_nematic_molecular_density=4.3,
+        initial_field_coefficients=np.array(
+            [-1.5, 0.15, -0.03, 0.006, 0.0, 0.0]
+        ),
+        initial_lambda_effective=2.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        persistence_length=10.0,
+        phase_tolerance=1e-9,
+        coexistence_tolerance=1e-7,
+        phase_max_iterations=60,
+        coexistence_max_iterations=40,
+        azimuth_points=96,
+    )
+    result = coexistence.result
+    isotropic = solve_chapter5_wlc_constrained_amplitude(
+        basis=basis,
+        lengths=lengths,
+        molecular_density=result.isotropic_molecular_density,
+        amplitude=0.0,
+        initial_stable_field_coefficients=np.zeros(5),
+        initial_lambda_effective=-np.log(result.isotropic.geometric_ratio),
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        persistence_length=10.0,
+        tolerance=1e-10,
+    )
+    full_nematic = result.nematic.result
+    nematic = solve_chapter5_wlc_constrained_amplitude(
+        basis=basis,
+        lengths=lengths,
+        molecular_density=result.nematic_molecular_density,
+        amplitude=full_nematic.state.field_coefficients[0],
+        initial_stable_field_coefficients=(
+            full_nematic.state.field_coefficients[1:]
+        ),
+        initial_lambda_effective=full_nematic.lambda_effective,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        persistence_length=10.0,
+        tolerance=1e-10,
+    )
+
+    assert coexistence.converged and isotropic.converged and nematic.converged
+    assert abs(isotropic.p2_residual) < 1e-10
+    assert abs(nematic.p2_residual) < 1e-9
+    assert isotropic.reduced_free_energy.legendre_correction == pytest.approx(
+        0.0,
+        abs=1e-10,
+    )
+    assert nematic.reduced_free_energy.legendre_correction == pytest.approx(
+        0.0,
+        abs=2e-9,
+    )
+    assert nematic.reduced_free_energy.free_energy_density == pytest.approx(
+        evaluate_chapter5_wlc_free_energy(
+            full_nematic.state, 1.0, 0.0, 1.0
+        ).free_energy_density,
+        rel=1e-10,
+    )
+    assert abs(result.multiplier_residual) < 1e-7
+    assert abs(result.pressure_residual) < 1e-7
