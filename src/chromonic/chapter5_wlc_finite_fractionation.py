@@ -68,6 +68,7 @@ def evaluate_chapter5_wlc_fractionation_tangent(
     stacking_energy: float,
     excluded_volume_scale: float,
     finite_difference_step: float = 1e-5,
+    maier_saupe_strength: float = 0.0,
 ) -> Chapter5WLCFractionationTangent:
     """Differentiate the stable-mode saddle and annealed mass action."""
 
@@ -96,6 +97,7 @@ def evaluate_chapter5_wlc_fractionation_tangent(
             stacking_energy=stacking_energy,
             excluded_volume_scale=excluded_volume_scale,
             persistence_length=persistence_length,
+            maier_saupe_strength=maier_saupe_strength,
         )
         return np.concatenate(
             [phase.field_residuals[1:], [phase.relative_mass_residual]]

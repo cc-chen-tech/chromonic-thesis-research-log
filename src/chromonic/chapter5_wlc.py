@@ -941,6 +941,7 @@ def evaluate_chapter5_wlc_coexistence_point(
     phase_max_iterations: int = 50,
     finite_difference_step: float = 1e-5,
     azimuth_points: int = 192,
+    maier_saupe_strength: float = 0.0,
 ) -> Chapter5WLCCoexistenceResidual:
     """Solve one WLC nematic and eliminate physical multiplier equality."""
 
@@ -958,6 +959,7 @@ def evaluate_chapter5_wlc_coexistence_point(
         tolerance=phase_tolerance,
         max_iterations=phase_max_iterations,
         finite_difference_step=finite_difference_step,
+        maier_saupe_strength=maier_saupe_strength,
     )
     if not nematic.converged:
         raise RuntimeError("WLC ordered phase did not converge")
@@ -976,6 +978,7 @@ def evaluate_chapter5_wlc_coexistence_point(
         beta=beta,
         stacking_energy=stacking_energy,
         excluded_volume_scale=excluded_volume_scale,
+        maier_saupe_strength=maier_saupe_strength,
     )
     multiplier = isotropic.beta_lambda_1 - nematic.result.physical_lambda
     pressure = isotropic.functional.osmotic_pressure - ledger.osmotic_pressure
@@ -1010,6 +1013,7 @@ def solve_chapter5_wlc_coexistence(
     coexistence_max_iterations: int = 30,
     finite_difference_step: float = 1e-5,
     azimuth_points: int = 192,
+    maier_saupe_strength: float = 0.0,
 ) -> Chapter5WLCCoexistenceRoot:
     """Solve finite-cutoff WLC I-N coexistence on the ordered branch."""
 
@@ -1040,6 +1044,7 @@ def solve_chapter5_wlc_coexistence(
             phase_max_iterations=phase_max_iterations,
             finite_difference_step=finite_difference_step,
             azimuth_points=azimuth_points,
+            maier_saupe_strength=maier_saupe_strength,
         )
         if abs(point.nematic.result.state.total_order_parameter) <= 1e-4:
             raise RuntimeError("WLC ordered branch was lost")
@@ -1194,6 +1199,7 @@ def scan_chapter5_wlc_refinement(
     phase_max_iterations: int = 50,
     coexistence_max_iterations: int = 30,
     finite_difference_step: float = 1e-5,
+    maier_saupe_strength: float = 0.0,
 ) -> Chapter5WLCRefinementScan:
     """Continue WLC coexistence across persistence, modal, and length cutoffs."""
 
@@ -1267,6 +1273,7 @@ def scan_chapter5_wlc_refinement(
                     coexistence_max_iterations=coexistence_max_iterations,
                     finite_difference_step=finite_difference_step,
                     azimuth_points=azimuth_points,
+                    maier_saupe_strength=maier_saupe_strength,
                 )
                 result = root.result
                 phase = result.nematic.result

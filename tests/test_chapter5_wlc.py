@@ -713,6 +713,40 @@ def test_wlc_coexistence_closes_ordered_fractionating_root():
     assert root.result.nematic.result.state.mean_length > isotropic_mean
 
 
+@pytest.mark.parametrize("strength", [0.1, 0.4])
+def test_unified_wlc_coexistence_closes_first_order_binodal(strength):
+    basis = even_legendre_wlc_basis(maximum_degree=12, quadrature_points=128)
+    root = solve_chapter5_wlc_coexistence(
+        basis=basis,
+        lengths=np.arange(1, 21, dtype=float),
+        initial_isotropic_molecular_density=2.5,
+        initial_nematic_molecular_density=3.2,
+        initial_field_coefficients=np.array(
+            [-1.2, 0.1, -0.02, 0.004, 0.0, 0.0]
+        ),
+        initial_lambda_effective=2.0,
+        beta=1.0,
+        stacking_energy=0.3,
+        excluded_volume_scale=0.7,
+        persistence_length=10.0,
+        phase_tolerance=1e-9,
+        coexistence_tolerance=2e-5,
+        phase_max_iterations=80,
+        coexistence_max_iterations=60,
+        finite_difference_step=1e-5,
+        azimuth_points=128,
+        maier_saupe_strength=strength,
+    )
+    result = root.result
+
+    assert root.converged
+    assert result.isotropic_molecular_density < result.nematic_molecular_density
+    assert abs(result.multiplier_residual) < 2e-5
+    assert abs(result.pressure_residual) < 2e-5
+    assert result.nematic.result.state.total_order_parameter > 0.1
+    assert result.tail.normalizable
+
+
 def test_wlc_rigid_monodisperse_binodal_matches_annealed_reference():
     basis = even_legendre_wlc_basis(maximum_degree=20, quadrature_points=160)
     root = solve_chapter5_wlc_coexistence(
