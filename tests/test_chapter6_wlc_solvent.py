@@ -3,7 +3,10 @@ import pytest
 
 from chromonic.chapter5_wlc import even_legendre_wlc_basis
 from chromonic.chapter6_wlc_solvent import (
+    diagnose_chapter6_wlc_solvent_tail,
     evaluate_chapter6_wlc_solvent_phase_residual,
+    evaluate_chapter6_wlc_solvent_free_energy,
+    evaluate_chapter6_wlc_solvent_thermodynamics,
     solve_chapter6_wlc_solvent_phase,
 )
 from chromonic.odf import boltzmann_odf
@@ -143,3 +146,174 @@ def test_ordered_explicit_solvent_wlc_phase_has_normalizable_tail():
     assert root.result.state.mean_length > 5.0
     assert tail_exponent < 0.0
     assert root.result.state.solvent_density > 0.0
+
+
+def _ordered_root():
+    basis = even_legendre_wlc_basis(12, 128)
+    return solve_chapter6_wlc_solvent_phase(
+        basis=basis,
+        length_indices=np.arange(1, 21, dtype=float),
+        molecular_density=40.0,
+        initial_field_coefficients=np.array(
+            [-1.0, -0.1, -0.02, -0.004, -0.001, 0.0]
+        ),
+        initial_monomer_chemical_potential_effective=-1.0,
+        initial_log_aggregate_density=np.log(40.0 / 3.0),
+        initial_log_solvent_density=-4.0,
+        solvent_reservoir_chemical_potential=-4.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        length_unit=1.0,
+        rod_diameter=0.05,
+        solvent_diameter=0.1,
+        persistence_length=10.0,
+        maier_saupe_strength=0.0,
+        tolerance=1e-10,
+        max_iterations=60,
+    )
+
+
+def test_wlc_solvent_free_energy_is_one_on_shell_helmholtz_ledger():
+    root = _ordered_root()
+    free = evaluate_chapter6_wlc_solvent_free_energy(
+        root.result,
+        beta=1.0,
+        stacking_energy=0.0,
+        maier_saupe_strength=0.0,
+    )
+    components = (
+        free.aggregate_ideal_stacking_free_energy_density
+        + free.solvent_mixing_free_energy_density
+        + free.single_chain_free_energy_density
+        + free.isotropic_angular_excluded_free_energy_density
+        - free.anisotropic_angular_excluded_free_energy_density
+        - free.maier_saupe_free_energy_density
+        + free.orientation_independent_rod_pair_free_energy_density
+        + free.rod_solvent_free_energy_density
+        + free.solvent_solvent_free_energy_density
+    )
+
+    assert root.converged
+    assert free.free_energy_density == pytest.approx(components, rel=2e-13)
+    assert free.isotropic_angular_excluded_free_energy_density > 0.0
+    assert free.anisotropic_angular_excluded_free_energy_density < 0.0
+
+
+def test_wlc_solvent_chemical_potentials_and_pressure_share_the_ledger():
+    root = _ordered_root()
+    thermo = evaluate_chapter6_wlc_solvent_thermodynamics(
+        root.result,
+        beta=1.0,
+        stacking_energy=0.0,
+        maier_saupe_strength=0.0,
+    )
+    indices = root.result.state.length_indices
+
+    assert np.allclose(
+        thermo.aggregate_chemical_potentials / indices,
+        root.result.monomer_chemical_potential,
+        rtol=2e-9,
+        atol=2e-9,
+    )
+    assert thermo.solvent_chemical_potential == pytest.approx(
+        root.result.solvent_chemical_potential,
+        rel=2e-10,
+    )
+    assert thermo.osmotic_pressure == pytest.approx(
+        thermo.virial_osmotic_pressure,
+        rel=2e-10,
+    )
+    assert abs(thermo.virial_identity_error) < 1e-9
+
+
+def test_wlc_solvent_free_energy_solvent_derivative_matches_mu_s():
+    root = _ordered_root()
+    state = root.result.state
+    step = 1e-6
+    plus = evaluate_chapter6_wlc_solvent_free_energy(
+        root.result,
+        beta=1.0,
+        stacking_energy=0.0,
+        maier_saupe_strength=0.0,
+        solvent_density=state.solvent_density + step,
+    )
+    minus = evaluate_chapter6_wlc_solvent_free_energy(
+        root.result,
+        beta=1.0,
+        stacking_energy=0.0,
+        maier_saupe_strength=0.0,
+        solvent_density=state.solvent_density - step,
+    )
+    numerical = (plus.free_energy_density - minus.free_energy_density) / (
+        2.0 * step
+    )
+
+    assert numerical == pytest.approx(
+        root.result.solvent_chemical_potential,
+        rel=2e-7,
+    )
+
+
+def test_wlc_solvent_tail_uses_dominant_generator_slope():
+    root = _ordered_root()
+    tail = diagnose_chapter6_wlc_solvent_tail(root)
+    log_partitions = root.result.state.propagator.log_partition_factors
+    terminal_partition_slope = log_partitions[-1] - log_partitions[-2]
+
+    assert tail.normalizable
+    assert tail.tail_exponent < 0.0
+    assert tail.tail_exponent == pytest.approx(
+        root.result.monomer_chemical_potential_effective
+        + root.result.state.propagator.dominant_eigenvalue,
+        abs=2e-13,
+    )
+    assert terminal_partition_slope == pytest.approx(
+        tail.dominant_eigenvalue,
+        abs=2e-4,
+    )
+
+
+def test_reminimized_semigrand_density_derivative_is_monomer_mu():
+    root = _ordered_root()
+    state = root.result.state
+    step = 2e-3
+    semigrand = []
+    for density in (40.0 - step, 40.0 + step):
+        shifted = solve_chapter6_wlc_solvent_phase(
+            basis=state.basis,
+            length_indices=state.length_indices,
+            molecular_density=density,
+            initial_field_coefficients=state.field_coefficients,
+            initial_monomer_chemical_potential_effective=(
+                root.result.monomer_chemical_potential_effective
+            ),
+            initial_log_aggregate_density=np.log(state.aggregate_density),
+            initial_log_solvent_density=np.log(state.solvent_density),
+            solvent_reservoir_chemical_potential=-4.0,
+            beta=1.0,
+            stacking_energy=0.0,
+            length_unit=1.0,
+            rod_diameter=0.05,
+            solvent_diameter=0.1,
+            persistence_length=10.0,
+            maier_saupe_strength=0.0,
+            tolerance=1e-10,
+            max_iterations=60,
+        )
+        free = evaluate_chapter6_wlc_solvent_free_energy(
+            shifted.result,
+            beta=1.0,
+            stacking_energy=0.0,
+            maier_saupe_strength=0.0,
+        )
+        assert shifted.converged
+        semigrand.append(
+            free.free_energy_density + 4.0 * shifted.result.state.solvent_density
+        )
+    numerical = (semigrand[1] - semigrand[0]) / (2.0 * step)
+
+    assert numerical == pytest.approx(
+        root.result.monomer_chemical_potential,
+        rel=2e-6,
+        abs=2e-6,
+    )

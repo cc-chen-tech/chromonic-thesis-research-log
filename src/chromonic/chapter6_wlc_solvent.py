@@ -68,6 +68,48 @@ class Chapter6WLCSolventPhaseRoot:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter6WLCSolventFreeEnergyState:
+    """On-shell explicit-solvent WLC Helmholtz ledger."""
+
+    phase: Chapter6WLCSolventPhaseState
+    solvent_density: float
+    aggregate_ideal_stacking_free_energy_density: float
+    solvent_mixing_free_energy_density: float
+    single_chain_free_energy_density: float
+    isotropic_angular_excluded_free_energy_density: float
+    anisotropic_angular_excluded_free_energy_density: float
+    maier_saupe_free_energy_density: float
+    orientation_independent_rod_pair_free_energy_density: float
+    rod_solvent_free_energy_density: float
+    solvent_solvent_free_energy_density: float
+    free_energy_density: float
+
+
+@dataclass(frozen=True)
+class Chapter6WLCSolventThermodynamicState:
+    """Density derivatives and pressure from the WLC-solvent ledger."""
+
+    free_energy: Chapter6WLCSolventFreeEnergyState
+    aggregate_chemical_potentials: np.ndarray
+    solvent_chemical_potential: float
+    osmotic_pressure: float
+    virial_osmotic_pressure: float
+    virial_identity_error: float
+
+
+@dataclass(frozen=True)
+class Chapter6WLCSolventTailDiagnostic:
+    """Infinite-length exponent from the WLC generator spectrum."""
+
+    dominant_eigenvalue: float
+    monomer_chemical_potential_effective: float
+    tail_exponent: float
+    terminal_molecular_weight: float
+    normalizable: bool
+    status: str
+
+
 def _positive(value: float, name: str) -> float:
     value = float(value)
     if not np.isfinite(value) or value <= 0.0:
@@ -383,5 +425,197 @@ def solve_chapter6_wlc_solvent_phase(
             "wlc_solvent_phase_converged"
             if converged
             else "wlc_solvent_phase_not_converged"
+        ),
+    )
+
+
+def evaluate_chapter6_wlc_solvent_free_energy(
+    phase: Chapter6WLCSolventPhaseResidual,
+    beta: float,
+    stacking_energy: float,
+    maier_saupe_strength: float = 0.0,
+    solvent_density: float | None = None,
+) -> Chapter6WLCSolventFreeEnergyState:
+    """Evaluate the stationary-field Helmholtz density in equation (6)."""
+
+    beta = _positive(beta, "beta")
+    strength = _nonnegative(maier_saupe_strength, "maier_saupe_strength")
+    stacking_energy = float(stacking_energy)
+    if not np.isfinite(stacking_energy):
+        raise ValueError("stacking_energy must be finite")
+    state = phase.state
+    densities = state.aggregate_densities
+    rho_s = (
+        state.solvent_density
+        if solvent_density is None
+        else _positive(solvent_density, "solvent_density")
+    )
+    diameter = state.geometry.rod_diameter
+    length_unit = float(state.physical_lengths[0] / state.length_indices[0])
+    molecular_density = state.molecular_density
+    modes = state.total_segment_odf_coefficients
+
+    aggregate_ideal = float(
+        np.dot(
+            densities,
+            np.log(densities) - 1.0 + beta * stacking_energy,
+        )
+    )
+    solvent_mixing = float(rho_s * (np.log(rho_s) - 1.0))
+    single_chain = float(
+        -np.dot(densities, state.propagator.log_partition_factors)
+    )
+    angular_scale = diameter * length_unit**2 * molecular_density**2
+    isotropic_angular = float(
+        angular_scale * state.basis.onsager_eigenvalues[0]
+    )
+    anisotropic_angular = float(
+        angular_scale
+        * np.dot(
+            state.basis.onsager_eigenvalues[1:],
+            modes[1:] ** 2,
+        )
+    )
+    order_density = length_unit * molecular_density * state.total_order_parameter
+    meanfield = float(-0.5 * strength * order_density**2)
+    orientation_independent = float(
+        0.5
+        * densities
+        @ state.geometry.rod_pair_orientation_independent
+        @ densities
+    )
+    rod_solvent = float(
+        rho_s * np.dot(densities, state.geometry.rod_solvent_excluded)
+    )
+    solvent_solvent = float(
+        0.5 * rho_s**2 * state.geometry.solvent_pair_excluded
+    )
+    total = (
+        aggregate_ideal
+        + solvent_mixing
+        + single_chain
+        + isotropic_angular
+        - anisotropic_angular
+        - meanfield
+        + orientation_independent
+        + rod_solvent
+        + solvent_solvent
+    )
+    return Chapter6WLCSolventFreeEnergyState(
+        phase=state,
+        solvent_density=float(rho_s),
+        aggregate_ideal_stacking_free_energy_density=aggregate_ideal,
+        solvent_mixing_free_energy_density=solvent_mixing,
+        single_chain_free_energy_density=single_chain,
+        isotropic_angular_excluded_free_energy_density=isotropic_angular,
+        anisotropic_angular_excluded_free_energy_density=anisotropic_angular,
+        maier_saupe_free_energy_density=meanfield,
+        orientation_independent_rod_pair_free_energy_density=(
+            orientation_independent
+        ),
+        rod_solvent_free_energy_density=rod_solvent,
+        solvent_solvent_free_energy_density=solvent_solvent,
+        free_energy_density=float(total),
+    )
+
+
+def evaluate_chapter6_wlc_solvent_thermodynamics(
+    phase: Chapter6WLCSolventPhaseResidual,
+    beta: float,
+    stacking_energy: float,
+    maier_saupe_strength: float = 0.0,
+) -> Chapter6WLCSolventThermodynamicState:
+    """Evaluate stationary aggregate/solvent derivatives and pressure."""
+
+    if phase.max_abs_residual > 1e-7:
+        raise ValueError("a field-stationary WLC-solvent phase is required")
+    free = evaluate_chapter6_wlc_solvent_free_energy(
+        phase,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        maier_saupe_strength=maier_saupe_strength,
+    )
+    state = phase.state
+    densities = state.aggregate_densities
+    lengths = state.length_indices
+    diameter = state.geometry.rod_diameter
+    length_unit = float(state.physical_lengths[0] / lengths[0])
+    angular_constant_mu = (
+        2.0
+        * diameter
+        * state.basis.onsager_eigenvalues[0]
+        * length_unit**2
+        * state.molecular_density
+        * lengths
+    )
+    pair_constant_mu = (
+        state.geometry.rod_pair_orientation_independent @ densities
+    )
+    aggregate_mu = (
+        np.log(densities)
+        + float(beta) * float(stacking_energy)
+        - state.propagator.log_partition_factors
+        + angular_constant_mu
+        + pair_constant_mu
+        + state.solvent_density * state.geometry.rod_solvent_excluded
+    )
+    solvent_mu = float(
+        np.log(state.solvent_density)
+        + state.solvent_density * state.geometry.solvent_pair_excluded
+        + np.dot(densities, state.geometry.rod_solvent_excluded)
+    )
+    pressure = float(
+        np.dot(densities, aggregate_mu)
+        + state.solvent_density * solvent_mu
+        - free.free_energy_density
+    )
+    physical_angular = (
+        free.isotropic_angular_excluded_free_energy_density
+        + free.anisotropic_angular_excluded_free_energy_density
+    )
+    virial = float(
+        state.aggregate_density
+        + state.solvent_density
+        + physical_angular
+        + free.maier_saupe_free_energy_density
+        + free.orientation_independent_rod_pair_free_energy_density
+        + free.rod_solvent_free_energy_density
+        + free.solvent_solvent_free_energy_density
+    )
+    return Chapter6WLCSolventThermodynamicState(
+        free_energy=free,
+        aggregate_chemical_potentials=aggregate_mu,
+        solvent_chemical_potential=solvent_mu,
+        osmotic_pressure=pressure,
+        virial_osmotic_pressure=virial,
+        virial_identity_error=float(pressure - virial),
+    )
+
+
+def diagnose_chapter6_wlc_solvent_tail(
+    root: Chapter6WLCSolventPhaseRoot,
+) -> Chapter6WLCSolventTailDiagnostic:
+    """Classify the infinite aggregate-length WLC tail in equation (8)."""
+
+    if not root.converged:
+        raise ValueError("a converged WLC-solvent phase root is required")
+    dominant = root.result.state.propagator.dominant_eigenvalue
+    exponent = float(
+        root.result.monomer_chemical_potential_effective + dominant
+    )
+    return Chapter6WLCSolventTailDiagnostic(
+        dominant_eigenvalue=dominant,
+        monomer_chemical_potential_effective=(
+            root.result.monomer_chemical_potential_effective
+        ),
+        tail_exponent=exponent,
+        terminal_molecular_weight=(
+            root.result.state.terminal_molecular_weight
+        ),
+        normalizable=bool(exponent < 0.0),
+        status=(
+            "wlc_solvent_tail_normalizable"
+            if exponent < 0.0
+            else "wlc_solvent_tail_non_normalizable"
         ),
     )
