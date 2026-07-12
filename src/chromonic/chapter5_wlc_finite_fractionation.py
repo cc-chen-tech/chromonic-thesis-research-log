@@ -6,7 +6,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from chromonic.chapter5_wlc import evaluate_chapter5_wlc_phase_residual
+from chromonic.chapter5_wlc import (
+    Chapter5WLCCoexistenceRoot,
+    evaluate_chapter5_wlc_phase_residual,
+)
 from chromonic.chapter5_wlc_reduced_free_energy import (
     Chapter5WLCConstrainedState,
 )
@@ -32,6 +35,31 @@ class Chapter5WLCFractionationTangent:
     response_per_monomer_monotone: bool
     last_depleted_length: float | None
     first_enriched_length: float | None
+
+
+@dataclass(frozen=True)
+class Chapter5WLCCoexistenceFractionationLaw:
+    """Exact finite-cutoff I-N population-ratio and spectral decomposition."""
+
+    lengths: np.ndarray
+    isotropic_aggregate_densities: np.ndarray
+    nematic_aggregate_densities: np.ndarray
+    log_density_ratios: np.ndarray
+    orientation_log_partition_advantage: np.ndarray
+    constant_field_density_penalty: np.ndarray
+    physical_multiplier_mismatch: np.ndarray
+    reconstruction_errors: np.ndarray
+    max_abs_reconstruction_error: float
+    physical_multiplier_residual: float
+    isotropic_mean_length: float
+    nematic_mean_length: float
+    mean_length_ratio: float
+    last_depleted_length: float | None
+    first_enriched_length: float | None
+    isotropic_tail_exponent: float
+    nematic_tail_exponent: float
+    relative_tail_exponent: float
+    tails_normalizable: bool
 
 
 def evaluate_chapter5_wlc_fractionation_tangent(
@@ -156,4 +184,82 @@ def evaluate_chapter5_wlc_fractionation_tangent(
         ),
         last_depleted_length=(float(depleted[-1]) if len(depleted) else None),
         first_enriched_length=(float(enriched[0]) if len(enriched) else None),
+    )
+
+
+def evaluate_chapter5_wlc_coexistence_fractionation(
+    coexistence: Chapter5WLCCoexistenceRoot,
+) -> Chapter5WLCCoexistenceFractionationLaw:
+    """Factor the exact annealed I-N length-density ratio and tail slopes."""
+
+    if not coexistence.converged:
+        raise ValueError("a converged WLC coexistence root is required")
+    result = coexistence.result
+    isotropic = result.isotropic
+    nematic = result.nematic.result
+    lengths = nematic.state.propagator.lengths
+    isotropic_densities = isotropic.functional.aggregate_densities
+    nematic_densities = nematic.state.aggregate_densities
+    if isotropic_densities.shape != lengths.shape:
+        raise ValueError("isotropic and nematic length supports must match")
+
+    log_ratios = np.log(nematic_densities / isotropic_densities)
+    orientation_advantage = (
+        nematic.state.propagator.log_partition_factors.copy()
+    )
+    isotropic_lambda_effective = float(-np.log(isotropic.geometric_ratio))
+    isotropic_constant_field = float(
+        isotropic_lambda_effective - isotropic.beta_lambda_1
+    )
+    constant_penalty = -(
+        nematic.state.constant_field - isotropic_constant_field
+    ) * lengths
+    physical_residual = float(
+        nematic.physical_lambda - isotropic.beta_lambda_1
+    )
+    multiplier_mismatch = -physical_residual * lengths
+    reconstructed = (
+        orientation_advantage + constant_penalty + multiplier_mismatch
+    )
+    reconstruction_errors = reconstructed - log_ratios
+
+    sign_tolerance = 1e-10 * max(
+        1.0,
+        float(np.max(np.abs(log_ratios))),
+    )
+    depleted = lengths[log_ratios < -sign_tolerance]
+    enriched = lengths[log_ratios > sign_tolerance]
+    isotropic_mean = float(
+        isotropic.functional.molecular_density
+        / isotropic.functional.aggregate_density
+    )
+    nematic_mean = nematic.state.mean_length
+    isotropic_tail = float(-isotropic_lambda_effective)
+    nematic_tail = float(
+        nematic.state.propagator.dominant_eigenvalue
+        - nematic.lambda_effective
+    )
+    relative_tail = float(nematic_tail - isotropic_tail)
+    return Chapter5WLCCoexistenceFractionationLaw(
+        lengths=lengths.copy(),
+        isotropic_aggregate_densities=isotropic_densities.copy(),
+        nematic_aggregate_densities=nematic_densities.copy(),
+        log_density_ratios=log_ratios,
+        orientation_log_partition_advantage=orientation_advantage,
+        constant_field_density_penalty=constant_penalty,
+        physical_multiplier_mismatch=multiplier_mismatch,
+        reconstruction_errors=reconstruction_errors,
+        max_abs_reconstruction_error=float(
+            np.max(np.abs(reconstruction_errors))
+        ),
+        physical_multiplier_residual=abs(physical_residual),
+        isotropic_mean_length=isotropic_mean,
+        nematic_mean_length=nematic_mean,
+        mean_length_ratio=float(nematic_mean / isotropic_mean),
+        last_depleted_length=(float(depleted[-1]) if len(depleted) else None),
+        first_enriched_length=(float(enriched[0]) if len(enriched) else None),
+        isotropic_tail_exponent=isotropic_tail,
+        nematic_tail_exponent=nematic_tail,
+        relative_tail_exponent=relative_tail,
+        tails_normalizable=bool(isotropic_tail < 0.0 and nematic_tail < 0.0),
     )

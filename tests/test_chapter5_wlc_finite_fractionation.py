@@ -1,8 +1,12 @@
 import numpy as np
 import pytest
 
-from chromonic.chapter5_wlc import even_legendre_wlc_basis
+from chromonic.chapter5_wlc import (
+    even_legendre_wlc_basis,
+    solve_chapter5_wlc_coexistence,
+)
 from chromonic.chapter5_wlc_finite_fractionation import (
+    evaluate_chapter5_wlc_coexistence_fractionation,
     evaluate_chapter5_wlc_fractionation_tangent,
 )
 from chromonic.chapter5_wlc_reduced_free_energy import (
@@ -117,4 +121,70 @@ def test_implicit_tangent_matches_resolved_centered_difference():
     assert tangent.mean_log_length_derivative == pytest.approx(
         numerical_mean,
         rel=2e-5,
+    )
+
+
+def _normalizable_coexistence():
+    basis = even_legendre_wlc_basis(12, 96)
+    root = solve_chapter5_wlc_coexistence(
+        basis=basis,
+        lengths=np.arange(1, 21, dtype=float),
+        initial_isotropic_molecular_density=1.97,
+        initial_nematic_molecular_density=2.36,
+        initial_field_coefficients=np.array(
+            [-1.2, -0.1, -0.02, -0.004, -0.001, 0.0]
+        ),
+        initial_lambda_effective=2.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        persistence_length=10.0,
+        phase_tolerance=1e-8,
+        coexistence_tolerance=2e-5,
+        phase_max_iterations=60,
+        coexistence_max_iterations=40,
+        azimuth_points=96,
+    )
+    assert root.converged
+    return root
+
+
+def test_coexistence_fractionation_exactly_reconstructs_density_ratios():
+    law = evaluate_chapter5_wlc_coexistence_fractionation(
+        _normalizable_coexistence()
+    )
+    reconstructed = (
+        law.orientation_log_partition_advantage
+        + law.constant_field_density_penalty
+        + law.physical_multiplier_mismatch
+    )
+
+    assert np.allclose(
+        reconstructed,
+        law.log_density_ratios,
+        rtol=0.0,
+        atol=1e-10,
+    )
+    assert law.max_abs_reconstruction_error < 1e-10
+    assert law.physical_multiplier_residual < 2e-11
+
+
+def test_normalizable_coexistence_has_long_chain_enrichment_spectrum():
+    law = evaluate_chapter5_wlc_coexistence_fractionation(
+        _normalizable_coexistence()
+    )
+    tail_slopes = np.diff(law.log_density_ratios[-6:])
+
+    assert law.tails_normalizable
+    assert law.isotropic_tail_exponent < 0.0
+    assert law.nematic_tail_exponent < 0.0
+    assert law.relative_tail_exponent > 0.0
+    assert law.last_depleted_length == 3.0
+    assert law.first_enriched_length == 4.0
+    assert law.mean_length_ratio > 1.0
+    assert np.allclose(
+        tail_slopes,
+        law.relative_tail_exponent,
+        rtol=0.0,
+        atol=2e-4,
     )
