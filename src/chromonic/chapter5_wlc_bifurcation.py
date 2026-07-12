@@ -2,7 +2,36 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import numpy as np
+
+from chromonic.odf import onsager_legendre_eigenvalue
+
+
+@dataclass(frozen=True)
+class Chapter5WLCBifurcationState:
+    """Finite-cutoff isotropic length state and diagonal angular spectrum."""
+
+    molecular_density: float
+    length_cutoff: int
+    beta: float
+    stacking_energy: float
+    excluded_volume_scale: float
+    persistence_length: float
+    lengths: np.ndarray
+    aggregate_densities: np.ndarray
+    aggregate_density: float
+    geometric_ratio: float
+    lambda_effective: float
+    mean_length: float
+    molecular_density_residual: float
+    angular_degrees: np.ndarray
+    onsager_eigenvalues: np.ndarray
+    modal_susceptibility_densities: np.ndarray
+    modal_gains: np.ndarray
+    modal_residual_eigenvalues: np.ndarray
+    leading_degree: int
 
 
 def wlc_single_chain_susceptibility(
@@ -45,3 +74,129 @@ def wlc_single_chain_susceptibility(
     x = scaled_lengths[~small]
     response_ratio[~small] = 2.0 * (x + np.expm1(-x)) / x**2
     return contours * response_ratio
+
+
+def _finite_geometric_ratio(
+    molecular_density: float,
+    lengths: np.ndarray,
+    beta_stacking_energy: float,
+) -> float:
+    prefactor = float(np.exp(-beta_stacking_energy))
+
+    def mass(log_ratio: float) -> float:
+        exponents = log_ratio * lengths
+        if float(np.max(exponents)) > 700.0:
+            return np.inf
+        return float(np.dot(lengths, prefactor * np.exp(exponents)))
+
+    lower = -1.0
+    while mass(lower) >= molecular_density:
+        lower *= 2.0
+        if lower < -1024.0:
+            raise RuntimeError("could not bracket the finite geometric ratio")
+    upper = 0.0
+    while mass(upper) <= molecular_density:
+        upper += 1.0
+        if upper * float(lengths[-1]) > 700.0:
+            raise RuntimeError("could not bracket the finite geometric ratio")
+    for _ in range(160):
+        midpoint = 0.5 * (lower + upper)
+        if mass(midpoint) > molecular_density:
+            upper = midpoint
+        else:
+            lower = midpoint
+    return float(np.exp(0.5 * (lower + upper)))
+
+
+def evaluate_chapter5_wlc_bifurcation(
+    molecular_density: float,
+    length_cutoff: int,
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+    persistence_length: float,
+    angular_degrees: tuple[int, ...],
+) -> Chapter5WLCBifurcationState:
+    """Evaluate the exact finite-cutoff isotropic WLC modal gains."""
+
+    density = float(molecular_density)
+    if not np.isfinite(density) or density <= 0.0:
+        raise ValueError("molecular_density must be finite and positive")
+    if not isinstance(length_cutoff, (int, np.integer)) or length_cutoff < 1:
+        raise ValueError("length_cutoff must be a positive integer")
+    beta = float(beta)
+    if not np.isfinite(beta) or beta <= 0.0:
+        raise ValueError("beta must be finite and positive")
+    stacking_energy = float(stacking_energy)
+    if not np.isfinite(stacking_energy):
+        raise ValueError("stacking_energy must be finite")
+    excluded = float(excluded_volume_scale)
+    if not np.isfinite(excluded) or excluded < 0.0:
+        raise ValueError("excluded_volume_scale must be finite and nonnegative")
+    persistence = float(persistence_length)
+    if not np.isfinite(persistence) or persistence <= 0.0:
+        raise ValueError("persistence_length must be finite and positive")
+    degrees = np.asarray(angular_degrees, dtype=int)
+    if (
+        degrees.ndim != 1
+        or len(degrees) == 0
+        or np.any(degrees <= 0)
+        or np.any(degrees % 2)
+        or np.any(np.diff(degrees) <= 0)
+    ):
+        raise ValueError(
+            "angular_degrees must be strictly increasing positive even integers"
+        )
+
+    lengths = np.arange(1, length_cutoff + 1, dtype=float)
+    ratio = _finite_geometric_ratio(
+        molecular_density=density,
+        lengths=lengths,
+        beta_stacking_energy=beta * stacking_energy,
+    )
+    aggregate_densities = (
+        np.exp(-beta * stacking_energy) * ratio**lengths
+    )
+    actual_density = float(np.dot(lengths, aggregate_densities))
+    aggregate_density = float(np.sum(aggregate_densities))
+    eigenvalues = np.array(
+        [onsager_legendre_eigenvalue(int(degree)) for degree in degrees],
+        dtype=float,
+    )
+    susceptibility_densities = np.array(
+        [
+            np.dot(
+                lengths * aggregate_densities,
+                wlc_single_chain_susceptibility(
+                    lengths=lengths,
+                    angular_degree=int(degree),
+                    persistence_length=persistence,
+                ),
+            )
+            for degree in degrees
+        ],
+        dtype=float,
+    )
+    gains = -2.0 * excluded * eigenvalues * susceptibility_densities
+    leading_index = int(np.argmax(gains))
+    return Chapter5WLCBifurcationState(
+        molecular_density=actual_density,
+        length_cutoff=int(length_cutoff),
+        beta=beta,
+        stacking_energy=stacking_energy,
+        excluded_volume_scale=excluded,
+        persistence_length=persistence,
+        lengths=lengths,
+        aggregate_densities=aggregate_densities,
+        aggregate_density=aggregate_density,
+        geometric_ratio=ratio,
+        lambda_effective=float(-np.log(ratio)),
+        mean_length=actual_density / aggregate_density,
+        molecular_density_residual=actual_density - density,
+        angular_degrees=degrees,
+        onsager_eigenvalues=eigenvalues,
+        modal_susceptibility_densities=susceptibility_densities,
+        modal_gains=gains,
+        modal_residual_eigenvalues=1.0 - gains,
+        leading_degree=int(degrees[leading_index]),
+    )

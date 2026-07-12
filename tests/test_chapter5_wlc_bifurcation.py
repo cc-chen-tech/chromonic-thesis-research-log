@@ -2,10 +2,12 @@ import numpy as np
 import pytest
 
 from chromonic.chapter5_wlc import (
+    evaluate_chapter5_wlc_phase_residual,
     evaluate_chapter5_wlc_propagator,
     even_legendre_wlc_basis,
 )
 from chromonic.chapter5_wlc_bifurcation import (
+    evaluate_chapter5_wlc_bifurcation,
     wlc_single_chain_susceptibility,
 )
 
@@ -90,3 +92,84 @@ def test_single_chain_susceptibility_rejects_invalid_inputs(
             angular_degree=degree,
             persistence_length=persistence_length,
         )
+
+
+def test_finite_bifurcation_gain_matches_full_residual_jacobian():
+    basis = even_legendre_wlc_basis(8, 128)
+    state = evaluate_chapter5_wlc_bifurcation(
+        molecular_density=2.0,
+        length_cutoff=80,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        persistence_length=10.0,
+        angular_degrees=tuple(int(value) for value in basis.degrees[1:]),
+    )
+    step = 1e-6
+    columns = []
+    mass_derivatives = []
+    for index in range(4):
+        plus_field = np.zeros(4)
+        minus_field = np.zeros(4)
+        plus_field[index] = step
+        minus_field[index] = -step
+        plus = evaluate_chapter5_wlc_phase_residual(
+            basis=basis,
+            lengths=np.arange(1, 81, dtype=float),
+            molecular_density=2.0,
+            field_coefficients=plus_field,
+            lambda_effective=state.lambda_effective,
+            beta=1.0,
+            stacking_energy=0.0,
+            excluded_volume_scale=1.0,
+            persistence_length=10.0,
+        )
+        minus = evaluate_chapter5_wlc_phase_residual(
+            basis=basis,
+            lengths=np.arange(1, 81, dtype=float),
+            molecular_density=2.0,
+            field_coefficients=minus_field,
+            lambda_effective=state.lambda_effective,
+            beta=1.0,
+            stacking_energy=0.0,
+            excluded_volume_scale=1.0,
+            persistence_length=10.0,
+        )
+        columns.append(
+            (plus.field_residuals - minus.field_residuals) / (2.0 * step)
+        )
+        mass_derivatives.append(
+            (plus.relative_mass_residual - minus.relative_mass_residual)
+            / (2.0 * step)
+        )
+    jacobian = np.column_stack(columns)
+
+    assert np.allclose(
+        jacobian,
+        np.diag(state.modal_residual_eigenvalues),
+        atol=2e-8,
+    )
+    assert np.max(np.abs(mass_derivatives)) < 2e-8
+    assert state.molecular_density_residual == pytest.approx(0.0, abs=1e-12)
+
+
+@pytest.mark.parametrize("persistence_length", [3.0, 10.0, 100.0])
+def test_p2_is_the_leading_finite_wlc_mode(persistence_length):
+    state = evaluate_chapter5_wlc_bifurcation(
+        molecular_density=2.0,
+        length_cutoff=80,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        persistence_length=persistence_length,
+        angular_degrees=(2, 4, 6, 8),
+    )
+
+    assert state.leading_degree == 2
+    assert state.modal_gains[0] == pytest.approx(max(state.modal_gains))
+    assert np.allclose(
+        state.modal_residual_eigenvalues,
+        1.0 - state.modal_gains,
+    )
+    assert state.geometric_ratio > 0.0
+    assert state.mean_length > 1.0
