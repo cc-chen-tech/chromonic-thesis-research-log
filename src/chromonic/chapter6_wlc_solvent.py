@@ -1319,11 +1319,13 @@ def scan_chapter6_wlc_solvent_refinement(
         previous_solvent = current_solvent
 
     finite_roots = bool(all(point.root.converged for point in points))
+    final_length = length_cutoffs[-1]
     tails = bool(
         all(
             point.isotropic_tail_exponent < 0.0
             and point.nematic_tail_exponent < 0.0
             for point in points
+            if point.length_cutoff == final_length
         )
     )
     length_converged = len(length_cutoffs) >= 2
@@ -1356,7 +1358,6 @@ def scan_chapter6_wlc_solvent_refinement(
                     length_converged = length_converged and max(values) < convergence_tolerance
     modal_converged = len(maximum_degrees) >= 2
     if modal_converged:
-        final_length = length_cutoffs[-1]
         for solvent_mu in solvent_reservoir_chemical_potentials:
             for persistence in persistence_lengths:
                 subset = [

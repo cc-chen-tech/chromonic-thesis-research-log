@@ -27,13 +27,13 @@
 **Interfaces:**
 - Produces `Chapter6WLCSolventPhaseState`, `Chapter6WLCSolventPhaseResidual`, `Chapter6WLCSolventPhaseRoot`, `evaluate_chapter6_wlc_solvent_phase_residual(...)`, and `solve_chapter6_wlc_solvent_phase(...)`.
 
-- [ ] Write failing tests for positive normalized segment ODFs, equation (1), molecular mass, aggregate count, and solvent chemical-potential closure.
-- [ ] Verify import failure.
-- [ ] Implement mass action (2), physical multiplier (3), solvent equation (4), and damped Newton.
-- [ ] Verify the isotropic zero-field root and an ordered finite-persistence root.
-- [ ] Verify fixed-field `l_p -> infinity` convergence to rigid Boltzmann ODFs.
-- [ ] Run focused plus Chapter 5 WLC and rigid Chapter 6 tests.
-- [ ] Commit with `feat: solve explicit-solvent WLC phases`.
+- [x] Write failing tests for positive normalized segment ODFs, equation (1), molecular mass, aggregate count, and solvent chemical-potential closure.
+- [x] Verify import failure.
+- [x] Implement mass action (2), physical multiplier (3), solvent equation (4), and damped Newton.
+- [x] Verify the isotropic zero-field root and an ordered finite-persistence root.
+- [x] Verify fixed-field `l_p -> infinity` convergence to rigid Boltzmann ODFs.
+- [x] Run focused plus Chapter 5 WLC and rigid Chapter 6 tests.
+- [x] Commit with `feat: solve explicit-solvent WLC phases`.
 
 ### Task 2: Helmholtz Ledger, Derivatives, and Tail
 
@@ -44,13 +44,13 @@
 **Interfaces:**
 - Produces `Chapter6WLCSolventFreeEnergyState`, `Chapter6WLCSolventThermodynamicState`, `Chapter6WLCSolventTailDiagnostic`, `evaluate_chapter6_wlc_solvent_free_energy(...)`, `evaluate_chapter6_wlc_solvent_thermodynamics(...)`, and `diagnose_chapter6_wlc_solvent_tail(...)`.
 
-- [ ] Write failing component-identity and tail tests for equations (5)-(8).
-- [ ] Implement the on-shell WLC Helmholtz ledger and signed quadratic components.
-- [ ] Implement aggregate and solvent chemical potentials plus both pressure identities.
-- [ ] Compare aggregate derivatives after fixed-composition field re-minimization and solvent finite differences.
-- [ ] Verify `tau=mu_eff+zeta_max` independently from long-length partition slopes.
-- [ ] Run focused and adjacent thermodynamic tests.
-- [ ] Commit with `feat: add explicit-solvent WLC thermodynamics`.
+- [x] Write failing component-identity and tail tests for equations (5)-(8).
+- [x] Implement the on-shell WLC Helmholtz ledger and signed quadratic components.
+- [x] Implement aggregate and solvent chemical potentials plus both pressure identities.
+- [x] Compare aggregate derivatives after fixed-composition field re-minimization and solvent finite differences.
+- [x] Verify `tau=mu_eff+zeta_max` independently from long-length partition slopes.
+- [x] Run focused and adjacent thermodynamic tests.
+- [x] Commit with `feat: add explicit-solvent WLC thermodynamics`.
 
 ### Task 3: I-N Coexistence and Lever Rules
 
@@ -58,11 +58,11 @@
 - Modify: `src/chromonic/chapter6_wlc_solvent.py`
 - Modify: `tests/test_chapter6_wlc_solvent.py`
 
-- [ ] Add isotropic multiplier-elimination and ordered-branch pressure residual.
-- [ ] Solve equation (9) with branch-preserving continuation.
-- [ ] Verify monomer, solvent, pressure, and both parent lever rules.
-- [ ] Require finite-persistence normalizable I and N tails.
-- [ ] Commit with `feat: solve explicit-solvent WLC coexistence`.
+- [x] Add isotropic multiplier-elimination and ordered-branch pressure residual.
+- [x] Solve equation (9) with branch-preserving continuation.
+- [x] Verify monomer, solvent, pressure, and both parent lever rules.
+- [x] Require finite-persistence normalizable I and N tails.
+- [x] Commit with `feat: solve explicit-solvent WLC coexistence`.
 
 ### Task 4: Refinement and Research Ledger
 
@@ -73,11 +73,11 @@
 - Create: `research_log/2026-07-13-chapter6-wlc-solvent-binodal.md`
 - Modify: `docs/superpowers/plans/2026-07-13-chapter6-wlc-solvent.md`
 
-- [ ] Continue across solvent reservoir, persistence, modal cutoff, and length cutoff.
-- [ ] Report phase residual, thermodynamic residuals, tail exponent, terminal mass, solvent partitioning, order, and mean lengths.
-- [ ] Separate finite-root, tail, length, and modal verdicts.
-- [ ] Run checker, focused tests, full suite, and ownership audit.
-- [ ] Record exact evidence and complete the plan.
+- [x] Continue across solvent reservoir, persistence, modal cutoff, and length cutoff.
+- [x] Report phase residual, thermodynamic residuals, tail exponent, terminal mass, solvent partitioning, order, and mean lengths.
+- [x] Separate finite-root, tail, length, and modal verdicts.
+- [x] Run checker, focused tests, full suite, and ownership audit.
+- [x] Record exact evidence and complete the plan.
 
 ## Final Claim Gate
 
