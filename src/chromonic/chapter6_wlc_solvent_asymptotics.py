@@ -69,6 +69,20 @@ class Chapter6WLCSolventRigidScaling:
     maier_saupe_pressure_power: float
 
 
+@dataclass(frozen=True)
+class Chapter6WLCSolventMeanFieldCrossover:
+    """Leading pressure-root topology for ``U=Uhat l_p^(-2/5)``."""
+
+    scaled_maier_saupe_strength: float
+    critical_scaled_maier_saupe_strength: float
+    pressure_coefficient: float
+    turning_density_amplitude: float
+    maximum_pressure: float
+    density_amplitudes: tuple[float, ...]
+    branch_exists: bool
+    status: str
+
+
 def _positive(value: float, name: str) -> float:
     value = float(value)
     if not np.isfinite(value) or value <= 0.0:
@@ -391,4 +405,127 @@ def evaluate_chapter6_wlc_solvent_rigid_scaling(
         rod_end_pair_pressure=float(end_pair_pressure),
         rod_solvent_pressure=float(rod_solvent_pressure),
         maier_saupe_pressure_power=2.0 / 5.0,
+    )
+
+
+def _bisect_positive_root(function, lower: float, upper: float) -> float:
+    left = float(lower)
+    right = float(upper)
+    left_value = float(function(left))
+    right_value = float(function(right))
+    if left_value * right_value > 0.0:
+        raise ValueError("root interval does not bracket a sign change")
+    for _ in range(160):
+        midpoint = 0.5 * (left + right)
+        value = float(function(midpoint))
+        if left_value * value <= 0.0:
+            right = midpoint
+            right_value = value
+        else:
+            left = midpoint
+            left_value = value
+    return float(0.5 * (left + right))
+
+
+def evaluate_chapter6_wlc_solvent_meanfield_crossover(
+    asymptote: Chapter6WLCSolventRigidAsymptote,
+    scaled_maier_saupe_strength: float,
+) -> Chapter6WLCSolventMeanFieldCrossover:
+    """Solve the distinguished Onsager/Maier-Saupe amplitude equation."""
+
+    strength = _nonnegative(
+        scaled_maier_saupe_strength,
+        "scaled_maier_saupe_strength",
+    )
+    pressure = asymptote.isotropic_osmotic_pressure
+    length_unit = asymptote.length_unit
+    coefficient = float(
+        asymptote.angular_excluded_scale ** (2.0 / 3.0)
+        * np.pi ** (1.0 / 3.0)
+        / np.sqrt(2.0)
+    )
+    critical = float(
+        5.0
+        * coefficient
+        / (3.0 * length_unit**2)
+        * (coefficient / (6.0 * pressure)) ** (1.0 / 5.0)
+    )
+    if strength == 0.0:
+        return Chapter6WLCSolventMeanFieldCrossover(
+            scaled_maier_saupe_strength=0.0,
+            critical_scaled_maier_saupe_strength=critical,
+            pressure_coefficient=coefficient,
+            turning_density_amplitude=float("inf"),
+            maximum_pressure=float("inf"),
+            density_amplitudes=(asymptote.nematic_density_amplitude,),
+            branch_exists=True,
+            status="meanfield_crossover_onsager_limit",
+        )
+
+    turning = float((5.0 * coefficient / (3.0 * strength * length_unit**2)) ** 3)
+    maximum = float(
+        coefficient * turning ** (5.0 / 3.0)
+        - 0.5 * strength * length_unit**2 * turning**2
+    )
+    relative_gap = (maximum - pressure) / max(1.0, pressure)
+    if abs(strength / critical - 1.0) <= 2e-12:
+        return Chapter6WLCSolventMeanFieldCrossover(
+            scaled_maier_saupe_strength=strength,
+            critical_scaled_maier_saupe_strength=critical,
+            pressure_coefficient=coefficient,
+            turning_density_amplitude=turning,
+            maximum_pressure=maximum,
+            density_amplitudes=(turning,),
+            branch_exists=True,
+            status="meanfield_crossover_saddle_node",
+        )
+    if relative_gap < 0.0:
+        return Chapter6WLCSolventMeanFieldCrossover(
+            scaled_maier_saupe_strength=strength,
+            critical_scaled_maier_saupe_strength=critical,
+            pressure_coefficient=coefficient,
+            turning_density_amplitude=turning,
+            maximum_pressure=maximum,
+            density_amplitudes=(),
+            branch_exists=False,
+            status="meanfield_crossover_no_pressure_root",
+        )
+
+    def residual(density: float) -> float:
+        return float(
+            coefficient * density ** (5.0 / 3.0)
+            - 0.5 * strength * length_unit**2 * density**2
+            - pressure
+        )
+
+    lower_root = _bisect_positive_root(residual, 0.0, turning)
+    upper = 2.0 * turning
+    while residual(upper) > 0.0:
+        upper *= 2.0
+    upper_root = _bisect_positive_root(residual, turning, upper)
+    return Chapter6WLCSolventMeanFieldCrossover(
+        scaled_maier_saupe_strength=strength,
+        critical_scaled_maier_saupe_strength=critical,
+        pressure_coefficient=coefficient,
+        turning_density_amplitude=turning,
+        maximum_pressure=maximum,
+        density_amplitudes=(lower_root, upper_root),
+        branch_exists=True,
+        status="meanfield_crossover_two_pressure_roots",
+    )
+
+
+def chapter6_wlc_solvent_fixed_meanfield_persistence_ceiling(
+    asymptote: Chapter6WLCSolventRigidAsymptote,
+    maier_saupe_strength: float,
+) -> float:
+    """Return ``l_p,c`` where fixed ``U`` reaches the scaled saddle node."""
+
+    strength = _positive(maier_saupe_strength, "maier_saupe_strength")
+    crossover = evaluate_chapter6_wlc_solvent_meanfield_crossover(
+        asymptote,
+        scaled_maier_saupe_strength=0.0,
+    )
+    return float(
+        (crossover.critical_scaled_maier_saupe_strength / strength) ** (5.0 / 2.0)
     )

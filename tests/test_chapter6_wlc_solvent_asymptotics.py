@@ -2,7 +2,9 @@ import numpy as np
 import pytest
 
 from chromonic.chapter6_wlc_solvent_asymptotics import (
+    evaluate_chapter6_wlc_solvent_meanfield_crossover,
     evaluate_chapter6_wlc_solvent_rigid_scaling,
+    chapter6_wlc_solvent_fixed_meanfield_persistence_ceiling,
     solve_chapter6_wlc_solvent_rigid_asymptote,
 )
 from chromonic.chapter5_wlc import even_legendre_wlc_basis
@@ -196,6 +198,99 @@ def test_wlc_solvent_rigid_asymptote_validates_physical_parameters():
             solvent_diameter=0.1,
             solvent_reservoir_chemical_potential=-4.0,
         )
+
+
+def test_meanfield_crossover_recovers_onsager_amplitude_at_zero_strength():
+    asymptote = _reference_asymptote()
+    crossover = evaluate_chapter6_wlc_solvent_meanfield_crossover(
+        asymptote,
+        scaled_maier_saupe_strength=0.0,
+    )
+
+    assert crossover.branch_exists
+    assert crossover.density_amplitudes == pytest.approx(
+        (asymptote.nematic_density_amplitude,),
+        rel=2e-13,
+    )
+    assert np.isinf(crossover.turning_density_amplitude)
+    assert crossover.status == "meanfield_crossover_onsager_limit"
+
+
+def test_meanfield_crossover_has_two_subcritical_roots_and_double_root():
+    asymptote = _reference_asymptote()
+    reference = evaluate_chapter6_wlc_solvent_meanfield_crossover(
+        asymptote,
+        scaled_maier_saupe_strength=0.0,
+    )
+    subcritical = evaluate_chapter6_wlc_solvent_meanfield_crossover(
+        asymptote,
+        scaled_maier_saupe_strength=0.5
+        * reference.critical_scaled_maier_saupe_strength,
+    )
+    critical = evaluate_chapter6_wlc_solvent_meanfield_crossover(
+        asymptote,
+        scaled_maier_saupe_strength=(reference.critical_scaled_maier_saupe_strength),
+    )
+
+    assert subcritical.branch_exists
+    assert len(subcritical.density_amplitudes) == 2
+    lower, upper = subcritical.density_amplitudes
+    assert lower < subcritical.turning_density_amplitude < upper
+    for density in subcritical.density_amplitudes:
+        assert subcritical.pressure_coefficient * density ** (5.0 / 3.0) - (
+            0.5
+            * subcritical.scaled_maier_saupe_strength
+            * asymptote.length_unit**2
+            * density**2
+        ) == pytest.approx(asymptote.isotropic_osmotic_pressure, abs=2e-11)
+
+    assert critical.branch_exists
+    assert critical.status == "meanfield_crossover_saddle_node"
+    assert len(critical.density_amplitudes) == 1
+    assert critical.density_amplitudes[0] == pytest.approx(
+        critical.turning_density_amplitude,
+        rel=2e-12,
+    )
+    assert critical.maximum_pressure == pytest.approx(
+        asymptote.isotropic_osmotic_pressure,
+        rel=2e-12,
+    )
+
+
+def test_meanfield_crossover_loses_branch_above_threshold():
+    asymptote = _reference_asymptote()
+    reference = evaluate_chapter6_wlc_solvent_meanfield_crossover(
+        asymptote,
+        scaled_maier_saupe_strength=0.0,
+    )
+    supercritical = evaluate_chapter6_wlc_solvent_meanfield_crossover(
+        asymptote,
+        scaled_maier_saupe_strength=1.01
+        * reference.critical_scaled_maier_saupe_strength,
+    )
+
+    assert not supercritical.branch_exists
+    assert supercritical.density_amplitudes == ()
+    assert supercritical.maximum_pressure < asymptote.isotropic_osmotic_pressure
+    assert supercritical.status == "meanfield_crossover_no_pressure_root"
+
+
+def test_fixed_meanfield_persistence_ceiling_inverts_scaled_strength():
+    asymptote = _reference_asymptote()
+    crossover = evaluate_chapter6_wlc_solvent_meanfield_crossover(
+        asymptote,
+        scaled_maier_saupe_strength=0.0,
+    )
+    ceiling = chapter6_wlc_solvent_fixed_meanfield_persistence_ceiling(
+        asymptote,
+        maier_saupe_strength=0.02,
+    )
+
+    assert ceiling == pytest.approx(41.6535662642, rel=2e-10)
+    assert 0.02 * ceiling ** (2.0 / 5.0) == pytest.approx(
+        crossover.critical_scaled_maier_saupe_strength,
+        rel=2e-13,
+    )
     with pytest.raises(ValueError, match="solvent_diameter"):
         solve_chapter6_wlc_solvent_rigid_asymptote(
             beta=1.0,
