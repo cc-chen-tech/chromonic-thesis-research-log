@@ -1,0 +1,193 @@
+import numpy as np
+import pytest
+
+from chromonic.chapter6_wlc_solvent_asymptotics import (
+    evaluate_chapter6_wlc_solvent_rigid_scaling,
+    solve_chapter6_wlc_solvent_rigid_asymptote,
+)
+from chromonic.chapter5_wlc import even_legendre_wlc_basis
+from chromonic.chapter6_wlc_solvent import (
+    evaluate_chapter6_wlc_solvent_phase_residual,
+)
+
+
+def _reference_asymptote():
+    return solve_chapter6_wlc_solvent_rigid_asymptote(
+        beta=1.0,
+        stacking_energy=0.0,
+        length_unit=1.0,
+        rod_diameter=0.05,
+        solvent_diameter=0.1,
+        solvent_reservoir_chemical_potential=-4.0,
+    )
+
+
+def test_wlc_solvent_isotropic_limit_closes_three_equations():
+    asymptote = _reference_asymptote()
+
+    assert asymptote.max_abs_isotropic_residual < 2e-11
+    assert asymptote.isotropic_molecular_density == pytest.approx(
+        5.22743679814,
+        rel=2e-10,
+    )
+    assert asymptote.isotropic_aggregate_density == pytest.approx(
+        1.81014576099,
+        rel=2e-10,
+    )
+    assert asymptote.isotropic_solvent_density == pytest.approx(
+        0.0166450076658,
+        rel=2e-10,
+    )
+    assert 0.0 < asymptote.isotropic_geometric_ratio < 1.0
+    assert asymptote.isotropic_mean_length == pytest.approx(
+        2.88785406723,
+        rel=2e-10,
+    )
+
+
+def test_wlc_solvent_isotropic_pressure_matches_component_sum():
+    asymptote = _reference_asymptote()
+    rho = asymptote.isotropic_molecular_density
+    rho_a = asymptote.isotropic_aggregate_density
+    rho_s = asymptote.isotropic_solvent_density
+
+    independent = (
+        rho_a
+        + rho_s
+        + 0.25 * np.pi * asymptote.angular_excluded_scale * rho**2
+        + np.pi * asymptote.rod_diameter**2 * asymptote.length_unit * rho * rho_a
+        + 2.0 * np.pi * asymptote.rod_diameter**3 * rho_a**2 / 3.0
+        + rho_s
+        * (
+            asymptote.rod_solvent_length_coefficient * rho
+            + asymptote.rod_solvent_constant * rho_a
+        )
+        + 0.5 * asymptote.solvent_pair_excluded * rho_s**2
+    )
+
+    assert asymptote.isotropic_osmotic_pressure == pytest.approx(
+        independent,
+        rel=2e-13,
+    )
+    assert asymptote.isotropic_osmotic_pressure == pytest.approx(
+        2.97665097148,
+        rel=2e-10,
+    )
+
+
+def test_wlc_solvent_isotropic_limit_closes_original_phase_residual():
+    asymptote = _reference_asymptote()
+    basis = even_legendre_wlc_basis(8, 64)
+    phase = evaluate_chapter6_wlc_solvent_phase_residual(
+        basis=basis,
+        length_indices=np.arange(1, 201, dtype=float),
+        molecular_density=asymptote.isotropic_molecular_density,
+        field_coefficients=np.zeros(4),
+        monomer_chemical_potential_effective=np.log(
+            asymptote.isotropic_geometric_ratio
+        ),
+        log_aggregate_density=np.log(asymptote.isotropic_aggregate_density),
+        log_solvent_density=np.log(asymptote.isotropic_solvent_density),
+        solvent_reservoir_chemical_potential=(
+            asymptote.solvent_reservoir_chemical_potential
+        ),
+        beta=asymptote.beta,
+        stacking_energy=asymptote.stacking_energy,
+        length_unit=asymptote.length_unit,
+        rod_diameter=asymptote.rod_diameter,
+        solvent_diameter=asymptote.solvent_diameter,
+        persistence_length=10.0,
+    )
+
+    assert phase.max_abs_residual < 2e-11
+    assert phase.monomer_chemical_potential == pytest.approx(0.0, abs=2e-11)
+
+
+def test_wlc_solvent_rigid_prefactors_close_mass_and_pressure_balances():
+    asymptote = _reference_asymptote()
+    q = asymptote.stacking_prefactor
+    leading_mass = (
+        2.0 * q * asymptote.mean_length_amplitude**2 / asymptote.localization_amplitude
+    )
+    leading_pressure = (
+        asymptote.angular_excluded_scale
+        * asymptote.nematic_density_amplitude**2
+        * np.sqrt(np.pi / (2.0 * asymptote.localization_amplitude))
+    )
+
+    assert leading_mass == pytest.approx(
+        asymptote.nematic_density_amplitude,
+        rel=2e-13,
+    )
+    assert leading_pressure == pytest.approx(
+        asymptote.isotropic_osmotic_pressure,
+        rel=2e-13,
+    )
+    assert asymptote.nematic_density_amplitude == pytest.approx(
+        6.24493282242,
+        rel=2e-10,
+    )
+    assert asymptote.mean_length_amplitude == pytest.approx(
+        1.45079636309,
+        rel=2e-10,
+    )
+
+
+def test_wlc_solvent_rigid_scaling_has_derived_powers_and_expulsion():
+    asymptote = _reference_asymptote()
+    low = evaluate_chapter6_wlc_solvent_rigid_scaling(asymptote, 100.0)
+    high = evaluate_chapter6_wlc_solvent_rigid_scaling(asymptote, 10000.0)
+    scale = 100.0
+
+    assert (
+        high.nematic_molecular_density / low.nematic_molecular_density
+        == pytest.approx(scale ** (1.0 / 5.0))
+    )
+    assert high.nematic_mean_length / low.nematic_mean_length == pytest.approx(
+        scale**0.5
+    )
+    assert high.tail_gap / low.tail_gap == pytest.approx(scale**-0.5)
+    assert high.order_parameter_defect / low.order_parameter_defect == pytest.approx(
+        scale ** (-4.0 / 5.0)
+    )
+    assert high.modal_scale / low.modal_scale == pytest.approx(scale ** (2.0 / 5.0))
+    assert (
+        high.nematic_aggregate_density / low.nematic_aggregate_density
+        == pytest.approx(scale ** (-3.0 / 10.0))
+    )
+    assert (
+        high.rod_length_pair_pressure / low.rod_length_pair_pressure
+        == pytest.approx(scale ** (-1.0 / 10.0))
+    )
+    assert high.rod_end_pair_pressure / low.rod_end_pair_pressure == pytest.approx(
+        scale ** (-3.0 / 5.0)
+    )
+    assert high.nematic_solvent_log_density < low.nematic_solvent_log_density
+    assert high.nematic_solvent_density < low.nematic_solvent_density
+    assert high.nematic_solvent_log_density == pytest.approx(
+        asymptote.solvent_reservoir_chemical_potential
+        - asymptote.rod_solvent_length_coefficient * high.nematic_molecular_density
+        - asymptote.rod_solvent_constant * high.nematic_aggregate_density,
+        abs=2e-14,
+    )
+
+
+def test_wlc_solvent_rigid_asymptote_validates_physical_parameters():
+    with pytest.raises(ValueError, match="rod_diameter"):
+        solve_chapter6_wlc_solvent_rigid_asymptote(
+            beta=1.0,
+            stacking_energy=0.0,
+            length_unit=1.0,
+            rod_diameter=0.0,
+            solvent_diameter=0.1,
+            solvent_reservoir_chemical_potential=-4.0,
+        )
+    with pytest.raises(ValueError, match="solvent_diameter"):
+        solve_chapter6_wlc_solvent_rigid_asymptote(
+            beta=1.0,
+            stacking_energy=0.0,
+            length_unit=1.0,
+            rod_diameter=0.05,
+            solvent_diameter=-0.1,
+            solvent_reservoir_chemical_potential=-4.0,
+        )

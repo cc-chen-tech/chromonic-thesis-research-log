@@ -1,0 +1,376 @@
+"""High-persistence asymptotics for the explicit-solvent Chapter 6 WLC."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+
+@dataclass(frozen=True)
+class Chapter6WLCSolventRigidAsymptote:
+    """Solvent-renormalized constants of the singular rigid boundary layer."""
+
+    beta: float
+    stacking_energy: float
+    length_unit: float
+    rod_diameter: float
+    solvent_diameter: float
+    solvent_reservoir_chemical_potential: float
+    stacking_prefactor: float
+    angular_excluded_scale: float
+    rod_solvent_length_coefficient: float
+    rod_solvent_constant: float
+    rod_end_pair_coefficient: float
+    solvent_pair_excluded: float
+    isotropic_molecular_density: float
+    isotropic_aggregate_density: float
+    isotropic_solvent_density: float
+    isotropic_geometric_ratio: float
+    isotropic_mean_length: float
+    isotropic_osmotic_pressure: float
+    isotropic_residual_vector: np.ndarray
+    max_abs_isotropic_residual: float
+    nematic_density_amplitude: float
+    localization_amplitude: float
+    curvature_amplitude: float
+    mean_length_amplitude: float
+    tail_gap_amplitude: float
+    order_defect_amplitude: float
+    modal_scale_amplitude: float
+    solvent_expulsion_amplitude: float
+    aggregate_density_amplitude: float
+    rod_length_pair_pressure_amplitude: float
+    rod_end_pair_pressure_amplitude: float
+
+
+@dataclass(frozen=True)
+class Chapter6WLCSolventRigidScaling:
+    """Leading WLC-solvent rigid-boundary-layer prediction at one ``l_p``."""
+
+    persistence_length: float
+    isotropic_molecular_density: float
+    isotropic_solvent_density: float
+    nematic_molecular_density: float
+    nematic_aggregate_density: float
+    nematic_mean_length: float
+    tail_gap: float
+    order_parameter: float
+    order_parameter_defect: float
+    localization_parameter: float
+    pole_curvature: float
+    modal_scale: float
+    nematic_solvent_log_density: float
+    nematic_solvent_density: float
+    rod_length_pair_pressure: float
+    rod_end_pair_pressure: float
+    rod_solvent_pressure: float
+    maier_saupe_pressure_power: float
+
+
+def _positive(value: float, name: str) -> float:
+    value = float(value)
+    if not np.isfinite(value) or value <= 0.0:
+        raise ValueError(f"{name} must be finite and positive")
+    return value
+
+
+def _nonnegative(value: float, name: str) -> float:
+    value = float(value)
+    if not np.isfinite(value) or value < 0.0:
+        raise ValueError(f"{name} must be finite and nonnegative")
+    return value
+
+
+def _isotropic_residual(
+    vector: np.ndarray,
+    *,
+    beta_stacking: float,
+    angular_scale: float,
+    rod_diameter: float,
+    length_unit: float,
+    rod_end_pair_coefficient: float,
+    rod_solvent_length_coefficient: float,
+    rod_solvent_constant: float,
+    solvent_pair_excluded: float,
+    solvent_reservoir_chemical_potential: float,
+) -> np.ndarray:
+    log_density, logit_ratio, log_solvent = vector
+    density = float(np.exp(log_density))
+    solvent_density = float(np.exp(log_solvent))
+    log_ratio = float(-np.logaddexp(0.0, -logit_ratio))
+    log_one_minus_ratio = float(-np.logaddexp(0.0, logit_ratio))
+    ratio = float(np.exp(log_ratio))
+    one_minus_ratio = float(np.exp(log_one_minus_ratio))
+    aggregate_density = density * one_minus_ratio
+    log_prefactor = log_density + 2.0 * log_one_minus_ratio - log_ratio
+    mass_action = (
+        log_prefactor
+        + beta_stacking
+        + np.pi * rod_diameter**2 * length_unit * density
+        + rod_end_pair_coefficient * aggregate_density
+        + rod_solvent_constant * solvent_density
+    )
+    physical_monomer = (
+        log_ratio
+        + 0.5 * np.pi * angular_scale * density
+        + np.pi * rod_diameter**2 * length_unit * aggregate_density
+        + rod_solvent_length_coefficient * solvent_density
+    )
+    solvent = (
+        log_solvent
+        + solvent_pair_excluded * solvent_density
+        + rod_solvent_length_coefficient * density
+        + rod_solvent_constant * aggregate_density
+        - solvent_reservoir_chemical_potential
+    )
+    return np.array([mass_action, physical_monomer, solvent], dtype=float)
+
+
+def _solve_isotropic_vector(
+    evaluate,
+    angular_scale: float,
+    solvent_reservoir_chemical_potential: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    density_seed = max(1.0, angular_scale**-0.5)
+    seeds = (
+        np.array(
+            [
+                np.log(density_seed),
+                0.0,
+                np.clip(solvent_reservoir_chemical_potential, -50.0, 50.0),
+            ]
+        ),
+        np.array(
+            [
+                np.log(0.25 * density_seed),
+                -1.0,
+                np.clip(solvent_reservoir_chemical_potential, -50.0, 50.0),
+            ]
+        ),
+        np.array(
+            [
+                np.log(2.0 * density_seed),
+                1.0,
+                np.clip(solvent_reservoir_chemical_potential, -50.0, 50.0),
+            ]
+        ),
+    )
+    best_vector = seeds[0]
+    best_residual = evaluate(best_vector)
+    for seed in seeds:
+        vector = seed.copy()
+        residual = evaluate(vector)
+        for _ in range(100):
+            norm = float(np.max(np.abs(residual)))
+            if norm < 1e-12:
+                break
+            jacobian = np.empty((3, 3), dtype=float)
+            for index in range(3):
+                step = 1e-6 * max(1.0, abs(vector[index]))
+                plus = vector.copy()
+                minus = vector.copy()
+                plus[index] += step
+                minus[index] -= step
+                jacobian[:, index] = (evaluate(plus) - evaluate(minus)) / (2.0 * step)
+            delta = np.linalg.lstsq(jacobian, -residual, rcond=None)[0]
+            if np.any(~np.isfinite(delta)):
+                break
+            accepted = False
+            damping = 1.0
+            for _ in range(30):
+                candidate_vector = vector + damping * delta
+                if np.any(np.abs(candidate_vector[[0, 2]]) > 700.0):
+                    damping *= 0.5
+                    continue
+                candidate = evaluate(candidate_vector)
+                if np.max(np.abs(candidate)) < norm:
+                    vector = candidate_vector
+                    residual = candidate
+                    accepted = True
+                    break
+                damping *= 0.5
+            if not accepted:
+                break
+        if np.max(np.abs(residual)) < np.max(np.abs(best_residual)):
+            best_vector = vector
+            best_residual = residual
+    if np.max(np.abs(best_residual)) >= 1e-10:
+        raise RuntimeError("WLC-solvent isotropic asymptotic root did not converge")
+    return best_vector, best_residual
+
+
+def solve_chapter6_wlc_solvent_rigid_asymptote(
+    beta: float,
+    stacking_energy: float,
+    length_unit: float,
+    rod_diameter: float,
+    solvent_diameter: float,
+    solvent_reservoir_chemical_potential: float,
+) -> Chapter6WLCSolventRigidAsymptote:
+    """Solve the explicit-solvent isotropic limit and rigid prefactors."""
+
+    beta = _positive(beta, "beta")
+    length_unit = _positive(length_unit, "length_unit")
+    diameter = _positive(rod_diameter, "rod_diameter")
+    solvent_diameter = _nonnegative(
+        solvent_diameter,
+        "solvent_diameter",
+    )
+    stacking_energy = float(stacking_energy)
+    solvent_mu = float(solvent_reservoir_chemical_potential)
+    if not np.isfinite(stacking_energy):
+        raise ValueError("stacking_energy must be finite")
+    if not np.isfinite(solvent_mu):
+        raise ValueError("solvent_reservoir_chemical_potential must be finite")
+
+    beta_stacking = beta * stacking_energy
+    angular_scale = diameter * length_unit**2
+    summed_diameter = diameter + solvent_diameter
+    cross_length = np.pi * summed_diameter**2 * length_unit / 4.0
+    cross_constant = np.pi * summed_diameter**3 / 6.0
+    rod_end = 4.0 * np.pi * diameter**3 / 3.0
+    solvent_pair = 4.0 * np.pi * solvent_diameter**3 / 3.0
+
+    def evaluate(vector: np.ndarray) -> np.ndarray:
+        return _isotropic_residual(
+            vector,
+            beta_stacking=beta_stacking,
+            angular_scale=angular_scale,
+            rod_diameter=diameter,
+            length_unit=length_unit,
+            rod_end_pair_coefficient=rod_end,
+            rod_solvent_length_coefficient=cross_length,
+            rod_solvent_constant=cross_constant,
+            solvent_pair_excluded=solvent_pair,
+            solvent_reservoir_chemical_potential=solvent_mu,
+        )
+
+    vector, residual = _solve_isotropic_vector(
+        evaluate,
+        angular_scale=angular_scale,
+        solvent_reservoir_chemical_potential=solvent_mu,
+    )
+    density = float(np.exp(vector[0]))
+    ratio = float(np.exp(-np.logaddexp(0.0, -vector[1])))
+    aggregate_density = density * (1.0 - ratio)
+    solvent_density = float(np.exp(vector[2]))
+    pressure = float(
+        aggregate_density
+        + solvent_density
+        + 0.25 * np.pi * angular_scale * density**2
+        + np.pi * diameter**2 * length_unit * density * aggregate_density
+        + 2.0 * np.pi * diameter**3 * aggregate_density**2 / 3.0
+        + solvent_density
+        * (cross_length * density + cross_constant * aggregate_density)
+        + 0.5 * solvent_pair * solvent_density**2
+    )
+    prefactor = float(np.exp(-beta_stacking))
+    density_amplitude = float(
+        (
+            np.sqrt(2.0)
+            * pressure
+            / (angular_scale ** (2.0 / 3.0) * np.pi ** (1.0 / 3.0))
+        )
+        ** (3.0 / 5.0)
+    )
+    localization = float(
+        (angular_scale * density_amplitude * np.sqrt(np.pi)) ** (2.0 / 3.0)
+    )
+    curvature = float(
+        (angular_scale * density_amplitude * np.sqrt(np.pi)) ** (4.0 / 3.0)
+    )
+    mean_length = float(np.sqrt(pressure / (np.sqrt(2.0) * prefactor)))
+    aggregate_amplitude = density_amplitude / mean_length
+    length_pair_amplitude = float(
+        np.pi * diameter**2 * length_unit * density_amplitude * aggregate_amplitude
+    )
+    end_pair_amplitude = float(2.0 * np.pi * diameter**3 * aggregate_amplitude**2 / 3.0)
+    return Chapter6WLCSolventRigidAsymptote(
+        beta=beta,
+        stacking_energy=stacking_energy,
+        length_unit=length_unit,
+        rod_diameter=diameter,
+        solvent_diameter=solvent_diameter,
+        solvent_reservoir_chemical_potential=solvent_mu,
+        stacking_prefactor=prefactor,
+        angular_excluded_scale=angular_scale,
+        rod_solvent_length_coefficient=float(cross_length),
+        rod_solvent_constant=float(cross_constant),
+        rod_end_pair_coefficient=float(rod_end),
+        solvent_pair_excluded=float(solvent_pair),
+        isotropic_molecular_density=density,
+        isotropic_aggregate_density=float(aggregate_density),
+        isotropic_solvent_density=solvent_density,
+        isotropic_geometric_ratio=ratio,
+        isotropic_mean_length=float(1.0 / (1.0 - ratio)),
+        isotropic_osmotic_pressure=pressure,
+        isotropic_residual_vector=residual.copy(),
+        max_abs_isotropic_residual=float(np.max(np.abs(residual))),
+        nematic_density_amplitude=density_amplitude,
+        localization_amplitude=localization,
+        curvature_amplitude=curvature,
+        mean_length_amplitude=mean_length,
+        tail_gap_amplitude=float(1.0 / mean_length),
+        order_defect_amplitude=float(3.0 / (2.0 * localization)),
+        modal_scale_amplitude=float(np.sqrt(localization)),
+        solvent_expulsion_amplitude=float(cross_length * density_amplitude),
+        aggregate_density_amplitude=float(aggregate_amplitude),
+        rod_length_pair_pressure_amplitude=length_pair_amplitude,
+        rod_end_pair_pressure_amplitude=end_pair_amplitude,
+    )
+
+
+def evaluate_chapter6_wlc_solvent_rigid_scaling(
+    asymptote: Chapter6WLCSolventRigidAsymptote,
+    persistence_length: float,
+) -> Chapter6WLCSolventRigidScaling:
+    """Evaluate the leading solvent-renormalized powers at finite ``l_p``."""
+
+    persistence = _positive(persistence_length, "persistence_length")
+    density = asymptote.nematic_density_amplitude * persistence ** (1.0 / 5.0)
+    aggregate_density = asymptote.aggregate_density_amplitude * persistence ** (
+        -3.0 / 10.0
+    )
+    mean_length = asymptote.mean_length_amplitude * np.sqrt(persistence)
+    tail_gap = asymptote.tail_gap_amplitude / np.sqrt(persistence)
+    order_defect = asymptote.order_defect_amplitude * persistence ** (-4.0 / 5.0)
+    localization = asymptote.localization_amplitude * persistence ** (4.0 / 5.0)
+    curvature = asymptote.curvature_amplitude * persistence ** (3.0 / 5.0)
+    modal_scale = asymptote.modal_scale_amplitude * persistence ** (2.0 / 5.0)
+    solvent_log_density = float(
+        asymptote.solvent_reservoir_chemical_potential
+        - asymptote.rod_solvent_length_coefficient * density
+        - asymptote.rod_solvent_constant * aggregate_density
+    )
+    solvent_density = float(np.exp(np.clip(solvent_log_density, -745.0, 700.0)))
+    length_pair_pressure = (
+        asymptote.rod_length_pair_pressure_amplitude * persistence ** (-1.0 / 10.0)
+    )
+    end_pair_pressure = asymptote.rod_end_pair_pressure_amplitude * persistence ** (
+        -3.0 / 5.0
+    )
+    rod_solvent_pressure = solvent_density * (
+        asymptote.rod_solvent_length_coefficient * density
+        + asymptote.rod_solvent_constant * aggregate_density
+    )
+    return Chapter6WLCSolventRigidScaling(
+        persistence_length=persistence,
+        isotropic_molecular_density=asymptote.isotropic_molecular_density,
+        isotropic_solvent_density=asymptote.isotropic_solvent_density,
+        nematic_molecular_density=float(density),
+        nematic_aggregate_density=float(aggregate_density),
+        nematic_mean_length=float(mean_length),
+        tail_gap=float(tail_gap),
+        order_parameter=float(1.0 - order_defect),
+        order_parameter_defect=float(order_defect),
+        localization_parameter=float(localization),
+        pole_curvature=float(curvature),
+        modal_scale=float(modal_scale),
+        nematic_solvent_log_density=solvent_log_density,
+        nematic_solvent_density=solvent_density,
+        rod_length_pair_pressure=float(length_pair_pressure),
+        rod_end_pair_pressure=float(end_pair_pressure),
+        rod_solvent_pressure=float(rod_solvent_pressure),
+        maier_saupe_pressure_power=2.0 / 5.0,
+    )

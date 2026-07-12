@@ -10,16 +10,16 @@ energy files.
 
 ## Task 1: Isotropic limiting root
 
-- [ ] Add failing tests for equations (1)-(4) and physical-domain validation.
-- [ ] Implement a damped three-variable root in a new asymptotic module.
-- [ ] Verify the independent virial pressure identity.
+- [x] Add failing tests for equations (1)-(4) and physical-domain validation.
+- [x] Implement a damped three-variable root in a new asymptotic module.
+- [x] Verify the independent virial pressure identity.
 
 ## Task 2: Nematic prefactors and correction hierarchy
 
-- [ ] Add failing tests for equations (5)-(14).
-- [ ] Implement the solvent-renormalized rigid-boundary-layer prefactors.
-- [ ] Verify mass, pressure, solvent-expulsion, and correction-power balances.
-- [ ] Record fixed `U>0` as an asymptotically relevant perturbation.
+- [x] Add failing tests for equations (5)-(14).
+- [x] Implement the solvent-renormalized rigid-boundary-layer prefactors.
+- [x] Verify mass, pressure, solvent-expulsion, and correction-power balances.
+- [x] Record fixed `U>0` as an asymptotically relevant perturbation.
 
 ## Task 3: Nonlinear-binodal comparison
 
