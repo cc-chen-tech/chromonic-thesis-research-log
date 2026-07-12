@@ -21,6 +21,8 @@ class Chapter5WLCReducedFreeEnergyState:
 
     on_shell_free_energy_density: float
     anisotropic_excluded_free_energy_density: float
+    maier_saupe_free_energy_density: float
+    total_anisotropic_interaction_free_energy_density: float
     field_density_coupling: float
     legendre_correction: float
     free_energy_density: float
@@ -98,6 +100,7 @@ def solve_chapter5_wlc_constrained_amplitude(
     tolerance: float = 1e-9,
     max_iterations: int = 50,
     finite_difference_step: float = 1e-5,
+    maier_saupe_strength: float = 0.0,
 ) -> Chapter5WLCConstrainedState:
     """Eliminate ``P4,P6,...`` and mass at fixed ``P2`` field amplitude."""
 
@@ -130,6 +133,7 @@ def solve_chapter5_wlc_constrained_amplitude(
             stacking_energy=stacking_energy,
             excluded_volume_scale=excluded_volume_scale,
             persistence_length=persistence_length,
+            maier_saupe_strength=maier_saupe_strength,
         )
         residual = np.concatenate(
             [phase.field_residuals[1:], [phase.relative_mass_residual]]
@@ -188,6 +192,7 @@ def solve_chapter5_wlc_constrained_amplitude(
         beta=beta,
         stacking_energy=stacking_energy,
         excluded_volume_scale=excluded_volume_scale,
+        maier_saupe_strength=maier_saupe_strength,
     )
     state = current.phase.state
     anisotropic_excluded = float(
@@ -205,10 +210,21 @@ def solve_chapter5_wlc_constrained_amplitude(
             state.total_segment_odf_coefficients[1:],
         )
     )
-    correction = float(2.0 * anisotropic_excluded - field_coupling)
+    meanfield = float(
+        -0.5
+        * maier_saupe_strength
+        * state.molecular_density**2
+        * state.total_order_parameter**2
+    )
+    total_anisotropic = anisotropic_excluded + meanfield
+    correction = float(2.0 * total_anisotropic - field_coupling)
     reduced_free_energy = Chapter5WLCReducedFreeEnergyState(
         on_shell_free_energy_density=ledger.free_energy_density,
         anisotropic_excluded_free_energy_density=anisotropic_excluded,
+        maier_saupe_free_energy_density=meanfield,
+        total_anisotropic_interaction_free_energy_density=(
+            total_anisotropic
+        ),
         field_density_coupling=field_coupling,
         legendre_correction=correction,
         free_energy_density=float(ledger.free_energy_density + correction),
@@ -246,6 +262,7 @@ def scan_chapter5_wlc_reduced_profile(
     tolerance: float = 1e-9,
     max_iterations: int = 50,
     finite_difference_step: float = 1e-5,
+    maier_saupe_strength: float = 0.0,
 ) -> Chapter5WLCReducedProfile:
     """Continue the exact stable-mode saddle over prescribed P2 amplitudes."""
 
@@ -272,6 +289,7 @@ def scan_chapter5_wlc_reduced_profile(
             tolerance=tolerance,
             max_iterations=max_iterations,
             finite_difference_step=finite_difference_step,
+            maier_saupe_strength=maier_saupe_strength,
         )
         points.append(point)
         if not point.converged:
@@ -303,6 +321,7 @@ def _bisect_profile_stationary_point(
     p2_tolerance: float,
     max_iterations: int,
     finite_difference_step: float,
+    maier_saupe_strength: float,
 ) -> Chapter5WLCConstrainedState:
     for _ in range(max_iterations):
         midpoint = 0.5 * (left.amplitude + right.amplitude)
@@ -325,6 +344,7 @@ def _bisect_profile_stationary_point(
             tolerance=stable_tolerance,
             max_iterations=max_iterations,
             finite_difference_step=finite_difference_step,
+            maier_saupe_strength=maier_saupe_strength,
         )
         if not candidate.converged:
             raise ValueError("stationary-point constrained solve did not converge")
@@ -350,6 +370,7 @@ def find_chapter5_wlc_profile_stationary_points(
     p2_tolerance: float = 1e-9,
     max_iterations: int = 60,
     finite_difference_step: float = 1e-5,
+    maier_saupe_strength: float = 0.0,
 ) -> tuple[Chapter5WLCConstrainedState, ...]:
     """Recover complete WLC phase roots bracketed by a reduced profile."""
 
@@ -387,6 +408,7 @@ def find_chapter5_wlc_profile_stationary_points(
             p2_tolerance=p2_tolerance,
             max_iterations=max_iterations,
             finite_difference_step=finite_difference_step,
+            maier_saupe_strength=maier_saupe_strength,
         )
         append_unique(root)
     return tuple(sorted(roots, key=lambda point: -point.amplitude))

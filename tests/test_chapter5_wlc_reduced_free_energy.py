@@ -322,3 +322,98 @@ def test_reduced_stationary_states_reproduce_coexistence_endpoints():
     )
     assert abs(result.multiplier_residual) < 1e-7
     assert abs(result.pressure_residual) < 1e-7
+
+
+def test_unified_reduced_profile_is_stationary_at_independent_full_root():
+    basis = even_legendre_wlc_basis(12, 96)
+    lengths = np.arange(1, 5, dtype=float)
+    strength = 0.4
+    full = solve_chapter5_wlc_phase(
+        basis=basis,
+        lengths=lengths,
+        molecular_density=3.0,
+        initial_field_coefficients=np.array(
+            [-1.2, 0.1, -0.02, 0.004, 0.0, 0.0]
+        ),
+        initial_lambda_effective=2.0,
+        beta=1.0,
+        stacking_energy=0.3,
+        excluded_volume_scale=0.7,
+        persistence_length=10.0,
+        tolerance=1e-11,
+        max_iterations=80,
+        maier_saupe_strength=strength,
+    )
+    state = full.result.state
+    constrained = solve_chapter5_wlc_constrained_amplitude(
+        basis=basis,
+        lengths=lengths,
+        molecular_density=3.0,
+        amplitude=state.field_coefficients[0],
+        initial_stable_field_coefficients=state.field_coefficients[1:],
+        initial_lambda_effective=full.result.lambda_effective,
+        beta=1.0,
+        stacking_energy=0.3,
+        excluded_volume_scale=0.7,
+        persistence_length=10.0,
+        tolerance=1e-11,
+        max_iterations=80,
+        maier_saupe_strength=strength,
+    )
+    step = 1e-4
+    values = []
+    for amplitude in (
+        state.field_coefficients[0] - step,
+        state.field_coefficients[0] + step,
+    ):
+        shifted = solve_chapter5_wlc_constrained_amplitude(
+            basis=basis,
+            lengths=lengths,
+            molecular_density=3.0,
+            amplitude=amplitude,
+            initial_stable_field_coefficients=state.field_coefficients[1:],
+            initial_lambda_effective=full.result.lambda_effective,
+            beta=1.0,
+            stacking_energy=0.3,
+            excluded_volume_scale=0.7,
+            persistence_length=10.0,
+            tolerance=1e-11,
+            max_iterations=80,
+            maier_saupe_strength=strength,
+        )
+        assert shifted.converged
+        values.append(shifted.reduced_free_energy.free_energy_density)
+    derivative = (values[1] - values[0]) / (2.0 * step)
+
+    assert full.converged and constrained.converged
+    assert abs(constrained.p2_residual) < 1e-9
+    assert constrained.reduced_free_energy.maier_saupe_free_energy_density < 0.0
+    assert constrained.reduced_free_energy.legendre_correction == pytest.approx(
+        0.0,
+        abs=2e-9,
+    )
+    assert abs(derivative) < 2e-5
+
+
+def test_unified_reduced_profile_restores_nonzero_off_shell_correction():
+    basis = even_legendre_wlc_basis(12, 96)
+    constrained = solve_chapter5_wlc_constrained_amplitude(
+        basis=basis,
+        lengths=np.arange(1, 5, dtype=float),
+        molecular_density=3.0,
+        amplitude=-1.0,
+        initial_stable_field_coefficients=np.zeros(5),
+        initial_lambda_effective=2.0,
+        beta=1.0,
+        stacking_energy=0.3,
+        excluded_volume_scale=0.7,
+        persistence_length=10.0,
+        tolerance=1e-10,
+        max_iterations=80,
+        maier_saupe_strength=0.4,
+    )
+
+    assert constrained.converged
+    assert abs(constrained.p2_residual) > 1e-3
+    assert abs(constrained.reduced_free_energy.legendre_correction) > 1e-3
+    assert constrained.reduced_free_energy.maier_saupe_free_energy_density < 0.0
