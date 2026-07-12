@@ -7,7 +7,10 @@ from chromonic.chapter5_wlc import (
     even_legendre_wlc_basis,
 )
 from chromonic.chapter5_wlc_bifurcation import (
+    chapter5_wlc_infinite_susceptibility,
     evaluate_chapter5_wlc_bifurcation,
+    solve_chapter5_wlc_finite_spinodal,
+    solve_chapter5_wlc_infinite_spinodal,
     wlc_single_chain_susceptibility,
 )
 
@@ -173,3 +176,54 @@ def test_p2_is_the_leading_finite_wlc_mode(persistence_length):
     )
     assert state.geometric_ratio > 0.0
     assert state.mean_length > 1.0
+
+
+@pytest.mark.parametrize(
+    ("geometric_ratio", "persistence_length"),
+    [(0.2, 3.0), (0.72, 8.0), (0.93, 30.0)],
+)
+def test_infinite_susceptibility_matches_direct_geometric_sum(
+    geometric_ratio,
+    persistence_length,
+):
+    lengths = np.arange(1, 4000, dtype=float)
+    molecular_weights = lengths * geometric_ratio**lengths
+    direct = np.dot(
+        molecular_weights,
+        wlc_single_chain_susceptibility(
+            lengths=lengths,
+            angular_degree=2,
+            persistence_length=persistence_length,
+        ),
+    ) / np.sum(molecular_weights)
+    analytic = chapter5_wlc_infinite_susceptibility(
+        geometric_ratio=geometric_ratio,
+        angular_degree=2,
+        persistence_length=persistence_length,
+    )
+
+    assert analytic == pytest.approx(direct, rel=2e-12)
+
+
+@pytest.mark.parametrize("persistence_length", [3.0, 10.0, 100.0])
+def test_finite_spinodal_converges_to_infinite_support(persistence_length):
+    infinite = solve_chapter5_wlc_infinite_spinodal(
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        persistence_length=persistence_length,
+    )
+    finite = solve_chapter5_wlc_finite_spinodal(
+        length_cutoff=240,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        persistence_length=persistence_length,
+    )
+
+    assert finite.molecular_density == pytest.approx(
+        infinite.molecular_density,
+        rel=2e-9,
+    )
+    assert infinite.p2_gain == pytest.approx(1.0, abs=2e-12)
+    assert abs(infinite.spinodal_residual) < 2e-12

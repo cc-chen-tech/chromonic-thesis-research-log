@@ -34,6 +34,20 @@ class Chapter5WLCBifurcationState:
     leading_degree: int
 
 
+@dataclass(frozen=True)
+class Chapter5WLCSpinodal:
+    """One P2 isotropic spinodal on finite or infinite length support."""
+
+    molecular_density: float
+    geometric_ratio: float
+    mean_length: float
+    effective_susceptibility: float
+    p2_gain: float
+    spinodal_residual: float
+    persistence_length: float
+    length_cutoff: int | None
+
+
 def wlc_single_chain_susceptibility(
     lengths: np.ndarray,
     angular_degree: int,
@@ -199,4 +213,176 @@ def evaluate_chapter5_wlc_bifurcation(
         modal_gains=gains,
         modal_residual_eigenvalues=1.0 - gains,
         leading_degree=int(degrees[leading_index]),
+    )
+
+
+def chapter5_wlc_infinite_susceptibility(
+    geometric_ratio: float,
+    angular_degree: int,
+    persistence_length: float,
+) -> float:
+    """Return the exact molecular-weighted WLC response of a geometric tail."""
+
+    ratio = float(geometric_ratio)
+    if not np.isfinite(ratio) or not 0.0 < ratio < 1.0:
+        raise ValueError("geometric_ratio must lie strictly between zero and one")
+    if (
+        not isinstance(angular_degree, (int, np.integer))
+        or angular_degree <= 0
+        or angular_degree % 2
+    ):
+        raise ValueError("angular_degree must be a positive even integer")
+    persistence = float(persistence_length)
+    if not np.isfinite(persistence) or persistence <= 0.0:
+        raise ValueError("persistence_length must be finite and positive")
+
+    extended = np.longdouble
+    r = extended(ratio)
+    rate = extended(angular_degree * (angular_degree + 1)) / (
+        extended(2.0) * extended(persistence)
+    )
+    one_minus_decay = -np.expm1(-rate)
+    one_minus_ratio_decay = -np.expm1(np.log(r) - rate)
+    correction = (
+        (extended(1.0) - r)
+        * one_minus_decay
+        / (rate * one_minus_ratio_decay)
+    )
+    susceptibility = extended(2.0) / rate * (extended(1.0) - correction)
+    return float(susceptibility)
+
+
+def _validate_spinodal_controls(
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+    persistence_length: float,
+) -> tuple[float, float, float, float]:
+    beta = float(beta)
+    stacking_energy = float(stacking_energy)
+    excluded = float(excluded_volume_scale)
+    persistence = float(persistence_length)
+    if not np.isfinite(beta) or beta <= 0.0:
+        raise ValueError("beta must be finite and positive")
+    if not np.isfinite(stacking_energy):
+        raise ValueError("stacking_energy must be finite")
+    if not np.isfinite(excluded) or excluded <= 0.0:
+        raise ValueError("excluded_volume_scale must be finite and positive")
+    if not np.isfinite(persistence) or persistence <= 0.0:
+        raise ValueError("persistence_length must be finite and positive")
+    return beta, stacking_energy, excluded, persistence
+
+
+def solve_chapter5_wlc_infinite_spinodal(
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+    persistence_length: float,
+) -> Chapter5WLCSpinodal:
+    """Solve the analytic infinite-support P2 instability equation."""
+
+    beta, stacking_energy, excluded, persistence = _validate_spinodal_controls(
+        beta,
+        stacking_energy,
+        excluded_volume_scale,
+        persistence_length,
+    )
+    prefactor = float(np.exp(-beta * stacking_energy))
+    kappa2 = float(onsager_legendre_eigenvalue(2))
+
+    def evaluate(density: float) -> tuple[float, float, float, float]:
+        reduced_density = density / prefactor
+        mean_length = 0.5 * (
+            1.0 + np.sqrt(1.0 + 4.0 * reduced_density)
+        )
+        ratio = 1.0 - 1.0 / mean_length
+        susceptibility = chapter5_wlc_infinite_susceptibility(
+            geometric_ratio=ratio,
+            angular_degree=2,
+            persistence_length=persistence,
+        )
+        gain = -2.0 * excluded * kappa2 * density * susceptibility
+        return gain - 1.0, ratio, mean_length, susceptibility
+
+    lower = np.finfo(float).eps
+    upper = 1.0
+    while evaluate(upper)[0] < 0.0:
+        upper *= 2.0
+        if not np.isfinite(upper):
+            raise RuntimeError("could not bracket the infinite WLC spinodal")
+    for _ in range(160):
+        midpoint = 0.5 * (lower + upper)
+        if evaluate(midpoint)[0] > 0.0:
+            upper = midpoint
+        else:
+            lower = midpoint
+    density = 0.5 * (lower + upper)
+    residual, ratio, mean_length, susceptibility = evaluate(density)
+    return Chapter5WLCSpinodal(
+        molecular_density=float(density),
+        geometric_ratio=float(ratio),
+        mean_length=float(mean_length),
+        effective_susceptibility=float(susceptibility),
+        p2_gain=float(1.0 + residual),
+        spinodal_residual=float(residual),
+        persistence_length=persistence,
+        length_cutoff=None,
+    )
+
+
+def solve_chapter5_wlc_finite_spinodal(
+    length_cutoff: int,
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+    persistence_length: float,
+) -> Chapter5WLCSpinodal:
+    """Solve the finite-cutoff P2 instability for convergence checks."""
+
+    beta, stacking_energy, excluded, persistence = _validate_spinodal_controls(
+        beta,
+        stacking_energy,
+        excluded_volume_scale,
+        persistence_length,
+    )
+    if not isinstance(length_cutoff, (int, np.integer)) or length_cutoff < 1:
+        raise ValueError("length_cutoff must be a positive integer")
+
+    def evaluate(density: float) -> Chapter5WLCBifurcationState:
+        return evaluate_chapter5_wlc_bifurcation(
+            molecular_density=density,
+            length_cutoff=int(length_cutoff),
+            beta=beta,
+            stacking_energy=stacking_energy,
+            excluded_volume_scale=excluded,
+            persistence_length=persistence,
+            angular_degrees=(2,),
+        )
+
+    lower = np.finfo(float).eps
+    upper = 1.0
+    while evaluate(upper).modal_gains[0] < 1.0:
+        upper *= 2.0
+        if not np.isfinite(upper):
+            raise RuntimeError("could not bracket the finite WLC spinodal")
+    for _ in range(120):
+        midpoint = 0.5 * (lower + upper)
+        if evaluate(midpoint).modal_gains[0] > 1.0:
+            upper = midpoint
+        else:
+            lower = midpoint
+    state = evaluate(0.5 * (lower + upper))
+    susceptibility = (
+        state.modal_susceptibility_densities[0] / state.molecular_density
+    )
+    gain = float(state.modal_gains[0])
+    return Chapter5WLCSpinodal(
+        molecular_density=state.molecular_density,
+        geometric_ratio=state.geometric_ratio,
+        mean_length=state.mean_length,
+        effective_susceptibility=float(susceptibility),
+        p2_gain=gain,
+        spinodal_residual=gain - 1.0,
+        persistence_length=persistence,
+        length_cutoff=int(length_cutoff),
     )
