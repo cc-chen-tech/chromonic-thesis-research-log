@@ -62,18 +62,24 @@ Every zero of (2) is a fully stationary WLC phase.  The isotropic point is
 
 ## Reduced thermodynamic profile
 
-For every converged constrained state, evaluate the existing
-derivative-consistent free-energy ledger:
+The existing free-energy ledger has already used the field saddle relation
+`w_k rho f_k=2U_k`.  It is therefore an on-shell thermodynamic ledger and
+cannot be evaluated directly as an off-shell profile.  Before imposing the
+remaining `P2` equation, restore the field-density Legendre term:
 
 ```text
-Phi(a;rho)=F_WLC[rho_l(a),f_l(a)].                          (3)
+U_aniso=d rho^2 sum_{k>=2} kappa_k f_k^2,
+C_field=rho sum_{k>=2} w_k f_k,
+
+Phi(a;rho)=F_saddle+2U_aniso-C_field.                       (3)
 ```
 
-Equation (3) is a physical constrained free energy, not an auxiliary residual
-potential.  Its stationary points must coincide numerically with zeros of
-(2).  Because `a` is an auxiliary field rather than the order parameter, the
-test gate is coincidence of stationary points, not the unsupported identity
-`dPhi/da=R_2`.
+Equation (3) is the finite-modal variational field functional restricted to
+the stable-mode saddle.  At a complete phase root, `C_field=2U_aniso`, so it
+reduces exactly to the existing thermodynamic ledger.  Its stationary points
+must coincide numerically with zeros of (2).  Because `a` is an auxiliary
+field rather than the order parameter, the test gate is coincidence of
+stationary points, not the unsupported identity `dPhi/da=R_2`.
 
 A continuation scan starts at `a=0` and walks toward negative amplitudes,
 using the previous stable modes and multiplier as the next initial state.
@@ -85,6 +91,7 @@ between constrained roots.
 Create `src/chromonic/chapter5_wlc_reduced_free_energy.py` with:
 
 ```text
+Chapter5WLCReducedFreeEnergyState
 Chapter5WLCConstrainedState
 Chapter5WLCReducedProfile
 solve_chapter5_wlc_constrained_amplitude(...)
@@ -92,10 +99,12 @@ scan_chapter5_wlc_reduced_profile(...)
 find_chapter5_wlc_profile_stationary_points(...)
 ```
 
-`Chapter5WLCConstrainedState` contains the prescribed amplitude, the complete
-phase residual, the free-energy ledger, convergence histories, the stable
-residual norm, and the remaining `P2` residual.  The profile is an ordered
-tuple of constrained states and records whether continuation stayed closed.
+`Chapter5WLCReducedFreeEnergyState` records `U_aniso`, `C_field`, the Legendre
+correction, and `Phi`.  `Chapter5WLCConstrainedState` contains the prescribed
+amplitude, the complete phase residual, both the on-shell ledger and reduced
+functional, convergence histories, the stable residual norm, and the
+remaining `P2` residual.  The profile is an ordered tuple of constrained
+states and records whether continuation stayed closed.
 
 ## Numerical safeguards
 
@@ -117,11 +126,13 @@ tuple of constrained states and records whether continuation stayed closed.
 2. At the leading amplitude of an independently solved nematic phase, the
    constrained solve reproduces all field modes, `lambda_eff`, density
    moments, order parameter, and free energy.
-3. Zeros of `R_2` coincide with numerical stationary points of `Phi(a;rho)`.
-4. A continuation profile resolves the isotropic basin, a finite-amplitude
+3. At full phase roots, the Legendre correction vanishes; away from a root it
+   is generally nonzero.
+4. Zeros of `R_2` coincide with numerical stationary points of `Phi(a;rho)`.
+5. A continuation profile resolves the isotropic basin, a finite-amplitude
    stationary branch, and the intervening free-energy structure whenever the
    selected density crosses those features.
-5. At the existing coexistence endpoints, the reduced stationary states
+6. At the existing coexistence endpoints, the reduced stationary states
    reproduce the full phase free energies, chemical multiplier equality, and
    pressure equality.  The current coexistence solver remains the independent
    authority for endpoint location.

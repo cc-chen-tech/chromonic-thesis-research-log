@@ -137,3 +137,37 @@ def test_constrained_solver_recovers_independent_nematic_root():
         expected_free_energy.free_energy_density,
         rel=1e-9,
     )
+    assert constrained.reduced_free_energy.legendre_correction == pytest.approx(
+        0.0,
+        abs=2e-9,
+    )
+    assert constrained.reduced_free_energy.free_energy_density == pytest.approx(
+        expected_free_energy.free_energy_density,
+        rel=1e-9,
+    )
+
+
+def test_off_shell_profile_restores_nonzero_legendre_correction():
+    basis = even_legendre_wlc_basis(12, 96)
+    constrained = solve_chapter5_wlc_constrained_amplitude(
+        basis=basis,
+        lengths=np.arange(1, 4, dtype=float),
+        molecular_density=4.3,
+        amplitude=-1.3,
+        initial_stable_field_coefficients=np.zeros(5),
+        initial_lambda_effective=2.3,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        persistence_length=10.0,
+        tolerance=1e-10,
+        max_iterations=60,
+    )
+
+    assert constrained.converged
+    assert abs(constrained.p2_residual) > 1e-2
+    assert abs(constrained.reduced_free_energy.legendre_correction) > 1e-2
+    assert constrained.reduced_free_energy.free_energy_density != pytest.approx(
+        constrained.free_energy.free_energy_density,
+        abs=1e-2,
+    )

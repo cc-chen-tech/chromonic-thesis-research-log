@@ -16,12 +16,24 @@ from chromonic.chapter5_wlc import (
 
 
 @dataclass(frozen=True)
+class Chapter5WLCReducedFreeEnergyState:
+    """Off-shell variational ledger before imposing the P2 field equation."""
+
+    on_shell_free_energy_density: float
+    anisotropic_excluded_free_energy_density: float
+    field_density_coupling: float
+    legendre_correction: float
+    free_energy_density: float
+
+
+@dataclass(frozen=True)
 class Chapter5WLCConstrainedState:
     """Stable-mode saddle at one prescribed leading-field amplitude."""
 
     amplitude: float
     phase: Chapter5WLCPhaseResidual
     free_energy: Chapter5WLCFreeEnergyState
+    reduced_free_energy: Chapter5WLCReducedFreeEnergyState
     stable_residual_norm: float
     p2_residual: float
     residual_norm_history: tuple[float, ...]
@@ -168,10 +180,35 @@ def solve_chapter5_wlc_constrained_amplitude(
         stacking_energy=stacking_energy,
         excluded_volume_scale=excluded_volume_scale,
     )
+    state = current.phase.state
+    anisotropic_excluded = float(
+        excluded_volume_scale
+        * state.molecular_density**2
+        * np.dot(
+            basis.onsager_eigenvalues[1:],
+            state.total_segment_odf_coefficients[1:] ** 2,
+        )
+    )
+    field_coupling = float(
+        state.molecular_density
+        * np.dot(
+            state.field_coefficients,
+            state.total_segment_odf_coefficients[1:],
+        )
+    )
+    correction = float(2.0 * anisotropic_excluded - field_coupling)
+    reduced_free_energy = Chapter5WLCReducedFreeEnergyState(
+        on_shell_free_energy_density=ledger.free_energy_density,
+        anisotropic_excluded_free_energy_density=anisotropic_excluded,
+        field_density_coupling=field_coupling,
+        legendre_correction=correction,
+        free_energy_density=float(ledger.free_energy_density + correction),
+    )
     return Chapter5WLCConstrainedState(
         amplitude=float(amplitude),
         phase=current.phase,
         free_energy=ledger,
+        reduced_free_energy=reduced_free_energy,
         stable_residual_norm=current.max_abs_residual,
         p2_residual=float(current.phase.field_residuals[0]),
         residual_norm_history=tuple(residual_history),

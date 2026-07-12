@@ -4,7 +4,7 @@
 
 **Goal:** Build and verify an exact finite-cutoff, one-dimensional WLC free-energy profile by constraining the `P2` field and eliminating stable angular modes plus the annealed mass multiplier.
 
-**Architecture:** A focused module wraps the existing WLC phase residual and free-energy ledger.  A damped Newton solve closes `P4,P6,...` and mass at fixed `P2`; continuation then traces the constrained manifold, while scalar bisection recovers complete stationary phases from the remaining `P2` residual.
+**Architecture:** A focused module wraps the existing WLC phase residual and restores the off-shell field-density Legendre term omitted by its on-shell free-energy ledger.  A damped Newton solve closes `P4,P6,...` and mass at fixed `P2`; continuation then traces the constrained manifold, while scalar bisection recovers complete stationary phases from the remaining `P2` residual.
 
 **Tech Stack:** Python 3, NumPy, pytest, existing Chapter 5 WLC residual, free-energy, phase, and coexistence APIs.
 
@@ -26,7 +26,7 @@
 
 **Interfaces:**
 - Consumes: `evaluate_chapter5_wlc_phase_residual(...)` and `evaluate_chapter5_wlc_free_energy(...)`.
-- Produces: `Chapter5WLCConstrainedState` and `solve_chapter5_wlc_constrained_amplitude(...)`.
+- Produces: `Chapter5WLCReducedFreeEnergyState`, `Chapter5WLCConstrainedState`, and `solve_chapter5_wlc_constrained_amplitude(...)`.
 
 - [ ] **Step 1: Write failing validation and isotropic-closure tests**
 
@@ -74,8 +74,17 @@ reduced_residual = np.concatenate(
 ```
 
 and solve only `stable_fields` plus `lambda_effective`.  On convergence,
-evaluate the existing free-energy ledger and expose `full.field_residuals[0]`
-as `p2_residual`.
+evaluate the existing free-energy ledger and restore
+
+```python
+anisotropic_excluded = excluded_volume_scale * rho**2 * np.dot(
+    basis.onsager_eigenvalues[1:], total_modes[1:] ** 2
+)
+field_coupling = rho * np.dot(field, total_modes[1:])
+Phi = on_shell_free_energy + 2 * anisotropic_excluded - field_coupling
+```
+
+Then expose `full.field_residuals[0]` as `p2_residual`.
 
 - [ ] **Step 4: Add independent nematic-root reproduction test**
 
