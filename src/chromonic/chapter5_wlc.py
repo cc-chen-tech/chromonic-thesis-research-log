@@ -109,6 +109,7 @@ class Chapter5WLCFreeEnergyState:
     ideal_stacking_free_energy_density: float
     single_chain_free_energy_density: float
     excluded_free_energy_density: float
+    maier_saupe_free_energy_density: float
     free_energy_density: float
     aggregate_chemical_potentials: np.ndarray
     osmotic_pressure: float
@@ -363,6 +364,7 @@ def evaluate_chapter5_wlc_phase_residual(
     stacking_energy: float,
     excluded_volume_scale: float,
     persistence_length: float,
+    maier_saupe_strength: float = 0.0,
 ) -> Chapter5WLCPhaseResidual:
     """Evaluate the finite modal ``(W_bar, lambda_eff)`` equations."""
 
@@ -381,6 +383,11 @@ def evaluate_chapter5_wlc_phase_residual(
         or excluded_volume_scale < 0.0
     ):
         raise ValueError("excluded_volume_scale must be finite and nonnegative")
+    if (
+        not np.isfinite(maier_saupe_strength)
+        or maier_saupe_strength < 0.0
+    ):
+        raise ValueError("maier_saupe_strength must be finite and nonnegative")
     propagator = evaluate_chapter5_wlc_propagator(
         basis=basis,
         lengths=lengths,
@@ -421,6 +428,13 @@ def evaluate_chapter5_wlc_phase_residual(
         * basis.onsager_eigenvalues[1:]
         * total_modes[1:]
     )
+    if len(field_residuals) > 0:
+        field_residuals[0] += (
+            maier_saupe_strength
+            * molecular_density
+            * total_modes[1]
+            / 5.0
+        )
     relative_mass = (
         actual_molecular_density - molecular_density
     ) / molecular_density
@@ -528,6 +542,7 @@ def solve_chapter5_wlc_phase(
     tolerance: float = 1e-9,
     max_iterations: int = 50,
     finite_difference_step: float = 1e-5,
+    maier_saupe_strength: float = 0.0,
 ) -> Chapter5WLCPhaseRoot:
     """Solve the finite WLC field and annealed mass constraint together."""
 
@@ -558,6 +573,7 @@ def solve_chapter5_wlc_phase(
             stacking_energy=stacking_energy,
             excluded_volume_scale=excluded_volume_scale,
             persistence_length=persistence_length,
+            maier_saupe_strength=maier_saupe_strength,
         )
 
     _, result, residual_history, step_history = _solve_wlc_damped_newton(
@@ -615,6 +631,7 @@ def evaluate_chapter5_wlc_free_energy(
     beta: float,
     stacking_energy: float,
     excluded_volume_scale: float,
+    maier_saupe_strength: float = 0.0,
 ) -> Chapter5WLCFreeEnergyState:
     """Evaluate one WLC saddle free energy and its thermodynamic derivatives."""
 
@@ -627,6 +644,11 @@ def evaluate_chapter5_wlc_free_energy(
         or excluded_volume_scale < 0.0
     ):
         raise ValueError("excluded_volume_scale must be finite and nonnegative")
+    if (
+        not np.isfinite(maier_saupe_strength)
+        or maier_saupe_strength < 0.0
+    ):
+        raise ValueError("maier_saupe_strength must be finite and nonnegative")
     densities = state.aggregate_densities
     lengths = state.propagator.lengths
     physical_log_partitions = (
@@ -648,7 +670,13 @@ def evaluate_chapter5_wlc_free_energy(
             state.total_segment_odf_coefficients**2,
         )
     )
-    free_energy = ideal_stacking + single_chain - excluded
+    meanfield = float(
+        -0.5
+        * maier_saupe_strength
+        * state.molecular_density**2
+        * state.total_order_parameter**2
+    )
+    free_energy = ideal_stacking + single_chain - excluded - meanfield
     chemical_potentials = (
         np.log(densities)
         + beta * stacking_energy
@@ -660,9 +688,12 @@ def evaluate_chapter5_wlc_free_energy(
         ideal_stacking_free_energy_density=ideal_stacking,
         single_chain_free_energy_density=single_chain,
         excluded_free_energy_density=excluded,
+        maier_saupe_free_energy_density=meanfield,
         free_energy_density=free_energy,
         aggregate_chemical_potentials=chemical_potentials,
-        osmotic_pressure=float(state.aggregate_density + excluded),
+        osmotic_pressure=float(
+            state.aggregate_density + excluded + meanfield
+        ),
     )
 
 
@@ -673,6 +704,7 @@ def _evaluate_chapter5_wlc_composition_residual(
     field_coefficients: np.ndarray,
     persistence_length: float,
     excluded_volume_scale: float,
+    maier_saupe_strength: float = 0.0,
 ) -> Chapter5WLCCompositionResidual:
     lengths = np.asarray(lengths, dtype=float)
     densities = np.asarray(aggregate_densities, dtype=float)
@@ -686,6 +718,11 @@ def _evaluate_chapter5_wlc_composition_residual(
         or excluded_volume_scale < 0.0
     ):
         raise ValueError("excluded_volume_scale must be finite and nonnegative")
+    if (
+        not np.isfinite(maier_saupe_strength)
+        or maier_saupe_strength < 0.0
+    ):
+        raise ValueError("maier_saupe_strength must be finite and nonnegative")
     propagator = evaluate_chapter5_wlc_propagator(
         basis=basis,
         lengths=lengths,
@@ -713,6 +750,13 @@ def _evaluate_chapter5_wlc_composition_residual(
         * basis.onsager_eigenvalues[1:]
         * total_modes[1:]
     )
+    if len(field_residuals) > 0:
+        field_residuals[0] += (
+            maier_saupe_strength
+            * molecular_density
+            * total_modes[1]
+            / 5.0
+        )
     if len(basis.degrees) > 1:
         order_parameters = (
             propagator.segment_odf_coefficients[:, 1] / np.sqrt(5.0)
@@ -756,6 +800,7 @@ def solve_chapter5_wlc_fixed_composition(
     tolerance: float = 1e-9,
     max_iterations: int = 50,
     finite_difference_step: float = 1e-5,
+    maier_saupe_strength: float = 0.0,
 ) -> Chapter5WLCCompositionRoot:
     """Solve the WLC Onsager field for prescribed aggregate densities."""
 
@@ -771,6 +816,7 @@ def solve_chapter5_wlc_fixed_composition(
             field_coefficients=field,
             persistence_length=persistence_length,
             excluded_volume_scale=excluded_volume_scale,
+            maier_saupe_strength=maier_saupe_strength,
         )
 
     _, result, residual_history, step_history = _solve_wlc_damped_newton(

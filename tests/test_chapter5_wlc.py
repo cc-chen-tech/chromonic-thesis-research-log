@@ -423,6 +423,183 @@ def test_wlc_free_energy_recovers_exact_annealed_isotropic_ledger():
     )
 
 
+def test_unified_wlc_isotropic_p2_jacobian_has_onsager_plus_meanfield_gain():
+    basis = even_legendre_wlc_basis(maximum_degree=8, quadrature_points=96)
+    lengths = np.arange(1, 81, dtype=float)
+    density = 2.0
+    excluded = 0.7
+    strength = 0.4
+    persistence = 10.0
+    isotropic = evaluate_chapter5_annealed_isotropic_state(
+        grid=basis.grid,
+        molecular_density=density,
+        length_cutoff=len(lengths),
+        beta=1.0,
+        stacking_energy=0.3,
+        excluded_volume_scale=excluded,
+        azimuth_points=96,
+    )
+    step = 1e-6
+
+    def p2_residual(amplitude):
+        field = np.zeros(4)
+        field[0] = amplitude
+        return evaluate_chapter5_wlc_phase_residual(
+            basis=basis,
+            lengths=lengths,
+            molecular_density=density,
+            field_coefficients=field,
+            lambda_effective=-np.log(isotropic.geometric_ratio),
+            beta=1.0,
+            stacking_energy=0.3,
+            excluded_volume_scale=excluded,
+            persistence_length=persistence,
+            maier_saupe_strength=strength,
+        ).field_residuals[0]
+
+    numerical = (p2_residual(step) - p2_residual(-step)) / (2.0 * step)
+    aggregate_densities = isotropic.functional.aggregate_densities
+    rate = 3.0 / persistence
+    scaled = rate * lengths
+    chain_response = (
+        2.0
+        * lengths
+        * (scaled - 1.0 + np.exp(-scaled))
+        / scaled**2
+    )
+    susceptibility_density = np.dot(
+        lengths * aggregate_densities,
+        chain_response,
+    )
+    expected = 1.0 - (
+        np.pi * excluded / 16.0 + strength / 5.0
+    ) * susceptibility_density
+
+    assert numerical == pytest.approx(expected, abs=2e-8)
+
+
+def test_unified_wlc_stationary_free_energy_and_pressure_share_one_ledger():
+    basis = even_legendre_wlc_basis(maximum_degree=12, quadrature_points=96)
+    root = solve_chapter5_wlc_phase(
+        basis=basis,
+        lengths=np.arange(1, 5, dtype=float),
+        molecular_density=3.0,
+        initial_field_coefficients=np.array(
+            [-1.2, 0.1, -0.02, 0.004, 0.0, 0.0]
+        ),
+        initial_lambda_effective=2.0,
+        beta=1.0,
+        stacking_energy=0.3,
+        excluded_volume_scale=0.7,
+        persistence_length=10.0,
+        tolerance=1e-10,
+        max_iterations=60,
+        maier_saupe_strength=0.4,
+    )
+    ledger = evaluate_chapter5_wlc_free_energy(
+        state=root.result.state,
+        beta=1.0,
+        stacking_energy=0.3,
+        excluded_volume_scale=0.7,
+        maier_saupe_strength=0.4,
+    )
+    state = root.result.state
+    physical_pressure = (
+        state.aggregate_density
+        + ledger.excluded_free_energy_density
+        + ledger.maier_saupe_free_energy_density
+    )
+    legendre_pressure = (
+        np.dot(state.aggregate_densities, ledger.aggregate_chemical_potentials)
+        - ledger.free_energy_density
+    )
+
+    assert root.converged
+    assert root.result.max_abs_residual < 1e-9
+    assert state.total_order_parameter > 0.1
+    assert ledger.maier_saupe_free_energy_density < 0.0
+    assert ledger.osmotic_pressure == pytest.approx(physical_pressure, rel=2e-12)
+    assert ledger.osmotic_pressure == pytest.approx(legendre_pressure, rel=2e-12)
+
+
+def test_unified_wlc_chemical_potential_is_reminimized_density_derivative():
+    basis = even_legendre_wlc_basis(maximum_degree=12, quadrature_points=96)
+    lengths = np.array([1.0])
+    densities = np.array([5.0])
+    strength = 0.4
+    composition = solve_chapter5_wlc_fixed_composition(
+        basis=basis,
+        lengths=lengths,
+        aggregate_densities=densities,
+        initial_field_coefficients=np.array(
+            [-2.0, 0.15, -0.03, 0.006, 0.0, 0.0]
+        ),
+        persistence_length=1e8,
+        excluded_volume_scale=0.7,
+        tolerance=1e-10,
+        max_iterations=100,
+        maier_saupe_strength=strength,
+    )
+    ledger = evaluate_chapter5_wlc_free_energy(
+        composition.result.state,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=0.7,
+        maier_saupe_strength=strength,
+    )
+    step = 2e-5
+    values = []
+    for shifted_densities in (densities - step, densities + step):
+        shifted = solve_chapter5_wlc_fixed_composition(
+            basis=basis,
+            lengths=lengths,
+            aggregate_densities=shifted_densities,
+            initial_field_coefficients=(
+                composition.result.state.field_coefficients
+            ),
+            persistence_length=1e8,
+            excluded_volume_scale=0.7,
+            tolerance=1e-10,
+            max_iterations=100,
+            maier_saupe_strength=strength,
+        )
+        shifted_ledger = evaluate_chapter5_wlc_free_energy(
+            shifted.result.state,
+            beta=1.0,
+            stacking_energy=0.0,
+            excluded_volume_scale=0.7,
+            maier_saupe_strength=strength,
+        )
+        assert shifted.converged
+        values.append(shifted_ledger.free_energy_density)
+    numerical = (values[1] - values[0]) / (2.0 * step)
+
+    assert composition.converged
+    assert composition.result.state.total_order_parameter > 0.7
+    assert numerical == pytest.approx(
+        ledger.aggregate_chemical_potentials[0],
+        rel=6e-7,
+    )
+
+
+@pytest.mark.parametrize("strength", [-0.1, np.nan])
+def test_unified_wlc_public_entries_reject_invalid_meanfield(strength):
+    basis = even_legendre_wlc_basis(maximum_degree=8, quadrature_points=64)
+    with pytest.raises(ValueError, match="maier_saupe_strength"):
+        evaluate_chapter5_wlc_phase_residual(
+            basis=basis,
+            lengths=np.arange(1, 5, dtype=float),
+            molecular_density=1.0,
+            field_coefficients=np.zeros(4),
+            lambda_effective=1.0,
+            beta=1.0,
+            stacking_energy=0.0,
+            excluded_volume_scale=1.0,
+            persistence_length=10.0,
+            maier_saupe_strength=strength,
+        )
+
+
 def test_wlc_phase_approaches_rigid_annealed_order_and_pressure():
     basis = even_legendre_wlc_basis(maximum_degree=20, quadrature_points=160)
     wlc = solve_chapter5_wlc_phase(
