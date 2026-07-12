@@ -31,5 +31,5 @@ energy files.
 
 - [x] Write the research ledger with equations, generated values, and claim
   boundaries.
-- [ ] Run focused, adjacent, and full verification plus ownership audit.
-- [ ] Commit only files owned by this plan.
+- [x] Run focused, adjacent, and full verification plus ownership audit.
+- [x] Commit only files owned by this plan.
