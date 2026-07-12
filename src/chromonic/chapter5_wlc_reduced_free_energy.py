@@ -44,6 +44,15 @@ class Chapter5WLCConstrainedState:
 
 
 @dataclass(frozen=True)
+class Chapter5WLCReducedProfile:
+    """Ordered continuation on the stable-mode constrained manifold."""
+
+    points: tuple[Chapter5WLCConstrainedState, ...]
+    converged: bool
+    status: str
+
+
+@dataclass(frozen=True)
 class _StableResidual:
     phase: Chapter5WLCPhaseResidual
     residual_vector: np.ndarray
@@ -221,3 +230,163 @@ def solve_chapter5_wlc_constrained_amplitude(
             else "wlc_constrained_amplitude_not_converged"
         ),
     )
+
+
+def scan_chapter5_wlc_reduced_profile(
+    basis: Chapter5WLCBasis,
+    lengths: np.ndarray,
+    molecular_density: float,
+    amplitudes: np.ndarray,
+    initial_stable_field_coefficients: np.ndarray,
+    initial_lambda_effective: float,
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+    persistence_length: float,
+    tolerance: float = 1e-9,
+    max_iterations: int = 50,
+    finite_difference_step: float = 1e-5,
+) -> Chapter5WLCReducedProfile:
+    """Continue the exact stable-mode saddle over prescribed P2 amplitudes."""
+
+    amplitudes = np.asarray(amplitudes, dtype=float)
+    if amplitudes.ndim != 1 or len(amplitudes) == 0:
+        raise ValueError("amplitudes must be a nonempty one-dimensional array")
+    if np.any(~np.isfinite(amplitudes)):
+        raise ValueError("amplitudes must be finite")
+    stable = np.asarray(initial_stable_field_coefficients, dtype=float).copy()
+    lambda_effective = float(initial_lambda_effective)
+    points: list[Chapter5WLCConstrainedState] = []
+    for amplitude in amplitudes:
+        point = solve_chapter5_wlc_constrained_amplitude(
+            basis=basis,
+            lengths=lengths,
+            molecular_density=molecular_density,
+            amplitude=float(amplitude),
+            initial_stable_field_coefficients=stable,
+            initial_lambda_effective=lambda_effective,
+            beta=beta,
+            stacking_energy=stacking_energy,
+            excluded_volume_scale=excluded_volume_scale,
+            persistence_length=persistence_length,
+            tolerance=tolerance,
+            max_iterations=max_iterations,
+            finite_difference_step=finite_difference_step,
+        )
+        points.append(point)
+        if not point.converged:
+            return Chapter5WLCReducedProfile(
+                points=tuple(points),
+                converged=False,
+                status="wlc_reduced_profile_interrupted",
+            )
+        stable = point.phase.state.field_coefficients[1:].copy()
+        lambda_effective = point.phase.lambda_effective
+    return Chapter5WLCReducedProfile(
+        points=tuple(points),
+        converged=True,
+        status="wlc_reduced_profile_converged",
+    )
+
+
+def _bisect_profile_stationary_point(
+    left: Chapter5WLCConstrainedState,
+    right: Chapter5WLCConstrainedState,
+    basis: Chapter5WLCBasis,
+    lengths: np.ndarray,
+    molecular_density: float,
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+    persistence_length: float,
+    stable_tolerance: float,
+    p2_tolerance: float,
+    max_iterations: int,
+    finite_difference_step: float,
+) -> Chapter5WLCConstrainedState:
+    for _ in range(max_iterations):
+        midpoint = 0.5 * (left.amplitude + right.amplitude)
+        seed = left if abs(midpoint - left.amplitude) <= abs(
+            midpoint - right.amplitude
+        ) else right
+        candidate = solve_chapter5_wlc_constrained_amplitude(
+            basis=basis,
+            lengths=lengths,
+            molecular_density=molecular_density,
+            amplitude=midpoint,
+            initial_stable_field_coefficients=(
+                seed.phase.state.field_coefficients[1:]
+            ),
+            initial_lambda_effective=seed.phase.lambda_effective,
+            beta=beta,
+            stacking_energy=stacking_energy,
+            excluded_volume_scale=excluded_volume_scale,
+            persistence_length=persistence_length,
+            tolerance=stable_tolerance,
+            max_iterations=max_iterations,
+            finite_difference_step=finite_difference_step,
+        )
+        if not candidate.converged:
+            raise ValueError("stationary-point constrained solve did not converge")
+        if abs(candidate.p2_residual) < p2_tolerance:
+            return candidate
+        if left.p2_residual * candidate.p2_residual <= 0.0:
+            right = candidate
+        else:
+            left = candidate
+    raise ValueError("stationary-point bisection did not converge")
+
+
+def find_chapter5_wlc_profile_stationary_points(
+    profile: Chapter5WLCReducedProfile,
+    basis: Chapter5WLCBasis,
+    lengths: np.ndarray,
+    molecular_density: float,
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+    persistence_length: float,
+    stable_tolerance: float = 1e-9,
+    p2_tolerance: float = 1e-9,
+    max_iterations: int = 60,
+    finite_difference_step: float = 1e-5,
+) -> tuple[Chapter5WLCConstrainedState, ...]:
+    """Recover complete WLC phase roots bracketed by a reduced profile."""
+
+    if not np.isfinite(p2_tolerance) or p2_tolerance <= 0.0:
+        raise ValueError("p2_tolerance must be finite and positive")
+    if not profile.converged:
+        raise ValueError("a converged reduced profile is required")
+    roots: list[Chapter5WLCConstrainedState] = []
+
+    def append_unique(point: Chapter5WLCConstrainedState) -> None:
+        if not roots or abs(point.amplitude - roots[-1].amplitude) > 1e-8:
+            roots.append(point)
+
+    for point in profile.points:
+        if abs(point.p2_residual) < p2_tolerance:
+            append_unique(point)
+    for left, right in zip(profile.points[:-1], profile.points[1:]):
+        if (
+            abs(left.p2_residual) < p2_tolerance
+            or abs(right.p2_residual) < p2_tolerance
+            or left.p2_residual * right.p2_residual >= 0.0
+        ):
+            continue
+        root = _bisect_profile_stationary_point(
+            left=left,
+            right=right,
+            basis=basis,
+            lengths=lengths,
+            molecular_density=molecular_density,
+            beta=beta,
+            stacking_energy=stacking_energy,
+            excluded_volume_scale=excluded_volume_scale,
+            persistence_length=persistence_length,
+            stable_tolerance=stable_tolerance,
+            p2_tolerance=p2_tolerance,
+            max_iterations=max_iterations,
+            finite_difference_step=finite_difference_step,
+        )
+        append_unique(root)
+    return tuple(sorted(roots, key=lambda point: -point.amplitude))

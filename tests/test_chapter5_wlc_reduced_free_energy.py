@@ -10,6 +10,8 @@ from chromonic.chapter5_wlc import (
     solve_chapter5_wlc_phase,
 )
 from chromonic.chapter5_wlc_reduced_free_energy import (
+    find_chapter5_wlc_profile_stationary_points,
+    scan_chapter5_wlc_reduced_profile,
     solve_chapter5_wlc_constrained_amplitude,
 )
 
@@ -171,3 +173,77 @@ def test_off_shell_profile_restores_nonzero_legendre_correction():
         constrained.free_energy.free_energy_density,
         abs=1e-2,
     )
+
+
+def test_profile_continuation_recovers_isotropic_and_nematic_stationary_points():
+    basis = even_legendre_wlc_basis(12, 96)
+    lengths = np.arange(1, 4, dtype=float)
+    amplitudes = np.linspace(0.0, -2.0, 21)
+    profile = scan_chapter5_wlc_reduced_profile(
+        basis=basis,
+        lengths=lengths,
+        molecular_density=4.3,
+        amplitudes=amplitudes,
+        initial_stable_field_coefficients=np.zeros(5),
+        initial_lambda_effective=2.3,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        persistence_length=10.0,
+        tolerance=1e-10,
+        max_iterations=60,
+    )
+    roots = find_chapter5_wlc_profile_stationary_points(
+        profile=profile,
+        basis=basis,
+        lengths=lengths,
+        molecular_density=4.3,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        persistence_length=10.0,
+        stable_tolerance=1e-10,
+        p2_tolerance=1e-9,
+        max_iterations=60,
+    )
+
+    assert profile.converged
+    assert np.allclose(
+        [point.amplitude for point in profile.points],
+        amplitudes,
+    )
+    assert len(roots) == 2
+    assert roots[0].amplitude == pytest.approx(0.0, abs=1e-12)
+    assert roots[1].amplitude == pytest.approx(-1.54236342, abs=2e-7)
+    assert roots[1].phase.state.total_order_parameter > 0.8
+    assert roots[1].phase.max_abs_residual < 1e-8
+
+
+def test_reduced_free_energy_is_stationary_at_nematic_residual_root():
+    basis = even_legendre_wlc_basis(12, 96)
+    lengths = np.arange(1, 4, dtype=float)
+    amplitude = -1.54236342
+    step = 1e-4
+    values = []
+    for candidate_amplitude in (amplitude - step, amplitude + step):
+        candidate = solve_chapter5_wlc_constrained_amplitude(
+            basis=basis,
+            lengths=lengths,
+            molecular_density=4.3,
+            amplitude=candidate_amplitude,
+            initial_stable_field_coefficients=np.array(
+                [-0.1685, -0.0342, -0.00794, -0.00189, -0.00044]
+            ),
+            initial_lambda_effective=2.2843,
+            beta=1.0,
+            stacking_energy=0.0,
+            excluded_volume_scale=1.0,
+            persistence_length=10.0,
+            tolerance=1e-11,
+            max_iterations=60,
+        )
+        assert candidate.converged
+        values.append(candidate.reduced_free_energy.free_energy_density)
+    derivative = (values[1] - values[0]) / (2.0 * step)
+
+    assert abs(derivative) < 2e-5
