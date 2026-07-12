@@ -28,7 +28,7 @@
 - Consumes: `evaluate_chapter5_wlc_phase_residual(...)` and `evaluate_chapter5_wlc_free_energy(...)`.
 - Produces: `Chapter5WLCReducedFreeEnergyState`, `Chapter5WLCConstrainedState`, and `solve_chapter5_wlc_constrained_amplitude(...)`.
 
-- [ ] **Step 1: Write failing validation and isotropic-closure tests**
+- [x] **Step 1: Write failing validation and isotropic-closure tests**
 
 ```python
 def test_constrained_solver_requires_p2_basis():
@@ -55,13 +55,13 @@ def test_zero_amplitude_reproduces_isotropic_state():
     assert abs(result.p2_residual) < 1e-9
 ```
 
-- [ ] **Step 2: Run tests and verify import failure**
+- [x] **Step 2: Run tests and verify import failure**
 
 Run: `PYTHONPATH=src:. pytest tests/test_chapter5_wlc_reduced_free_energy.py -q`
 
 Expected: collection fails because the new module does not exist.
 
-- [ ] **Step 3: Implement constrained state evaluation and damped Newton**
+- [x] **Step 3: Implement constrained state evaluation and damped Newton**
 
 The implementation must assemble
 
@@ -86,14 +86,14 @@ Phi = on_shell_free_energy + 2 * anisotropic_excluded - field_coupling
 
 Then expose `full.field_residuals[0]` as `p2_residual`.
 
-- [ ] **Step 4: Add independent nematic-root reproduction test**
+- [x] **Step 4: Add independent nematic-root reproduction test**
 
 Solve a complete ordered phase with `solve_chapter5_wlc_phase(...)`, constrain
 its `P2` amplitude, perturb the stable-mode seed, and require agreement in all
 field coefficients, multiplier, mean length, order parameter, and free energy
 to relative tolerance `1e-7`.
 
-- [ ] **Step 5: Run focused and adjacent tests**
+- [x] **Step 5: Run focused and adjacent tests**
 
 Run:
 
@@ -106,7 +106,7 @@ PYTHONPATH=src:. pytest \
 
 Expected: all tests pass.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add src/chromonic/chapter5_wlc_reduced_free_energy.py \
@@ -126,7 +126,7 @@ git commit -m "feat: eliminate stable WLC modes at fixed amplitude"
 - Consumes: `solve_chapter5_wlc_constrained_amplitude(...)`.
 - Produces: `Chapter5WLCReducedProfile`, `scan_chapter5_wlc_reduced_profile(...)`, and `find_chapter5_wlc_profile_stationary_points(...)`.
 
-- [ ] **Step 1: Write failing continuation tests**
+- [x] **Step 1: Write failing continuation tests**
 
 ```python
 def test_profile_preserves_requested_amplitude_order():
@@ -143,20 +143,20 @@ def test_stationary_root_recovers_full_nematic_phase():
     assert ordered[0].phase.max_abs_residual < 1e-8
 ```
 
-- [ ] **Step 2: Implement branch-preserving continuation**
+- [x] **Step 2: Implement branch-preserving continuation**
 
 Use each converged point's stable fields and `lambda_effective` as the next
 seed.  Return the points reached before the first failure, together with an
 explicit `converged` flag and status.
 
-- [ ] **Step 3: Implement bracketed scalar root recovery**
+- [x] **Step 3: Implement bracketed scalar root recovery**
 
 For every adjacent converged pair with opposite signs of `p2_residual`, bisect
 the amplitude.  At each midpoint, initialize from the nearer endpoint and
 re-solve the stable manifold.  Accept only roots whose complete WLC residual
 is below tolerance; deduplicate the isotropic endpoint and adjacent brackets.
 
-- [ ] **Step 4: Verify free-energy stationarity numerically**
+- [x] **Step 4: Verify free-energy stationarity numerically**
 
 At every interior recovered root, compute centered differences from nearby
 constrained points and require
@@ -168,7 +168,7 @@ abs((Phi(a+h) - Phi(a-h)) / (2*h)) < 2e-5
 while separately requiring `abs(R_2)<1e-8`.  Do not compare the derivative's
 magnitude directly with `R_2`.
 
-- [ ] **Step 5: Run focused and adjacent tests, then commit**
+- [x] **Step 5: Run focused and adjacent tests, then commit**
 
 ```bash
 PYTHONPATH=src:. pytest \
@@ -194,7 +194,7 @@ git commit -m "feat: trace finite-amplitude WLC free-energy profiles"
 - Consumes: reduced-profile APIs and `solve_chapter5_wlc_coexistence(...)`.
 - Produces: a deterministic reproduction table and bounded physical claim.
 
-- [ ] **Step 1: Add a deterministic reproduction script**
+- [x] **Step 1: Add a deterministic reproduction script**
 
 For a moderate finite basis and length cutoff, solve the established I-N
 coexistence state.  Re-solve the reduced isotropic point at `rho_I` and the
@@ -210,13 +210,13 @@ physical multiplier difference
 pressure difference
 ```
 
-- [ ] **Step 2: Record the mathematical reduction and numerical evidence**
+- [x] **Step 2: Record the mathematical reduction and numerical evidence**
 
 The research log must state that stable-mode elimination is exact only within
 the selected finite cutoffs, explain the stationarity check, and preserve the
 modal-cutoff convergence blocker.
 
-- [ ] **Step 3: Run the checker and focused regression**
+- [x] **Step 3: Run the checker and focused regression**
 
 ```bash
 PYTHONPATH=src:. python scripts/check_chapter5_wlc_reduced_free_energy.py
@@ -229,7 +229,7 @@ PYTHONPATH=src:. pytest \
 
 Expected: checker ends with `check=passed`; all selected tests pass.
 
-- [ ] **Step 4: Commit reproduction evidence**
+- [x] **Step 4: Commit reproduction evidence**
 
 ```bash
 git add scripts/check_chapter5_wlc_reduced_free_energy.py \
@@ -237,7 +237,7 @@ git add scripts/check_chapter5_wlc_reduced_free_energy.py \
 git commit -m "research: validate finite-amplitude WLC reduction"
 ```
 
-- [ ] **Step 5: Run full regression and ownership audit**
+- [x] **Step 5: Run full regression and ownership audit**
 
 Run:
 
@@ -251,7 +251,7 @@ git diff main...HEAD -- \
 Any unrelated existing failure must be reported separately and must not be
 fixed by this plan.
 
-- [ ] **Step 6: Mark plan evidence complete and commit**
+- [x] **Step 6: Mark plan evidence complete and commit**
 
 Update this plan with exact command results and commit only this file.
 
@@ -261,3 +261,19 @@ The allowed conclusion is that the finite-cutoff annealed WLC theory admits a
 non-polynomial one-dimensional constrained free-energy representation whose
 stationary points reproduce the full phase and coexistence solutions.  This
 does not establish infinite-length or infinite-modal convergence.
+
+## Execution Evidence
+
+Completed on 2026-07-13:
+
+```text
+reduced-profile reproduction script: check=passed
+focused reduced-profile, WLC, and subcritical regression: passed
+full repository suite: 497 passed, 1 failed in 1104.05s
+```
+
+The sole full-suite failure is the pre-existing
+`tests/test_chapter5_residual.py:4989` missing-attribute assertion for
+`restart_adjacent_interval_parent_homotopy_constrained_predictor_history`.
+The production and test files involved have no `main...HEAD` difference owned
+by this finite-amplitude work.
