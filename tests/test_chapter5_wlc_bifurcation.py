@@ -8,6 +8,9 @@ from chromonic.chapter5_wlc import (
 )
 from chromonic.chapter5_wlc_bifurcation import (
     chapter5_wlc_infinite_susceptibility,
+    chapter5_wlc_high_stiffness_spinodal,
+    chapter5_wlc_long_chain_spinodal_limit,
+    chapter5_wlc_rigid_spinodal,
     evaluate_chapter5_wlc_bifurcation,
     solve_chapter5_wlc_finite_spinodal,
     solve_chapter5_wlc_infinite_spinodal,
@@ -227,3 +230,63 @@ def test_finite_spinodal_converges_to_infinite_support(persistence_length):
     )
     assert infinite.p2_gain == pytest.approx(1.0, abs=2e-12)
     assert abs(infinite.spinodal_residual) < 2e-12
+
+
+def test_rigid_spinodal_satisfies_closed_moment_equation():
+    rigid = chapter5_wlc_rigid_spinodal(
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+    )
+    lhs = (
+        np.pi
+        * rigid.molecular_density
+        * np.sqrt(1.0 + 4.0 * rigid.molecular_density)
+        / 16.0
+    )
+
+    assert lhs == pytest.approx(1.0, abs=2e-12)
+    assert rigid.effective_susceptibility == pytest.approx(
+        2.0 * rigid.mean_length - 1.0
+    )
+
+
+def test_high_stiffness_formula_has_second_order_remainder():
+    errors = []
+    for persistence_length in (2000.0, 4000.0):
+        exact = solve_chapter5_wlc_infinite_spinodal(
+            beta=1.0,
+            stacking_energy=0.0,
+            excluded_volume_scale=1.0,
+            persistence_length=persistence_length,
+        )
+        asymptotic_density = chapter5_wlc_high_stiffness_spinodal(
+            beta=1.0,
+            stacking_energy=0.0,
+            excluded_volume_scale=1.0,
+            persistence_length=persistence_length,
+        )
+        errors.append(abs(exact.molecular_density - asymptotic_density))
+
+    assert errors[0] / errors[1] == pytest.approx(4.0, rel=0.08)
+
+
+def test_long_chain_flexible_limit_saturates_tangent_response():
+    persistence_length = 7.0
+    susceptibility = chapter5_wlc_infinite_susceptibility(
+        geometric_ratio=1.0 - 1e-10,
+        angular_degree=2,
+        persistence_length=persistence_length,
+    )
+    limiting_density = chapter5_wlc_long_chain_spinodal_limit(
+        excluded_volume_scale=1.0,
+        persistence_length=persistence_length,
+    )
+
+    assert susceptibility == pytest.approx(
+        2.0 * persistence_length / 3.0,
+        rel=2e-8,
+    )
+    assert limiting_density == pytest.approx(
+        24.0 / (np.pi * persistence_length)
+    )

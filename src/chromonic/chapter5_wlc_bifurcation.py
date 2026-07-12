@@ -386,3 +386,91 @@ def solve_chapter5_wlc_finite_spinodal(
         persistence_length=persistence,
         length_cutoff=int(length_cutoff),
     )
+
+
+def chapter5_wlc_rigid_spinodal(
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+) -> Chapter5WLCSpinodal:
+    """Solve the exact infinite-support rigid-aggregate P2 condition."""
+
+    beta = float(beta)
+    stacking_energy = float(stacking_energy)
+    excluded = float(excluded_volume_scale)
+    if not np.isfinite(beta) or beta <= 0.0:
+        raise ValueError("beta must be finite and positive")
+    if not np.isfinite(stacking_energy):
+        raise ValueError("stacking_energy must be finite")
+    if not np.isfinite(excluded) or excluded <= 0.0:
+        raise ValueError("excluded_volume_scale must be finite and positive")
+    prefactor = float(np.exp(-beta * stacking_energy))
+
+    def residual(density: float) -> float:
+        rigid_susceptibility = np.sqrt(1.0 + 4.0 * density / prefactor)
+        return (
+            excluded * np.pi * density * rigid_susceptibility / 16.0 - 1.0
+        )
+
+    lower = 0.0
+    upper = 1.0
+    while residual(upper) < 0.0:
+        upper *= 2.0
+    for _ in range(160):
+        midpoint = 0.5 * (lower + upper)
+        if residual(midpoint) > 0.0:
+            upper = midpoint
+        else:
+            lower = midpoint
+    density = 0.5 * (lower + upper)
+    mean_length = 0.5 * (
+        1.0 + np.sqrt(1.0 + 4.0 * density / prefactor)
+    )
+    ratio = 1.0 - 1.0 / mean_length
+    susceptibility = 2.0 * mean_length - 1.0
+    spinodal_residual = residual(density)
+    return Chapter5WLCSpinodal(
+        molecular_density=float(density),
+        geometric_ratio=float(ratio),
+        mean_length=float(mean_length),
+        effective_susceptibility=float(susceptibility),
+        p2_gain=float(1.0 + spinodal_residual),
+        spinodal_residual=float(spinodal_residual),
+        persistence_length=float(np.inf),
+        length_cutoff=None,
+    )
+
+
+def chapter5_wlc_high_stiffness_spinodal(
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+    persistence_length: float,
+) -> float:
+    """Return the P2 spinodal through first order in inverse persistence."""
+
+    persistence = float(persistence_length)
+    if not np.isfinite(persistence) or persistence <= 0.0:
+        raise ValueError("persistence_length must be finite and positive")
+    rigid = chapter5_wlc_rigid_spinodal(
+        beta=beta,
+        stacking_energy=stacking_energy,
+        excluded_volume_scale=excluded_volume_scale,
+    )
+    correction = (2.0 * rigid.mean_length - 1.0) / persistence
+    return float(rigid.molecular_density * (1.0 + correction))
+
+
+def chapter5_wlc_long_chain_spinodal_limit(
+    excluded_volume_scale: float,
+    persistence_length: float,
+) -> float:
+    """Return the long-geometric-chain flexible P2 spinodal limit."""
+
+    excluded = float(excluded_volume_scale)
+    persistence = float(persistence_length)
+    if not np.isfinite(excluded) or excluded <= 0.0:
+        raise ValueError("excluded_volume_scale must be finite and positive")
+    if not np.isfinite(persistence) or persistence <= 0.0:
+        raise ValueError("persistence_length must be finite and positive")
+    return float(24.0 / (np.pi * excluded * persistence))
