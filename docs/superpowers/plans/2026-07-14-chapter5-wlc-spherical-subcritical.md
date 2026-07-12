@@ -28,11 +28,11 @@
 **Interfaces:**
 - Produces: `Chapter5WLCTensorInvariants`, `chapter5_wlc_l2_tensor_invariants(A)`, and `chapter5_wlc_uniaxial_field_tensor(w_2, director)`.
 
-- [ ] Write tests for generic rotated symmetric traceless matrices, the uniaxial mapping, the `(a,0,-a)` biaxial tensor, and invalid matrix shape/symmetry/trace.
-- [ ] Verify RED because the module is absent.
-- [ ] Implement validation, `Tr(A^2)`, `Tr(A^3)`, sphere moments, biaxiality `1-6Tr(A^3)^2/Tr(A^2)^3`, and inequality margin.
-- [ ] Implement director normalization and equation (3).
-- [ ] Verify all tensor tests pass.
+- [x] Write tests for generic rotated symmetric traceless matrices, the uniaxial mapping, the `(a,0,-a)` biaxial tensor, and invalid matrix shape/symmetry/trace.
+- [x] Verify RED because the module is absent.
+- [x] Implement validation, `Tr(A^2)`, `Tr(A^3)`, sphere moments, biaxiality `1-6Tr(A^3)^2/Tr(A^2)^3`, and inequality margin.
+- [x] Implement director normalization and equation (3).
+- [x] Verify all tensor tests pass.
 
 ### Task 2: Unified cubic state and selection
 
@@ -44,11 +44,11 @@
 - Consumes: `chapter5_wlc_unified_effective_excluded_volume_scale(...)` and `evaluate_chapter5_wlc_subcritical_spinodal(...)`.
 - Produces: `Chapter5WLCSphericalSubcriticalState` and `evaluate_chapter5_wlc_spherical_subcritical_spinodal(...)`.
 
-- [ ] Add tests that `U=0` reproduces the scalar state, mixed and pure-MS cases have `B>0`, and the direct formula equals the effective-scale source coefficient.
-- [ ] Add a test that the tensor cubic potential along the uniaxial constructor equals `B w_2^3/3` for both field signs.
-- [ ] Verify RED for the missing state API.
-- [ ] Implement separated Onsager/MS gain fractions, direct `B`, tensor potential coefficient `4B/(45sqrt(5))`, and `selected_symmetry="prolate_uniaxial"`.
-- [ ] Verify all spherical-subcritical tests pass.
+- [x] Add tests that `U=0` reproduces the scalar state, mixed and pure-MS cases have `B>0`, and the direct formula equals the effective-scale source coefficient.
+- [x] Add a test that the tensor cubic potential along the uniaxial constructor equals `B w_2^3/3` for both field signs.
+- [x] Verify RED for the missing state API.
+- [x] Implement separated Onsager/MS gain fractions, direct `B`, tensor potential coefficient `4B/(45sqrt(5))`, and `selected_symmetry="prolate_uniaxial"`.
+- [x] Verify all spherical-subcritical tests pass.
 
 ### Task 3: Independent sphere quadrature and research evidence
 
@@ -62,11 +62,11 @@
 - Consumes: the tensor invariant and unified cubic APIs.
 - Produces: a reproducible coefficient/selection table and bounded theory record.
 
-- [ ] Add a direct Gauss-Legendre by azimuth sphere-quadrature test for equations (1) and (2) on a rotated generic tensor.
-- [ ] Add deterministic random-tensor tests of `6Tr(A^3)^2 <= Tr(A^2)^3`.
-- [ ] Create a script printing `U=(0,0.1,0.4,1.0)` states over `l_p=(3,10,100)`, gain fractions, `B`, and prolate/biaxial/oblate cubic potentials at fixed norm; fail unless every `B>0` and prolate is lowest.
-- [ ] Write the research log with derivation, values, and the boundary between local cubic selection and global binodal stability.
-- [ ] Run:
+- [x] Add a direct Gauss-Legendre by azimuth sphere-quadrature test for equations (1) and (2) on a rotated generic tensor.
+- [x] Add deterministic random-tensor tests of `6Tr(A^3)^2 <= Tr(A^2)^3`.
+- [x] Create a script printing `U=(0,0.1,0.4,1.0)` states over `l_p=(3,10,100)`, gain fractions, `B`, and prolate/biaxial/oblate cubic potentials at fixed norm; fail unless every `B>0` and prolate is lowest.
+- [x] Write the research log with derivation, values, and the boundary between local cubic selection and global binodal stability.
+- [x] Run:
 
 ```bash
 pytest -q tests/test_chapter5_wlc_subcritical.py \
@@ -81,4 +81,4 @@ git diff --check -- \
   research_log/2026-07-14-chapter5-wlc-spherical-subcritical.md
 ```
 
-- [ ] Run the full suite with `PYTHONPATH=src:. pytest -q`, independently review the owned files, stage only those files, and commit.
+- [x] Run the full suite with `PYTHONPATH=src:. pytest -q`, independently review the owned files, stage only those files, and commit.
