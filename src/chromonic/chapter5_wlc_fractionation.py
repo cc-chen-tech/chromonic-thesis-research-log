@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from chromonic.chapter5_wlc_bifurcation import (
+    chapter5_wlc_infinite_susceptibility,
     wlc_single_chain_susceptibility,
 )
 
@@ -30,6 +31,19 @@ class Chapter5WLCFractionationState:
     molecular_mass_shift_residual: float
     last_depleted_length: float | None
     first_enriched_length: float | None
+    mean_length_field_coefficient: float
+    mean_length_order_coefficient: float
+
+
+@dataclass(frozen=True)
+class Chapter5WLCInfiniteFractionationState:
+    """Closed geometric-tail weak-order fractionation coefficients."""
+
+    geometric_ratio: float
+    mean_length: float
+    angular_degree: int
+    persistence_length: float
+    effective_susceptibility: float
     mean_length_field_coefficient: float
     mean_length_order_coefficient: float
 
@@ -127,4 +141,91 @@ def evaluate_chapter5_wlc_finite_fractionation(
         first_enriched_length=first_enriched,
         mean_length_field_coefficient=mean_length_field,
         mean_length_order_coefficient=mean_length_order,
+    )
+
+
+def chapter5_wlc_rigid_fractionation_coefficient(
+    mean_length: float,
+) -> Chapter5WLCInfiniteFractionationState:
+    """Return the exact rigid weak-order coefficients for a geometric tail."""
+
+    mean = float(mean_length)
+    if not np.isfinite(mean) or mean <= 1.0:
+        raise ValueError("mean_length must be finite and greater than one")
+    susceptibility = 2.0 * mean - 1.0
+    field_coefficient = mean**2 * (mean - 1.0) / susceptibility
+    order_coefficient = 5.0 * field_coefficient / susceptibility**2
+    return Chapter5WLCInfiniteFractionationState(
+        geometric_ratio=float(1.0 - 1.0 / mean),
+        mean_length=mean,
+        angular_degree=2,
+        persistence_length=float(np.inf),
+        effective_susceptibility=float(susceptibility),
+        mean_length_field_coefficient=float(field_coefficient),
+        mean_length_order_coefficient=float(order_coefficient),
+    )
+
+
+def evaluate_chapter5_wlc_infinite_fractionation(
+    geometric_ratio: float,
+    angular_degree: int,
+    persistence_length: float,
+) -> Chapter5WLCInfiniteFractionationState:
+    """Evaluate the exact infinite-geometric weak-order coefficients."""
+
+    ratio = float(geometric_ratio)
+    if not np.isfinite(ratio) or not 0.0 < ratio < 1.0:
+        raise ValueError("geometric_ratio must lie strictly between zero and one")
+    if (
+        not isinstance(angular_degree, (int, np.integer))
+        or angular_degree <= 0
+        or angular_degree % 2
+    ):
+        raise ValueError("angular_degree must be a positive even integer")
+    persistence = float(persistence_length)
+    if not np.isfinite(persistence) or persistence <= 0.0:
+        raise ValueError("persistence_length must be finite and positive")
+
+    mean_length = 1.0 / (1.0 - ratio)
+    relaxation_rate = (
+        float(angular_degree * (angular_degree + 1))
+        / (2.0 * persistence)
+    )
+    susceptibility = chapter5_wlc_infinite_susceptibility(
+        geometric_ratio=ratio,
+        angular_degree=int(angular_degree),
+        persistence_length=persistence,
+    )
+    if relaxation_rate / (1.0 - ratio) < 1e-5:
+        rigid = chapter5_wlc_rigid_fractionation_coefficient(mean_length)
+        field_coefficient = rigid.mean_length_field_coefficient
+    else:
+        extended = np.longdouble
+        r = extended(ratio)
+        a = extended(relaxation_rate)
+        decay = np.exp(-a)
+        denominator = extended(1.0) - r * decay
+        first = extended(1.0) - decay * (extended(1.0) - r) / denominator
+        second = (
+            extended(1.0)
+            / (extended(1.0) + r)
+            * (
+                extended(1.0)
+                - decay
+                * (extended(1.0) - r) ** 2
+                / denominator**2
+            )
+        )
+        field_coefficient = float((first - second) / a**2)
+    order_coefficient = float(
+        5.0 * field_coefficient / susceptibility**2
+    )
+    return Chapter5WLCInfiniteFractionationState(
+        geometric_ratio=ratio,
+        mean_length=float(mean_length),
+        angular_degree=int(angular_degree),
+        persistence_length=persistence,
+        effective_susceptibility=float(susceptibility),
+        mean_length_field_coefficient=float(field_coefficient),
+        mean_length_order_coefficient=order_coefficient,
     )
