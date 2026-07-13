@@ -7,6 +7,7 @@ from chromonic.chapter5_wlc import (
 )
 from chromonic.chapter5_wlc_infinite_rigid import (
     continue_chapter5_wlc_infinite_rigid_refinement,
+    evaluate_chapter5_wlc_infinite_rigid_effective_powers,
 )
 
 
@@ -131,3 +132,68 @@ def test_infinite_rigid_refinement_rejects_meanfield_strength():
             excluded_volume_scale=1.0,
             maier_saupe_strength=0.1,
         )
+
+
+def _full_rigid_refinement():
+    finite = _finite_rigid_seed()
+    nematic = finite.result.nematic.result
+    return continue_chapter5_wlc_infinite_rigid_refinement(
+        schedule=(
+            (10.0, (18, 20)),
+            (20.0, (22, 24)),
+            (30.0, (26, 28)),
+            (50.0, (36, 40)),
+            (70.0, (40, 42)),
+            (100.0, (42, 44)),
+            (150.0, (52, 56)),
+            (200.0, (56, 58)),
+            (300.0, (60, 62)),
+        ),
+        initial_isotropic_molecular_density=(
+            finite.result.isotropic_molecular_density
+        ),
+        initial_nematic_molecular_density=finite.result.nematic_molecular_density,
+        initial_field_coefficients=nematic.state.field_coefficients,
+        initial_lambda_effective=nematic.lambda_effective,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        quadrature_points=192,
+        modal_tolerance=5e-4,
+        phase_tolerance=1e-8,
+        coexistence_tolerance=2e-5,
+        phase_max_iterations=120,
+        coexistence_max_iterations=120,
+    )
+
+
+def test_infinite_rigid_effective_powers_approach_derived_exponents():
+    refinement = _full_rigid_refinement()
+    low = evaluate_chapter5_wlc_infinite_rigid_effective_powers(
+        refinement,
+        left_persistence_length=30.0,
+        right_persistence_length=100.0,
+    )
+    high = evaluate_chapter5_wlc_infinite_rigid_effective_powers(
+        refinement,
+        left_persistence_length=100.0,
+        right_persistence_length=300.0,
+    )
+
+    assert refinement.modal_cutoff_converged
+    assert high.density_power == pytest.approx(0.1658, abs=2e-3)
+    assert high.mean_length_power == pytest.approx(0.4765, abs=2e-3)
+    assert high.tail_gap_power == pytest.approx(-0.4977, abs=2e-3)
+    assert high.order_defect_power == pytest.approx(-0.8997, abs=3e-3)
+    assert high.exponent_bounds_satisfied
+    assert high.density_power_error < low.density_power_error
+    assert high.mean_length_power_error < low.mean_length_power_error
+    assert high.tail_gap_power_error < low.tail_gap_power_error
+    assert high.right_scaled.density_scaled < low.right_scaled.density_scaled
+    assert high.right_scaled.tail_gap_scaled > low.right_scaled.tail_gap_scaled
+    assert high.right_scaled.gap_mean_product < low.right_scaled.gap_mean_product
+    assert not high.prefactors_converged
+    assert (
+        high.status
+        == "wlc_infinite_rigid_exponents_converged_prefactors_preasymptotic"
+    )

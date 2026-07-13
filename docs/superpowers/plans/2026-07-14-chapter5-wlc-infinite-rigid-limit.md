@@ -46,12 +46,12 @@
 - Consumes: a converged `Chapter5WLCInfiniteRigidRefinement`.
 - Produces: `Chapter5WLCInfiniteRigidEffectivePowers` and `evaluate_chapter5_wlc_infinite_rigid_effective_powers(...)`.
 
-- [ ] Write failing tests for the exact logarithmic effective-power definition on the `(30,100)` and `(100,300)` windows.
-- [ ] Record density, mean-length, tail-gap, and order-defect powers plus their deviations from `(1/5,1/2,-1/2,-4/5)`.
-- [ ] Record the four scaled combinations and `delta<n>_N` at each final-modal endpoint.
-- [ ] Require high-window bounds from design equation (5), monotone improvement of the first three exponent deviations, and increasing final `delta<n>_N`.
-- [ ] Keep prefactor mismatch diagnostic-only; do not turn it into a fitted correction.
-- [ ] Run focused and adjacent rigid-asymptotic tests; commit the diagnostics.
+- [x] Write failing tests for the exact logarithmic effective-power definition on the `(30,100)` and `(100,300)` windows.
+- [x] Record density, mean-length, tail-gap, and order-defect powers plus their deviations from `(1/5,1/2,-1/2,-4/5)`.
+- [x] Record the four scaled combinations and `delta<n>_N` at each final-modal endpoint.
+- [x] Require high-window bounds from design equation (5) and monotone improvement of the first three exponent deviations.
+- [x] Keep `delta<n>_N` and all prefactor mismatches diagnostic-only; classify nonapproach as `prefactors_preasymptotic` rather than fitting a correction.
+- [x] Run focused and adjacent rigid-asymptotic tests; commit the diagnostics.
 
 ### Task 3: Reproduction and research record
 

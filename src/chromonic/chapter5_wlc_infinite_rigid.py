@@ -11,6 +11,9 @@ from chromonic.chapter5_wlc_infinite import (
     Chapter5WLCInfiniteCoexistenceRoot,
     solve_chapter5_wlc_infinite_coexistence,
 )
+from chromonic.chapter5_wlc_rigid_asymptotics import (
+    solve_chapter5_wlc_rigid_binodal_asymptote,
+)
 
 
 @dataclass(frozen=True)
@@ -35,10 +38,51 @@ class Chapter5WLCInfiniteRigidRefinement:
     points: tuple[Chapter5WLCInfiniteRigidPoint, ...]
     modal_errors: np.ndarray
     modal_tolerance: float
+    beta: float
+    stacking_energy: float
+    excluded_volume_scale: float
     finite_roots_converged: bool
     tails_normalizable: bool
     physical_crossings: bool
     modal_cutoff_converged: bool
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter5WLCInfiniteRigidScaledEndpoint:
+    """One final-modal endpoint scaled by the derived rigid powers."""
+
+    persistence_length: float
+    maximum_degree: int
+    density_scaled: float
+    mean_length_scaled: float
+    tail_gap_scaled: float
+    order_defect_scaled: float
+    gap_mean_product: float
+    predicted_density_amplitude: float
+    predicted_mean_length_amplitude: float
+    predicted_tail_gap_amplitude: float
+    predicted_order_defect_amplitude: float
+
+
+@dataclass(frozen=True)
+class Chapter5WLCInfiniteRigidEffectivePowers:
+    """Logarithmic powers and bounded asymptotic verdict for one window."""
+
+    left_persistence_length: float
+    right_persistence_length: float
+    density_power: float
+    mean_length_power: float
+    tail_gap_power: float
+    order_defect_power: float
+    density_power_error: float
+    mean_length_power_error: float
+    tail_gap_power_error: float
+    order_defect_power_error: float
+    left_scaled: Chapter5WLCInfiniteRigidScaledEndpoint
+    right_scaled: Chapter5WLCInfiniteRigidScaledEndpoint
+    exponent_bounds_satisfied: bool
+    prefactors_converged: bool
     status: str
 
 
@@ -214,9 +258,136 @@ def continue_chapter5_wlc_infinite_rigid_refinement(
         points=tuple(points),
         modal_errors=modal_errors_array,
         modal_tolerance=float(modal_tolerance),
+        beta=float(beta),
+        stacking_energy=float(stacking_energy),
+        excluded_volume_scale=float(excluded_volume_scale),
         finite_roots_converged=finite_roots,
         tails_normalizable=tails,
         physical_crossings=crossings,
         modal_cutoff_converged=modal_converged,
+        status=status,
+    )
+
+
+def _final_modal_point(
+    refinement: Chapter5WLCInfiniteRigidRefinement,
+    persistence_length: float,
+) -> Chapter5WLCInfiniteRigidPoint:
+    selected = [
+        point
+        for point in refinement.points
+        if point.persistence_length == persistence_length
+    ]
+    if not selected:
+        raise ValueError("requested persistence length is absent from refinement")
+    return max(selected, key=lambda point: point.maximum_degree)
+
+
+def _scaled_endpoint(
+    point: Chapter5WLCInfiniteRigidPoint,
+    refinement: Chapter5WLCInfiniteRigidRefinement,
+) -> Chapter5WLCInfiniteRigidScaledEndpoint:
+    asymptote = solve_chapter5_wlc_rigid_binodal_asymptote(
+        beta=refinement.beta,
+        stacking_energy=refinement.stacking_energy,
+        excluded_volume_scale=refinement.excluded_volume_scale,
+    )
+    persistence = point.persistence_length
+    return Chapter5WLCInfiniteRigidScaledEndpoint(
+        persistence_length=persistence,
+        maximum_degree=point.maximum_degree,
+        density_scaled=float(
+            point.nematic_molecular_density / persistence ** (1.0 / 5.0)
+        ),
+        mean_length_scaled=float(
+            point.nematic_mean_length / np.sqrt(persistence)
+        ),
+        tail_gap_scaled=float(point.tail_gap * np.sqrt(persistence)),
+        order_defect_scaled=float(
+            point.order_parameter_defect * persistence ** (4.0 / 5.0)
+        ),
+        gap_mean_product=float(point.tail_gap * point.nematic_mean_length),
+        predicted_density_amplitude=asymptote.nematic_density_amplitude,
+        predicted_mean_length_amplitude=asymptote.mean_length_amplitude,
+        predicted_tail_gap_amplitude=asymptote.tail_gap_amplitude,
+        predicted_order_defect_amplitude=asymptote.order_defect_amplitude,
+    )
+
+
+def evaluate_chapter5_wlc_infinite_rigid_effective_powers(
+    refinement: Chapter5WLCInfiniteRigidRefinement,
+    left_persistence_length: float,
+    right_persistence_length: float,
+) -> Chapter5WLCInfiniteRigidEffectivePowers:
+    """Evaluate exact logarithmic powers between two final-modal endpoints."""
+
+    if not refinement.finite_roots_converged:
+        raise ValueError("a converged infinite rigid refinement is required")
+    left_persistence = float(left_persistence_length)
+    right_persistence = float(right_persistence_length)
+    if not 0.0 < left_persistence < right_persistence:
+        raise ValueError("power window persistence lengths must be increasing")
+    left = _final_modal_point(refinement, left_persistence)
+    right = _final_modal_point(refinement, right_persistence)
+
+    def power(left_value: float, right_value: float) -> float:
+        if left_value <= 0.0 or right_value <= 0.0:
+            raise ValueError("effective-power observables must be positive")
+        return float(
+            np.log(right_value / left_value)
+            / np.log(right_persistence / left_persistence)
+        )
+
+    density_power = power(
+        left.nematic_molecular_density,
+        right.nematic_molecular_density,
+    )
+    mean_power = power(left.nematic_mean_length, right.nematic_mean_length)
+    gap_power = power(left.tail_gap, right.tail_gap)
+    defect_power = power(
+        left.order_parameter_defect,
+        right.order_parameter_defect,
+    )
+    errors = (
+        abs(density_power - 0.2),
+        abs(mean_power - 0.5),
+        abs(gap_power + 0.5),
+        abs(defect_power + 0.8),
+    )
+    left_scaled = _scaled_endpoint(left, refinement)
+    right_scaled = _scaled_endpoint(right, refinement)
+    exponent_bounds = bool(
+        errors[0] < 0.06
+        and errors[1] < 0.06
+        and errors[2] < 0.03
+        and errors[3] < 0.15
+    )
+    prefactors_converged = bool(
+        abs(right_scaled.gap_mean_product - 1.0)
+        < abs(left_scaled.gap_mean_product - 1.0)
+    )
+    if exponent_bounds and prefactors_converged:
+        status = "wlc_infinite_rigid_exponents_and_prefactors_converged"
+    elif exponent_bounds:
+        status = (
+            "wlc_infinite_rigid_exponents_converged_prefactors_preasymptotic"
+        )
+    else:
+        status = "wlc_infinite_rigid_effective_powers_preasymptotic"
+    return Chapter5WLCInfiniteRigidEffectivePowers(
+        left_persistence_length=left_persistence,
+        right_persistence_length=right_persistence,
+        density_power=density_power,
+        mean_length_power=mean_power,
+        tail_gap_power=gap_power,
+        order_defect_power=defect_power,
+        density_power_error=errors[0],
+        mean_length_power_error=errors[1],
+        tail_gap_power_error=errors[2],
+        order_defect_power_error=errors[3],
+        left_scaled=left_scaled,
+        right_scaled=right_scaled,
+        exponent_bounds_satisfied=exponent_bounds,
+        prefactors_converged=prefactors_converged,
         status=status,
     )
