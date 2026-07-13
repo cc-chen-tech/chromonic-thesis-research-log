@@ -6,6 +6,11 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from chromonic.chapter6_spherocylinder import (
+    Chapter6SpherocylinderGeometry,
+    chapter6_spherocylinder_geometry,
+)
+
 
 @dataclass(frozen=True)
 class Chapter6AlignedCellVirialBridge:
@@ -33,6 +38,38 @@ class Chapter6SphereQuadrature:
     directions: np.ndarray
     weights: np.ndarray
     antipodal_indices: np.ndarray
+
+
+@dataclass(frozen=True)
+class Chapter6SphericalFreeEnergyState:
+    """Unified homogeneous free energy for general apolar sphere ODFs."""
+
+    quadrature: Chapter6SphereQuadrature
+    geometry: Chapter6SpherocylinderGeometry
+    lengths: np.ndarray
+    aggregate_densities: np.ndarray
+    distributions: np.ndarray
+    beta: float
+    stacking_energy: float
+    rod_diameter: float
+    maier_saupe_strength: float
+    aggregate_density: float
+    molecular_length_density: float
+    apolarity_errors: np.ndarray
+    orientational_entropies_per_particle: np.ndarray
+    orientation_tensors: np.ndarray
+    total_segment_orientation_tensor: np.ndarray
+    onsager_actions: np.ndarray
+    p2_actions: np.ndarray
+    pair_angular_averages: np.ndarray
+    pair_p2_averages: np.ndarray
+    pair_excluded_volumes: np.ndarray
+    stacking_free_energy_density: float
+    aggregate_mixing_free_energy_density: float
+    orientational_free_energy_density: float
+    rod_rod_free_energy_density: float
+    maier_saupe_free_energy_density: float
+    free_energy_density: float
 
 
 def _positive(value: float, name: str) -> float:
@@ -172,6 +209,195 @@ def chapter6_spherical_p2_pair_averages(
     ):
         raise ValueError("orientation_tensors must have shape (species, 3, 3)")
     return (2.0 / 3.0) * np.einsum("aij,bij->ab", tensors, tensors)
+
+
+def _normalized_apolar_odfs(
+    quadrature: Chapter6SphereQuadrature,
+    distributions: np.ndarray,
+    require_apolar: bool,
+    apolar_tolerance: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    values = _sphere_fields(quadrature, distributions)
+    if np.any(values < 0.0):
+        raise ValueError("distributions must be nonnegative")
+    normalizations = values @ quadrature.weights
+    if np.any(normalizations <= 0.0):
+        raise ValueError("each distribution must have positive support")
+    normalized = values / normalizations[:, None]
+    antipodal = normalized[:, quadrature.antipodal_indices]
+    errors = np.max(np.abs(normalized - antipodal), axis=1)
+    tolerance = float(apolar_tolerance)
+    if not np.isfinite(tolerance) or tolerance < 0.0:
+        raise ValueError("apolar_tolerance must be finite and nonnegative")
+    if require_apolar and np.any(errors > tolerance):
+        raise ValueError("distributions must be apolar on the sphere grid")
+    return normalized, errors
+
+
+def chapter6_watson_odfs(
+    quadrature: Chapter6SphereQuadrature,
+    concentrations: np.ndarray,
+    directors: np.ndarray,
+) -> np.ndarray:
+    """Return normalized apolar Watson ODFs `exp(kappa (u.n)^2)`."""
+
+    kappas = np.asarray(concentrations, dtype=float)
+    if kappas.ndim == 0:
+        kappas = kappas[None]
+    if (
+        kappas.ndim != 1
+        or len(kappas) == 0
+        or np.any(~np.isfinite(kappas))
+        or np.any(kappas < 0.0)
+    ):
+        raise ValueError("concentrations must be a nonempty nonnegative vector")
+    axes = np.asarray(directors, dtype=float)
+    if axes.shape == (3,):
+        axes = np.broadcast_to(axes[None, :], (len(kappas), 3)).copy()
+    if axes.shape != (len(kappas), 3) or np.any(~np.isfinite(axes)):
+        raise ValueError("directors must contain one finite three-vector per ODF")
+    scales = np.max(np.abs(axes), axis=1)
+    if np.any(scales <= 0.0):
+        raise ValueError("each director must have positive norm")
+    axes = axes / scales[:, None]
+    axes = axes / np.linalg.norm(axes, axis=1)[:, None]
+    projections = axes @ quadrature.directions.T
+    log_values = kappas[:, None] * projections**2
+    log_values -= np.max(log_values, axis=1)[:, None]
+    values = np.exp(log_values)
+    return values / (values @ quadrature.weights)[:, None]
+
+
+def evaluate_chapter6_spherical_free_energy(
+    quadrature: Chapter6SphereQuadrature,
+    lengths: np.ndarray,
+    aggregate_densities: np.ndarray,
+    distributions: np.ndarray,
+    beta: float,
+    stacking_energy: float,
+    rod_diameter: float,
+    maier_saupe_strength: float = 0.0,
+    require_apolar: bool = True,
+    apolar_tolerance: float = 1e-12,
+    kernel_block_size: int = 128,
+) -> Chapter6SphericalFreeEnergyState:
+    """Evaluate the full-sphere second-virial Onsager-Maier-Saupe functional."""
+
+    lengths = np.asarray(lengths, dtype=float)
+    densities = np.asarray(aggregate_densities, dtype=float)
+    if lengths.ndim != 1 or len(lengths) == 0:
+        raise ValueError("lengths must be a nonempty one-dimensional array")
+    if np.any(~np.isfinite(lengths)) or np.any(lengths <= 0.0):
+        raise ValueError("lengths must be finite and positive")
+    if densities.shape != lengths.shape:
+        raise ValueError("aggregate_densities must match lengths")
+    if np.any(~np.isfinite(densities)) or np.any(densities < 0.0):
+        raise ValueError("aggregate_densities must be finite and nonnegative")
+    if not np.any(densities > 0.0):
+        raise ValueError("at least one aggregate density must be positive")
+    beta = _positive(beta, "beta")
+    diameter = _positive(rod_diameter, "rod_diameter")
+    stacking = float(stacking_energy)
+    if not np.isfinite(stacking):
+        raise ValueError("stacking_energy must be finite")
+    strength = float(maier_saupe_strength)
+    if not np.isfinite(strength) or strength < 0.0:
+        raise ValueError("maier_saupe_strength must be finite and nonnegative")
+
+    normalized, apolarity_errors = _normalized_apolar_odfs(
+        quadrature,
+        distributions,
+        require_apolar=require_apolar,
+        apolar_tolerance=apolar_tolerance,
+    )
+    if normalized.shape[0] != len(lengths):
+        raise ValueError("distributions must contain one ODF per length")
+    geometry = chapter6_spherocylinder_geometry(
+        lengths=lengths,
+        rod_diameter=diameter,
+        solvent_diameter=0.0,
+    )
+    onsager_actions = chapter6_spherical_onsager_actions(
+        quadrature,
+        normalized,
+        block_size=kernel_block_size,
+    )
+    weighted_odfs = normalized * quadrature.weights[None, :]
+    pair_angular = weighted_odfs @ onsager_actions.T
+    pair_angular = 0.5 * (pair_angular + pair_angular.T)
+    tensors = chapter6_spherical_orientation_tensors(
+        quadrature,
+        normalized,
+    )
+    pair_p2 = chapter6_spherical_p2_pair_averages(tensors)
+    directions = quadrature.directions
+    node_tensors = (
+        1.5 * np.einsum("ni,nj->nij", directions, directions)
+        - 0.5 * np.eye(3)[None, :, :]
+    )
+    p2_actions = (2.0 / 3.0) * np.einsum(
+        "nij,aij->an",
+        node_tensors,
+        tensors,
+    )
+
+    aggregate_density = float(np.sum(densities))
+    molecular_density = float(np.dot(densities, lengths))
+    segment_weights = densities * lengths
+    total_tensor = np.einsum("a,aij->ij", segment_weights, tensors)
+    total_tensor /= molecular_density
+    positive_support = normalized > 0.0
+    log_odfs = np.zeros_like(normalized)
+    log_odfs[positive_support] = np.log(normalized[positive_support])
+    orientational_entropies = np.sum(
+        weighted_odfs * log_odfs,
+        axis=1,
+    )
+    pair_excluded = (
+        geometry.rod_pair_orientation_independent
+        + geometry.angular_pair_prefactors * pair_angular
+    )
+
+    stacking_term = beta * stacking * aggregate_density
+    positive_densities = densities > 0.0
+    aggregate_mixing = float(
+        np.sum(
+            densities[positive_densities]
+            * (np.log(densities[positive_densities]) - 1.0)
+        )
+    )
+    orientational = float(np.dot(densities, orientational_entropies))
+    rod_rod = float(0.5 * densities @ pair_excluded @ densities)
+    meanfield = float(-0.5 * strength * segment_weights @ pair_p2 @ segment_weights)
+    total = stacking_term + aggregate_mixing + orientational + rod_rod + meanfield
+    return Chapter6SphericalFreeEnergyState(
+        quadrature=quadrature,
+        geometry=geometry,
+        lengths=lengths.copy(),
+        aggregate_densities=densities.copy(),
+        distributions=normalized,
+        beta=beta,
+        stacking_energy=stacking,
+        rod_diameter=diameter,
+        maier_saupe_strength=strength,
+        aggregate_density=aggregate_density,
+        molecular_length_density=molecular_density,
+        apolarity_errors=apolarity_errors,
+        orientational_entropies_per_particle=orientational_entropies,
+        orientation_tensors=tensors,
+        total_segment_orientation_tensor=total_tensor,
+        onsager_actions=onsager_actions,
+        p2_actions=p2_actions,
+        pair_angular_averages=pair_angular,
+        pair_p2_averages=pair_p2,
+        pair_excluded_volumes=pair_excluded,
+        stacking_free_energy_density=float(stacking_term),
+        aggregate_mixing_free_energy_density=aggregate_mixing,
+        orientational_free_energy_density=orientational,
+        rod_rod_free_energy_density=rod_rod,
+        maier_saupe_free_energy_density=meanfield,
+        free_energy_density=float(total),
+    )
 
 
 def chapter6_aligned_cell_virial_bridge(

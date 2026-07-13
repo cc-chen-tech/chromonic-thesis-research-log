@@ -1,12 +1,18 @@
 import numpy as np
 import pytest
 
+from chromonic.chapter5_wlc import even_legendre_wlc_basis
 from chromonic.chapter6_spherical_entropy import (
     chapter6_aligned_cell_virial_bridge,
     chapter6_full_sphere_quadrature,
     chapter6_spherical_onsager_actions,
     chapter6_spherical_orientation_tensors,
     chapter6_spherical_p2_pair_averages,
+    chapter6_watson_odfs,
+    evaluate_chapter6_spherical_free_energy,
+)
+from chromonic.chapter6_spherocylinder import (
+    evaluate_chapter6_spherocylinder_free_energy,
 )
 
 
@@ -141,3 +147,201 @@ def test_full_sphere_quadrature_rejects_invalid_orders(
             polar_points=polar_points,
             azimuth_points=azimuth_points,
         )
+
+
+def _axis_angle_rotation(axis, angle):
+    axis = np.asarray(axis, dtype=float)
+    axis = axis / np.linalg.norm(axis)
+    cross = np.array(
+        [
+            [0.0, -axis[2], axis[1]],
+            [axis[2], 0.0, -axis[0]],
+            [-axis[1], axis[0], 0.0],
+        ]
+    )
+    return (
+        np.cos(angle) * np.eye(3)
+        + (1.0 - np.cos(angle)) * np.outer(axis, axis)
+        + np.sin(angle) * cross
+    )
+
+
+def _tensor_odf(sphere, tensor):
+    field = np.einsum(
+        "ni,ij,nj->n",
+        sphere.directions,
+        tensor,
+        sphere.directions,
+    )
+    field -= np.max(field)
+    return np.exp(field)
+
+
+def _spherical_free_state(sphere, distributions):
+    rows = np.asarray(distributions, dtype=float)
+    if rows.ndim == 1:
+        rows = rows[None, :]
+    species = len(rows)
+    return evaluate_chapter6_spherical_free_energy(
+        quadrature=sphere,
+        lengths=np.arange(1, species + 1, dtype=float),
+        aggregate_densities=np.linspace(0.08, 0.03, species),
+        distributions=rows,
+        beta=1.0,
+        stacking_energy=0.3,
+        rod_diameter=0.05,
+        maier_saupe_strength=0.2,
+        kernel_block_size=96,
+    )
+
+
+def test_generic_biaxial_free_energy_is_rotation_invariant():
+    sphere = chapter6_full_sphere_quadrature(
+        polar_points=28,
+        azimuth_points=84,
+    )
+    tensor = np.array(
+        [[0.8, -0.3, 0.2], [-0.3, -0.1, 0.4], [0.2, 0.4, -0.7]]
+    )
+    rotation = _axis_angle_rotation(
+        np.array([1.0, 2.0, -1.0]),
+        0.73,
+    )
+    first = _tensor_odf(sphere, tensor)
+    second = _tensor_odf(sphere, rotation @ tensor @ rotation.T)
+    state_a = _spherical_free_state(sphere, first)
+    state_b = _spherical_free_state(sphere, second)
+
+    assert state_a.orientational_free_energy_density == pytest.approx(
+        state_b.orientational_free_energy_density,
+        abs=3e-8,
+    )
+    assert state_a.rod_rod_free_energy_density == pytest.approx(
+        state_b.rod_rod_free_energy_density,
+        abs=3e-8,
+    )
+    assert state_a.maier_saupe_free_energy_density == pytest.approx(
+        state_b.maier_saupe_free_energy_density,
+        abs=3e-8,
+    )
+    assert state_a.free_energy_density == pytest.approx(
+        state_b.free_energy_density,
+        abs=5e-8,
+    )
+
+
+def test_axisymmetric_state_matches_tracked_legendre_ledger_term_by_term():
+    sphere = chapter6_full_sphere_quadrature(
+        polar_points=24,
+        azimuth_points=72,
+    )
+    basis = even_legendre_wlc_basis(
+        maximum_degree=8,
+        quadrature_points=24,
+    )
+    def odfs_at(nodes):
+        p2 = 0.5 * (3.0 * nodes**2 - 1.0)
+        p4 = (35.0 * nodes**4 - 30.0 * nodes**2 + 3.0) / 8.0
+        return np.vstack(
+            [
+                1.0 + 0.25 * p2,
+                1.0 + 0.35 * p2 + 0.08 * p4,
+            ]
+        )
+
+    polar = odfs_at(basis.grid.nodes)
+    full = np.repeat(
+        odfs_at(sphere.polar_nodes),
+        len(sphere.azimuths),
+        axis=1,
+    )
+    lengths = np.array([1.0, 2.0])
+    densities = np.array([0.08, 0.03])
+    spherical = evaluate_chapter6_spherical_free_energy(
+        quadrature=sphere,
+        lengths=lengths,
+        aggregate_densities=densities,
+        distributions=full,
+        beta=1.0,
+        stacking_energy=0.3,
+        rod_diameter=0.05,
+        maier_saupe_strength=0.2,
+        kernel_block_size=96,
+    )
+    axisymmetric = evaluate_chapter6_spherocylinder_free_energy(
+        basis=basis,
+        lengths=lengths,
+        aggregate_densities=densities,
+        distributions=polar,
+        solvent_density=0.7,
+        beta=1.0,
+        stacking_energy=0.3,
+        rod_diameter=0.05,
+        solvent_diameter=0.2,
+        maier_saupe_strength=0.2,
+    )
+
+    assert spherical.stacking_free_energy_density == pytest.approx(
+        axisymmetric.stacking_free_energy_density,
+        abs=2e-15,
+    )
+    assert spherical.aggregate_mixing_free_energy_density == pytest.approx(
+        axisymmetric.aggregate_mixing_free_energy_density,
+        abs=2e-15,
+    )
+    assert spherical.orientational_free_energy_density == pytest.approx(
+        axisymmetric.orientational_free_energy_density,
+        abs=2e-13,
+    )
+    assert spherical.rod_rod_free_energy_density == pytest.approx(
+        axisymmetric.rod_rod_free_energy_density,
+        abs=2e-7,
+    )
+    assert spherical.maier_saupe_free_energy_density == pytest.approx(
+        axisymmetric.maier_saupe_free_energy_density,
+        abs=2e-13,
+    )
+
+
+def test_watson_alignment_trades_excluded_volume_for_orientation_entropy():
+    sphere = chapter6_full_sphere_quadrature(
+        polar_points=32,
+        azimuth_points=96,
+    )
+    concentrations = np.array([0.0, 4.0, 16.0])
+    distributions = chapter6_watson_odfs(
+        quadrature=sphere,
+        concentrations=concentrations,
+        directors=np.array([0.3, -0.4, np.sqrt(0.75)]),
+    )
+    state = evaluate_chapter6_spherical_free_energy(
+        quadrature=sphere,
+        lengths=np.ones(3),
+        aggregate_densities=np.ones(3),
+        distributions=distributions,
+        beta=1.0,
+        stacking_energy=0.0,
+        rod_diameter=0.05,
+        maier_saupe_strength=0.0,
+        kernel_block_size=96,
+    )
+    diagonal_excluded = np.diag(state.pair_angular_averages)
+
+    assert diagonal_excluded[0] == pytest.approx(np.pi / 4.0, abs=2e-5)
+    assert np.all(np.diff(diagonal_excluded) < 0.0)
+    assert np.all(np.diff(state.orientational_entropies_per_particle) > 0.0)
+    assert state.orientational_entropies_per_particle[0] == pytest.approx(
+        0.0,
+        abs=2e-15,
+    )
+
+
+def test_full_sphere_free_energy_rejects_nonapolar_odf():
+    sphere = chapter6_full_sphere_quadrature(
+        polar_points=12,
+        azimuth_points=24,
+    )
+    polar = 1.0 + 0.1 * sphere.directions[:, 2]
+
+    with pytest.raises(ValueError, match="apolar"):
+        _spherical_free_state(sphere, polar)
