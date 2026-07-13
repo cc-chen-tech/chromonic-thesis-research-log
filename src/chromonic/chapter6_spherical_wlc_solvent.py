@@ -10,6 +10,8 @@ from chromonic.chapter6_spherical_wlc import (
     Chapter6SphericalWLCBasis,
     Chapter6SphericalWLCPhaseResidual,
     Chapter6SphericalWLCPhaseState,
+    _spherical_wlc_degree_norms,
+    _spherical_wlc_seed_fields,
     chapter6_spherical_wlc_geometry,
     evaluate_chapter6_spherical_wlc_phase_residual,
     evaluate_chapter6_spherical_wlc_propagator,
@@ -118,6 +120,26 @@ class Chapter6SphericalWLCSolventPhaseRoot:
     step_norm_history: tuple[float, ...]
     iterations: int
     stationary: bool
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter6SphericalWLCSolventCompetition:
+    """Stationary roots and complete solvent-eliminated stability spectra."""
+
+    roots: tuple[Chapter6SphericalWLCSolventPhaseRoot, ...]
+    stationary_indices: tuple[int, ...]
+    distinct_stationary_indices: tuple[int, ...]
+    degree_norms: np.ndarray
+    reduced_hessians: np.ndarray
+    reduced_hessian_eigenvalues: np.ndarray
+    reduced_hessian_symmetry_errors: np.ndarray
+    minimum_tested_curvatures: np.ndarray
+    curvature_tolerance: float
+    preferred_index: int
+    preferred_root: Chapter6SphericalWLCSolventPhaseRoot
+    sampled_preferred: bool
+    tested_local_minimum: bool
     status: str
 
 
@@ -596,4 +618,160 @@ def solve_chapter6_spherical_wlc_solvent_phase(
         iterations=len(step_history),
         stationary=stationary,
         status=status,
+    )
+
+
+def classify_chapter6_spherical_wlc_solvent_roots(
+    basis: Chapter6SphericalWLCBasis,
+    molecular_density: float,
+    beta: float,
+    stacking_energy: float,
+    geometry: Chapter6SphericalWLCSolventGeometry,
+    persistence_length: float,
+    solvent_reservoir_chemical_potential: float,
+    maier_saupe_strength: float = 0.0,
+    seed_concentration: float = 6.0,
+    continuation_field: np.ndarray | None = None,
+    phase_tolerance: float = 1e-8,
+    phase_max_iterations: int = 80,
+    finite_difference_step: float = 1e-5,
+    perturbation_size: float = 2e-4,
+    curvature_tolerance: float = 2e-4,
+) -> Chapter6SphericalWLCSolventCompetition:
+    """Classify sampled roots using the complete reduced-field Hessian."""
+
+    concentration = _positive(seed_concentration, "seed_concentration")
+    perturbation = _positive(perturbation_size, "perturbation_size")
+    curvature_limit = _nonnegative(
+        curvature_tolerance, "curvature_tolerance"
+    )
+    seeds = _spherical_wlc_seed_fields(
+        basis, concentration, continuation_field
+    )
+    common = dict(
+        basis=basis,
+        molecular_density=molecular_density,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        geometry=geometry,
+        persistence_length=persistence_length,
+        solvent_reservoir_chemical_potential=(
+            solvent_reservoir_chemical_potential
+        ),
+        maier_saupe_strength=maier_saupe_strength,
+    )
+    roots = tuple(
+        solve_chapter6_spherical_wlc_solvent_phase(
+            initial_field_coefficients=seed,
+            tolerance=phase_tolerance,
+            max_iterations=phase_max_iterations,
+            finite_difference_step=finite_difference_step,
+            require_ordered=False,
+            **common,
+        )
+        for seed in seeds
+    )
+    stationary_indices = tuple(
+        index for index, root in enumerate(roots) if root.stationary
+    )
+    if not stationary_indices:
+        raise ValueError("no stationary full-sphere WLC solvent root was found")
+    degree_norms = np.array(
+        [
+            _spherical_wlc_degree_norms(
+                basis, root.result.state.segment_harmonic_coefficients
+            )
+            for root in roots
+        ]
+    )
+    distinct: list[int] = []
+    for index in stationary_indices:
+        state = roots[index].result.state
+        if not any(
+            abs(
+                state.semi_grand_free_energy_density
+                - roots[previous].result.state.semi_grand_free_energy_density
+            )
+            < 1e-7
+            and abs(
+                state.population.tail_exponent
+                - roots[previous].result.state.population.tail_exponent
+            )
+            < 1e-6
+            and abs(
+                state.solvent_density
+                - roots[previous].result.state.solvent_density
+            )
+            < 1e-7
+            and np.max(np.abs(degree_norms[index] - degree_norms[previous]))
+            < 1e-5
+            for previous in distinct
+        ):
+            distinct.append(index)
+
+    field_count = len(basis.mode_degrees) - 1
+    hessians = np.full((len(roots), field_count, field_count), np.nan)
+    spectra = np.full((len(roots), field_count), np.nan)
+    symmetry_errors = np.full(len(roots), np.nan)
+    curvatures = np.full(len(roots), np.nan)
+
+    def reduced(field: np.ndarray):
+        return evaluate_chapter6_spherical_wlc_solvent_reduced_state(
+            field_coefficients=field,
+            scalar_tolerance=min(1e-11, 0.05 * phase_tolerance),
+            **common,
+        ).result
+
+    for index in stationary_indices:
+        field = roots[index].result.state.field_coefficients
+        response = np.empty((field_count, field_count))
+        residual_jacobian = np.empty((field_count, field_count))
+        for column in range(field_count):
+            direction = np.zeros(field_count)
+            direction[column] = perturbation
+            plus = reduced(field + direction)
+            minus = reduced(field - direction)
+            response[:, column] = (
+                plus.state.segment_harmonic_coefficients[1:]
+                - minus.state.segment_harmonic_coefficients[1:]
+            ) / (2.0 * perturbation)
+            residual_jacobian[:, column] = (
+                plus.field_residuals - minus.field_residuals
+            ) / (2.0 * perturbation)
+        raw = -float(molecular_density) * response.T @ residual_jacobian
+        symmetry_errors[index] = float(np.max(np.abs(raw - raw.T)))
+        hessian = 0.5 * (raw + raw.T)
+        spectrum = np.linalg.eigvalsh(hessian)
+        if np.any(~np.isfinite(spectrum)):
+            raise ValueError("reduced solvent Hessian spectrum is not finite")
+        hessians[index] = hessian
+        spectra[index] = spectrum
+        curvatures[index] = float(spectrum[0])
+
+    preferred_index = min(
+        stationary_indices,
+        key=lambda index: roots[
+            index
+        ].result.state.semi_grand_free_energy_density,
+    )
+    tested_minimum = bool(curvatures[preferred_index] >= -curvature_limit)
+    return Chapter6SphericalWLCSolventCompetition(
+        roots=roots,
+        stationary_indices=stationary_indices,
+        distinct_stationary_indices=tuple(distinct),
+        degree_norms=degree_norms,
+        reduced_hessians=hessians,
+        reduced_hessian_eigenvalues=spectra,
+        reduced_hessian_symmetry_errors=symmetry_errors,
+        minimum_tested_curvatures=curvatures,
+        curvature_tolerance=curvature_limit,
+        preferred_index=preferred_index,
+        preferred_root=roots[preferred_index],
+        sampled_preferred=True,
+        tested_local_minimum=tested_minimum,
+        status=(
+            "sampled_preferred_spherical_wlc_solvent_root"
+            if len(distinct) >= 2
+            else "insufficient_distinct_spherical_wlc_solvent_roots"
+        ),
     )

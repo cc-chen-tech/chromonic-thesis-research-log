@@ -92,9 +92,9 @@ and independently compare the virial pressure.
 **Interfaces:**
 - Produces `Chapter6SphericalWLCSolventCompetition` and `classify_chapter6_spherical_wlc_solvent_roots(...)`.
 
-- [ ] Write a failing strong-order test in which isotropic and ordered roots both exist, but the full Hessian rejects the isotropic root and accepts the lower semi-grand ordered root.
-- [ ] Generate isotropic, three rotated uniaxial, two biaxial, and optional continuation seeds using the existing real-harmonic seed projector.
-- [ ] For every stationary root, central-difference the solvent-eliminated segment response and Euler Jacobian, construct
+- [x] Write a failing strong-order test in which isotropic and ordered roots both exist, but the full Hessian rejects the isotropic root and accepts the lower semi-grand ordered root.
+- [x] Generate isotropic, three rotated uniaxial, two biaxial, and optional continuation seeds using the existing real-harmonic seed projector.
+- [x] For every stationary root, central-difference the solvent-eliminated segment response and Euler Jacobian, construct
 
 ```python
 H = -M * segment_response.T @ field_residual_jacobian
@@ -102,9 +102,9 @@ H = 0.5 * (H + H.T)
 ```
 
 and store the full matrix, eigenvalues, antisymmetry error, and minimum eigenvalue.
-- [ ] Test the response Hessian against a direct semi-grand free-energy directional curvature and require rotated spectra to agree within the phase tolerance.
-- [ ] Deduplicate by semi-grand density, tail exponent, solvent density, and per-degree harmonic norms. Report an explicit insufficient-distinct-root status.
-- [ ] Run focused competition tests and commit with `git commit -m "feat: classify full-sphere WLC solvent roots"`.
+- [x] Test the response Hessian against a direct semi-grand free-energy directional curvature and require rotated spectra to agree within the phase tolerance.
+- [x] Deduplicate by semi-grand density, tail exponent, solvent density, and per-degree harmonic norms. Report an explicit insufficient-distinct-root status.
+- [x] Run focused competition tests and commit with `git commit -m "feat: classify full-sphere WLC solvent roots"`.
 
 ---
 

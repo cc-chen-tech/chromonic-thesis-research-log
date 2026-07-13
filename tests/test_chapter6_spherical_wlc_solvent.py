@@ -8,6 +8,7 @@ from chromonic.chapter6_spherical_wlc import (
 )
 from chromonic.chapter6_spherical_wlc_solvent import (
     chapter6_spherical_wlc_solvent_geometry,
+    classify_chapter6_spherical_wlc_solvent_roots,
     evaluate_chapter6_spherical_wlc_solvent_isotropic_state,
     evaluate_chapter6_spherical_wlc_solvent_reduced_state,
     solve_chapter6_spherical_wlc_solvent_phase,
@@ -275,3 +276,99 @@ def test_full_sphere_solvent_dilute_reservoir_recovers_solvent_free_state():
     assert abs(states[0].physical_lambda - states[0].base_state.physical_lambda) > abs(
         states[1].physical_lambda - states[1].base_state.physical_lambda
     ) > abs(states[2].physical_lambda - states[2].base_state.physical_lambda)
+
+
+@pytest.fixture(scope="module")
+def strong_order_competition():
+    basis = _basis()
+    return classify_chapter6_spherical_wlc_solvent_roots(
+        basis=basis,
+        molecular_density=28.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        geometry=chapter6_spherical_wlc_solvent_geometry(1.0, 0.05, 0.1),
+        persistence_length=10.0,
+        solvent_reservoir_chemical_potential=-4.0,
+        seed_concentration=6.0,
+        phase_tolerance=2e-8,
+        perturbation_size=2e-4,
+    )
+
+
+def test_full_sphere_solvent_competition_uses_complete_stability_spectrum(
+    strong_order_competition,
+):
+    competition = strong_order_competition
+    isotropic_indices = [
+        index
+        for index in competition.stationary_indices
+        if competition.roots[index].result.state.second_rank_order_norm < 1e-5
+    ]
+
+    assert isotropic_indices
+    assert competition.minimum_tested_curvatures[isotropic_indices[0]] < 0.0
+    assert competition.preferred_root.result.state.second_rank_order_norm > 0.1
+    assert competition.tested_local_minimum
+    assert competition.sampled_preferred
+    assert competition.status == "sampled_preferred_spherical_wlc_solvent_root"
+    assert np.nanmax(competition.reduced_hessian_symmetry_errors) < 2e-4
+
+
+def test_full_sphere_solvent_rotated_ordered_hessian_spectra_are_invariant(
+    strong_order_competition,
+):
+    competition = strong_order_competition
+    ordered = [
+        index
+        for index in competition.stationary_indices
+        if competition.roots[index].result.state.second_rank_order_norm > 0.1
+    ]
+    reference = competition.reduced_hessian_eigenvalues[ordered[0]]
+
+    assert len(ordered) >= 2
+    for index in ordered[1:]:
+        assert np.allclose(
+            competition.reduced_hessian_eigenvalues[index],
+            reference,
+            rtol=0.0,
+            atol=4e-4,
+        )
+
+
+def test_full_sphere_solvent_response_hessian_matches_semigrand_curvature(
+    strong_order_competition,
+):
+    competition = strong_order_competition
+    index = competition.preferred_index
+    state = competition.roots[index].result.state
+    direction = np.arange(1, len(state.field_coefficients) + 1, dtype=float)
+    direction /= np.linalg.norm(direction)
+    step = 2e-4
+    controls = dict(
+        basis=state.basis,
+        molecular_density=state.target_molecular_density,
+        beta=state.base_state.beta,
+        stacking_energy=state.base_state.stacking_energy,
+        geometry=state.geometry,
+        persistence_length=state.propagator.persistence_length,
+        solvent_reservoir_chemical_potential=(
+            state.solvent_reservoir_chemical_potential
+        ),
+        maier_saupe_strength=state.base_state.maier_saupe_strength,
+    )
+    plus = evaluate_chapter6_spherical_wlc_solvent_reduced_state(
+        field_coefficients=state.field_coefficients + step * direction,
+        **controls,
+    ).result.state.semi_grand_free_energy_density
+    minus = evaluate_chapter6_spherical_wlc_solvent_reduced_state(
+        field_coefficients=state.field_coefficients - step * direction,
+        **controls,
+    ).result.state.semi_grand_free_energy_density
+    direct = (
+        plus - 2.0 * state.semi_grand_free_energy_density + minus
+    ) / step**2
+    response = float(
+        direction @ competition.reduced_hessians[index] @ direction
+    )
+
+    assert direct == pytest.approx(response, rel=3e-3, abs=3e-3)
