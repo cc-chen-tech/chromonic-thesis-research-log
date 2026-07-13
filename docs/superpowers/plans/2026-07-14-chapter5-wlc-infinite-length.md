@@ -29,13 +29,13 @@
 - Consumes: `Chapter5WLCPropagatorState` from `chapter5_wlc.py`.
 - Produces: `Chapter5WLCSpectralPopulation` and `evaluate_chapter5_wlc_spectral_population(...)`.
 
-- [ ] Write failing tests comparing aggregate count, molecular mass, second moment, and all modal molecular densities with an explicit sum through `n=500`.
-- [ ] Add a failing test that `minimum_length=L+1` equals the complete population minus the explicit `1..L` population.
-- [ ] Add invalid-input tests for noninteger lower length, nonfinite thermodynamic controls, and nonnegative dominant spectral exponent.
-- [ ] Run `PYTHONPATH=src:. pytest -q tests/test_chapter5_wlc_infinite.py` and verify the import/API failures.
-- [ ] Implement stable `h_m`, `h_m'`, `h_m''`, and first divided differences. On the diagonal use `h_m'`; for near-degenerate eigenvalues use the midpoint derivative.
-- [ ] Contract the divided-difference matrix with every transformed Gaunt tensor and assert internally that its `P0` component agrees with the molecular moment.
-- [ ] Run the focused tests and commit the spectral population layer.
+- [x] Write failing tests comparing aggregate count, molecular mass, second moment, and all modal molecular densities with an explicit sum through `n=500`.
+- [x] Add a failing test that `minimum_length=L+1` equals the complete population minus the explicit `1..L` population.
+- [x] Add invalid-input tests for noninteger lower length, nonfinite thermodynamic controls, and nonnegative dominant spectral exponent.
+- [x] Run `PYTHONPATH=src:. pytest -q tests/test_chapter5_wlc_infinite.py` and verify the import/API failures.
+- [x] Implement stable `h_m`, `h_m'`, `h_m''`, and first divided differences. On the diagonal use `h_m'`; for near-degenerate eigenvalues use the midpoint derivative.
+- [x] Contract the divided-difference matrix with every transformed Gaunt tensor and assert internally that its `P0` component agrees with the molecular moment.
+- [x] Run the focused tests and commit the spectral population layer.
 
 ### Task 2: Infinite homogeneous phase and analytic isotropic branch
 
