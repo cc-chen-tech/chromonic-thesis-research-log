@@ -139,11 +139,16 @@ lambda_phys,I = -log r-2d rho kappa_0.            (9)
 
 Use the ordered finite-`Lmax` root only as an initial branch seed. Solve the
 infinite nematic equations (7), eliminate the isotropic density through
-multiplier equality, and continue the ordered branch until
+multiplier equality, and continue the ordered branch through pressure sign
+changes. Select the low-density I-to-N crossing for which
 
 ```text
 Pi_I-Pi_N = 0.                                    (10)
+Pi_I-Pi_N: positive -> negative as rho_N increases. (11)
 ```
+
+Retain reverse N-to-I crossings as diagnostics rather than silently selecting
+the crossing nearest the initial seed.
 
 An accepted root must satisfy:
 
@@ -189,6 +194,8 @@ eigensystem. It does not alter finite-support composition APIs.
 9. Modal refinement distinguishes an angular cutoff error from the removed
    length cutoff.
 10. Existing finite-cutoff and `U=0` tests remain unchanged.
+11. A high-density ordered seed recovers the same low-density I-to-N crossing
+    and reports any intervening reverse crossing.
 
 ## Claim boundary
 

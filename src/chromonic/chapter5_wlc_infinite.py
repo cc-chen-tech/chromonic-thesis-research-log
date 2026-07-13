@@ -116,6 +116,10 @@ class Chapter5WLCInfiniteCoexistenceRoot:
     iterations: int
     converged: bool
     status: str
+    transition_direction: str
+    candidate_root_count: int
+    candidate_transition_directions: tuple[str, ...]
+    candidate_density_brackets: tuple[tuple[float, float], ...]
 
 
 def _spectral_geometric_moments(
@@ -124,24 +128,49 @@ def _spectral_geometric_moments(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     ratios = np.exp(exponents)
     denominator = -np.expm1(exponents)
-    powers = ratios**minimum_length
+    powers = np.exp(float(minimum_length) * exponents)
     counts = powers / denominator
-    masses = (
-        powers
-        * (minimum_length - (minimum_length - 1.0) * ratios)
-        / denominator**2
+    masses = powers * (
+        minimum_length / denominator + ratios / denominator**2
     )
     second = (
         powers
         * (
-            minimum_length**2
-            + (-2.0 * minimum_length**2 + 2.0 * minimum_length + 1.0)
-            * ratios
-            + (minimum_length - 1.0) ** 2 * ratios**2
+            minimum_length**2 / denominator
+            + 2.0 * minimum_length * ratios / denominator**2
+            + ratios * (1.0 + ratios) / denominator**3
         )
-        / denominator**3
     )
     return counts, masses, second
+
+
+def _spectral_geometric_divided_difference(
+    exponents: np.ndarray,
+    minimum_length: int,
+) -> np.ndarray:
+    counts, _, _ = _spectral_geometric_moments(
+        exponents,
+        minimum_length,
+    )
+    gaps = exponents[:, None] - exponents[None, :]
+    pole_distance = np.minimum(
+        np.abs(exponents[:, None]),
+        np.abs(exponents[None, :]),
+    )
+    near = np.abs(gaps) <= np.sqrt(np.finfo(float).eps) * np.maximum(
+        pole_distance,
+        np.finfo(float).tiny,
+    )
+    divided = np.empty_like(gaps)
+    numerator = counts[:, None] - counts[None, :]
+    np.divide(numerator, gaps, out=divided, where=~near)
+    midpoint = 0.5 * (exponents[:, None] + exponents[None, :])
+    _, midpoint_masses, _ = _spectral_geometric_moments(
+        midpoint[near],
+        minimum_length,
+    )
+    divided[near] = midpoint_masses
+    return divided
 
 
 def evaluate_chapter5_wlc_spectral_population(
@@ -183,24 +212,10 @@ def evaluate_chapter5_wlc_spectral_population(
     if molecular_density <= 0.0 or not np.isfinite(molecular_density):
         raise ValueError("the spectral molecular population underflowed")
 
-    gaps = exponents[:, None] - exponents[None, :]
-    scale = np.maximum(
-        1.0,
-        np.maximum(
-            np.abs(exponents[:, None]),
-            np.abs(exponents[None, :]),
-        ),
-    )
-    near = np.abs(gaps) <= 1e-11 * scale
-    divided = np.empty_like(gaps)
-    numerator = counts[:, None] - counts[None, :]
-    np.divide(numerator, gaps, out=divided, where=~near)
-    midpoint = 0.5 * (exponents[:, None] + exponents[None, :])
-    _, midpoint_masses, _ = _spectral_geometric_moments(
-        midpoint[near],
+    divided = _spectral_geometric_divided_difference(
+        exponents,
         int(minimum_length),
     )
-    divided[near] = midpoint_masses
 
     molecular_modes = np.empty(len(propagator.basis.degrees), dtype=float)
     for mode, tensor in enumerate(propagator.basis.gaunt_tensors):
@@ -660,7 +675,7 @@ def solve_chapter5_wlc_infinite_coexistence(
     phase_max_iterations: int = 60,
     coexistence_max_iterations: int = 80,
     finite_difference_step: float = 1e-5,
-    density_step: float = 0.01,
+    density_step: float = 0.05,
     maier_saupe_strength: float = 0.0,
 ) -> Chapter5WLCInfiniteCoexistenceRoot:
     """Continue and bisect the ordered infinite-length WLC binodal."""
@@ -702,44 +717,60 @@ def solve_chapter5_wlc_infinite_coexistence(
         float(initial_nematic_molecular_density),
         float(initial_isotropic_molecular_density),
     )
-    best = current
     residual_history = [current.max_abs_residual]
     step_history: list[float] = []
-    bracket: tuple[
+    candidate_brackets: list[tuple[
+        Chapter5WLCInfiniteCoexistenceResidual,
+        Chapter5WLCInfiniteCoexistenceResidual,
+    ]] = []
+    selected_bracket: tuple[
         Chapter5WLCInfiniteCoexistenceResidual,
         Chapter5WLCInfiniteCoexistenceResidual,
     ] | None = None
     branch_lost = False
 
-    if current.max_abs_residual >= coexistence_tolerance:
-        for factor in (1.0 - density_step, 1.0 + density_step):
-            previous = current
-            for _ in range(coexistence_max_iterations):
-                candidate_density = previous.nematic_molecular_density * factor
-                try:
-                    candidate = evaluate(
-                        candidate_density,
-                        previous.isotropic_molecular_density,
-                        previous.nematic.result,
-                    )
-                except RuntimeError:
-                    branch_lost = True
-                    break
-                step_history.append(abs(np.log(factor)))
-                residual_history.append(candidate.max_abs_residual)
-                if candidate.max_abs_residual < best.max_abs_residual:
-                    best = candidate
-                if previous.pressure_residual * candidate.pressure_residual <= 0.0:
-                    bracket = (previous, candidate)
-                    break
-                previous = candidate
-            if bracket is not None:
+    for factor in (1.0 - density_step, 1.0 + density_step):
+        previous = current
+        for _ in range(coexistence_max_iterations):
+            candidate_density = previous.nematic_molecular_density * factor
+            if not 1e-4 < candidate_density < 100.0:
                 break
+            try:
+                candidate = evaluate(
+                    candidate_density,
+                    previous.isotropic_molecular_density,
+                    previous.nematic.result,
+                )
+            except RuntimeError:
+                branch_lost = True
+                break
+            step_history.append(abs(np.log(factor)))
+            residual_history.append(candidate.max_abs_residual)
+            if previous.pressure_residual * candidate.pressure_residual <= 0.0:
+                lower, upper = sorted(
+                    (previous, candidate),
+                    key=lambda point: point.nematic_molecular_density,
+                )
+                candidate_brackets.append((lower, upper))
+                if (
+                    lower.pressure_residual >= 0.0
+                    and upper.pressure_residual <= 0.0
+                ):
+                    selected_bracket = (lower, upper)
+                    break
+            previous = candidate
+        if selected_bracket is not None:
+            break
 
-    if bracket is not None:
+    best = current
+    if selected_bracket is not None:
         lower, upper = sorted(
-            bracket,
+            selected_bracket,
             key=lambda point: point.nematic_molecular_density,
+        )
+        best = min(
+            (lower, upper),
+            key=lambda point: point.max_abs_residual,
         )
         for _ in range(coexistence_max_iterations):
             midpoint_density = float(
@@ -785,11 +816,25 @@ def solve_chapter5_wlc_infinite_coexistence(
         and best.isotropic_molecular_density < best.nematic_molecular_density
         and best.nematic.result.state.total_order_parameter > 1e-4
     )
+    transition_direction = (
+        "isotropic_to_nematic"
+        if selected_bracket is not None
+        else "unclassified"
+    )
+    candidate_transition_directions = tuple(
+        (
+            "isotropic_to_nematic"
+            if lower.pressure_residual >= 0.0
+            and upper.pressure_residual <= 0.0
+            else "nematic_to_isotropic"
+        )
+        for lower, upper in candidate_brackets
+    )
     if converged:
-        status = "wlc_infinite_binodal_converged"
+        status = "wlc_infinite_low_density_binodal_converged"
     elif not best.tails_normalizable:
         status = "wlc_infinite_tail_non_normalizable"
-    elif branch_lost and bracket is None:
+    elif branch_lost and selected_bracket is None:
         status = "wlc_infinite_ordered_branch_lost"
     else:
         status = "wlc_infinite_coexistence_not_converged"
@@ -800,4 +845,14 @@ def solve_chapter5_wlc_infinite_coexistence(
         iterations=len(step_history),
         converged=converged,
         status=status,
+        transition_direction=transition_direction,
+        candidate_root_count=len(candidate_brackets),
+        candidate_transition_directions=candidate_transition_directions,
+        candidate_density_brackets=tuple(
+            (
+                float(lower.nematic_molecular_density),
+                float(upper.nematic_molecular_density),
+            )
+            for lower, upper in candidate_brackets
+        ),
     )

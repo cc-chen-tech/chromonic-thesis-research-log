@@ -71,6 +71,16 @@
 - [x] Verify finite `Lmax=10,20,40` endpoints approach the infinite root and that the `Lmax=40` discrepancy is commensurate with the exact omitted-mass residual.
 - [x] Run focused and adjacent coexistence/fractionation tests; commit the coexistence layer.
 
+**Independent-review corrections:**
+
+- [x] Select the low-density `Pi_I-Pi_N: positive -> negative` crossing independently of whether the initial seed lies on the low- or high-density ordered branch.
+- [x] Preserve reverse high-density crossings as explicit direction/bracket diagnostics.
+- [x] Make divided-difference degeneracy detection relative to distance from the geometric pole.
+- [x] Rewrite large-`m` first and second tail moments as sums of positive terms to avoid cancellation.
+- [x] Evaluate the tail prefactor as `exp(m*x)` rather than `exp(x)**m` to avoid exponentiated rounding error.
+- [x] Require all three finite cutoff errors and omitted masses to decrease in the reproduction gate.
+- [x] Bound the final endpoint-error/omitted-mass ratio on both sides by `[0.25,3]`.
+
 ### Task 4: Modal refinement, reproduction, and research record
 
 **Files:**
@@ -82,8 +92,8 @@
 - Consumes: all infinite-length APIs.
 - Produces: one bounded reproduction table and an explicit modal-limit verdict.
 
-- [ ] Print finite `Lmax=10,20,40` and infinite endpoints for `U=(0.0,0.1,0.2,0.4)`, including densities, order, mean lengths, both tails, exact omitted mass, and residuals.
-- [ ] Repeat the infinite solve for `P8,P12,P16` and report modal changes without introducing a length axis.
-- [ ] Write the derivation, numerical evidence, physical interpretation, and claim boundary. State explicitly whether the length cutoff is removed and whether the angular limit is converged.
-- [ ] Run `PYTHONPATH=src:. python -W error scripts/check_chapter5_wlc_infinite_length.py` and focused/adjacent tests.
-- [ ] Run `PYTHONPATH=src:. pytest -q`, obtain independent review, audit ownership, stage only owned files, and commit.
+- [x] Print finite `Lmax=10,20,40` and infinite endpoints for `U=(0.0,0.1,0.2,0.4)`, including densities, order, mean lengths, both tails, exact omitted mass, and residuals.
+- [x] Repeat the infinite solve for `P8,P12,P16` and report modal changes without introducing a length axis.
+- [x] Write the derivation, numerical evidence, physical interpretation, and claim boundary. State explicitly whether the length cutoff is removed and whether the angular limit is converged.
+- [x] Run `PYTHONPATH=src:. python -W error scripts/check_chapter5_wlc_infinite_length.py` and focused/adjacent tests.
+- [x] Run `PYTHONPATH=src:. pytest -q`, obtain independent review, audit ownership, stage only owned files, and commit.

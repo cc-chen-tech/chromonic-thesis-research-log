@@ -8,6 +8,8 @@ from chromonic.chapter5_wlc import (
     solve_chapter5_wlc_coexistence,
 )
 from chromonic.chapter5_wlc_infinite import (
+    _spectral_geometric_divided_difference,
+    _spectral_geometric_moments,
     evaluate_chapter5_wlc_infinite_isotropic_state,
     evaluate_chapter5_wlc_infinite_phase_residual,
     evaluate_chapter5_wlc_spectral_population,
@@ -148,6 +150,33 @@ def test_spectral_population_rejects_invalid_thermodynamic_controls(
         )
 
 
+def test_spectral_second_moment_is_stable_for_large_tail_origin():
+    exponent = np.array([-1e-12])
+    minimum_length = 10**12
+    _, _, second = _spectral_geometric_moments(exponent, minimum_length)
+    high_exponent = np.longdouble("-1e-12")
+    ratio = np.exp(high_exponent)
+    denominator = -np.expm1(high_exponent)
+    expected = np.exp(np.longdouble(minimum_length) * high_exponent) * (
+        np.longdouble(minimum_length) ** 2 / denominator
+        + 2.0 * np.longdouble(minimum_length) * ratio / denominator**2
+        + ratio * (1.0 + ratio) / denominator**3
+    )
+
+    assert second[0] > 0.0
+    assert second[0] == pytest.approx(float(expected), rel=2e-14)
+
+
+def test_spectral_divided_difference_resolves_near_pole_pair():
+    exponents = np.array([-1e-12, -2e-12])
+    divided = _spectral_geometric_divided_difference(exponents, 1)
+    high = exponents.astype(np.longdouble)
+    values = np.exp(high) / (-np.expm1(high))
+    expected = float((values[0] - values[1]) / (high[0] - high[1]))
+
+    assert divided[0, 1] == pytest.approx(expected, rel=2e-14)
+
+
 def test_infinite_isotropic_state_matches_exact_geometric_distribution():
     basis = even_legendre_wlc_basis(12, 96)
     density = 2.0
@@ -199,6 +228,11 @@ def test_infinite_unified_phase_closes_ordered_mass_and_field_equations():
     assert root.result.state.spectral_population.tail_exponent < 0.0
     assert root.result.state.molecular_density == pytest.approx(2.75, rel=1e-10)
     assert root.result.state.osmotic_pressure > 0.0
+    assert root.result.state.osmotic_pressure == pytest.approx(
+        -root.result.physical_lambda * 2.75
+        - root.result.state.free_energy_density,
+        rel=2e-10,
+    )
 
 
 def test_finite_root_infinite_mass_residual_is_exact_omitted_tail_fraction():
@@ -352,3 +386,74 @@ def test_finite_cutoff_sequence_approaches_infinite_wlc_binodal():
     assert density_errors[-1] / target.nematic_molecular_density < 5e-4
     assert omitted.molecular_density / last.nematic_molecular_density < 5e-4
     assert omitted.molecular_density / last.nematic_molecular_density > 0.0
+
+
+def test_high_density_seed_selects_low_density_isotropic_to_nematic_crossing():
+    basis = even_legendre_wlc_basis(12, 96)
+    finite = _finite_coexistence_seed(basis, 40, 0.4)
+    seed = finite.result.nematic.result
+    low = solve_chapter5_wlc_infinite_coexistence(
+        basis=basis,
+        initial_isotropic_molecular_density=finite.result.isotropic_molecular_density,
+        initial_nematic_molecular_density=finite.result.nematic_molecular_density,
+        initial_field_coefficients=seed.state.field_coefficients,
+        initial_lambda_effective=seed.lambda_effective,
+        beta=1.0,
+        stacking_energy=0.3,
+        excluded_volume_scale=0.7,
+        persistence_length=10.0,
+        phase_tolerance=1e-10,
+        coexistence_tolerance=2e-8,
+        phase_max_iterations=80,
+        coexistence_max_iterations=80,
+        density_step=0.05,
+        maier_saupe_strength=0.4,
+    )
+    high_phase = low.result.nematic
+    for density in np.geomspace(
+        low.result.nematic_molecular_density,
+        10.0,
+        24,
+    )[1:]:
+        phase = high_phase.result
+        high_phase = solve_chapter5_wlc_infinite_phase(
+            basis=basis,
+            molecular_density=float(density),
+            initial_field_coefficients=phase.state.field_coefficients,
+            initial_lambda_effective=phase.lambda_effective,
+            beta=1.0,
+            stacking_energy=0.3,
+            excluded_volume_scale=0.7,
+            persistence_length=10.0,
+            tolerance=1e-10,
+            max_iterations=80,
+            maier_saupe_strength=0.4,
+        )
+        assert high_phase.converged
+    high_seeded = solve_chapter5_wlc_infinite_coexistence(
+        basis=basis,
+        initial_isotropic_molecular_density=1.7,
+        initial_nematic_molecular_density=10.0,
+        initial_field_coefficients=high_phase.result.state.field_coefficients,
+        initial_lambda_effective=high_phase.result.lambda_effective,
+        beta=1.0,
+        stacking_energy=0.3,
+        excluded_volume_scale=0.7,
+        persistence_length=10.0,
+        phase_tolerance=1e-10,
+        coexistence_tolerance=2e-8,
+        phase_max_iterations=80,
+        coexistence_max_iterations=80,
+        density_step=0.05,
+        maier_saupe_strength=0.4,
+    )
+
+    assert high_phase.converged and low.converged and high_seeded.converged
+    assert high_seeded.result.nematic_molecular_density == pytest.approx(
+        low.result.nematic_molecular_density,
+        rel=2e-6,
+    )
+    assert high_seeded.transition_direction == "isotropic_to_nematic"
+    assert high_seeded.candidate_root_count >= 2
+    assert "nematic_to_isotropic" in high_seeded.candidate_transition_directions
+    assert "isotropic_to_nematic" in high_seeded.candidate_transition_directions
