@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -49,6 +49,7 @@ class Chapter6SphericalFreeEnergyState:
     lengths: np.ndarray
     aggregate_densities: np.ndarray
     distributions: np.ndarray
+    log_distributions: np.ndarray
     beta: float
     stacking_energy: float
     rod_diameter: float
@@ -120,6 +121,53 @@ def _integer_at_least(value: int, minimum: int, name: str) -> int:
     return value
 
 
+def _validate_sphere_quadrature(
+    quadrature: Chapter6SphereQuadrature,
+) -> int:
+    polar_nodes = np.asarray(quadrature.polar_nodes)
+    polar_weights = np.asarray(quadrature.polar_weights)
+    azimuths = np.asarray(quadrature.azimuths)
+    directions = np.asarray(quadrature.directions)
+    weights = np.asarray(quadrature.weights)
+    antipodal = np.asarray(quadrature.antipodal_indices)
+    if polar_nodes.ndim != 1 or len(polar_nodes) < 2:
+        raise ValueError("quadrature polar_nodes must be a nonempty vector")
+    if polar_weights.shape != polar_nodes.shape:
+        raise ValueError("quadrature polar_weights must match polar_nodes")
+    if azimuths.ndim != 1 or len(azimuths) < 2 or len(azimuths) % 2:
+        raise ValueError("quadrature azimuths must have positive even length")
+    point_count = len(polar_nodes) * len(azimuths)
+    if directions.shape != (point_count, 3):
+        raise ValueError("quadrature directions have the wrong shape")
+    if weights.shape != (point_count,):
+        raise ValueError("quadrature weights have the wrong shape")
+    if (
+        np.any(~np.isfinite(directions))
+        or np.any(~np.isfinite(weights))
+        or np.any(weights <= 0.0)
+    ):
+        raise ValueError("quadrature directions and weights must be finite")
+    if not np.isclose(np.sum(weights), 1.0, rtol=0.0, atol=1e-12):
+        raise ValueError("quadrature weights must sum to one")
+    if np.max(np.abs(np.linalg.norm(directions, axis=1) - 1.0)) > 1e-12:
+        raise ValueError("quadrature directions must have unit norm")
+    if antipodal.shape != (point_count,) or not np.issubdtype(
+        antipodal.dtype,
+        np.integer,
+    ):
+        raise ValueError("quadrature antipodal_indices have the wrong shape")
+    if np.any(antipodal < 0) or np.any(antipodal >= point_count):
+        raise ValueError("quadrature antipodal_indices are out of range")
+    indices = np.arange(point_count)
+    if not np.array_equal(antipodal[antipodal], indices):
+        raise ValueError("quadrature antipodal map must be involutive")
+    if np.max(np.abs(directions[antipodal] + directions)) > 1e-12:
+        raise ValueError("quadrature antipodal directions must be opposite")
+    if np.max(np.abs(weights[antipodal] - weights)) > 1e-12:
+        raise ValueError("quadrature antipodal weights must match")
+    return point_count
+
+
 def chapter6_full_sphere_quadrature(
     polar_points: int,
     azimuth_points: int,
@@ -174,7 +222,7 @@ def _sphere_fields(
     fields: np.ndarray,
 ) -> np.ndarray:
     values = np.asarray(fields, dtype=float)
-    expected_points = len(quadrature.weights)
+    expected_points = _validate_sphere_quadrature(quadrature)
     if values.ndim != 2 or values.shape[1] != expected_points:
         raise ValueError(
             "fields must be a two-dimensional array on the sphere quadrature"
@@ -263,6 +311,34 @@ def _normalized_apolar_odfs(
     return normalized, errors
 
 
+def _apolarize_sphere_fields(
+    quadrature: Chapter6SphereQuadrature,
+    fields: np.ndarray,
+) -> np.ndarray:
+    values = _sphere_fields(quadrature, fields)
+    return 0.5 * (
+        values + values[:, quadrature.antipodal_indices]
+    )
+
+
+def _normalized_apolar_log_odfs(
+    quadrature: Chapter6SphereQuadrature,
+    log_distributions: np.ndarray,
+) -> np.ndarray:
+    log_values = _apolarize_sphere_fields(
+        quadrature,
+        log_distributions,
+    )
+    shifts = np.max(log_values, axis=1)
+    shifted = np.exp(log_values - shifts[:, None])
+    shifted_normalizations = shifted @ quadrature.weights
+    if np.any(shifted_normalizations <= 0.0):
+        raise ValueError("log distributions have no representable support")
+    return log_values - (
+        shifts + np.log(shifted_normalizations)
+    )[:, None]
+
+
 def chapter6_watson_odfs(
     quadrature: Chapter6SphereQuadrature,
     concentrations: np.ndarray,
@@ -270,6 +346,7 @@ def chapter6_watson_odfs(
 ) -> np.ndarray:
     """Return normalized apolar Watson ODFs `exp(kappa (u.n)^2)`."""
 
+    _validate_sphere_quadrature(quadrature)
     kappas = np.asarray(concentrations, dtype=float)
     if kappas.ndim == 0:
         kappas = kappas[None]
@@ -351,6 +428,10 @@ def evaluate_chapter6_spherical_free_energy(
         normalized,
         block_size=kernel_block_size,
     )
+    onsager_actions = _apolarize_sphere_fields(
+        quadrature,
+        onsager_actions,
+    )
     weighted_odfs = normalized * quadrature.weights[None, :]
     pair_angular = weighted_odfs @ onsager_actions.T
     pair_angular = 0.5 * (pair_angular + pair_angular.T)
@@ -369,6 +450,7 @@ def evaluate_chapter6_spherical_free_energy(
         node_tensors,
         tensors,
     )
+    p2_actions = _apolarize_sphere_fields(quadrature, p2_actions)
 
     aggregate_density = float(np.sum(densities))
     molecular_density = float(np.dot(densities, lengths))
@@ -376,10 +458,14 @@ def evaluate_chapter6_spherical_free_energy(
     total_tensor = np.einsum("a,aij->ij", segment_weights, tensors)
     total_tensor /= molecular_density
     positive_support = normalized > 0.0
-    log_odfs = np.zeros_like(normalized)
+    log_odfs = np.full_like(normalized, -np.inf)
     log_odfs[positive_support] = np.log(normalized[positive_support])
+    entropy_integrands = np.zeros_like(normalized)
+    entropy_integrands[positive_support] = (
+        normalized[positive_support] * log_odfs[positive_support]
+    )
     orientational_entropies = np.sum(
-        weighted_odfs * log_odfs,
+        quadrature.weights[None, :] * entropy_integrands,
         axis=1,
     )
     pair_excluded = (
@@ -405,6 +491,7 @@ def evaluate_chapter6_spherical_free_energy(
         lengths=lengths.copy(),
         aggregate_densities=densities.copy(),
         distributions=normalized,
+        log_distributions=log_odfs,
         beta=beta,
         stacking_energy=stacking,
         rod_diameter=diameter,
@@ -435,9 +522,9 @@ def evaluate_chapter6_spherical_odf_derivative(
     """Evaluate the analytic fixed-density derivative with ODF gauges removed."""
 
     distributions = state.distributions
-    if np.any(distributions <= 0.0):
-        raise ValueError("ODF derivative requires strictly positive support")
-    ideal_fields = np.log(distributions) + 1.0
+    if np.any(~np.isfinite(state.log_distributions)):
+        raise ValueError("ODF derivative requires finite log distributions")
+    ideal_fields = state.log_distributions + 1.0
     excluded_fields = np.einsum(
         "b,ab,bn->an",
         state.aggregate_densities,
@@ -463,6 +550,8 @@ def evaluate_chapter6_spherical_odf_derivative(
         axis=1,
     )
     residuals = euler_fields - gauges[:, None]
+    inactive = state.aggregate_densities == 0.0
+    residuals[inactive] = 0.0
     return Chapter6SphericalODFDerivative(
         state=state,
         ideal_fields=ideal_fields,
@@ -496,6 +585,13 @@ def solve_chapter6_spherical_odfs(
     raw_initial = np.asarray(initial_distributions, dtype=float)
     if np.any(~np.isfinite(raw_initial)) or np.any(raw_initial <= 0.0):
         raise ValueError("initial_distributions must have strictly positive support")
+    solver_densities = np.asarray(aggregate_densities, dtype=float)
+    if np.any(~np.isfinite(solver_densities)) or np.any(
+        solver_densities <= 0.0
+    ):
+        raise ValueError(
+            "solver aggregate_densities must be finite and strictly positive"
+        )
     tolerance = _positive(tolerance, "tolerance")
     iterations_limit = _integer_at_least(
         max_iterations,
@@ -519,10 +615,31 @@ def solve_chapter6_spherical_odfs(
         maier_saupe_strength=maier_saupe_strength,
         kernel_block_size=kernel_block_size,
     )
-    state = evaluate_chapter6_spherical_free_energy(
-        distributions=raw_initial,
-        **arguments,
+    initial_log = _normalized_apolar_log_odfs(
+        quadrature,
+        np.log(raw_initial),
     )
+
+    def evaluate_log_state(log_distributions: np.ndarray):
+        normalized_log = _normalized_apolar_log_odfs(
+            quadrature,
+            log_distributions,
+        )
+        linear = np.exp(normalized_log)
+        state_from_linear = evaluate_chapter6_spherical_free_energy(
+            distributions=linear,
+            **arguments,
+        )
+        represented_normalizations = linear @ quadrature.weights
+        represented_log = normalized_log - np.log(
+            represented_normalizations
+        )[:, None]
+        return replace(
+            state_from_linear,
+            log_distributions=represented_log,
+        )
+
+    state = evaluate_log_state(initial_log)
     derivative = evaluate_chapter6_spherical_odf_derivative(state)
     free_energy_history = [state.free_energy_density]
     stationarity_history = [derivative.max_stationarity_residual]
@@ -541,12 +658,11 @@ def solve_chapter6_spherical_odfs(
                 status="converged",
             )
 
-        log_target = -derivative.interaction_fields
-        log_target -= np.max(log_target, axis=1)[:, None]
-        target = np.exp(log_target)
-        target /= (target @ quadrature.weights)[:, None]
-        log_target = np.log(target)
-        log_current = np.log(state.distributions)
+        log_target = _normalized_apolar_log_odfs(
+            quadrature,
+            -derivative.interaction_fields,
+        )
+        log_current = state.log_distributions
         trial_mix = mix
         accepted = None
         energy_tolerance = 64.0 * np.finfo(float).eps * max(
@@ -558,13 +674,11 @@ def solve_chapter6_spherical_odfs(
                 (1.0 - trial_mix) * log_current
                 + trial_mix * log_target
             )
-            trial_log -= np.max(trial_log, axis=1)[:, None]
-            trial = np.exp(trial_log)
-            trial /= (trial @ quadrature.weights)[:, None]
-            candidate = evaluate_chapter6_spherical_free_energy(
-                distributions=trial,
-                **arguments,
+            trial_log = _normalized_apolar_log_odfs(
+                quadrature,
+                trial_log,
             )
+            candidate = evaluate_log_state(trial_log)
             if (
                 candidate.free_energy_density
                 <= state.free_energy_density + energy_tolerance
@@ -617,13 +731,31 @@ def chapter6_aligned_cell_virial_bridge(
     if occupied >= 1.0:
         raise ValueError("remaining placement fraction must be positive")
 
-    exact = count * np.log(count / placements) + (
-        placements - count * excluded
-    ) * np.log1p(-occupied) / excluded
     ideal = count * (np.log(count / placements) - 1.0)
     second_virial = ideal + count**2 * excluded / (2.0 * placements)
     predicted_cubic = count**3 * excluded**2 / (6.0 * placements**2)
-    remainder = exact - second_virial
+    scale = placements / excluded
+    if occupied < 1e-3:
+        dimensionless_remainder = 0.0
+        power = occupied**3
+        for order in range(3, 1000):
+            term = power / (order * (order - 1.0))
+            dimensionless_remainder += term
+            if term <= np.finfo(float).eps * dimensionless_remainder:
+                break
+            power *= occupied
+        dimensionless_correction = (
+            0.5 * occupied**2 + dimensionless_remainder
+        )
+    else:
+        dimensionless_correction = (
+            (1.0 - occupied) * np.log1p(-occupied) + occupied
+        )
+        dimensionless_remainder = (
+            dimensionless_correction - 0.5 * occupied**2
+        )
+    remainder = scale * dimensionless_remainder
+    exact = ideal + scale * dimensionless_correction
     return Chapter6AlignedCellVirialBridge(
         cylinder_count=count,
         placement_cells=placements,

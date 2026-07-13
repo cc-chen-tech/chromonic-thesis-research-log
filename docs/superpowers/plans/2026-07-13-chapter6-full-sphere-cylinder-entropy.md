@@ -426,6 +426,9 @@ checks = {
     "axisymmetric_reduction": axisymmetric_error < 5e-5,
     "variational_derivative": derivative_error < 3e-6,
     "odf_stationarity": root.converged and root.derivative.max_stationarity_residual < 1e-8,
+    "angular_cutoff_convergence": last_difference < previous_difference < 2e-5,
+    "finite_density_apolar_solver": finite_root.converged and apolar_error < 2e-14,
+    "strong_meanfield_log_solver": strong_root.converged and min_log_odf < -745,
     "alignment_limit": aligned_angular_average < nematic_angular_average < np.pi / 4,
 }
 if not all(checks.values()):
@@ -442,7 +445,7 @@ Expected: checker smoke test passes without relying on external files.
 
 Run: `PYTHONPATH=src:. python scripts/check_chapter6_spherical_entropy.py`
 
-Expected final line: `check=passed: Chapter 6 full-sphere entropy closed at second virial order`.
+Expected final line: `check=passed: Chapter 6 full-sphere hard-particle entropy closed through second virial order`.
 
 - [ ] **Step 4: Write the research log**
 

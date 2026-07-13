@@ -221,6 +221,13 @@ apolar ODF values and does not truncate to `m=0`.
    by `N^3 g^2/(6M^2)+o(N^3/M^2)`.
 10. Negative densities, invalid quadratures, non-apolar ODFs, and invalid
     geometry are rejected.
+11. The strongly aligned Watson pair average converges under a three-level
+    full-sphere angular-cutoff refinement.
+12. A finite-density, generically directed state preserves apolarity through
+    the complete solver iteration, rather than only at initialization.
+13. A strong Maier-Saupe field is solved in normalized log-ODF variables, so
+    physically tiny probabilities below floating-point linear support do not
+    destroy the Euler residual.
 
 ## Relation to 2019-present work
 
@@ -239,10 +246,13 @@ would obscure the exact thesis-to-virial bridge.
 Established by this stage:
 
 - a controlled low-density continuation of the thesis aligned-cell entropy;
-- the full homogeneous arbitrary-apolar-ODF rigid-spherocylinder functional;
-- a rotationally invariant Onsager-Maier-Saupe combination;
+- the homogeneous arbitrary-apolar-ODF rigid-spherocylinder functional whose
+  hard-particle excess is exact through second order in density;
+- a rotationally invariant combination of that Onsager term with a
+  phenomenological quadratic Maier-Saupe mean field;
 - its analytic variational derivative and a full-sphere fixed-count solver;
-- reduction to isotropic, axisymmetric, and strongly aligned limits.
+- reduction to isotropic and axisymmetric limits, plus explicit angular-cutoff
+  and strong-field numerical gates in the tested regimes.
 
 Not established:
 

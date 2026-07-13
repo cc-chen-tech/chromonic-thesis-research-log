@@ -287,6 +287,83 @@ def _solver_root():
     )
 
 
+def _finite_density_solver_root():
+    sphere = chapter6_full_sphere_quadrature(16, 32)
+    initial = chapter6_watson_odfs(
+        quadrature=sphere,
+        concentrations=np.array([8.0]),
+        directors=np.array([0.3, -0.4, np.sqrt(0.75)]),
+    )
+    return solve_chapter6_spherical_odfs(
+        quadrature=sphere,
+        lengths=np.array([3.0]),
+        aggregate_densities=np.array([0.1]),
+        initial_distributions=initial,
+        beta=1.0,
+        stacking_energy=0.0,
+        rod_diameter=1.0,
+        maier_saupe_strength=0.0,
+        tolerance=1e-8,
+        max_iterations=300,
+        initial_mix=0.3,
+        minimum_mix=1e-9,
+        kernel_block_size=64,
+    )
+
+
+def _strong_meanfield_solver_root():
+    sphere = chapter6_full_sphere_quadrature(12, 24)
+    initial = chapter6_watson_odfs(
+        quadrature=sphere,
+        concentrations=np.array([16.0]),
+        directors=np.array([0.3, -0.4, np.sqrt(0.75)]),
+    )
+    return solve_chapter6_spherical_odfs(
+        quadrature=sphere,
+        lengths=np.array([1.0]),
+        aggregate_densities=np.array([1.0]),
+        initial_distributions=initial,
+        beta=1.0,
+        stacking_energy=0.0,
+        rod_diameter=0.05,
+        maier_saupe_strength=1000.0,
+        tolerance=1e-8,
+        max_iterations=500,
+        initial_mix=0.2,
+        minimum_mix=1e-10,
+        kernel_block_size=64,
+    )
+
+
+def _angular_refinement_metrics() -> tuple[np.ndarray, np.ndarray]:
+    values = []
+    orders = ((44, 132), (52, 156), (60, 180))
+    for polar_points, azimuth_points in orders:
+        sphere = chapter6_full_sphere_quadrature(
+            polar_points,
+            azimuth_points,
+        )
+        distribution = chapter6_watson_odfs(
+            quadrature=sphere,
+            concentrations=np.array([16.0]),
+            directors=np.array([0.3, -0.4, np.sqrt(0.75)]),
+        )
+        state = evaluate_chapter6_spherical_free_energy(
+            quadrature=sphere,
+            lengths=np.array([1.0]),
+            aggregate_densities=np.array([1.0]),
+            distributions=distribution,
+            beta=1.0,
+            stacking_energy=0.0,
+            rod_diameter=0.05,
+            maier_saupe_strength=0.0,
+            kernel_block_size=96,
+        )
+        values.append(state.pair_angular_averages[0, 0])
+    values_array = np.asarray(values)
+    return values_array, np.abs(np.diff(values_array))
+
+
 def _alignment_metrics() -> tuple[np.ndarray, np.ndarray]:
     sphere = chapter6_full_sphere_quadrature(32, 96)
     distributions = chapter6_watson_odfs(
@@ -315,6 +392,7 @@ def run_chapter6_spherical_entropy_check() -> dict[str, object]:
     """Evaluate every analytic and numerical gate used by the research log."""
 
     bridge = chapter6_aligned_cell_virial_bridge(20.0, 2e5, 7.0)
+    dilute_bridge = chapter6_aligned_cell_virial_bridge(1.0, 1e8, 1.0)
     metrics = _kernel_metrics()
     metrics["cell_cubic_remainder_ratio_error"] = float(
         abs(bridge.cubic_remainder_ratio - 1.0)
@@ -323,12 +401,36 @@ def run_chapter6_spherical_entropy_check() -> dict[str, object]:
     metrics["axisymmetric_max_term_error"] = _axisymmetric_term_error()
     metrics["directional_derivative_relative_error"] = _derivative_error()
     root = _solver_root()
+    finite_density_root = _finite_density_solver_root()
+    strong_root = _strong_meanfield_solver_root()
+    angular_values, angular_differences = _angular_refinement_metrics()
     excluded, entropies = _alignment_metrics()
+    metrics["dilute_cell_cubic_remainder_ratio_error"] = float(
+        abs(dilute_bridge.cubic_remainder_ratio - 1.0)
+    )
     metrics["solver_stationarity_residual"] = float(
         root.derivative.max_stationarity_residual
     )
     metrics["solver_max_energy_increase"] = float(
         max(0.0, np.max(np.diff(root.free_energy_history)))
+    )
+    metrics["angular_cutoff_previous_difference"] = float(
+        angular_differences[0]
+    )
+    metrics["angular_cutoff_last_difference"] = float(
+        angular_differences[1]
+    )
+    metrics["finite_density_stationarity_residual"] = float(
+        finite_density_root.derivative.max_stationarity_residual
+    )
+    metrics["finite_density_apolarity_error"] = float(
+        np.max(finite_density_root.state.apolarity_errors)
+    )
+    metrics["strong_meanfield_stationarity_residual"] = float(
+        strong_root.derivative.max_stationarity_residual
+    )
+    metrics["strong_meanfield_min_log_odf"] = float(
+        np.min(strong_root.state.log_distributions)
     )
     metrics["aligned_angular_average"] = float(excluded[-1])
     metrics["nematic_angular_average"] = float(excluded[1])
@@ -336,6 +438,7 @@ def run_chapter6_spherical_entropy_check() -> dict[str, object]:
     checks = {
         "cell_virial_bridge": (
             metrics["cell_cubic_remainder_ratio_error"] < 5e-4
+            and metrics["dilute_cell_cubic_remainder_ratio_error"] < 6e-7
         ),
         "sphere_geometry": (
             metrics["sphere_weight_error"] < 2e-15
@@ -361,6 +464,22 @@ def run_chapter6_spherical_entropy_check() -> dict[str, object]:
             and metrics["solver_stationarity_residual"] < 1e-8
             and metrics["solver_max_energy_increase"] < 2e-14
         ),
+        "angular_cutoff_convergence": (
+            metrics["angular_cutoff_last_difference"]
+            < metrics["angular_cutoff_previous_difference"]
+            and metrics["angular_cutoff_last_difference"] < 2e-5
+        ),
+        "finite_density_apolar_solver": (
+            finite_density_root.converged
+            and metrics["finite_density_stationarity_residual"] < 1e-8
+            and metrics["finite_density_apolarity_error"] < 2e-14
+        ),
+        "strong_meanfield_log_solver": (
+            strong_root.converged
+            and metrics["strong_meanfield_stationarity_residual"] < 1e-8
+            and np.all(np.isfinite(strong_root.state.log_distributions))
+            and metrics["strong_meanfield_min_log_odf"] < -745.0
+        ),
         "alignment_limit": (
             np.all(np.diff(excluded) < 0.0)
             and np.all(np.diff(entropies) > 0.0)
@@ -372,6 +491,9 @@ def run_chapter6_spherical_entropy_check() -> dict[str, object]:
         "metrics": metrics,
         "checks": checks,
         "solver_root": root,
+        "finite_density_root": finite_density_root,
+        "strong_meanfield_root": strong_root,
+        "angular_cutoff_values": angular_values,
         "alignment_excluded": excluded,
         "alignment_entropies": entropies,
     }
@@ -382,6 +504,9 @@ def main() -> None:
     metrics = result["metrics"]
     checks = result["checks"]
     root = result["solver_root"]
+    finite_density_root = result["finite_density_root"]
+    strong_root = result["strong_meanfield_root"]
+    angular_values = result["angular_cutoff_values"]
     excluded = result["alignment_excluded"]
     entropies = result["alignment_entropies"]
     print("chapter6_full_sphere_cylinder_entropy")
@@ -395,14 +520,21 @@ def main() -> None:
         "alignment_orientation_entropies="
         + ",".join(f"{value:.12g}" for value in entropies)
     )
+    print(
+        "angular_cutoff_averages="
+        + ",".join(f"{value:.12g}" for value in angular_values)
+    )
     print(f"solver_iterations={root.iterations}")
     print(f"solver_status={root.status}")
+    print(f"finite_density_solver_status={finite_density_root.status}")
+    print(f"strong_meanfield_solver_status={strong_root.status}")
     for name, passed in checks.items():
         print(f"{name}={int(passed)}")
     if not all(checks.values()):
         raise SystemExit("chapter6_full_sphere_entropy_check_failed")
     print(
-        "check=passed: Chapter 6 full-sphere entropy closed at second virial order"
+        "check=passed: Chapter 6 full-sphere hard-particle entropy closed "
+        "through second virial order"
     )
 
 

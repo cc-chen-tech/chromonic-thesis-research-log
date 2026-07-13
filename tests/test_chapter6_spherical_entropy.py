@@ -1,3 +1,4 @@
+from dataclasses import replace
 import os
 from pathlib import Path
 import subprocess
@@ -35,6 +36,20 @@ def test_aligned_cell_bridge_has_predicted_cubic_remainder():
 
     assert ratios[0] == pytest.approx(1.0, rel=5e-4)
     assert abs(ratios[1] - 1.0) < abs(ratios[0] - 1.0)
+
+
+def test_aligned_cell_bridge_is_stable_in_the_extreme_dilute_limit():
+    for occupied_fraction in (1e-6, 1e-8, 1e-10):
+        bridge = chapter6_aligned_cell_virial_bridge(
+            cylinder_count=1.0,
+            placement_cells=1.0 / occupied_fraction,
+            excluded_cells=1.0,
+        )
+
+        assert bridge.cubic_remainder_ratio == pytest.approx(
+            1.0,
+            rel=6e-7,
+        )
 
 
 @pytest.mark.parametrize(
@@ -153,6 +168,20 @@ def test_full_sphere_quadrature_rejects_invalid_orders(
         chapter6_full_sphere_quadrature(
             polar_points=polar_points,
             azimuth_points=azimuth_points,
+        )
+
+
+def test_full_sphere_operators_reject_malformed_quadrature():
+    sphere = chapter6_full_sphere_quadrature(
+        polar_points=8,
+        azimuth_points=16,
+    )
+    malformed = replace(sphere, weights=2.0 * sphere.weights)
+
+    with pytest.raises(ValueError, match="sum to one"):
+        chapter6_spherical_onsager_actions(
+            malformed,
+            np.ones((1, len(malformed.weights))),
         )
 
 
@@ -343,6 +372,38 @@ def test_watson_alignment_trades_excluded_volume_for_orientation_entropy():
     )
 
 
+def test_raw_pair_angular_average_converges_with_sphere_cutoff():
+    values = []
+    for polar_points, azimuth_points in (
+        (44, 132),
+        (52, 156),
+        (60, 180),
+    ):
+        sphere = chapter6_full_sphere_quadrature(
+            polar_points=polar_points,
+            azimuth_points=azimuth_points,
+        )
+        distribution = chapter6_watson_odfs(
+            quadrature=sphere,
+            concentrations=np.array([16.0]),
+            directors=np.array([0.3, -0.4, np.sqrt(0.75)]),
+        )
+        state = evaluate_chapter6_spherical_free_energy(
+            quadrature=sphere,
+            lengths=np.array([1.0]),
+            aggregate_densities=np.array([1.0]),
+            distributions=distribution,
+            beta=1.0,
+            stacking_energy=0.0,
+            rod_diameter=0.05,
+            kernel_block_size=96,
+        )
+        values.append(state.pair_angular_averages[0, 0])
+
+    assert abs(values[1] - values[2]) < abs(values[0] - values[1])
+    assert abs(values[1] - values[2]) < 2e-5
+
+
 def test_full_sphere_free_energy_rejects_nonapolar_odf():
     sphere = chapter6_full_sphere_quadrature(
         polar_points=12,
@@ -438,6 +499,35 @@ def test_analytic_euler_fields_match_directional_finite_differences():
         assert numerical == pytest.approx(analytic, rel=3e-6, abs=2e-9)
 
 
+def test_zero_density_species_is_masked_from_stationarity():
+    sphere = chapter6_full_sphere_quadrature(
+        polar_points=10,
+        azimuth_points=20,
+    )
+    distributions = chapter6_watson_odfs(
+        quadrature=sphere,
+        concentrations=np.array([0.0, 8.0]),
+        directors=np.array(
+            [[0.0, 0.0, 1.0], [0.3, 0.4, np.sqrt(0.75)]]
+        ),
+    )
+    state = evaluate_chapter6_spherical_free_energy(
+        quadrature=sphere,
+        lengths=np.array([1.0, 2.0]),
+        aggregate_densities=np.array([0.1, 0.0]),
+        distributions=distributions,
+        beta=1.0,
+        stacking_energy=0.0,
+        rod_diameter=0.05,
+    )
+    derivative = evaluate_chapter6_spherical_odf_derivative(state)
+
+    assert np.all(derivative.stationarity_residuals[1] == 0.0)
+    assert derivative.max_stationarity_residual == pytest.approx(
+        np.max(np.abs(derivative.stationarity_residuals[0]))
+    )
+
+
 def test_backtracked_full_sphere_iteration_closes_low_density_stationarity():
     sphere = chapter6_full_sphere_quadrature(
         polar_points=12,
@@ -479,6 +569,74 @@ def test_backtracked_full_sphere_iteration_closes_low_density_stationarity():
     assert np.all(np.asarray(root.accepted_mix_history) > 0.0)
 
 
+def test_finite_density_generic_director_solver_preserves_apolarity():
+    sphere = chapter6_full_sphere_quadrature(
+        polar_points=16,
+        azimuth_points=32,
+    )
+    initial = chapter6_watson_odfs(
+        quadrature=sphere,
+        concentrations=np.array([8.0]),
+        directors=np.array([0.3, -0.4, np.sqrt(0.75)]),
+    )
+    root = solve_chapter6_spherical_odfs(
+        quadrature=sphere,
+        lengths=np.array([3.0]),
+        aggregate_densities=np.array([0.1]),
+        initial_distributions=initial,
+        beta=1.0,
+        stacking_energy=0.0,
+        rod_diameter=1.0,
+        tolerance=1e-8,
+        max_iterations=300,
+        initial_mix=0.3,
+        minimum_mix=1e-9,
+        kernel_block_size=64,
+    )
+
+    assert root.converged
+    assert np.max(root.state.apolarity_errors) < 2e-14
+    assert np.max(
+        np.abs(
+            root.state.distributions
+            - root.state.distributions[:, sphere.antipodal_indices]
+        )
+    ) < 2e-14
+
+
+def test_strong_meanfield_solver_keeps_finite_log_odf_support():
+    sphere = chapter6_full_sphere_quadrature(
+        polar_points=12,
+        azimuth_points=24,
+    )
+    initial = chapter6_watson_odfs(
+        quadrature=sphere,
+        concentrations=np.array([16.0]),
+        directors=np.array([0.3, -0.4, np.sqrt(0.75)]),
+    )
+    root = solve_chapter6_spherical_odfs(
+        quadrature=sphere,
+        lengths=np.array([1.0]),
+        aggregate_densities=np.array([1.0]),
+        initial_distributions=initial,
+        beta=1.0,
+        stacking_energy=0.0,
+        rod_diameter=0.05,
+        maier_saupe_strength=1000.0,
+        tolerance=1e-8,
+        max_iterations=500,
+        initial_mix=0.2,
+        minimum_mix=1e-10,
+        kernel_block_size=64,
+    )
+
+    assert root.converged
+    assert np.all(np.isfinite(root.state.log_distributions))
+    assert root.derivative.max_stationarity_residual < 1e-8
+    assert np.max(root.state.log_distributions) > 0.0
+    assert np.min(root.state.log_distributions) < -745.0
+
+
 def test_spherical_odf_solver_rejects_zero_support():
     sphere = chapter6_full_sphere_quadrature(
         polar_points=8,
@@ -493,6 +651,25 @@ def test_spherical_odf_solver_rejects_zero_support():
             quadrature=sphere,
             lengths=np.array([1.0]),
             aggregate_densities=np.array([0.01]),
+            initial_distributions=initial,
+            beta=1.0,
+            stacking_energy=0.0,
+            rod_diameter=0.05,
+        )
+
+
+def test_spherical_odf_solver_rejects_zero_density_species():
+    sphere = chapter6_full_sphere_quadrature(
+        polar_points=8,
+        azimuth_points=16,
+    )
+    initial = np.ones((2, len(sphere.weights)))
+
+    with pytest.raises(ValueError, match="strictly positive"):
+        solve_chapter6_spherical_odfs(
+            quadrature=sphere,
+            lengths=np.array([1.0, 2.0]),
+            aggregate_densities=np.array([0.01, 0.0]),
             initial_distributions=initial,
             beta=1.0,
             stacking_energy=0.0,
@@ -518,7 +695,11 @@ def test_full_sphere_entropy_reproduction_closes_every_gate():
     assert "nonaxisymmetric_y22=1" in completed.stdout
     assert "axisymmetric_reduction=1" in completed.stdout
     assert "odf_stationarity=1" in completed.stdout
+    assert "angular_cutoff_convergence=1" in completed.stdout
+    assert "finite_density_apolar_solver=1" in completed.stdout
+    assert "strong_meanfield_log_solver=1" in completed.stdout
     assert (
-        "check=passed: Chapter 6 full-sphere entropy closed at second virial order"
+        "check=passed: Chapter 6 full-sphere hard-particle entropy closed "
+        "through second virial order"
         in completed.stdout
     )

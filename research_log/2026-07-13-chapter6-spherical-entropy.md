@@ -69,7 +69,8 @@ beta F_id/V
   = sum_a rho_a[log rho_a-1+integral f_a log f_a dmu_0].
 ```
 
-For finite spherocylinders, the complete pair excluded volume is
+The implemented particle shape is a finite spherocylinder, not a flat-ended
+cylinder. For finite spherocylinders, the complete pair excluded volume is
 
 ```text
 E_ab(gamma)
@@ -149,6 +150,15 @@ converges in 32 accepted steps. Its maximum Euler residual is
 
 and no accepted step increases the free energy.
 
+Two additional solver regimes close numerical gaps that the low-density test
+cannot expose. For a finite-density, generically directed state, the Euler
+residual is `8.22481638352e-9` and the antipodal mismatch is exactly zero at
+the represented precision. For a deliberately extreme Maier-Saupe field
+`U=1000`, the solver retains normalized log probabilities down to
+`log f=-1494.66800304` and reaches residual `8.80561401573e-9`. Linear ODF
+entries may underflow there, but the variational calculation does not take a
+logarithm of those underflowed entries.
+
 ## Full-sphere checks
 
 The tensor-product quadrature uses Gauss-Legendre polar nodes and uniform
@@ -163,6 +173,9 @@ y22_onsager_error=1.81832398512e-05
 y22_p2_error=6.38378239159e-16
 rotation_free_energy_error=8.35267272015e-10
 axisymmetric_max_term_error=3.55395816615e-08
+dilute_cell_cubic_remainder_ratio_error=4.99999996961e-9
+finite_density_apolarity_error=0
+strong_meanfield_min_log_odf=-1494.66800304
 ```
 
 The `Y_22` test is decisive: it directly verifies the nonaxisymmetric
@@ -181,6 +194,17 @@ Alignment therefore lowers angular excluded volume while increasing the
 orientational entropy cost. The finite-cylinder end contribution remains
 when the angular term tends to zero.
 
+The `kappa=16` angular pair average was also evaluated at sphere orders
+`(N_mu,N_phi)=(44,132),(52,156),(60,180)`:
+
+```text
+0.313803681333, 0.313831002197, 0.313845698960.
+```
+
+The adjacent changes decrease from `2.73208641508e-5` to
+`1.46967620864e-5`. This is a cutoff-convergence gate for the raw angular
+observable; it is not an extrapolation to an exact infinite-grid value.
+
 ## Relation to recent work
 
 El Moumane, te Vrugt, Lowen, and Wittmann, *J. Chem. Phys.* **160**, 094903
@@ -188,8 +212,10 @@ El Moumane, te Vrugt, Lowen, and Wittmann, *J. Chem. Phys.* **160**, 094903
 general orientational order for hard cylinders and related shapes. This
 supports full orientation resolution as the correct state space and identifies
 FMT as the later finite-density extension. The present result deliberately
-stops at the exact second-virial level so the thesis-to-Onsager bridge and all
-normalization factors remain controlled.
+stops where the hard-particle excess is exact through second order in density,
+so the thesis-to-Onsager bridge and all normalization factors remain
+controlled. The Maier-Saupe term is a phenomenological quadratic mean field
+unless a microscopic attractive pair potential is specified.
 
 ## Reproduction
 
@@ -202,7 +228,7 @@ PYTHONPATH=src:. python scripts/check_chapter6_spherical_entropy.py
 The final line must be
 
 ```text
-check=passed: Chapter 6 full-sphere entropy closed at second virial order
+check=passed: Chapter 6 full-sphere hard-particle entropy closed through second virial order
 ```
 
 Focused verification:
@@ -218,9 +244,12 @@ This stage establishes:
 - the controlled low-density continuation of the thesis aligned-cell entropy;
 - a homogeneous arbitrary-apolar-ODF free energy for finite rigid
   spherocylinders;
-- one rotationally invariant Onsager-Maier-Saupe functional;
-- its analytic ODF derivative and a converged full-sphere fixed-count solver;
-- isotropic, axisymmetric, rotated-biaxial, and strong-alignment checks.
+- one rotationally invariant functional combining hard-particle exclusion
+  exact through second virial order with a phenomenological Maier-Saupe term;
+- its analytic ODF derivative and a full-sphere fixed-count solver converged
+  in the documented low-density, finite-density, and strong-field regimes;
+- isotropic, axisymmetric, rotated-biaxial, angular-cutoff, and strong-field
+  checks.
 
 It does not establish:
 
