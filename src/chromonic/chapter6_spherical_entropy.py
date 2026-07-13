@@ -185,6 +185,14 @@ def _validate_sphere_quadrature(
     return point_count
 
 
+def validate_chapter6_sphere_quadrature(
+    quadrature: Chapter6SphereQuadrature,
+) -> int:
+    """Validate a public full-sphere quadrature and return its point count."""
+
+    return _validate_sphere_quadrature(quadrature)
+
+
 def chapter6_full_sphere_quadrature(
     polar_points: int,
     azimuth_points: int,
