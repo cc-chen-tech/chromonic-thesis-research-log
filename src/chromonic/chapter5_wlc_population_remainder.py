@@ -62,6 +62,11 @@ def _readonly(values: np.ndarray) -> np.ndarray:
     return result
 
 
+def _require_finite_derived(name: str, values: object) -> None:
+    if not np.all(np.isfinite(values)):
+        raise ValueError(f"derived {name} must be finite")
+
+
 def _retained_mode_triangle_bound(
     transformed: np.ndarray,
     projections: np.ndarray,
@@ -184,8 +189,11 @@ def evaluate_chapter5_wlc_population_remainder(
     dominant = state_count - 1
     excited = np.arange(dominant)
 
-    top_two_spacing = float(eigenvalues[-1] - eigenvalues[-2])
+    with np.errstate(over="ignore", invalid="ignore"):
+        top_two_spacing = float(eigenvalues[-1] - eigenvalues[-2])
     dominant_tolerance = _gap_tolerance(eigenvalues[-1], eigenvalues[-2])
+    _require_finite_derived("top-two spacing", top_two_spacing)
+    _require_finite_derived("dominant gap tolerance", dominant_tolerance)
     if top_two_spacing <= dominant_tolerance:
         raise ValueError("the dominant even-sector eigenstate is unresolved")
 
@@ -194,12 +202,22 @@ def evaluate_chapter5_wlc_population_remainder(
         minimum_excited_tolerance = None
         near_degenerate_excited = False
     else:
-        excited_spacings = np.diff(eigenvalues[:-1])
+        with np.errstate(over="ignore", invalid="ignore"):
+            excited_spacings = np.diff(eigenvalues[:-1])
+        _require_finite_derived("excited-state spacings", excited_spacings)
         minimum_index = int(np.argmin(excited_spacings))
         minimum_excited_spacing = float(excited_spacings[minimum_index])
         minimum_excited_tolerance = _gap_tolerance(
             eigenvalues[minimum_index + 1],
             eigenvalues[minimum_index],
+        )
+        _require_finite_derived(
+            "minimum excited-state spacing",
+            minimum_excited_spacing,
+        )
+        _require_finite_derived(
+            "minimum excited-state spacing tolerance",
+            minimum_excited_tolerance,
         )
         near_degenerate_excited = bool(
             np.any(
@@ -221,108 +239,168 @@ def evaluate_chapter5_wlc_population_remainder(
         exponents,
         int(spectral_population.minimum_length),
     )
+    _require_finite_derived("spectral masses", masses)
+    _require_finite_derived("spectral divided differences", divided)
     projections = eigenvectors[0, :]
-    unscaled_molecular_density = float(np.dot(projections**2, masses))
+    with np.errstate(over="ignore", invalid="ignore"):
+        unscaled_molecular_density = float(np.dot(projections**2, masses))
     if not np.isfinite(unscaled_molecular_density) or unscaled_molecular_density <= 0.0:
         raise ValueError("the unscaled spectral molecular normalization is invalid")
     common_prefactor = (
         float(spectral_population.molecular_density) / unscaled_molecular_density
     )
+    _require_finite_derived("common population prefactor", common_prefactor)
 
-    transformed = np.array(
-        [
-            eigenvectors.T @ tensor @ eigenvectors
-            for tensor in propagator.basis.gaunt_tensors
-        ],
-        dtype=float,
-    )
+    with np.errstate(over="ignore", invalid="ignore"):
+        transformed = np.array(
+            [
+                eigenvectors.T @ tensor @ eigenvectors
+                for tensor in propagator.basis.gaunt_tensors
+            ],
+            dtype=float,
+        )
+    _require_finite_derived("transformed Gaunt blocks", transformed)
     dominant_coefficients = transformed[:, dominant, dominant]
-    dominant_excited_modes = (
-        2.0
-        * common_prefactor
-        * projections[dominant]
-        * np.einsum(
+    with np.errstate(over="ignore", invalid="ignore"):
+        dominant_excited_modes = (
+            2.0
+            * common_prefactor
+            * projections[dominant]
+            * np.einsum(
+                "a,a,ka->k",
+                projections[excited],
+                divided[dominant, excited],
+                transformed[:, dominant, excited],
+                optimize=True,
+            )
+        )
+        excited_diagonal_modes = common_prefactor * np.einsum(
             "a,a,ka->k",
-            projections[excited],
-            divided[dominant, excited],
-            transformed[:, dominant, excited],
+            projections[excited] ** 2,
+            masses[excited],
+            transformed[:, excited, excited] - dominant_coefficients[:, None],
             optimize=True,
         )
+        excited_excited_cross_modes = np.zeros(mode_count, dtype=float)
+        for left in excited:
+            for right in range(left + 1, dominant):
+                excited_excited_cross_modes += (
+                    2.0
+                    * common_prefactor
+                    * projections[left]
+                    * projections[right]
+                    * divided[left, right]
+                    * transformed[:, left, right]
+                )
+    _require_finite_derived("dominant coefficients", dominant_coefficients)
+    _require_finite_derived(
+        "dominant-excited block numerator",
+        dominant_excited_modes,
     )
-    excited_diagonal_modes = common_prefactor * np.einsum(
-        "a,a,ka->k",
-        projections[excited] ** 2,
-        masses[excited],
-        transformed[:, excited, excited] - dominant_coefficients[:, None],
-        optimize=True,
+    _require_finite_derived(
+        "excited-diagonal block numerator",
+        excited_diagonal_modes,
     )
-    excited_excited_cross_modes = np.zeros(mode_count, dtype=float)
-    for left in excited:
-        for right in range(left + 1, dominant):
-            excited_excited_cross_modes += (
-                2.0
-                * common_prefactor
-                * projections[left]
-                * projections[right]
-                * divided[left, right]
-                * transformed[:, left, right]
-            )
+    _require_finite_derived(
+        "excited-excited block numerator",
+        excited_excited_cross_modes,
+    )
 
     molecular_density = float(spectral_population.molecular_density)
-    dominant_excited_cross = dominant_excited_modes / molecular_density
-    excited_diagonal = excited_diagonal_modes / molecular_density
-    excited_excited_cross = excited_excited_cross_modes / molecular_density
-    remainder = dominant_excited_cross + excited_diagonal + excited_excited_cross
-    reconstructed = dominant_coefficients + remainder
-    reconstruction_defects = reconstructed - population_coefficients
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        dominant_excited_cross = dominant_excited_modes / molecular_density
+        excited_diagonal = excited_diagonal_modes / molecular_density
+        excited_excited_cross = excited_excited_cross_modes / molecular_density
+        remainder = (
+            dominant_excited_cross + excited_diagonal + excited_excited_cross
+        )
+        reconstructed = dominant_coefficients + remainder
+        reconstruction_defects = reconstructed - population_coefficients
+    for name, values in (
+        ("dominant-excited block", dominant_excited_cross),
+        ("excited-diagonal block", excited_diagonal),
+        ("excited-excited block", excited_excited_cross),
+        ("remainder coefficients", remainder),
+        ("reconstructed coefficients", reconstructed),
+        ("reconstruction defects", reconstruction_defects),
+    ):
+        _require_finite_derived(name, values)
 
-    remainder_norm = float(np.linalg.norm(remainder))
-    triangle_bound = _retained_mode_triangle_bound(
-        transformed,
-        projections,
-        masses,
-        divided,
-        dominant,
-        unscaled_molecular_density,
-    )
-    reconstruction_defect_norm = float(np.linalg.norm(reconstruction_defects))
-    t0_tensor = np.asarray(propagator.basis.gaunt_tensors[0], dtype=float)
-    t0_norm = float(np.linalg.norm(t0_tensor, ord=2))
-    t0_identity_defect = float(
-        np.linalg.norm(t0_tensor - np.eye(state_count), ord=2)
-    )
-    p0_coefficient_defect = float(abs(population_coefficients[0] - 1.0))
-    reconstructed_p0_defect = float(abs(reconstructed[0] - 1.0))
+    with np.errstate(over="ignore", invalid="ignore"):
+        remainder_norm = float(np.linalg.norm(remainder))
+        triangle_bound = _retained_mode_triangle_bound(
+            transformed,
+            projections,
+            masses,
+            divided,
+            dominant,
+            unscaled_molecular_density,
+        )
+        reconstruction_defect_norm = float(np.linalg.norm(reconstruction_defects))
+        max_abs_reconstruction_defect = float(
+            np.max(np.abs(reconstruction_defects))
+        )
+        t0_tensor = np.asarray(propagator.basis.gaunt_tensors[0], dtype=float)
+        try:
+            t0_norm = float(np.linalg.norm(t0_tensor, ord=2))
+            t0_identity_defect = float(
+                np.linalg.norm(t0_tensor - np.eye(state_count), ord=2)
+            )
+        except np.linalg.LinAlgError as error:
+            raise ValueError("derived T0 norms must be finite") from error
+        p0_coefficient_defect = float(abs(population_coefficients[0] - 1.0))
+        reconstructed_p0_defect = float(abs(reconstructed[0] - 1.0))
+    for name, value in (
+        ("remainder norm", remainder_norm),
+        ("triangle bound", triangle_bound),
+        ("reconstruction defect norm", reconstruction_defect_norm),
+        ("maximum reconstruction defect", max_abs_reconstruction_defect),
+        ("T0 norm", t0_norm),
+        ("T0 identity defect", t0_identity_defect),
+        ("P0 coefficient defect", p0_coefficient_defect),
+        ("reconstructed P0 defect", reconstructed_p0_defect),
+    ):
+        _require_finite_derived(name, value)
 
     eps = np.finfo(float).eps
-    t0_budget = float(
-        256.0
-        * eps
-        * max(1, state_count**3)
-        * max(1.0, t0_norm)
-    )
-    coefficient_budget = float(
-        256.0
-        * eps
-        * max(1, mode_count * state_count**2)
-        * max(
-            1.0,
-            np.linalg.norm(population_coefficients),
-            np.linalg.norm(reconstructed),
-            np.linalg.norm(dominant_coefficients),
+    with np.errstate(over="ignore", invalid="ignore"):
+        t0_budget = float(
+            256.0
+            * eps
+            * max(1, state_count**3)
+            * max(1.0, t0_norm)
         )
-    )
-    triangle_allowance = float(
-        256.0
-        * eps
-        * max(1, mode_count * state_count**2)
-        * max(
-            1.0,
-            np.linalg.norm(population_coefficients),
-            np.linalg.norm(dominant_coefficients),
-            triangle_bound,
+        coefficient_budget = float(
+            256.0
+            * eps
+            * max(1, mode_count * state_count**2)
+            * max(
+                1.0,
+                np.linalg.norm(population_coefficients),
+                np.linalg.norm(reconstructed),
+                np.linalg.norm(dominant_coefficients),
+            )
         )
-    )
+        triangle_allowance = float(
+            256.0
+            * eps
+            * max(1, mode_count * state_count**2)
+            * max(
+                1.0,
+                np.linalg.norm(population_coefficients),
+                np.linalg.norm(dominant_coefficients),
+                triangle_bound,
+            )
+        )
+    for name, value in (
+        ("T0 budget", t0_budget),
+        ("coefficient budget", coefficient_budget),
+        ("triangle allowance", triangle_allowance),
+    ):
+        _require_finite_derived(name, value)
+    with np.errstate(over="ignore", invalid="ignore"):
+        triangle_threshold = triangle_bound + triangle_allowance
+    _require_finite_derived("triangle comparison threshold", triangle_threshold)
 
     if t0_identity_defect > t0_budget:
         raise ValueError("T0 identity defect exceeds T0_budget")
@@ -330,7 +408,7 @@ def evaluate_chapter5_wlc_population_remainder(
         raise ValueError("P0 coefficient defect exceeds coefficient_budget")
     if reconstruction_defect_norm > coefficient_budget:
         raise ValueError("reconstruction defect exceeds coefficient_budget")
-    if remainder_norm > triangle_bound + triangle_allowance:
+    if remainder_norm > triangle_threshold:
         raise ValueError("remainder norm exceeds triangle_bound + triangle_allowance")
 
     # This evaluator raises on numerical non-closure, so only the final two
@@ -355,7 +433,7 @@ def evaluate_chapter5_wlc_population_remainder(
         reconstructed_coefficients=_readonly(reconstructed),
         population_coefficients=_readonly(population_coefficients),
         reconstruction_defects=_readonly(reconstruction_defects),
-        max_abs_reconstruction_defect=float(np.max(np.abs(reconstruction_defects))),
+        max_abs_reconstruction_defect=max_abs_reconstruction_defect,
         reconstruction_defect_norm=reconstruction_defect_norm,
         remainder_norm=remainder_norm,
         triangle_bound=triangle_bound,

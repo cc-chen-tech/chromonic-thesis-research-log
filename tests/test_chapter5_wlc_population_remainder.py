@@ -178,6 +178,69 @@ def _coefficient_budget(
     )
 
 
+def _triangle_allowance(
+    propagator,
+    population_coefficients,
+    dominant,
+    triangle_bound,
+):
+    eps = np.finfo(float).eps
+    state_count = len(propagator.eigenvalues)
+    mode_count = len(propagator.basis.degrees)
+    return float(
+        256.0
+        * eps
+        * max(1, mode_count * state_count**2)
+        * max(
+            1.0,
+            np.linalg.norm(population_coefficients),
+            np.linalg.norm(dominant),
+            triangle_bound,
+        )
+    )
+
+
+def _large_triangle_allowance_case(propagator):
+    exponents = propagator.eigenvalues - 1.8
+    _, masses, _ = spectral_geometric_moments(exponents, 1)
+    projections = propagator.eigenvectors[0, :]
+    diagonal_weights = projections[:-1] ** 2 * masses[:-1]
+    left, right = np.argsort(diagonal_weights)[-2:]
+    transformed_mode = np.zeros_like(propagator.generator)
+    transformed_mode[left, left] = 1.0e3
+    transformed_mode[right, right] = (
+        -diagonal_weights[left]
+        * transformed_mode[left, left]
+        / diagonal_weights[right]
+    )
+    gaunt_tensors = propagator.basis.gaunt_tensors.copy()
+    gaunt_tensors[1] = (
+        propagator.eigenvectors
+        @ transformed_mode
+        @ propagator.eigenvectors.T
+    )
+    synthetic = replace(
+        propagator,
+        basis=replace(propagator.basis, gaunt_tensors=gaunt_tensors),
+    )
+    population = evaluate_chapter5_wlc_spectral_population(
+        synthetic,
+        lambda_effective=1.8,
+        beta=1.0,
+        stacking_energy=0.4,
+    )
+    return synthetic, population
+
+
+def _assert_returned_diagnostics_are_finite(result):
+    for field in fields(Chapter5WLCPopulationRemainder):
+        value = getattr(result, field.name)
+        if isinstance(value, np.ndarray):
+            assert np.all(np.isfinite(value)), field.name
+        elif isinstance(value, (float, np.floating)):
+            assert np.isfinite(value), field.name
+
+
 def test_exact_blocks_reconstruct_every_retained_population_mode(
     real_population_case,
 ):
@@ -215,6 +278,7 @@ def test_exact_blocks_reconstruct_every_retained_population_mode(
     )
     assert result.max_abs_reconstruction_defect < 2e-13
     assert result.status == "closed"
+    _assert_returned_diagnostics_are_finite(result)
 
 
 def test_euclidean_remainder_and_absolute_weight_triangle_bound_close(
@@ -350,15 +414,19 @@ def test_t0_defect_uses_only_t0_budget_even_when_triangle_bound_is_large(
         )
 
 
-def test_p0_defect_uses_only_coefficient_budget(real_population_case):
-    propagator, population = real_population_case
+def test_p0_defect_rejects_triangle_allowance_budget_mutant(real_population_case):
+    propagator, _ = real_population_case
+    propagator, population = _large_triangle_allowance_case(propagator)
     baseline = evaluate_chapter5_wlc_population_remainder(
         propagator,
         population,
         lambda_effective=1.8,
     )
     coefficients = population.total_segment_odf_coefficients.copy()
-    coefficients[0] += 8.0 * baseline.coefficient_budget
+    injected = np.sqrt(
+        baseline.coefficient_budget * baseline.triangle_allowance
+    )
+    coefficients[0] += injected
     perturbed_population = replace(
         population,
         total_segment_odf_coefficients=coefficients,
@@ -369,9 +437,15 @@ def test_p0_defect_uses_only_coefficient_budget(real_population_case):
         baseline.reconstructed_coefficients,
         baseline.dominant_coefficients,
     )
+    expected_triangle_allowance = _triangle_allowance(
+        propagator,
+        coefficients,
+        baseline.dominant_coefficients,
+        baseline.triangle_bound,
+    )
+    defect = abs(coefficients[0] - 1.0)
 
-    assert abs(coefficients[0] - 1.0) > expected_budget
-    assert baseline.triangle_bound > abs(coefficients[0] - 1.0)
+    assert expected_triangle_allowance > defect > expected_budget
     with pytest.raises(ValueError, match="P0.*coefficient_budget"):
         evaluate_chapter5_wlc_population_remainder(
             propagator,
@@ -380,15 +454,21 @@ def test_p0_defect_uses_only_coefficient_budget(real_population_case):
         )
 
 
-def test_reconstruction_defect_uses_only_coefficient_budget(real_population_case):
-    propagator, population = real_population_case
+def test_reconstruction_rejects_triangle_allowance_budget_mutant(
+    real_population_case,
+):
+    propagator, _ = real_population_case
+    propagator, population = _large_triangle_allowance_case(propagator)
     baseline = evaluate_chapter5_wlc_population_remainder(
         propagator,
         population,
         lambda_effective=1.8,
     )
     coefficients = population.total_segment_odf_coefficients.copy()
-    coefficients[1] += 8.0 * baseline.coefficient_budget
+    injected = np.sqrt(
+        baseline.coefficient_budget * baseline.triangle_allowance
+    )
+    coefficients[2] += injected
     perturbed_population = replace(
         population,
         total_segment_odf_coefficients=coefficients,
@@ -399,13 +479,17 @@ def test_reconstruction_defect_uses_only_coefficient_budget(real_population_case
         baseline.reconstructed_coefficients,
         baseline.dominant_coefficients,
     )
-
-    assert np.linalg.norm(coefficients - baseline.reconstructed_coefficients) > (
-        expected_budget
+    expected_triangle_allowance = _triangle_allowance(
+        propagator,
+        coefficients,
+        baseline.dominant_coefficients,
+        baseline.triangle_bound,
     )
-    assert baseline.triangle_bound > np.linalg.norm(
+    defect = np.linalg.norm(
         coefficients - baseline.reconstructed_coefficients
     )
+
+    assert expected_triangle_allowance > defect > expected_budget
     with pytest.raises(ValueError, match="reconstruction.*coefficient_budget"):
         evaluate_chapter5_wlc_population_remainder(
             propagator,
@@ -614,6 +698,28 @@ def test_decomposition_rejects_a_nonnormalizable_exponent(real_population_case):
         )
 
 
+def test_finite_gaunt_inputs_that_overflow_transformed_blocks_fail_closed(
+    real_population_case,
+):
+    propagator, population = real_population_case
+    gaunt_tensors = np.full_like(
+        propagator.basis.gaunt_tensors,
+        np.finfo(float).max,
+    )
+    overflow_probe = replace(
+        propagator,
+        basis=replace(propagator.basis, gaunt_tensors=gaunt_tensors),
+    )
+
+    assert np.all(np.isfinite(overflow_probe.basis.gaunt_tensors))
+    with pytest.raises(ValueError, match="derived.*finite"):
+        evaluate_chapter5_wlc_population_remainder(
+            overflow_probe,
+            population,
+            lambda_effective=1.8,
+        )
+
+
 def test_decomposition_rejects_an_unresolved_dominant_gap(real_population_case):
     propagator, population = real_population_case
     eigenvalues = propagator.eigenvalues.copy()
@@ -644,6 +750,55 @@ def test_dominant_gap_tolerance_is_scale_aware(real_population_case):
             population,
             lambda_effective=1.8 + shift,
         )
+
+
+@pytest.mark.parametrize(
+    ("tolerance_factor", "expected_warning", "expected_status"),
+    [
+        (0.75, True, "near_degenerate"),
+        (1.25, False, "closed"),
+    ],
+)
+def test_nonzero_excited_gap_warning_transitions_at_scale_aware_tolerance(
+    real_population_case,
+    tolerance_factor,
+    expected_warning,
+    expected_status,
+):
+    propagator, _ = real_population_case
+    shift = -1.0e6
+    eigenvalues = propagator.eigenvalues + shift
+    tolerance = (
+        64.0
+        * np.finfo(float).eps
+        * max(1.0, abs(eigenvalues[0]), abs(eigenvalues[1]))
+    )
+    eigenvalues[1] = eigenvalues[0] + tolerance_factor * tolerance
+    shifted = replace(propagator, eigenvalues=eigenvalues)
+    lambda_effective = 1.8 + shift
+    population = evaluate_chapter5_wlc_spectral_population(
+        shifted,
+        lambda_effective=lambda_effective,
+        beta=1.0,
+        stacking_energy=0.4,
+    )
+    result = evaluate_chapter5_wlc_population_remainder(
+        shifted,
+        population,
+        lambda_effective=lambda_effective,
+    )
+
+    assert result.minimum_excited_spacing > 0.0
+    if expected_warning:
+        assert result.minimum_excited_spacing <= (
+            result.minimum_excited_spacing_tolerance
+        )
+    else:
+        assert result.minimum_excited_spacing > (
+            result.minimum_excited_spacing_tolerance
+        )
+    assert result.near_degenerate_excited_subspace is expected_warning
+    assert result.status == expected_status
 
 
 def test_near_degenerate_excited_split_is_basis_sensitive_but_total_is_preserved(
@@ -702,6 +857,8 @@ def test_near_degenerate_excited_split_is_basis_sensitive_but_total_is_preserved
     assert rotated_result.near_degenerate_excited_subspace
     assert result.status == "near_degenerate"
     assert rotated_result.status == "near_degenerate"
+    _assert_returned_diagnostics_are_finite(result)
+    _assert_returned_diagnostics_are_finite(rotated_result)
     assert result.reconstruction_defect_norm <= result.coefficient_budget
     assert rotated_result.reconstruction_defect_norm <= (
         rotated_result.coefficient_budget
