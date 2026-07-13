@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from chromonic.chapter6_spherical_annealed import (
+    classify_chapter6_spherical_annealed_competing_roots,
     evaluate_chapter6_spherical_annealed_isotropic_state,
     evaluate_chapter6_spherical_annealed_population,
     evaluate_chapter6_spherical_annealed_state,
@@ -344,3 +345,109 @@ def test_annealed_stationary_solver_rejects_nonnormalizable_seed():
             stacking_energy=0.4,
             rod_diameter=0.08,
         )
+
+
+def test_annealed_competition_rejects_unstable_isotropic_stationary_root():
+    sphere = chapter6_full_sphere_quadrature(12, 24)
+    competition = classify_chapter6_spherical_annealed_competing_roots(
+        quadrature=sphere,
+        molecular_density=0.5,
+        beta=1.0,
+        stacking_energy=0.4,
+        rod_diameter=0.05,
+        maier_saupe_strength=40.0,
+        seed_concentration=6.0,
+        tolerance=1e-8,
+        max_iterations=500,
+        initial_mix=0.2,
+        minimum_mix=1e-10,
+        perturbation_size=2e-4,
+        kernel_block_size=64,
+    )
+
+    assert len(competition.distinct_stationary_indices) >= 2
+    tensor_norms = np.linalg.norm(
+        competition.tensor_eigenvalues,
+        axis=1,
+    )
+    isotropic_index = int(np.argmin(tensor_norms))
+    preferred = competition.preferred_root
+    preferred_order = np.linalg.eigvalsh(
+        preferred.state.total_orientation_tensor
+    )[-1]
+
+    assert competition.sampled_preferred
+    assert tensor_norms[isotropic_index] < 1e-10
+    assert preferred_order > 0.2
+    assert preferred.state.free_energy_density < (
+        competition.roots[isotropic_index].state.free_energy_density
+    )
+    assert competition.minimum_tested_curvatures[isotropic_index] < 0.0
+    assert competition.tested_local_minimum
+    assert competition.orientation_degeneracy_spread > 1e-3
+    assert not competition.angular_degeneracy_converged
+    assert competition.status == "sampled_preferred_stationary_root"
+
+
+def test_annealed_smooth_biaxial_rotation_error_decreases_with_cutoff():
+    tensor = np.array(
+        [[0.8, -0.3, 0.2], [-0.3, -0.1, 0.4], [0.2, 0.4, -0.7]]
+    )
+    axis = np.array([1.0, 2.0, -1.0])
+    axis /= np.linalg.norm(axis)
+    angle = 0.73
+    cross = np.array(
+        [
+            [0.0, -axis[2], axis[1]],
+            [axis[2], 0.0, -axis[0]],
+            [-axis[1], axis[0], 0.0],
+        ]
+    )
+    rotation = (
+        np.cos(angle) * np.eye(3)
+        + (1.0 - np.cos(angle)) * np.outer(axis, axis)
+        + np.sin(angle) * cross
+    )
+    rotated = rotation @ tensor @ rotation.T
+    maximum = np.linalg.eigvalsh(tensor)[-1]
+    errors = []
+    for polar_points, azimuth_points in ((12, 36), (20, 60), (28, 84)):
+        sphere = chapter6_full_sphere_quadrature(
+            polar_points,
+            azimuth_points,
+        )
+        isotropic = evaluate_chapter6_spherical_annealed_isotropic_state(
+            sphere,
+            molecular_density=0.5,
+            beta=1.0,
+            stacking_energy=0.4,
+            rod_diameter=0.08,
+            maier_saupe_strength=0.3,
+            kernel_block_size=96,
+        )
+        free_energies = []
+        for candidate in (tensor, rotated):
+            shape = np.einsum(
+                "ni,ij,nj->n",
+                sphere.directions,
+                candidate,
+                sphere.directions,
+            )
+            state = evaluate_chapter6_spherical_annealed_state(
+                quadrature=sphere,
+                molecular_density=0.5,
+                log_ratios=(
+                    isotropic.population.log_ratios[0]
+                    + 1.5 * (shape - maximum)
+                ),
+                beta=1.0,
+                stacking_energy=0.4,
+                rod_diameter=0.08,
+                maier_saupe_strength=0.3,
+                kernel_block_size=96,
+            )
+            free_energies.append(state.free_energy_density)
+        errors.append(abs(free_energies[0] - free_energies[1]))
+
+    assert np.all(np.diff(errors) < 0.0)
+    assert errors[-1] < 2e-7

@@ -79,6 +79,24 @@ class Chapter6SphericalAnnealedRoot:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter6SphericalAnnealedCompetition:
+    """Stationary roots sampled from symmetry-distinct full-sphere seeds."""
+
+    roots: tuple[Chapter6SphericalAnnealedRoot, ...]
+    stationary_indices: tuple[int, ...]
+    distinct_stationary_indices: tuple[int, ...]
+    tensor_eigenvalues: np.ndarray
+    minimum_tested_curvatures: np.ndarray
+    preferred_index: int
+    preferred_root: Chapter6SphericalAnnealedRoot
+    sampled_preferred: bool
+    tested_local_minimum: bool
+    orientation_degeneracy_spread: float
+    angular_degeneracy_converged: bool
+    status: str
+
+
 def evaluate_chapter6_spherical_annealed_population(
     quadrature: Chapter6SphereQuadrature,
     molecular_density: float,
@@ -196,6 +214,13 @@ def evaluate_chapter6_spherical_annealed_state(
         quadrature,
         molecular_orientation[None, :],
     )[0]
+    isotropic_input = np.ptp(population.log_ratios) <= 1e-14
+    if isotropic_input:
+        onsager_action = np.full_like(
+            onsager_action,
+            np.dot(weights, onsager_action),
+        )
+        raw_tensor = np.zeros((3, 3), dtype=float)
     node_tensors = (
         1.5
         * np.einsum(
@@ -211,6 +236,8 @@ def evaluate_chapter6_spherical_annealed_state(
         raw_tensor,
     )
     p2_action = _apolarized(quadrature, p2_action)
+    if isotropic_input:
+        p2_action = np.zeros_like(p2_action)
     angular_integral = float(
         np.dot(weights, molecular_orientation * onsager_action)
     )
@@ -526,4 +553,225 @@ def solve_chapter6_spherical_annealed_phase(
         iterations=len(accepted_mix_history),
         stationary=False,
         status="maximum_iterations_reached",
+    )
+
+
+def _annealed_seed_fields(
+    quadrature: Chapter6SphereQuadrature,
+    isotropic_log_ratio: float,
+    concentration: float,
+) -> tuple[np.ndarray, ...]:
+    directions = quadrature.directions
+    axes = (
+        np.array([0.0, 0.0, 1.0]),
+        np.array([1.0, 2.0, -1.0]),
+        np.array([1.0, -1.0, 2.0]),
+    )
+    fields = [
+        np.full(len(quadrature.weights), isotropic_log_ratio)
+    ]
+    for axis in axes:
+        unit = axis / np.linalg.norm(axis)
+        shape = (directions @ unit) ** 2
+        fields.append(
+            isotropic_log_ratio
+            + concentration * (shape - np.max(shape))
+        )
+    tensors = (
+        np.diag([1.0, -1.0, 0.0]),
+        np.array(
+            [[0.3, 0.4, -0.2], [0.4, -0.8, 0.1], [-0.2, 0.1, 0.5]]
+        ),
+    )
+    for tensor in tensors:
+        shape = np.einsum(
+            "ni,ij,nj->n",
+            directions,
+            tensor,
+            directions,
+        )
+        span = float(np.ptp(shape))
+        if span <= 0.0:
+            raise RuntimeError("biaxial seed tensor produced a constant field")
+        fields.append(
+            isotropic_log_ratio
+            + concentration * (shape - np.max(shape)) / span
+        )
+    return tuple(
+        _apolarized(quadrature, field) for field in fields
+    )
+
+
+def _quadrupolar_perturbations(
+    quadrature: Chapter6SphereQuadrature,
+) -> tuple[np.ndarray, ...]:
+    x, y, z = quadrature.directions.T
+    raw = (
+        3.0 * z**2 - 1.0,
+        x**2 - y**2,
+        2.0 * x * y,
+        2.0 * x * z,
+        2.0 * y * z,
+    )
+    return tuple(
+        _apolarized(quadrature, field / np.max(np.abs(field)))
+        for field in raw
+    )
+
+
+def classify_chapter6_spherical_annealed_competing_roots(
+    quadrature: Chapter6SphereQuadrature,
+    molecular_density: float,
+    beta: float,
+    stacking_energy: float,
+    rod_diameter: float,
+    maier_saupe_strength: float = 0.0,
+    seed_concentration: float = 6.0,
+    tolerance: float = 1e-8,
+    max_iterations: int = 500,
+    initial_mix: float = 0.2,
+    minimum_mix: float = 1e-10,
+    perturbation_size: float = 2e-4,
+    curvature_tolerance: float = 1e-4,
+    orientation_degeneracy_tolerance: float = 1e-3,
+    kernel_block_size: int = 128,
+) -> Chapter6SphericalAnnealedCompetition:
+    """Compare stationary roots from uniaxial and biaxial apolar seeds."""
+
+    concentration = _positive(seed_concentration, "seed_concentration")
+    perturbation = _positive(perturbation_size, "perturbation_size")
+    curvature_limit = float(curvature_tolerance)
+    if not np.isfinite(curvature_limit) or curvature_limit < 0.0:
+        raise ValueError("curvature_tolerance must be finite and nonnegative")
+    degeneracy_tolerance = float(orientation_degeneracy_tolerance)
+    if not np.isfinite(degeneracy_tolerance) or degeneracy_tolerance < 0.0:
+        raise ValueError(
+            "orientation_degeneracy_tolerance must be finite and nonnegative"
+        )
+    isotropic = evaluate_chapter6_spherical_annealed_isotropic_state(
+        quadrature=quadrature,
+        molecular_density=molecular_density,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        rod_diameter=rod_diameter,
+        maier_saupe_strength=maier_saupe_strength,
+        kernel_block_size=kernel_block_size,
+    )
+    seeds = _annealed_seed_fields(
+        quadrature,
+        float(isotropic.population.log_ratios[0]),
+        concentration,
+    )
+    roots = tuple(
+        solve_chapter6_spherical_annealed_phase(
+            quadrature=quadrature,
+            molecular_density=molecular_density,
+            initial_log_ratios=seed,
+            beta=beta,
+            stacking_energy=stacking_energy,
+            rod_diameter=rod_diameter,
+            maier_saupe_strength=maier_saupe_strength,
+            tolerance=tolerance,
+            max_iterations=max_iterations,
+            initial_mix=initial_mix,
+            minimum_mix=minimum_mix,
+            kernel_block_size=kernel_block_size,
+        )
+        for seed in seeds
+    )
+    stationary_indices = tuple(
+        index for index, root in enumerate(roots) if root.stationary
+    )
+    if not stationary_indices:
+        raise ValueError("no stationary annealed full-sphere root was found")
+    eigenvalues = np.array(
+        [
+            np.linalg.eigvalsh(root.state.total_orientation_tensor)
+            for root in roots
+        ]
+    )
+    distinct: list[int] = []
+    for index in stationary_indices:
+        if not any(
+            abs(
+                roots[index].state.free_energy_density
+                - roots[previous].state.free_energy_density
+            )
+            < 1e-7
+            and np.max(
+                np.abs(eigenvalues[index] - eigenvalues[previous])
+            )
+            < 1e-5
+            for previous in distinct
+        ):
+            distinct.append(index)
+
+    perturbations = _quadrupolar_perturbations(quadrature)
+    curvatures = np.full(len(roots), np.nan)
+    state_arguments = dict(
+        quadrature=quadrature,
+        molecular_density=molecular_density,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        rod_diameter=rod_diameter,
+        maier_saupe_strength=maier_saupe_strength,
+        kernel_block_size=kernel_block_size,
+    )
+    for index in stationary_indices:
+        root = roots[index]
+        base_logs = root.state.population.log_ratios
+        directional_curvatures = []
+        for direction in perturbations:
+            plus = evaluate_chapter6_spherical_annealed_state(
+                log_ratios=base_logs + perturbation * direction,
+                **state_arguments,
+            )
+            minus = evaluate_chapter6_spherical_annealed_state(
+                log_ratios=base_logs - perturbation * direction,
+                **state_arguments,
+            )
+            directional_curvatures.append(
+                (
+                    plus.free_energy_density
+                    + minus.free_energy_density
+                    - 2.0 * root.state.free_energy_density
+                )
+                / perturbation**2
+            )
+        curvatures[index] = float(np.min(directional_curvatures))
+
+    preferred_index = min(
+        stationary_indices,
+        key=lambda index: roots[index].state.free_energy_density,
+    )
+    tested_local_minimum = bool(
+        curvatures[preferred_index] >= -curvature_limit
+    )
+    ordered_indices = tuple(
+        index
+        for index in stationary_indices
+        if eigenvalues[index, -1] > 1e-3
+    )
+    if len(ordered_indices) > 1:
+        ordered_energies = np.array(
+            [roots[index].state.free_energy_density for index in ordered_indices]
+        )
+        orientation_spread = float(np.ptp(ordered_energies))
+    else:
+        orientation_spread = 0.0
+    return Chapter6SphericalAnnealedCompetition(
+        roots=roots,
+        stationary_indices=stationary_indices,
+        distinct_stationary_indices=tuple(distinct),
+        tensor_eigenvalues=eigenvalues,
+        minimum_tested_curvatures=curvatures,
+        preferred_index=preferred_index,
+        preferred_root=roots[preferred_index],
+        sampled_preferred=True,
+        tested_local_minimum=tested_local_minimum,
+        orientation_degeneracy_spread=orientation_spread,
+        angular_degeneracy_converged=(
+            orientation_spread <= degeneracy_tolerance
+        ),
+        status="sampled_preferred_stationary_root",
     )
