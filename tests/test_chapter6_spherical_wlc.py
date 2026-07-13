@@ -1,3 +1,8 @@
+import os
+from pathlib import Path
+import subprocess
+import sys
+
 import numpy as np
 import pytest
 
@@ -10,18 +15,21 @@ from chromonic.chapter5_wlc_infinite import (
 )
 from chromonic.chapter6_spherical_annealed import (
     evaluate_chapter6_spherical_annealed_isotropic_state,
+    evaluate_chapter6_spherical_annealed_population,
 )
 from chromonic.chapter6_spherical_entropy import (
     chapter6_full_sphere_quadrature,
 )
 from chromonic.chapter6_spherical_wlc import (
     Chapter6SphericalWLCGeometry,
+    _shifted_divided_difference,
     chapter6_real_apolar_wlc_basis,
     chapter6_spherical_wlc_geometry,
     evaluate_chapter6_spherical_wlc_propagator,
     evaluate_chapter6_spherical_wlc_population,
     evaluate_chapter6_spherical_wlc_isotropic_state,
     evaluate_chapter6_spherical_wlc_phase_residual,
+    solve_chapter6_spherical_wlc_phase,
 )
 from chromonic.odf import onsager_legendre_eigenvalue
 
@@ -179,6 +187,27 @@ def test_full_sphere_wlc_zero_field_keeps_rotational_diffusion_degeneracy():
         )
 
 
+def test_wlc_long_contour_divided_difference_resolves_near_degenerate_pair():
+    eigenvalues = np.array([-1e-12, -2e-12])
+    contour_length = 1e12
+    dominant = float(np.max(eigenvalues))
+    divided = _shifted_divided_difference(
+        eigenvalues,
+        contour_length,
+        dominant,
+    )
+    gap = abs(eigenvalues[0] - eigenvalues[1])
+    expected = (
+        np.exp(contour_length * (max(eigenvalues) - dominant))
+        * (-np.expm1(-contour_length * gap))
+        / gap
+    )
+
+    assert divided[0, 1] == pytest.approx(expected, rel=2e-15)
+    assert divided[1, 0] == pytest.approx(expected, rel=2e-15)
+    assert divided[0, 0] == pytest.approx(contour_length, rel=2e-15)
+
+
 @pytest.mark.parametrize(
     ("lengths", "field_size", "persistence", "message"),
     [
@@ -282,6 +311,12 @@ def test_full_sphere_wlc_population_rejects_open_or_unrepresentable_tail():
             propagator,
             molecular_density=0.7,
             lambda_effective=1e-110,
+        )
+    with pytest.raises(ValueError, match="not representable"):
+        evaluate_chapter6_spherical_wlc_population(
+            propagator,
+            molecular_density=1e308,
+            lambda_effective=1.0,
         )
 
 
@@ -419,3 +454,248 @@ def test_full_sphere_wlc_zero_endcap_ledger_matches_axisymmetric_wlc_root():
         abs=5e-10,
     )
     assert abs(spherical.state.pressure_identity_error) < 5e-10
+
+
+def _rotated_quadrupolar_field(basis, concentration, director=None):
+    if director is None:
+        director = np.array([0.3, -0.4, np.sqrt(0.75)])
+    axis = np.asarray(director, dtype=float)
+    axis /= np.linalg.norm(axis)
+    shape = (basis.quadrature.directions @ axis) ** 2 - 1.0 / 3.0
+    coefficients = np.einsum(
+        "ax,x,x->a",
+        basis.basis_values,
+        shape,
+        basis.quadrature.weights,
+        optimize=True,
+    )
+    return -float(concentration) * coefficients[1:]
+
+
+def test_full_sphere_wlc_solver_closes_isotropic_stationary_state():
+    sphere = chapter6_full_sphere_quadrature(20, 48)
+    basis = chapter6_real_apolar_wlc_basis(4, sphere)
+    geometry = chapter6_spherical_wlc_geometry(rod_diameter=0.2)
+    reference = evaluate_chapter6_spherical_wlc_isotropic_state(
+        basis=basis,
+        molecular_density=0.6,
+        beta=1.0,
+        stacking_energy=0.4,
+        geometry=geometry,
+        persistence_length=7.0,
+        maier_saupe_strength=0.3,
+    )
+    root = solve_chapter6_spherical_wlc_phase(
+        basis=basis,
+        molecular_density=0.6,
+        initial_field_coefficients=np.zeros(len(basis.mode_degrees) - 1),
+        initial_lambda_effective=reference.state.lambda_effective,
+        beta=1.0,
+        stacking_energy=0.4,
+        geometry=geometry,
+        persistence_length=7.0,
+        maier_saupe_strength=0.3,
+        tolerance=1e-10,
+        max_iterations=20,
+        require_ordered=False,
+    )
+
+    assert root.stationary
+    assert root.status == "spherical_wlc_phase_stationary"
+    assert root.result.max_abs_residual < 1e-10
+    assert root.result.state.second_rank_order_norm < 1e-12
+    assert abs(root.result.state.pressure_identity_error) < 1e-10
+    assert root.result.state.population.tail_exponent < 0.0
+
+
+def test_full_sphere_wlc_solver_closes_rotated_ordered_stationary_state():
+    sphere = chapter6_full_sphere_quadrature(20, 48)
+    basis = chapter6_real_apolar_wlc_basis(4, sphere)
+    geometry = chapter6_spherical_wlc_geometry(rod_diameter=0.05)
+    initial_field = _rotated_quadrupolar_field(basis, concentration=12.0)
+    initial_propagator = evaluate_chapter6_spherical_wlc_propagator(
+        basis,
+        lengths=np.array([1.0]),
+        field_coefficients=initial_field,
+        persistence_length=10.0,
+    )
+    root = solve_chapter6_spherical_wlc_phase(
+        basis=basis,
+        molecular_density=0.5,
+        initial_field_coefficients=initial_field,
+        initial_lambda_effective=initial_propagator.dominant_eigenvalue + 1.0,
+        beta=1.0,
+        stacking_energy=0.4,
+        geometry=geometry,
+        persistence_length=10.0,
+        maier_saupe_strength=40.0,
+        tolerance=1e-8,
+        max_iterations=80,
+        finite_difference_step=1e-5,
+        require_ordered=True,
+    )
+    nonaxisymmetric_l2 = (
+        (basis.mode_degrees[1:] == 2) & (basis.mode_orders[1:] != 0)
+    )
+
+    assert root.stationary
+    assert root.result.max_abs_residual < 1e-8
+    assert root.result.state.second_rank_order_norm > 0.2
+    assert np.linalg.norm(
+        root.result.state.field_coefficients[nonaxisymmetric_l2]
+    ) > 0.1
+    assert root.result.state.population.tail_exponent < 0.0
+    assert abs(root.result.state.pressure_identity_error) < 1e-8
+
+
+def test_full_sphere_wlc_ordered_scalar_thermodynamics_are_rotation_covariant():
+    sphere = chapter6_full_sphere_quadrature(20, 48)
+    basis = chapter6_real_apolar_wlc_basis(4, sphere)
+    geometry = chapter6_spherical_wlc_geometry(rod_diameter=0.05)
+    roots = []
+    for director in (
+        np.array([0.0, 0.0, 1.0]),
+        np.array([0.3, -0.4, np.sqrt(0.75)]),
+    ):
+        field = _rotated_quadrupolar_field(
+            basis,
+            concentration=12.0,
+            director=director,
+        )
+        propagator = evaluate_chapter6_spherical_wlc_propagator(
+            basis,
+            lengths=np.array([1.0]),
+            field_coefficients=field,
+            persistence_length=10.0,
+        )
+        roots.append(
+            solve_chapter6_spherical_wlc_phase(
+                basis=basis,
+                molecular_density=0.5,
+                initial_field_coefficients=field,
+                initial_lambda_effective=(
+                    propagator.dominant_eigenvalue + 1.0
+                ),
+                beta=1.0,
+                stacking_energy=0.4,
+                geometry=geometry,
+                persistence_length=10.0,
+                maier_saupe_strength=40.0,
+                tolerance=1e-8,
+                max_iterations=80,
+                finite_difference_step=1e-5,
+                require_ordered=True,
+            )
+        )
+    first, second = (root.result.state for root in roots)
+
+    assert all(root.stationary for root in roots)
+    assert first.free_energy_density == pytest.approx(
+        second.free_energy_density,
+        abs=1e-10,
+    )
+    assert first.virial_osmotic_pressure == pytest.approx(
+        second.virial_osmotic_pressure,
+        abs=1e-10,
+    )
+    assert first.second_rank_order_norm == pytest.approx(
+        second.second_rank_order_norm,
+        abs=1e-10,
+    )
+    assert first.population.tail_exponent == pytest.approx(
+        second.population.tail_exponent,
+        abs=1e-10,
+    )
+
+
+def test_full_sphere_wlc_population_approaches_rigid_geometric_limit():
+    sphere = chapter6_full_sphere_quadrature(20, 48)
+    x, y, _ = sphere.directions.T
+    director = np.array([0.3, -0.4, np.sqrt(0.75)])
+    field_values = (
+        -0.8 * ((sphere.directions @ director) ** 2 - 1.0 / 3.0)
+        + 0.12 * (x**4 - 6.0 * x**2 * y**2 + y**4)
+    )
+    molecular_density = 0.7
+    lambda_effective = 1.5
+    rigid = evaluate_chapter6_spherical_annealed_population(
+        sphere,
+        molecular_density=molecular_density,
+        log_ratios=-lambda_effective - field_values,
+    )
+    errors = []
+    for maximum_degree, persistence_length in (
+        (2, 5.0),
+        (4, 50.0),
+        (6, 5000.0),
+    ):
+        basis = chapter6_real_apolar_wlc_basis(maximum_degree, sphere)
+        field_coefficients = np.einsum(
+            "ax,x,x->a",
+            basis.basis_values,
+            field_values,
+            sphere.weights,
+            optimize=True,
+        )
+        propagator = evaluate_chapter6_spherical_wlc_propagator(
+            basis,
+            lengths=np.array([1.0]),
+            field_coefficients=field_coefficients[1:],
+            persistence_length=persistence_length,
+        )
+        population = evaluate_chapter6_spherical_wlc_population(
+            propagator,
+            molecular_density=molecular_density,
+            lambda_effective=lambda_effective,
+        )
+        rigid_modes = np.einsum(
+            "ax,x,x->a",
+            basis.basis_values,
+            rigid.molecular_orientation_density,
+            sphere.weights,
+            optimize=True,
+        ) / molecular_density
+        errors.append(
+            max(
+                abs(population.aggregate_density - rigid.aggregate_density),
+                np.max(
+                    np.abs(
+                        population.segment_harmonic_coefficients[:6]
+                        - rigid_modes[:6]
+                    )
+                ),
+            )
+        )
+
+    assert np.all(np.diff(errors) < 0.0)
+    assert errors[-1] < 3e-4
+
+
+def test_full_sphere_wlc_reproduction_reports_all_bounded_gates():
+    root = Path(__file__).resolve().parents[1]
+    environment = os.environ.copy()
+    environment["PYTHONPATH"] = f"{root / 'src'}:{root}"
+    completed = subprocess.run(
+        [sys.executable, "scripts/check_chapter6_spherical_wlc.py"],
+        cwd=root,
+        env=environment,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert "basis_normalization=1" in completed.stdout
+    assert "axisymmetric_projection=1" in completed.stdout
+    assert "exact_infinite_length_sum=1" in completed.stdout
+    assert "isotropic_spherocylinder_limit=1" in completed.stdout
+    assert "ordered_stationarity=1" in completed.stdout
+    assert "rotation_covariance=1" in completed.stdout
+    assert "rigid_limit_trend=1" in completed.stdout
+    assert "angular_cutoff_reported=1" in completed.stdout
+    assert "pressure_identity=1" in completed.stdout
+    assert (
+        "check=passed: homogeneous full-sphere annealed WLC closure is "
+        "finite-modal and exact in aggregate length"
+        in completed.stdout
+    )

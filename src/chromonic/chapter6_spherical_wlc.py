@@ -112,6 +112,18 @@ class Chapter6SphericalWLCPhaseResidual:
     max_abs_residual: float
 
 
+@dataclass(frozen=True)
+class Chapter6SphericalWLCPhaseRoot:
+    """Damped-Newton stationary root of the full-sphere WLC equations."""
+
+    result: Chapter6SphericalWLCPhaseResidual
+    residual_norm_history: tuple[float, ...]
+    step_norm_history: tuple[float, ...]
+    iterations: int
+    stationary: bool
+    status: str
+
+
 def _real_normalized_spherical_harmonic(
     degree: int,
     order: int,
@@ -222,25 +234,23 @@ def _shifted_divided_difference(
     contour_length: float,
     dominant: float,
 ) -> np.ndarray:
-    shifted = np.exp(contour_length * (eigenvalues - dominant))
-    gaps = eigenvalues[:, None] - eigenvalues[None, :]
-    scale = np.maximum(
-        1.0,
-        np.maximum(
-            np.abs(eigenvalues[:, None]),
-            np.abs(eigenvalues[None, :]),
-        ),
+    left = eigenvalues[:, None]
+    right = eigenvalues[None, :]
+    gaps = np.abs(left - right)
+    upper = np.maximum(left, right)
+    shifted_upper = np.exp(contour_length * (upper - dominant))
+    nonzero = gaps > 0.0
+    ratios = np.empty_like(gaps)
+    with np.errstate(over="ignore", invalid="ignore"):
+        scaled_gaps = contour_length * gaps
+    np.divide(
+        -np.expm1(-scaled_gaps),
+        gaps,
+        out=ratios,
+        where=nonzero,
     )
-    near = np.abs(gaps) <= 1e-11 * scale
-    result = np.empty_like(gaps)
-    numerator = shifted[:, None] - shifted[None, :]
-    np.divide(numerator, gaps, out=result, where=~near)
-    midpoint = 0.5 * (
-        eigenvalues[:, None] + eigenvalues[None, :]
-    )
-    result[near] = contour_length * np.exp(
-        contour_length * (midpoint[near] - dominant)
-    )
+    ratios[~nonzero] = contour_length
+    result = shifted_upper * ratios
     return result
 
 
@@ -403,6 +413,15 @@ def evaluate_chapter6_spherical_wlc_population(
     ):
         raise ValueError("annealed WLC projected moments are not representable")
     amplitude = float(density / raw_molecular)
+    with np.errstate(over="ignore", invalid="ignore"):
+        aggregate_density = float(amplitude * raw_aggregate)
+        second_moment = float(amplitude * raw_second)
+    if (
+        not np.isfinite(amplitude)
+        or not np.isfinite(aggregate_density)
+        or not np.isfinite(second_moment)
+    ):
+        raise ValueError("activity-scaled WLC moments are not representable")
     divided = _spectral_geometric_divided_difference(exponents)
     molecular_modes = np.empty(
         len(propagator.basis.mode_degrees),
@@ -429,8 +448,6 @@ def evaluate_chapter6_spherical_wlc_population(
         atol=3e-14,
     ):
         raise RuntimeError("the spherical WLC constant-mode mass did not close")
-    aggregate_density = float(amplitude * raw_aggregate)
-    second_moment = float(amplitude * raw_second)
     return Chapter6SphericalWLCPopulation(
         propagator=propagator,
         lambda_effective=multiplier,
@@ -699,4 +716,130 @@ def evaluate_chapter6_spherical_wlc_isotropic_state(
         geometry=coefficients,
         persistence_length=persistence_length,
         maier_saupe_strength=meanfield,
+    )
+
+
+def solve_chapter6_spherical_wlc_phase(
+    basis: Chapter6SphericalWLCBasis,
+    molecular_density: float,
+    initial_field_coefficients: np.ndarray,
+    initial_lambda_effective: float,
+    beta: float,
+    stacking_energy: float,
+    geometry: Chapter6SphericalWLCGeometry,
+    persistence_length: float,
+    maier_saupe_strength: float = 0.0,
+    tolerance: float = 1e-9,
+    max_iterations: int = 60,
+    finite_difference_step: float = 1e-5,
+    require_ordered: bool = True,
+) -> Chapter6SphericalWLCPhaseRoot:
+    """Solve all harmonic fields and aggregate activity at fixed mass."""
+
+    tolerance_value = float(tolerance)
+    difference_step = float(finite_difference_step)
+    if not np.isfinite(tolerance_value) or tolerance_value <= 0.0:
+        raise ValueError("tolerance must be finite and positive")
+    if isinstance(max_iterations, (bool, np.bool_)) or not isinstance(
+        max_iterations,
+        (int, np.integer),
+    ):
+        raise TypeError("max_iterations must be an integer")
+    if max_iterations < 1:
+        raise ValueError("max_iterations must be positive")
+    if not np.isfinite(difference_step) or difference_step <= 0.0:
+        raise ValueError("finite_difference_step must be finite and positive")
+    field = np.asarray(initial_field_coefficients, dtype=float)
+    expected_fields = len(basis.mode_degrees) - 1
+    if field.shape != (expected_fields,) or np.any(~np.isfinite(field)):
+        raise ValueError(
+            "initial_field_coefficients must contain every finite mode"
+        )
+    if not np.isfinite(initial_lambda_effective):
+        raise ValueError("initial_lambda_effective must be finite")
+    vector = np.concatenate([field, [float(initial_lambda_effective)]])
+
+    def evaluate(candidate: np.ndarray) -> Chapter6SphericalWLCPhaseResidual:
+        return evaluate_chapter6_spherical_wlc_phase_residual(
+            basis=basis,
+            molecular_density=molecular_density,
+            field_coefficients=candidate[:-1],
+            lambda_effective=float(candidate[-1]),
+            beta=beta,
+            stacking_energy=stacking_energy,
+            geometry=geometry,
+            persistence_length=persistence_length,
+            maier_saupe_strength=maier_saupe_strength,
+        )
+
+    current = evaluate(vector)
+    residual_history = [current.max_abs_residual]
+    step_history: list[float] = []
+    for _ in range(int(max_iterations)):
+        if current.max_abs_residual < tolerance_value:
+            break
+        base = current.residual_vector
+        jacobian = np.empty((base.size, vector.size), dtype=float)
+        for index in range(vector.size):
+            step = difference_step * max(1.0, abs(vector[index]))
+            shifted = vector.copy()
+            shifted[index] += step
+            try:
+                shifted_residual = evaluate(shifted).residual_vector
+                jacobian[:, index] = (shifted_residual - base) / step
+            except ValueError:
+                shifted[index] = vector[index] - step
+                shifted_residual = evaluate(shifted).residual_vector
+                jacobian[:, index] = (base - shifted_residual) / step
+        delta = np.linalg.lstsq(jacobian, -base, rcond=None)[0]
+        if np.any(~np.isfinite(delta)):
+            break
+        accepted = False
+        damping = 1.0
+        for _ in range(28):
+            candidate_vector = vector + damping * delta
+            try:
+                candidate = evaluate(candidate_vector)
+            except ValueError:
+                damping *= 0.5
+                continue
+            if candidate.max_abs_residual < current.max_abs_residual:
+                vector = candidate_vector
+                current = candidate
+                accepted = True
+                break
+            damping *= 0.5
+        step_history.append(float(damping * np.linalg.norm(delta)))
+        residual_history.append(current.max_abs_residual)
+        if not accepted:
+            break
+
+    pressure_closed = abs(current.state.pressure_identity_error) <= max(
+        1e-8,
+        10.0 * tolerance_value,
+    )
+    residual_closed = current.max_abs_residual < tolerance_value
+    tail_closed = current.state.population.tail_exponent < 0.0
+    ordered = current.state.second_rank_order_norm > 1e-4
+    stationary = bool(
+        residual_closed
+        and pressure_closed
+        and tail_closed
+        and (ordered or not require_ordered)
+    )
+    if stationary:
+        status = "spherical_wlc_phase_stationary"
+    elif residual_closed and require_ordered and not ordered:
+        status = "spherical_wlc_ordered_branch_lost"
+    elif residual_closed and not pressure_closed:
+        status = "spherical_wlc_pressure_identity_not_closed"
+    else:
+        status = "spherical_wlc_phase_not_converged"
+    return Chapter6SphericalWLCPhaseRoot(
+        result=current,
+        residual_norm_history=tuple(residual_history),
+        step_norm_history=tuple(step_history),
+        iterations=len(step_history),
+        stationary=stationary,
+        status=status,
     )
