@@ -245,6 +245,20 @@ Focused verification:
 pytest -q tests/test_chapter6_spherical_entropy.py
 ```
 
+Final verification on the working branch reports:
+
+```text
+Chapter 6 focused tests: 31 passed
+Adjacent Chapter 5/6 spherical and geometry regressions: 59 passed
+Full repository suite: 655 passed, 10 failed
+```
+
+All ten full-suite failures are in the unrelated dirty
+`tests/test_chapter5_residual.py`: one missing continuation-history attribute
+and nine `scripts.*` import failures. No Chapter 6 test fails. An independent
+follow-up review found no remaining actionable issue after the stationarity,
+zero-density, quadrature-metadata, and ultradilute-series fixes.
+
 ## Claim boundary and next problem
 
 This stage establishes:
