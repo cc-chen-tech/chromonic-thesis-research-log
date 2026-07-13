@@ -11,6 +11,7 @@ from chromonic.chapter6_spherical_entropy import (
 from chromonic.chapter6_spherical_wlc import (
     chapter6_real_apolar_wlc_basis,
     evaluate_chapter6_spherical_wlc_propagator,
+    evaluate_chapter6_spherical_wlc_population,
 )
 from chromonic.odf import onsager_legendre_eigenvalue
 
@@ -190,4 +191,85 @@ def test_full_sphere_wlc_propagator_rejects_invalid_controls(
             lengths=lengths,
             field_coefficients=np.zeros(field_size),
             persistence_length=persistence,
+        )
+
+
+def test_full_sphere_wlc_population_matches_explicit_all_mode_length_sum():
+    sphere = chapter6_full_sphere_quadrature(20, 48)
+    basis = chapter6_real_apolar_wlc_basis(4, sphere)
+    field = np.zeros(len(basis.mode_degrees) - 1)
+    field[0:5] = np.array([0.1, -0.05, -0.8, 0.04, -0.2])
+    field[5:9] = np.array([0.01, -0.015, 0.02, -0.01])
+    lengths = np.arange(1, 501, dtype=float)
+    propagator = evaluate_chapter6_spherical_wlc_propagator(
+        basis,
+        lengths=lengths,
+        field_coefficients=field,
+        persistence_length=7.0,
+    )
+    target_density = 0.7
+    lambda_effective = 2.0
+    population = evaluate_chapter6_spherical_wlc_population(
+        propagator,
+        molecular_density=target_density,
+        lambda_effective=lambda_effective,
+    )
+
+    raw_counts = np.exp(
+        propagator.log_partition_factors - lambda_effective * lengths
+    )
+    raw_mass = float(np.dot(lengths, raw_counts))
+    amplitude = target_density / raw_mass
+    molecular_weights = amplitude * lengths * raw_counts
+    explicit_modes = (
+        molecular_weights @ propagator.segment_harmonic_coefficients
+    )
+
+    assert population.amplitude == pytest.approx(amplitude, rel=3e-14)
+    assert population.aggregate_density == pytest.approx(
+        amplitude * np.sum(raw_counts),
+        rel=3e-14,
+    )
+    assert population.molecular_density == pytest.approx(
+        target_density,
+        rel=3e-14,
+    )
+    assert population.second_length_moment == pytest.approx(
+        amplitude * np.dot(lengths**2, raw_counts),
+        rel=3e-14,
+    )
+    assert np.allclose(
+        population.molecular_harmonic_densities,
+        explicit_modes,
+        rtol=3e-12,
+        atol=3e-13,
+    )
+    assert population.molecular_harmonic_densities[0] == pytest.approx(
+        target_density,
+        rel=3e-14,
+    )
+    assert population.tail_exponent < 0.0
+
+
+def test_full_sphere_wlc_population_rejects_open_or_unrepresentable_tail():
+    sphere = chapter6_full_sphere_quadrature(20, 48)
+    basis = chapter6_real_apolar_wlc_basis(4, sphere)
+    propagator = evaluate_chapter6_spherical_wlc_propagator(
+        basis,
+        lengths=np.array([1.0]),
+        field_coefficients=np.zeros(len(basis.mode_degrees) - 1),
+        persistence_length=7.0,
+    )
+
+    with pytest.raises(ValueError, match="normalizable"):
+        evaluate_chapter6_spherical_wlc_population(
+            propagator,
+            molecular_density=0.7,
+            lambda_effective=0.0,
+        )
+    with pytest.raises(ValueError, match="not representable"):
+        evaluate_chapter6_spherical_wlc_population(
+            propagator,
+            molecular_density=0.7,
+            lambda_effective=1e-110,
         )
