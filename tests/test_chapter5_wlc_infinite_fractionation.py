@@ -18,6 +18,7 @@ from chromonic.chapter5_wlc_infinite_fractionation import (
     evaluate_chapter5_wlc_infinite_rigid_fractionation_powers,
 )
 from chromonic.chapter5_wlc_infinite_rigid import (
+    CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE,
     continue_chapter5_wlc_infinite_rigid_refinement,
 )
 
@@ -169,17 +170,7 @@ def infinite_rigid_refinement():
     assert finite.converged
     nematic = finite.result.nematic.result
     refinement = continue_chapter5_wlc_infinite_rigid_refinement(
-        schedule=(
-            (10.0, (18, 20)),
-            (20.0, (22, 24)),
-            (30.0, (26, 28)),
-            (50.0, (36, 40)),
-            (70.0, (40, 42)),
-            (100.0, (42, 44)),
-            (150.0, (52, 56)),
-            (200.0, (56, 58)),
-            (300.0, (60, 62)),
-        ),
+        schedule=CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE,
         initial_isotropic_molecular_density=(
             finite.result.isotropic_molecular_density
         ),

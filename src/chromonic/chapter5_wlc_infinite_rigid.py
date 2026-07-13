@@ -16,6 +16,19 @@ from chromonic.chapter5_wlc_rigid_asymptotics import (
 )
 
 
+CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE = (
+    (10.0, (18, 20)),
+    (20.0, (22, 24)),
+    (30.0, (26, 28)),
+    (50.0, (36, 40)),
+    (70.0, (40, 42)),
+    (100.0, (42, 44)),
+    (150.0, (52, 56)),
+    (200.0, (56, 58)),
+    (300.0, (60, 62)),
+)
+
+
 @dataclass(frozen=True)
 class Chapter5WLCInfiniteRigidPoint:
     """One exact-length persistence/modal endpoint."""

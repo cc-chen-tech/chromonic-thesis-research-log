@@ -17,19 +17,15 @@ from chromonic.chapter5_wlc_modal_boundary_layer import (
     compare_chapter5_wlc_modal_schedule,
     evaluate_chapter5_wlc_modal_degree_scaling,
 )
+from chromonic.chapter5_wlc_infinite_rigid import (
+    CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE,
+)
 
 
 SQUARED_L2_FRACTION_TOLERANCE = 1e-6
-FINAL_MODAL_SCHEDULE = (
-    (10.0, 20),
-    (20.0, 24),
-    (30.0, 28),
-    (50.0, 40),
-    (70.0, 42),
-    (100.0, 44),
-    (150.0, 56),
-    (200.0, 58),
-    (300.0, 62),
+FINAL_MODAL_SCHEDULE = tuple(
+    (persistence_length, degrees[-1])
+    for persistence_length, degrees in CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE
 )
 
 
@@ -80,8 +76,8 @@ def _run_full(
     )
     print(
         "lp required_degree prescribed_degree safety_ratio "
-        "achieved_squared_l2_fraction "
-        "achieved_log_squared_l2_fraction status"
+        "achieved_certified_upper_squared_l2_fraction "
+        "achieved_log_certified_upper_squared_l2_fraction status"
     )
     for point in comparison.points:
         print(
@@ -89,26 +85,26 @@ def _run_full(
             f"{point.required_degree:d} "
             f"{point.prescribed_degree:d} "
             f"{point.safety_ratio:.12g} "
-            f"{point.achieved_certified_relative_omitted_squared_l2_fraction:.12g} "
-            f"{point.achieved_log_certified_relative_omitted_squared_l2_fraction:.12g} "
+            f"{point.achieved_certified_upper_relative_omitted_squared_l2_fraction:.12g} "
+            f"{point.achieved_log_certified_upper_relative_omitted_squared_l2_fraction:.12g} "
             f"{point.status}"
         )
     uncovered = [
         f"{point.persistence_length:.12g}"
         for point in comparison.points
-        if not point.covered
+        if point.status == "uncovered"
     ]
-    nonconverged = [
+    unresolved = [
         f"{point.persistence_length:.12g}"
         for point in comparison.points
-        if not point.achieved_squared_l2_fraction.converged
+        if point.status == "unresolved"
     ]
-    if uncovered or nonconverged:
+    if uncovered or unresolved:
         details = []
         if uncovered:
             details.append(f"uncovered={','.join(uncovered)}")
-        if nonconverged:
-            details.append(f"nonconverged={','.join(nonconverged)}")
+        if unresolved:
+            details.append(f"unresolved={','.join(unresolved)}")
         print(f"check=failed: {' '.join(details)}")
         return 1
     print("check=passed: full squared_l2_fraction schedule covered")

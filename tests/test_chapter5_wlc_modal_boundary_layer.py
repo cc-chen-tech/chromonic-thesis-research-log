@@ -1,4 +1,5 @@
 from dataclasses import FrozenInstanceError
+from decimal import Context, Decimal, MAX_EMAX, MIN_EMIN, localcontext
 import inspect
 import math
 
@@ -11,21 +12,23 @@ from chromonic.chapter5_wlc_modal_boundary_layer import (
     Chapter5WLCModalBoundaryLayer,
     evaluate_chapter5_wlc_modal_squared_l2_fraction,
 )
+from chromonic.chapter5_wlc_infinite_rigid import (
+    CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE,
+)
 from chromonic.chapter5_wlc_rigid_asymptotics import (
     solve_chapter5_wlc_rigid_binodal_asymptote,
 )
 
 
-_FINAL_MODAL_SCHEDULE = (
-    (10.0, 20),
-    (20.0, 24),
-    (30.0, 28),
-    (50.0, 40),
-    (70.0, 42),
-    (100.0, 44),
-    (150.0, 56),
-    (200.0, 58),
-    (300.0, 62),
+_FINAL_MODAL_SCHEDULE = tuple(
+    (persistence_length, degrees[-1])
+    for persistence_length, degrees in CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE
+)
+
+_ORACLE_CONTEXT = Context(
+    prec=80,
+    Emax=MAX_EMAX,
+    Emin=MIN_EMIN,
 )
 
 
@@ -36,6 +39,34 @@ def _direct_positive_even_sum(alpha, first_degree, last_degree):
         (2 * degree + 1) * math.exp(-degree * (degree + 1) / (2.0 * alpha))
         for degree in range(first_degree, last_degree + 1, 2)
     )
+
+
+def _decimal_positive_even_sum(alpha, first_degree, last_degree):
+    """Independent high-precision direct-spectrum reference sum."""
+
+    alpha_decimal = Decimal.from_float(float(alpha))
+    with localcontext(_ORACLE_CONTEXT):
+        return sum(
+            Decimal(2 * degree + 1)
+            * (
+                -Decimal(degree * (degree + 1))
+                / (Decimal(2) * alpha_decimal)
+            ).exp()
+            for degree in range(first_degree, last_degree + 1, 2)
+        )
+
+
+def _decimal_squared_l2_fraction(alpha, maximum_degree, last_degree):
+    """Return an independent high-precision truncated-spectrum fraction."""
+
+    total = _decimal_positive_even_sum(alpha, 0, last_degree)
+    omitted = _decimal_positive_even_sum(
+        alpha,
+        maximum_degree + 2,
+        last_degree,
+    )
+    with localcontext(_ORACLE_CONTEXT):
+        return omitted / total
 
 
 def test_heat_kernel_spectrum_normalizes_and_recovers_s2_defect():
@@ -52,6 +83,27 @@ def test_heat_kernel_spectrum_normalizes_and_recovers_s2_defect():
     )
     with pytest.raises(FrozenInstanceError):
         layer.localization_parameter = 1.0
+
+
+@pytest.mark.parametrize("degree", [0, 2, 4, 8, 16])
+def test_heat_kernel_exact_spectrum_and_squared_l2_weight_relation(degree):
+    alpha = Decimal("12.5")
+    layer = Chapter5WLCModalBoundaryLayer(30.0, float(alpha))
+    with localcontext(_ORACLE_CONTEXT):
+        expected_coefficient = (
+            -Decimal(degree * (degree + 1)) / (Decimal(4) * alpha)
+        ).exp()
+        coefficient = Decimal.from_float(layer.heat_kernel_coefficient(degree))
+        coefficient_error = abs(coefficient / expected_coefficient - Decimal(1))
+        weight_from_s_squared = Decimal(2 * degree + 1) * expected_coefficient**2
+        direct_tail_weight = Decimal(2 * degree + 1) * (
+            -Decimal(degree * (degree + 1)) / (Decimal(2) * alpha)
+        ).exp()
+
+    assert coefficient_error < Decimal("2e-15")
+    assert abs(weight_from_s_squared / direct_tail_weight - Decimal(1)) < Decimal(
+        "1e-78"
+    )
 
 
 def test_exact_positive_term_tail_is_strictly_decreasing_with_even_cutoff():
@@ -107,6 +159,62 @@ def test_moderate_alpha_certificate_matches_direct_positive_sums():
         direct_omitted / direct_total,
         abs=1e-13,
     )
+
+
+@pytest.mark.parametrize(
+    ("alpha", "maximum_degree", "last_degree"),
+    [
+        (12.0, 8, 200),
+        (125.0, 20, 500),
+        (1000.0, 60, 1000),
+    ],
+)
+def test_outward_interval_contains_independent_high_precision_oracle(
+    alpha,
+    maximum_degree,
+    last_degree,
+):
+    squared_l2_fraction = evaluate_chapter5_wlc_modal_squared_l2_fraction(
+        Chapter5WLCModalBoundaryLayer(30.0, alpha),
+        maximum_degree=maximum_degree,
+        summation_absolute_tolerance=1e-20,
+    )
+    oracle = _decimal_squared_l2_fraction(alpha, maximum_degree, last_degree)
+    last_accumulated_degree = 2 * (squared_l2_fraction.terms_evaluated - 1)
+    finite_total_oracle = _decimal_positive_even_sum(
+        alpha,
+        0,
+        last_accumulated_degree,
+    )
+    finite_omitted_oracle = _decimal_positive_even_sum(
+        alpha,
+        maximum_degree + 2,
+        last_accumulated_degree,
+    )
+    remaining_oracle = _decimal_positive_even_sum(
+        alpha,
+        last_accumulated_degree + 2,
+        last_degree,
+    )
+
+    assert squared_l2_fraction.converged
+    assert (
+        squared_l2_fraction.finite_total_squared_l2_weight_lower
+        <= finite_total_oracle
+        <= squared_l2_fraction.finite_total_squared_l2_weight_upper
+    )
+    assert (
+        squared_l2_fraction.finite_omitted_squared_l2_weight_lower
+        <= finite_omitted_oracle
+        <= squared_l2_fraction.finite_omitted_squared_l2_weight_upper
+    )
+    assert remaining_oracle <= squared_l2_fraction.remaining_squared_l2_weight_upper
+    assert (
+        squared_l2_fraction.certified_lower_relative_omitted_squared_l2_fraction
+        <= oracle
+        <= squared_l2_fraction.certified_upper_relative_omitted_squared_l2_fraction
+    )
+    assert squared_l2_fraction.interval_decimal_precision >= 60
 
 
 def test_remaining_squared_l2_weight_bound_contains_independent_unaccumulated_reference():
@@ -273,14 +381,57 @@ def test_required_degree_is_minimal_even_certificate():
 
     assert certificate.required_degree % 2 == 0
     assert certificate.squared_l2_fraction.converged
+    assert (
+        certificate.squared_l2_fraction.certified_upper_relative_omitted_squared_l2_fraction
+        <= Decimal.from_float(tolerance)
+    )
     assert certificate.log_certified_relative_omitted_squared_l2_fraction <= math.log(tolerance)
     assert certificate.previous_squared_l2_fraction is not None
     assert certificate.previous_squared_l2_fraction.maximum_degree == certificate.required_degree - 2
     assert certificate.previous_squared_l2_fraction.converged
     assert (
+        certificate.previous_squared_l2_fraction.certified_lower_relative_omitted_squared_l2_fraction
+        > Decimal.from_float(tolerance)
+    )
+    assert (
         certificate.previous_log_relative_omitted_squared_l2_fraction
         > math.log(tolerance)
     )
+
+
+def test_near_threshold_decimal_oracle_prevents_binary64_false_pass():
+    alpha = 1.0e6
+    eta = 0.13492966076915275
+    oracle = _decimal_squared_l2_fraction(alpha, 2000, 20_000)
+    eta_decimal = Decimal.from_float(eta)
+
+    certificate = modal_boundary_layer.certify_chapter5_wlc_modal_degree(
+        Chapter5WLCModalBoundaryLayer(1.0, alpha),
+        squared_l2_fraction_tolerance=eta,
+        summation_absolute_tolerance=1e-30,
+        maximum_terms=20_000,
+        maximum_degree=4000,
+    )
+
+    assert oracle > eta_decimal
+    assert certificate.required_degree == 2002
+    assert (
+        certificate.previous_squared_l2_fraction.certified_lower_relative_omitted_squared_l2_fraction
+        > eta_decimal
+    )
+
+
+def test_insufficient_interval_precision_raises_unresolved(monkeypatch):
+    monkeypatch.setattr(modal_boundary_layer, "_INTERVAL_DECIMAL_PRECISION", 8)
+
+    with pytest.raises(ValueError, match="unresolved"):
+        modal_boundary_layer.certify_chapter5_wlc_modal_degree(
+            Chapter5WLCModalBoundaryLayer(1.0, 1.0e6),
+            squared_l2_fraction_tolerance=0.13492966076915275,
+            summation_absolute_tolerance=1e-30,
+            maximum_terms=20_000,
+            maximum_degree=4000,
+        )
 
 
 def test_required_degree_uses_log_space_when_float_tail_underflows():
@@ -397,11 +548,52 @@ def test_exact_infinite_final_schedule_covers_the_independent_modal_law():
     assert all(point.safety_ratio >= 1.0 for point in comparison.points)
     assert all(point.achieved_squared_l2_fraction.converged for point in comparison.points)
     assert all(
-        point.achieved_log_certified_relative_omitted_squared_l2_fraction <= math.log(1e-6)
+        point.achieved_log_certified_upper_relative_omitted_squared_l2_fraction
+        <= math.log(1e-6)
         for point in comparison.points
     )
     assert [point.status for point in comparison.points] == ["covered"] * len(
         _FINAL_MODAL_SCHEDULE
+    )
+
+
+def test_certified_intervals_contain_oracles_at_ordinary_schedule_points():
+    schedule = tuple(_FINAL_MODAL_SCHEDULE[index] for index in (0, 5, 8))
+    comparison = modal_boundary_layer.compare_chapter5_wlc_modal_schedule(
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        schedule=schedule,
+        squared_l2_fraction_tolerance=1e-6,
+        summation_absolute_tolerance=1e-20,
+    )
+
+    for point in comparison.points:
+        squared_l2_fraction = point.achieved_squared_l2_fraction
+        oracle = _decimal_squared_l2_fraction(
+            squared_l2_fraction.localization_parameter,
+            point.prescribed_degree,
+            1000,
+        )
+        assert (
+            squared_l2_fraction.certified_lower_relative_omitted_squared_l2_fraction
+            <= oracle
+            <= squared_l2_fraction.certified_upper_relative_omitted_squared_l2_fraction
+        )
+
+
+def test_final_modal_schedule_is_derived_from_one_authoritative_rigid_source():
+    import chromonic.chapter5_wlc_infinite_rigid as infinite_rigid
+
+    rigid_schedule = getattr(
+        infinite_rigid,
+        "CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE",
+        None,
+    )
+    assert rigid_schedule is not None
+    assert modal_checker.FINAL_MODAL_SCHEDULE == tuple(
+        (persistence_length, degrees[-1])
+        for persistence_length, degrees in rigid_schedule
     )
 
 
@@ -421,9 +613,30 @@ def test_schedule_comparison_reports_an_explicit_uncovered_fixture():
     assert point.prescribed_degree == 12
     assert point.safety_ratio == pytest.approx(12.0 / 14.0)
     assert point.achieved_squared_l2_fraction.converged
-    assert point.achieved_log_certified_relative_omitted_squared_l2_fraction > math.log(1e-6)
+    assert (
+        point.achieved_log_certified_upper_relative_omitted_squared_l2_fraction
+        > math.log(1e-6)
+    )
     assert not point.covered
     assert point.status == "uncovered"
+
+
+def test_schedule_comparison_keeps_work_exhaustion_out_of_uncovered_points():
+    comparison = modal_boundary_layer.compare_chapter5_wlc_modal_schedule(
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        schedule=((10.0, 1000),),
+        squared_l2_fraction_tolerance=1e-6,
+        maximum_terms=100,
+    )
+
+    point = comparison.points[0]
+    assert not comparison.converged
+    assert not comparison.resolved
+    assert not comparison.covered
+    assert not point.covered
+    assert point.status == "unresolved"
 
 
 def test_schedule_comparison_uses_defined_zero_required_degree_safety_ratios():
@@ -489,7 +702,7 @@ def test_full_checker_prints_a_deterministic_covered_schedule_table(capsys):
     assert status == 0
     assert output.splitlines()[0] == "mode=full squared_l2_fraction_tolerance=1e-06"
     assert output.splitlines()[1] == (
-        "lp required_degree prescribed_degree safety_ratio achieved_squared_l2_fraction achieved_log_squared_l2_fraction status"
+        "lp required_degree prescribed_degree safety_ratio achieved_certified_upper_squared_l2_fraction achieved_log_certified_upper_squared_l2_fraction status"
     )
     assert "10 14 20 1.42857142857" in output
     assert "300 60 62 1.03333333333" in output
@@ -507,14 +720,14 @@ def test_full_checker_returns_nonzero_after_an_uncovered_table_row(capsys):
     row_index = next(index for index, line in enumerate(lines) if " uncovered" in line)
     assert status == 1
     assert lines[1] == (
-        "lp required_degree prescribed_degree safety_ratio achieved_squared_l2_fraction achieved_log_squared_l2_fraction status"
+        "lp required_degree prescribed_degree safety_ratio achieved_certified_upper_squared_l2_fraction achieved_log_certified_upper_squared_l2_fraction status"
     )
     assert lines[row_index].startswith("10 14 12 ")
     assert row_index < failure_index
     assert not any("check=passed" in line for line in lines)
 
 
-def test_full_checker_returns_nonzero_after_a_nonconverged_table_row(capsys):
+def test_full_checker_returns_nonzero_after_an_unresolved_table_row(capsys):
     status = modal_checker.main(
         ["--mode", "full"],
         schedule=((10.0, 1000),),
@@ -522,12 +735,13 @@ def test_full_checker_returns_nonzero_after_a_nonconverged_table_row(capsys):
     )
     lines = capsys.readouterr().out.splitlines()
 
-    failure_index = lines.index("check=failed: uncovered=10 nonconverged=10")
-    row_index = next(index for index, line in enumerate(lines) if " uncovered" in line)
+    failure_index = lines.index("check=failed: unresolved=10")
+    row_index = next(index for index, line in enumerate(lines) if " unresolved" in line)
     assert status == 1
     assert lines[1] == (
-        "lp required_degree prescribed_degree safety_ratio achieved_squared_l2_fraction achieved_log_squared_l2_fraction status"
+        "lp required_degree prescribed_degree safety_ratio achieved_certified_upper_squared_l2_fraction achieved_log_certified_upper_squared_l2_fraction status"
     )
     assert lines[row_index].startswith("10 14 1000 ")
     assert row_index < failure_index
+    assert not any("uncovered=" in line for line in lines)
     assert not any("check=passed" in line for line in lines)
