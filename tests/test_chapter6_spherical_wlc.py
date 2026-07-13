@@ -774,6 +774,19 @@ def test_full_sphere_wlc_competition_rejects_unstable_isotropic_root():
     )
     isotropic_index = int(np.argmin(order_norms))
     preferred = competition.preferred_root
+    ordered_indices = np.flatnonzero(order_norms > 0.2)
+    ordered_free_energies = np.array(
+        [
+            competition.roots[index].result.state.free_energy_density
+            for index in ordered_indices
+        ]
+    )
+    ordered_pressures = np.array(
+        [
+            competition.roots[index].result.state.virial_osmotic_pressure
+            for index in ordered_indices
+        ]
+    )
 
     assert len(competition.distinct_stationary_indices) >= 2
     assert order_norms[isotropic_index] < 1e-8
@@ -782,9 +795,31 @@ def test_full_sphere_wlc_competition_rejects_unstable_isotropic_root():
     assert preferred.result.state.free_energy_density < (
         competition.roots[isotropic_index].result.state.free_energy_density
     )
+    assert np.ptp(ordered_free_energies) < 5e-12
+    assert np.ptp(ordered_pressures) < 2e-9
     assert competition.sampled_preferred
     assert competition.tested_local_minimum
     assert competition.status == "sampled_preferred_spherical_wlc_root"
+
+
+def test_full_sphere_wlc_competition_reports_insufficient_distinct_roots():
+    sphere = chapter6_full_sphere_quadrature(12, 24)
+    basis = chapter6_real_apolar_wlc_basis(4, sphere)
+    competition = classify_chapter6_spherical_wlc_competing_roots(
+        basis=basis,
+        molecular_density=0.5,
+        beta=1.0,
+        stacking_energy=0.4,
+        geometry=chapter6_spherical_wlc_geometry(0.05),
+        persistence_length=10.0,
+        maier_saupe_strength=5.0,
+        seed_concentration=12.0,
+        phase_tolerance=1e-8,
+        phase_max_iterations=80,
+    )
+
+    assert len(competition.distinct_stationary_indices) == 1
+    assert competition.status == "insufficient_distinct_spherical_wlc_roots"
 
 
 def test_full_sphere_wlc_coexistence_point_eliminates_physical_multiplier():

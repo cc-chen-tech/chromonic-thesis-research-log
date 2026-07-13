@@ -1300,7 +1300,11 @@ def classify_chapter6_spherical_wlc_competing_roots(
         preferred_root=roots[preferred_index],
         sampled_preferred=True,
         tested_local_minimum=tested_local_minimum,
-        status="sampled_preferred_spherical_wlc_root",
+        status=(
+            "sampled_preferred_spherical_wlc_root"
+            if len(distinct) >= 2
+            else "insufficient_distinct_spherical_wlc_roots"
+        ),
     )
 
 
