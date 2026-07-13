@@ -7,11 +7,18 @@ from chromonic.chapter6_spherical_wlc import (
     chapter6_real_apolar_wlc_basis,
 )
 from chromonic.chapter6_spherical_wlc_solvent import (
+    _adjacent_solvent_pressure_changes,
+    _solvent_scan_status,
     chapter6_spherical_wlc_solvent_geometry,
     classify_chapter6_spherical_wlc_solvent_roots,
+    evaluate_chapter6_spherical_wlc_solvent_coexistence_point,
+    evaluate_chapter6_spherical_wlc_solvent_fractionation,
     evaluate_chapter6_spherical_wlc_solvent_isotropic_state,
+    evaluate_chapter6_spherical_wlc_solvent_parent,
     evaluate_chapter6_spherical_wlc_solvent_reduced_state,
     solve_chapter6_spherical_wlc_solvent_phase,
+    scan_chapter6_spherical_wlc_solvent_bracket,
+    solve_chapter6_spherical_wlc_solvent_coexistence,
 )
 from chromonic.chapter6_spherocylinder import chapter6_spherocylinder_geometry
 
@@ -372,3 +379,145 @@ def test_full_sphere_solvent_response_hessian_matches_semigrand_curvature(
     )
 
     assert direct == pytest.approx(response, rel=3e-3, abs=3e-3)
+
+
+def test_full_sphere_solvent_coexistence_point_eliminates_monomer_multiplier():
+    basis = _basis()
+    geometry = chapter6_spherical_wlc_solvent_geometry(1.0, 0.05, 0.1)
+    axis = np.array([0.0, 0.0, 1.0])
+    seed = _project_spherical_wlc_seed(
+        basis,
+        (basis.quadrature.directions @ axis) ** 2,
+        concentration=6.0,
+    )
+    nematic = solve_chapter6_spherical_wlc_solvent_phase(
+        basis=basis,
+        molecular_density=24.0,
+        initial_field_coefficients=seed,
+        beta=1.0,
+        stacking_energy=0.0,
+        geometry=geometry,
+        persistence_length=10.0,
+        solvent_reservoir_chemical_potential=-4.0,
+        tolerance=1e-9,
+    )
+    point = evaluate_chapter6_spherical_wlc_solvent_coexistence_point(nematic)
+
+    assert abs(point.multiplier_residual) < 1e-10
+    assert point.pressure_residual == pytest.approx(
+        point.isotropic.state.virial_osmotic_pressure
+        - point.nematic.result.state.virial_osmotic_pressure
+    )
+    assert point.isotropic.state.solvent_chemical_potential == pytest.approx(-4.0)
+    assert point.nematic.result.state.solvent_chemical_potential == pytest.approx(-4.0)
+    assert point.isotropic.state.target_molecular_density < 24.0
+    assert point.nematic_order_parameter > 0.1
+    assert point.tails_normalizable
+
+
+def test_full_sphere_solvent_scan_requires_decreasing_adjacent_samples():
+    basis = _basis()
+    with pytest.raises(ValueError, match="strictly decreasing"):
+        scan_chapter6_spherical_wlc_solvent_bracket(
+            basis=basis,
+            nematic_molecular_densities=np.array([23.0, 24.0]),
+            beta=1.0,
+            stacking_energy=0.0,
+            geometry=chapter6_spherical_wlc_solvent_geometry(1.0, 0.05, 0.1),
+            persistence_length=10.0,
+            solvent_reservoir_chemical_potential=-4.0,
+        )
+    valid = np.array([True, False, True])
+    pressures = np.array([-1.0, np.nan, 1.0])
+    assert _adjacent_solvent_pressure_changes(valid, pressures) == ()
+
+
+@pytest.mark.parametrize(
+    ("valid_count", "total_count", "changes", "expected"),
+    [
+        (1, 3, (), "insufficient_valid_stationary_samples"),
+        (2, 3, (), "stationary_sample_sequence_interrupted"),
+        (3, 3, (), "pressure_bracket_not_found_on_stationary_samples"),
+        (
+            2,
+            2,
+            ((0, 1),),
+            "pressure_bracket_found_between_adjacent_stationary_samples",
+        ),
+    ],
+)
+def test_full_sphere_solvent_scan_statuses_are_explicit(
+    valid_count, total_count, changes, expected
+):
+    assert _solvent_scan_status(valid_count, total_count, changes) == expected
+
+
+@pytest.fixture(scope="module")
+def solvent_coexistence_evidence():
+    basis = _basis()
+    scan = scan_chapter6_spherical_wlc_solvent_bracket(
+        basis=basis,
+        nematic_molecular_densities=np.array([24.0, 23.0]),
+        beta=1.0,
+        stacking_energy=0.0,
+        geometry=chapter6_spherical_wlc_solvent_geometry(1.0, 0.05, 0.1),
+        persistence_length=10.0,
+        solvent_reservoir_chemical_potential=-4.0,
+        phase_tolerance=2e-8,
+    )
+    root = solve_chapter6_spherical_wlc_solvent_coexistence(
+        scan,
+        coexistence_tolerance=2e-7,
+        phase_tolerance=1e-8,
+    )
+    return scan, root
+
+
+def test_full_sphere_solvent_pressure_root_matches_refined_axisymmetric_window(
+    solvent_coexistence_evidence,
+):
+    scan, root = solvent_coexistence_evidence
+    isotropic = root.result.isotropic.state
+    nematic = root.result.nematic.result.state
+
+    assert scan.pressure_bracket_found, scan.status
+    assert root.converged, root.status
+    assert abs(root.result.multiplier_residual) < 2e-7
+    assert abs(root.result.pressure_residual) < 2e-7
+    assert isotropic.target_molecular_density == pytest.approx(21.27, abs=0.15)
+    assert nematic.target_molecular_density == pytest.approx(23.65, abs=0.15)
+    assert isotropic.solvent_density == pytest.approx(0.0125, abs=8e-4)
+    assert nematic.solvent_density == pytest.approx(0.0120, abs=8e-4)
+    assert nematic.second_rank_order_norm > 0.45
+
+
+def test_full_sphere_solvent_fractionation_and_parent_close_exact_moments(
+    solvent_coexistence_evidence,
+):
+    _, root = solvent_coexistence_evidence
+    fractionation = evaluate_chapter6_spherical_wlc_solvent_fractionation(
+        root, np.arange(1, 301, dtype=int)
+    )
+    isotropic = root.result.isotropic.state
+    nematic = root.result.nematic.result.state
+
+    assert fractionation.mean_length_ratio > 1.0
+    assert fractionation.tail_enrichment_exponent > 0.0
+    assert fractionation.enrichment_ratios[-1] > 1.0
+    assert fractionation.isotropic_aggregate_reconstruction_error < 1e-10
+    assert fractionation.nematic_aggregate_reconstruction_error < 1e-10
+    assert fractionation.isotropic_molecular_reconstruction_error < 1e-10
+    assert fractionation.nematic_molecular_reconstruction_error < 1e-10
+    for density, expected_nematic_fraction in (
+        (isotropic.target_molecular_density, 0.0),
+        (0.5 * (isotropic.target_molecular_density + nematic.target_molecular_density), 0.5),
+        (nematic.target_molecular_density, 1.0),
+    ):
+        parent = evaluate_chapter6_spherical_wlc_solvent_parent(root, density)
+        assert parent.nematic_volume_fraction == pytest.approx(expected_nematic_fraction)
+        assert parent.molecular_reconstruction_error < 1e-12
+        assert parent.solvent_reconstruction_error < 1e-12
+    with pytest.raises(ValueError, match="coexistence interval"):
+        evaluate_chapter6_spherical_wlc_solvent_parent(
+            root, isotropic.target_molecular_density - 1.0
+        )

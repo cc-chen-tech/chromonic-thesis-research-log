@@ -118,15 +118,15 @@ and store the full matrix, eigenvalues, antisymmetry error, and minimum eigenval
 - Produces `Chapter6SphericalWLCSolventCoexistenceResidual`, `Chapter6SphericalWLCSolventBranchPoint`, `Chapter6SphericalWLCSolventBracketScan`, `Chapter6SphericalWLCSolventCoexistenceRoot`, `Chapter6SphericalWLCSolventFractionation`, and `Chapter6SphericalWLCSolventParent`.
 - Produces `evaluate_chapter6_spherical_wlc_solvent_coexistence_point(...)`, `scan_chapter6_spherical_wlc_solvent_bracket(...)`, `solve_chapter6_spherical_wlc_solvent_coexistence(...)`, `evaluate_chapter6_spherical_wlc_solvent_fractionation(...)`, and `evaluate_chapter6_spherical_wlc_solvent_parent(...)`.
 
-- [ ] Write a failing coexistence-point test that independently checks equal physical monomer multiplier, both phases at the requested solvent chemical potential, `Pi_I-Pi_N`, `M_I<M_N`, order, and tails.
-- [ ] Implement isotropic-density bisection for the ordered physical multiplier and return the single pressure residual.
-- [ ] Write failing scan tests for strictly decreasing densities, explicit insufficient/interrupted/no-bracket/bracket statuses, and proof that an invalid original sample cannot be skipped.
-- [ ] Implement continuation-root selection from the final continuation seed and per-degree signature gates.
-- [ ] Write a failing pressure-root benchmark at `beta J=0`, `L0=1`, `D=0.05`, `Ds=0.1`, `lp=10`, `U=0`, and `mu_s^R=-4`. Compare full-sphere axisymmetric scalars against the refined finite-cutoff solvent benchmark within the documented cutoff uncertainty, not its raw last digits.
-- [ ] Bisect the first adjacent isotropic-to-nematic pressure bracket; preserve branch signatures and reclassify the final continuation root.
-- [ ] Write fractionation tests using `n=1..300`: explicit `rho_n`, exact aggregate/molecular reconstruction, positive long-chain enrichment, and negative phase tails.
-- [ ] Write parent tests for isotropic endpoint, midpoint, nematic endpoint, reconstructed parent solvent density, and rejection outside the molecular tie line.
-- [ ] Run the focused test file and commit with `git commit -m "feat: solve full-sphere WLC solvent coexistence"`.
+- [x] Write a failing coexistence-point test that independently checks equal physical monomer multiplier, both phases at the requested solvent chemical potential, `Pi_I-Pi_N`, `M_I<M_N`, order, and tails.
+- [x] Implement isotropic-density bisection for the ordered physical multiplier and return the single pressure residual.
+- [x] Write failing scan tests for strictly decreasing densities, explicit insufficient/interrupted/no-bracket/bracket statuses, and proof that an invalid original sample cannot be skipped.
+- [x] Implement continuation-root selection from the final continuation seed and per-degree signature gates.
+- [x] Write a failing pressure-root benchmark at `beta J=0`, `L0=1`, `D=0.05`, `Ds=0.1`, `lp=10`, `U=0`, and `mu_s^R=-4`. Compare full-sphere axisymmetric scalars against the refined finite-cutoff solvent benchmark within the documented cutoff uncertainty, not its raw last digits.
+- [x] Bisect the first adjacent isotropic-to-nematic pressure bracket; preserve branch signatures and reclassify the final continuation root.
+- [x] Write fractionation tests using `n=1..300`: explicit `rho_n`, exact aggregate/molecular reconstruction, positive long-chain enrichment, and negative phase tails.
+- [x] Write parent tests for isotropic endpoint, midpoint, nematic endpoint, reconstructed parent solvent density, and rejection outside the molecular tie line.
+- [x] Run the focused test file and commit with `git commit -m "feat: solve full-sphere WLC solvent coexistence"`.
 
 ---
 
