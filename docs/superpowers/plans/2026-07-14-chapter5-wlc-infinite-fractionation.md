@@ -30,9 +30,9 @@
 - Consumes: `Chapter5WLCInfiniteCoexistenceRoot` and a one-dimensional integer length array.
 - Produces: `Chapter5WLCInfiniteFractionationLaw` and `evaluate_chapter5_wlc_infinite_fractionation(...)`.
 
-- [ ] Write a failing test that obtains the existing `l_p=10`, degree-12 exact-infinite coexistence root and evaluates lengths `1..80`.
-- [ ] Require rejection of unconverged roots, noninteger lengths, duplicate/nonincreasing lengths, and nonpositive lengths.
-- [ ] Implement nematic log densities with
+- [x] Write a failing test that obtains the existing `l_p=10`, degree-12 exact-infinite coexistence root and evaluates lengths `1..80`.
+- [x] Require rejection of unconverged roots, noninteger lengths, duplicate/nonincreasing lengths, and nonpositive lengths.
+- [x] Implement nematic log densities with
 
 ```python
 log_terms = np.log(weights[positive])[:, None] + np.outer(
@@ -44,11 +44,11 @@ log_nematic_without_q = maximum + np.log(
 )
 ```
 
-- [ ] Implement isotropic log densities as `n*log(r_I)` and verify the common `exp(-beta*J)` factor cancels.
-- [ ] Re-evaluate finite-length propagator partition factors at the requested lengths and require equation (4) to reconstruct every direct spectral log ratio below `2e-11`.
-- [ ] Decompose equation (5) using the two constant fields and physical multiplier residual; require its maximum reconstruction error below `2e-11`.
-- [ ] Record exact phase means, mean ratio, two absolute tails, relative tail, dominant degenerate weight, tail crossover, sampled depleted/enriched classes, and normalizability.
-- [ ] Verify the terminal increments of `L_n` approach the exact relative-tail exponent and commit the exact law.
+- [x] Implement isotropic log densities as `n*log(r_I)` and verify the common `exp(-beta*J)` factor cancels.
+- [x] Re-evaluate finite-length propagator partition factors at the requested lengths and require equation (4) to reconstruct every direct spectral log ratio below `2e-11`.
+- [x] Decompose equation (5) using the two constant fields and physical multiplier residual; require its maximum reconstruction error below `2e-11`.
+- [x] Record exact phase means, mean ratio, two absolute tails, relative tail, dominant degenerate weight, tail crossover, sampled depleted/enriched classes, and normalizability.
+- [x] Verify the terminal increments of `L_n` approach the exact relative-tail exponent and commit the exact law.
 
 ### Task 2: Exact-infinite rigid fractionation scaling
 
