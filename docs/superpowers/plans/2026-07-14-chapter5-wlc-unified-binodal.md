@@ -27,12 +27,12 @@
 - Modify: `src/chromonic/chapter5_wlc.py`
 - Modify: `tests/test_chapter5_wlc.py`
 
-- [ ] Add failing tests for the nonzero-`U` isotropic Jacobian, ordered phase closure, physical `F_MS`, re-minimized density derivative, pressure identity, invalid `U`, and exact `U=0` regression.
-- [ ] Run the focused tests and verify failures identify missing keyword/dataclass fields.
-- [ ] Add `maier_saupe_strength` validation and the `P2` target to phase and fixed-composition residuals.
-- [ ] Propagate the keyword through phase and fixed-composition solvers.
-- [ ] Extend `Chapter5WLCFreeEnergyState` with `maier_saupe_free_energy_density`; evaluate equations (5)-(7).
-- [ ] Run `pytest -q tests/test_chapter5_wlc.py` and verify green.
+- [x] Add failing tests for the nonzero-`U` isotropic Jacobian, ordered phase closure, physical `F_MS`, re-minimized density derivative, pressure identity, invalid `U`, and exact `U=0` regression.
+- [x] Run the focused tests and verify failures identify missing keyword/dataclass fields.
+- [x] Add `maier_saupe_strength` validation and the `P2` target to phase and fixed-composition residuals.
+- [x] Propagate the keyword through phase and fixed-composition solvers.
+- [x] Extend `Chapter5WLCFreeEnergyState` with `maier_saupe_free_energy_density`; evaluate equations (5)-(7).
+- [x] Run `pytest -q tests/test_chapter5_wlc.py` and verify green.
 
 ### Task 2: Unified reduced free-energy manifold
 
@@ -40,11 +40,11 @@
 - Modify: `src/chromonic/chapter5_wlc_reduced_free_energy.py`
 - Modify: `tests/test_chapter5_wlc_reduced_free_energy.py`
 
-- [ ] Add failing tests that a nonzero-`U` constrained state has a nonzero off-shell correction, while an independent full root has zero correction and a stationary reduced derivative.
-- [ ] Extend the reduced dataclass with physical mean-field and total anisotropic-interaction fields.
-- [ ] Propagate `U` through constrained solve, profile scan, stationary-point bisection, and root recovery.
-- [ ] Implement equation (8) and verify the full-root correction vanishes.
-- [ ] Run reduced-profile tests and preserve every `U=0` reference value.
+- [x] Add failing tests that a nonzero-`U` constrained state has a nonzero off-shell correction, while an independent full root has zero correction and a stationary reduced derivative.
+- [x] Extend the reduced dataclass with physical mean-field and total anisotropic-interaction fields.
+- [x] Propagate `U` through constrained solve, profile scan, stationary-point bisection, and root recovery.
+- [x] Implement equation (8) and verify the full-root correction vanishes.
+- [x] Run reduced-profile tests and preserve every `U=0` reference value.
 
 ### Task 3: Unified coexistence and fractionation
 
@@ -54,11 +54,11 @@
 - Modify: `tests/test_chapter5_wlc.py`
 - Modify: `tests/test_chapter5_wlc_finite_fractionation.py`
 
-- [ ] Propagate `U` through coexistence-point and coexistence-root solvers.
-- [ ] Add nonzero-`U` tests for two closed roots, negative tails, density jump, and order.
-- [ ] Propagate `U` through the fractionation tangent residual while keeping the coexistence density-ratio decomposition unchanged.
-- [ ] Verify equation (11) length by length and record mean-length ratios.
-- [ ] Run focused coexistence and fractionation tests.
+- [x] Propagate `U` through coexistence-point and coexistence-root solvers.
+- [x] Add nonzero-`U` tests for two closed roots, negative tails, density jump, and order.
+- [x] Propagate `U` through the fractionation tangent residual while keeping the coexistence density-ratio decomposition unchanged.
+- [x] Verify equation (11) length by length and record mean-length ratios.
+- [x] Run focused coexistence and fractionation tests.
 
 ### Task 4: Refinement, reproduction, and research record
 
@@ -67,8 +67,8 @@
 - Create: `research_log/2026-07-14-chapter5-wlc-unified-binodal.md`
 - Modify: `docs/superpowers/plans/2026-07-14-chapter5-wlc-unified-binodal.md`
 
-- [ ] Generate roots for a bounded `U` set at multiple length and modal cutoffs; report failed/lost branches rather than replacing them with fitted offsets.
-- [ ] Print `rho_I,rho_N,S_N,<n>_I,<n>_N`, tails, pressure/multiplier residuals, and fractionation crossover.
-- [ ] Write the derivation, finite-cutoff evidence, convergence verdict, and claim boundary.
-- [ ] Run focused/adjacent tests and the reproduction script.
-- [ ] Run `PYTHONPATH=src:. pytest -q`, obtain independent review, audit ownership, stage only owned files, and commit.
+- [x] Generate roots for a bounded `U` set at multiple length and modal cutoffs; report failed/lost branches rather than replacing them with fitted offsets.
+- [x] Print `rho_I,rho_N,S_N,<n>_I,<n>_N`, tails, pressure/multiplier residuals, and fractionation crossover.
+- [x] Write the derivation, finite-cutoff evidence, convergence verdict, and claim boundary.
+- [x] Run focused/adjacent tests and the reproduction script.
+- [x] Run `PYTHONPATH=src:. pytest -q`, obtain independent review, audit ownership, stage only owned files, and commit.

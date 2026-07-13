@@ -52,6 +52,7 @@ class Chapter5WLCReducedProfile:
     points: tuple[Chapter5WLCConstrainedState, ...]
     converged: bool
     status: str
+    maier_saupe_strength: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -59,6 +60,12 @@ class _StableResidual:
     phase: Chapter5WLCPhaseResidual
     residual_vector: np.ndarray
     max_abs_residual: float
+
+
+def _validate_maier_saupe_strength(value: float) -> float:
+    if not np.isfinite(value) or value < 0.0:
+        raise ValueError("maier_saupe_strength must be finite and nonnegative")
+    return float(value)
 
 
 def _validate_solver_controls(
@@ -112,6 +119,9 @@ def solve_chapter5_wlc_constrained_amplitude(
         tolerance,
         max_iterations,
         finite_difference_step,
+    )
+    maier_saupe_strength = _validate_maier_saupe_strength(
+        maier_saupe_strength
     )
     stable = np.asarray(initial_stable_field_coefficients, dtype=float)
     expected_stable = len(basis.degrees) - 2
@@ -266,6 +276,9 @@ def scan_chapter5_wlc_reduced_profile(
 ) -> Chapter5WLCReducedProfile:
     """Continue the exact stable-mode saddle over prescribed P2 amplitudes."""
 
+    maier_saupe_strength = _validate_maier_saupe_strength(
+        maier_saupe_strength
+    )
     amplitudes = np.asarray(amplitudes, dtype=float)
     if amplitudes.ndim != 1 or len(amplitudes) == 0:
         raise ValueError("amplitudes must be a nonempty one-dimensional array")
@@ -297,6 +310,7 @@ def scan_chapter5_wlc_reduced_profile(
                 points=tuple(points),
                 converged=False,
                 status="wlc_reduced_profile_interrupted",
+                maier_saupe_strength=maier_saupe_strength,
             )
         stable = point.phase.state.field_coefficients[1:].copy()
         lambda_effective = point.phase.lambda_effective
@@ -304,6 +318,7 @@ def scan_chapter5_wlc_reduced_profile(
         points=tuple(points),
         converged=True,
         status="wlc_reduced_profile_converged",
+        maier_saupe_strength=maier_saupe_strength,
     )
 
 
@@ -370,7 +385,7 @@ def find_chapter5_wlc_profile_stationary_points(
     p2_tolerance: float = 1e-9,
     max_iterations: int = 60,
     finite_difference_step: float = 1e-5,
-    maier_saupe_strength: float = 0.0,
+    maier_saupe_strength: float | None = None,
 ) -> tuple[Chapter5WLCConstrainedState, ...]:
     """Recover complete WLC phase roots bracketed by a reduced profile."""
 
@@ -378,6 +393,24 @@ def find_chapter5_wlc_profile_stationary_points(
         raise ValueError("p2_tolerance must be finite and positive")
     if not profile.converged:
         raise ValueError("a converged reduced profile is required")
+    profile_strength = _validate_maier_saupe_strength(
+        profile.maier_saupe_strength
+    )
+    if maier_saupe_strength is None:
+        maier_saupe_strength = profile_strength
+    else:
+        maier_saupe_strength = _validate_maier_saupe_strength(
+            maier_saupe_strength
+        )
+        if not np.isclose(
+            maier_saupe_strength,
+            profile_strength,
+            rtol=0.0,
+            atol=0.0,
+        ):
+            raise ValueError(
+                "maier_saupe_strength does not match the reduced profile"
+            )
     roots: list[Chapter5WLCConstrainedState] = []
 
     def append_unique(point: Chapter5WLCConstrainedState) -> None:

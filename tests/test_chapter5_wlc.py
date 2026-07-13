@@ -747,6 +747,31 @@ def test_unified_wlc_coexistence_closes_first_order_binodal(strength):
     assert result.tail.normalizable
 
 
+def test_unified_wlc_refinement_records_both_normalizable_phase_tails():
+    scan = scan_chapter5_wlc_refinement(
+        persistence_lengths=(10.0,),
+        maximum_degrees=(8, 12),
+        length_cutoffs=(10, 20),
+        quadrature_points=96,
+        azimuth_points=96,
+        beta=1.0,
+        stacking_energy=0.3,
+        excluded_volume_scale=0.7,
+        initial_isotropic_molecular_density=2.5,
+        initial_nematic_molecular_density=3.2,
+        phase_tolerance=1e-8,
+        coexistence_tolerance=2e-5,
+        phase_max_iterations=80,
+        coexistence_max_iterations=60,
+        maier_saupe_strength=0.4,
+    )
+
+    assert scan.finite_roots_converged
+    assert scan.tails_normalizable
+    assert all(point.isotropic_tail_exponent < 0.0 for point in scan.points)
+    assert all(point.tail_exponent < 0.0 for point in scan.points)
+
+
 def test_wlc_rigid_monodisperse_binodal_matches_annealed_reference():
     basis = even_legendre_wlc_basis(maximum_degree=20, quadrature_points=160)
     root = solve_chapter5_wlc_coexistence(

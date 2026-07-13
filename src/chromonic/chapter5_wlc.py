@@ -176,6 +176,7 @@ class Chapter5WLCRefinementPoint:
     nematic_mean_length: float
     terminal_molecular_weight: float
     dominant_eigenvalue: float
+    isotropic_tail_exponent: float
     tail_exponent: float
     phase_residual: float
     multiplier_residual: float
@@ -1144,7 +1145,13 @@ def solve_chapter5_wlc_coexistence(
         and best.max_abs_residual < coexistence_tolerance
         and best.isotropic_molecular_density < best.nematic_molecular_density
     )
-    if finite_root_converged and not best.tail.normalizable:
+    isotropic_tail_normalizable = bool(
+        0.0 < best.isotropic.geometric_ratio < 1.0
+    )
+    tails_normalizable = bool(
+        isotropic_tail_normalizable and best.tail.normalizable
+    )
+    if finite_root_converged and not tails_normalizable:
         status = "wlc_tail_non_normalizable"
     elif finite_root_converged:
         status = "wlc_binodal_converged"
@@ -1157,6 +1164,10 @@ def solve_chapter5_wlc_coexistence(
         residual_norm_history=tuple(residual_history),
         step_norm_history=tuple(step_history),
         iterations=len(step_history),
+        # ``converged`` denotes closure of the finite algebraic root. Tail
+        # normalizability remains a separate physical acceptance gate because
+        # fixed-support benchmarks (for example monodisperse rods) have no
+        # inferred infinite annealed tail.
         converged=finite_root_converged,
         status=status,
     )
@@ -1292,6 +1303,9 @@ def scan_chapter5_wlc_refinement(
                         phase.state.terminal_molecular_weight
                     ),
                     dominant_eigenvalue=result.tail.dominant_eigenvalue,
+                    isotropic_tail_exponent=float(
+                        np.log(result.isotropic.geometric_ratio)
+                    ),
                     tail_exponent=result.tail.tail_exponent,
                     phase_residual=phase.max_abs_residual,
                     multiplier_residual=abs(result.multiplier_residual),
@@ -1302,8 +1316,17 @@ def scan_chapter5_wlc_refinement(
                 previous_length = point
         previous_persistence = current_persistence
 
-    finite_roots = all(point.root.converged for point in points)
-    tails = all(point.tail_exponent < 0.0 for point in points)
+    finite_roots = all(
+        point.root.result.nematic.converged
+        and point.root.result.max_abs_residual < coexistence_tolerance
+        and point.root.result.isotropic_molecular_density
+        < point.root.result.nematic_molecular_density
+        for point in points
+    )
+    tails = all(
+        point.isotropic_tail_exponent < 0.0 and point.tail_exponent < 0.0
+        for point in points
+    )
     length_converged = len(length_cutoffs) >= 2
     if length_converged:
         for persistence_length in persistence_lengths:

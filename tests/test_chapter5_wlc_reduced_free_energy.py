@@ -417,3 +417,83 @@ def test_unified_reduced_profile_restores_nonzero_off_shell_correction():
     assert abs(constrained.p2_residual) > 1e-3
     assert abs(constrained.reduced_free_energy.legendre_correction) > 1e-3
     assert constrained.reduced_free_energy.maier_saupe_free_energy_density < 0.0
+
+
+def test_unified_profile_carries_strength_into_stationary_root_recovery():
+    basis = even_legendre_wlc_basis(12, 96)
+    lengths = np.arange(1, 5, dtype=float)
+    profile = scan_chapter5_wlc_reduced_profile(
+        basis=basis,
+        lengths=lengths,
+        molecular_density=3.0,
+        amplitudes=np.linspace(-1.4, -0.8, 13),
+        initial_stable_field_coefficients=np.zeros(5),
+        initial_lambda_effective=2.0,
+        beta=1.0,
+        stacking_energy=0.3,
+        excluded_volume_scale=0.7,
+        persistence_length=10.0,
+        tolerance=1e-10,
+        max_iterations=80,
+        maier_saupe_strength=0.4,
+    )
+    roots = find_chapter5_wlc_profile_stationary_points(
+        profile=profile,
+        basis=basis,
+        lengths=lengths,
+        molecular_density=3.0,
+        beta=1.0,
+        stacking_energy=0.3,
+        excluded_volume_scale=0.7,
+        persistence_length=10.0,
+        stable_tolerance=1e-10,
+        p2_tolerance=1e-8,
+        max_iterations=80,
+    )
+
+    assert profile.maier_saupe_strength == 0.4
+    assert roots
+    assert min(abs(root.p2_residual) for root in roots) < 1e-8
+
+    with pytest.raises(ValueError, match="does not match"):
+        find_chapter5_wlc_profile_stationary_points(
+            profile=profile,
+            basis=basis,
+            lengths=lengths,
+            molecular_density=3.0,
+            beta=1.0,
+            stacking_energy=0.3,
+            excluded_volume_scale=0.7,
+            persistence_length=10.0,
+            maier_saupe_strength=0.0,
+        )
+
+
+@pytest.mark.parametrize("strength", [-0.1, np.nan])
+def test_stationary_recovery_rejects_invalid_meanfield_on_empty_profile(strength):
+    basis = even_legendre_wlc_basis(8, 64)
+    profile = scan_chapter5_wlc_reduced_profile(
+        basis=basis,
+        lengths=np.arange(1, 4, dtype=float),
+        molecular_density=1.0,
+        amplitudes=np.array([0.0]),
+        initial_stable_field_coefficients=np.zeros(3),
+        initial_lambda_effective=1.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        persistence_length=10.0,
+    )
+
+    with pytest.raises(ValueError, match="maier_saupe_strength"):
+        find_chapter5_wlc_profile_stationary_points(
+            profile=profile,
+            basis=basis,
+            lengths=np.arange(1, 4, dtype=float),
+            molecular_density=1.0,
+            beta=1.0,
+            stacking_energy=0.0,
+            excluded_volume_scale=1.0,
+            persistence_length=10.0,
+            maier_saupe_strength=strength,
+        )
