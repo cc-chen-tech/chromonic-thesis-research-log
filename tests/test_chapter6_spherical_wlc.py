@@ -31,10 +31,13 @@ from chromonic.chapter6_spherical_wlc import (
     evaluate_chapter6_spherical_wlc_propagator,
     evaluate_chapter6_spherical_wlc_population,
     evaluate_chapter6_spherical_wlc_isotropic_state,
+    evaluate_chapter6_spherical_wlc_length_fractionation,
+    evaluate_chapter6_spherical_wlc_lever_rule,
     evaluate_chapter6_spherical_wlc_phase_residual,
     evaluate_chapter6_spherical_wlc_reduced_state,
     solve_chapter6_spherical_wlc_phase,
     scan_chapter6_spherical_wlc_coexistence_bracket,
+    solve_chapter6_spherical_wlc_coexistence,
 )
 from chromonic.odf import onsager_legendre_eigenvalue
 
@@ -879,3 +882,122 @@ def test_full_sphere_wlc_coexistence_scan_finds_adjacent_pressure_bracket():
     assert scan.status == (
         "pressure_bracket_found_between_adjacent_stationary_samples"
     )
+
+
+@pytest.fixture(scope="module")
+def degree_four_wlc_coexistence_root():
+    sphere = chapter6_full_sphere_quadrature(20, 48)
+    basis = chapter6_real_apolar_wlc_basis(4, sphere)
+    scan = scan_chapter6_spherical_wlc_coexistence_bracket(
+        basis=basis,
+        nematic_molecular_densities=np.array([2.3, 2.1]),
+        beta=1.0,
+        stacking_energy=0.3,
+        geometry=Chapter6SphericalWLCGeometry(0.0, 0.0, 0.7),
+        persistence_length=10.0,
+        maier_saupe_strength=0.4,
+        seed_concentration=6.0,
+        phase_tolerance=1e-8,
+        phase_max_iterations=100,
+    )
+    return solve_chapter6_spherical_wlc_coexistence(
+        scan=scan,
+        coexistence_tolerance=3e-10,
+        phase_tolerance=1e-9,
+        phase_max_iterations=100,
+        coexistence_max_iterations=60,
+    )
+
+
+def test_full_sphere_wlc_coexistence_recovers_degree_four_axisymmetric_binodal(
+    degree_four_wlc_coexistence_root,
+):
+    root = degree_four_wlc_coexistence_root
+    result = root.result
+
+    assert root.converged
+    assert result.max_abs_residual < 2e-8
+    assert result.isotropic.state.target_molecular_density == pytest.approx(
+        1.66925449,
+        abs=3e-7,
+    )
+    assert result.nematic.result.state.target_molecular_density == pytest.approx(
+        2.26104370,
+        abs=3e-7,
+    )
+    assert result.sampled_preferred
+    assert result.tested_local_minimum
+    assert result.tails_normalizable
+    assert result.nematic_order_parameter > 0.6
+
+
+def test_full_sphere_wlc_length_fractionation_reconstructs_exact_moments(
+    degree_four_wlc_coexistence_root,
+):
+    root = degree_four_wlc_coexistence_root
+    lengths = np.arange(1, 201)
+    fractionation = evaluate_chapter6_spherical_wlc_length_fractionation(
+        coexistence=root,
+        lengths=lengths,
+    )
+    isotropic = root.result.isotropic.state
+    nematic = root.result.nematic.result.state
+
+    for state, number_densities in (
+        (isotropic, fractionation.isotropic_number_densities),
+        (nematic, fractionation.nematic_number_densities),
+    ):
+        propagator = evaluate_chapter6_spherical_wlc_propagator(
+            basis=state.basis,
+            lengths=lengths,
+            field_coefficients=state.field_coefficients,
+            persistence_length=state.propagator.persistence_length,
+        )
+        explicit = state.population.amplitude * np.exp(
+            propagator.log_partition_factors
+            - state.lambda_effective * lengths
+        )
+        assert np.allclose(number_densities, explicit, rtol=2e-13, atol=0.0)
+
+    assert fractionation.isotropic_aggregate_reconstruction_error < 2e-12
+    assert fractionation.nematic_aggregate_reconstruction_error < 2e-12
+    assert fractionation.isotropic_molecular_reconstruction_error < 2e-12
+    assert fractionation.nematic_molecular_reconstruction_error < 2e-12
+    assert fractionation.mean_length_ratio > 1.0
+    assert fractionation.tail_enrichment_exponent > 0.0
+    assert fractionation.enrichment_ratios[-1] > fractionation.enrichment_ratios[0]
+    assert fractionation.first_enriched_length is not None
+
+
+def test_full_sphere_wlc_lever_rule_reconstructs_parent_density(
+    degree_four_wlc_coexistence_root,
+):
+    root = degree_four_wlc_coexistence_root
+    isotropic_density = root.result.isotropic.state.target_molecular_density
+    nematic_density = root.result.nematic.result.state.target_molecular_density
+    midpoint_density = 0.5 * (isotropic_density + nematic_density)
+
+    isotropic = evaluate_chapter6_spherical_wlc_lever_rule(
+        root,
+        isotropic_density,
+    )
+    midpoint = evaluate_chapter6_spherical_wlc_lever_rule(
+        root,
+        midpoint_density,
+    )
+    nematic = evaluate_chapter6_spherical_wlc_lever_rule(
+        root,
+        nematic_density,
+    )
+
+    assert isotropic.nematic_volume_fraction == pytest.approx(0.0, abs=1e-14)
+    assert midpoint.nematic_volume_fraction == pytest.approx(0.5, abs=1e-14)
+    assert nematic.nematic_volume_fraction == pytest.approx(1.0, abs=1e-14)
+    assert isotropic.reconstruction_error < 1e-14
+    assert midpoint.reconstruction_error < 1e-14
+    assert nematic.reconstruction_error < 1e-14
+    with pytest.raises(ValueError, match="inside the coexistence interval"):
+        evaluate_chapter6_spherical_wlc_lever_rule(
+            root,
+            isotropic_density - 1e-4,
+        )

@@ -192,6 +192,52 @@ class Chapter6SphericalWLCBracketScan:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter6SphericalWLCCoexistenceRoot:
+    """Branch-preserving pressure root after physical-multiplier elimination."""
+
+    result: Chapter6SphericalWLCCoexistenceResidual
+    pressure_residual_history: tuple[float, ...]
+    nematic_density_bracket_history: tuple[tuple[float, float], ...]
+    iterations: int
+    converged: bool
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter6SphericalWLCLengthFractionation:
+    """Explicit phase length laws and exact-moment reconstruction diagnostics."""
+
+    lengths: np.ndarray
+    isotropic_number_densities: np.ndarray
+    nematic_number_densities: np.ndarray
+    isotropic_aggregate_fractions: np.ndarray
+    nematic_aggregate_fractions: np.ndarray
+    isotropic_molecular_fractions: np.ndarray
+    nematic_molecular_fractions: np.ndarray
+    enrichment_ratios: np.ndarray
+    first_enriched_length: int | None
+    mean_length_ratio: float
+    tail_enrichment_exponent: float
+    isotropic_aggregate_reconstruction_error: float
+    nematic_aggregate_reconstruction_error: float
+    isotropic_molecular_reconstruction_error: float
+    nematic_molecular_reconstruction_error: float
+
+
+@dataclass(frozen=True)
+class Chapter6SphericalWLCLeverRule:
+    """Molecular-density lever rule across one full-sphere WLC tie line."""
+
+    parent_molecular_density: float
+    isotropic_molecular_density: float
+    nematic_molecular_density: float
+    isotropic_volume_fraction: float
+    nematic_volume_fraction: float
+    reconstructed_parent_molecular_density: float
+    reconstruction_error: float
+
+
 def _real_normalized_spherical_harmonic(
     degree: int,
     order: int,
@@ -1565,4 +1611,311 @@ def scan_chapter6_spherical_wlc_coexistence_bracket(
         pressure_sign_change_indices=changes,
         pressure_bracket_found=bool(changes),
         status=status,
+    )
+
+
+def solve_chapter6_spherical_wlc_coexistence(
+    scan: Chapter6SphericalWLCBracketScan,
+    coexistence_tolerance: float = 2e-8,
+    phase_tolerance: float = 1e-9,
+    phase_max_iterations: int = 100,
+    coexistence_max_iterations: int = 80,
+    finite_difference_step: float = 1e-5,
+    order_threshold: float = 1e-3,
+) -> Chapter6SphericalWLCCoexistenceRoot:
+    """Bisect the first validated adjacent isotropic-to-nematic pressure bracket."""
+
+    tolerance = float(coexistence_tolerance)
+    if not np.isfinite(tolerance) or tolerance <= 0.0:
+        raise ValueError("coexistence_tolerance must be finite and positive")
+    if isinstance(coexistence_max_iterations, (bool, np.bool_)) or not isinstance(
+        coexistence_max_iterations,
+        (int, np.integer),
+    ):
+        raise TypeError("coexistence_max_iterations must be an integer")
+    if coexistence_max_iterations < 1:
+        raise ValueError("coexistence_max_iterations must be positive")
+    if not scan.pressure_bracket_found or not scan.pressure_sign_change_indices:
+        raise ValueError("scan must contain an adjacent pressure bracket")
+    left_index, right_index = scan.pressure_sign_change_indices[0]
+    left_point = scan.points[left_index]
+    right_point = scan.points[right_index]
+    if (
+        not left_point.valid
+        or not right_point.valid
+        or left_point.residual is None
+        or right_point.residual is None
+    ):
+        raise ValueError("pressure bracket endpoints must both be valid")
+    ordered = sorted(
+        (left_point, right_point),
+        key=lambda point: point.requested_nematic_molecular_density,
+    )
+    lower, upper = ordered
+    if not (
+        lower.residual is not None
+        and upper.residual is not None
+        and lower.residual.pressure_residual >= 0.0
+        and upper.residual.pressure_residual <= 0.0
+    ):
+        raise ValueError(
+            "pressure bracket must have the isotropic-to-nematic sign direction"
+        )
+    reference = upper.nematic.result.state
+    phase_arguments = dict(
+        basis=reference.basis,
+        beta=reference.beta,
+        stacking_energy=reference.stacking_energy,
+        geometry=reference.geometry,
+        persistence_length=reference.propagator.persistence_length,
+        maier_saupe_strength=reference.maier_saupe_strength,
+    )
+
+    def evaluate(
+        density: float,
+        seed_point: Chapter6SphericalWLCBranchPoint,
+    ) -> Chapter6SphericalWLCCoexistenceResidual:
+        if seed_point.nematic is None:
+            raise ValueError("coexistence continuation seed is missing")
+        seed = seed_point.nematic.result.state
+        root = solve_chapter6_spherical_wlc_phase(
+            **phase_arguments,
+            molecular_density=density,
+            initial_field_coefficients=seed.field_coefficients,
+            initial_lambda_effective=seed.lambda_effective,
+            tolerance=phase_tolerance,
+            max_iterations=phase_max_iterations,
+            finite_difference_step=finite_difference_step,
+            require_ordered=True,
+        )
+        if not root.stationary:
+            raise RuntimeError("ordered WLC branch was lost inside the bracket")
+        point = evaluate_chapter6_spherical_wlc_coexistence_point(
+            nematic=root,
+            order_threshold=order_threshold,
+        )
+        if (
+            point.isotropic.state.target_molecular_density
+            >= point.nematic.result.state.target_molecular_density
+            or not point.tails_normalizable
+        ):
+            raise RuntimeError("coexistence branch invariants were lost")
+        return point
+
+    best = min(
+        (lower.residual, upper.residual),
+        key=lambda residual: abs(residual.pressure_residual),
+    )
+    pressure_history = [
+        lower.residual.pressure_residual,
+        upper.residual.pressure_residual,
+    ]
+    bracket_history: list[tuple[float, float]] = []
+    iterations = 0
+    for iterations in range(1, int(coexistence_max_iterations) + 1):
+        lower_density = lower.requested_nematic_molecular_density
+        upper_density = upper.requested_nematic_molecular_density
+        bracket_history.append((lower_density, upper_density))
+        midpoint_density = 0.5 * (lower_density + upper_density)
+        seed_point = (
+            lower
+            if midpoint_density - lower_density <= upper_density - midpoint_density
+            else upper
+        )
+        midpoint = evaluate(midpoint_density, seed_point)
+        pressure_history.append(midpoint.pressure_residual)
+        if abs(midpoint.pressure_residual) < abs(best.pressure_residual):
+            best = midpoint
+        midpoint_point = Chapter6SphericalWLCBranchPoint(
+            requested_nematic_molecular_density=midpoint_density,
+            competition=None,
+            nematic=midpoint.nematic,
+            isotropic=midpoint.isotropic,
+            residual=midpoint,
+            valid=True,
+            status="pressure_bisection_branch_point",
+        )
+        if midpoint.pressure_residual >= 0.0:
+            lower = midpoint_point
+        else:
+            upper = midpoint_point
+        if abs(best.pressure_residual) < tolerance:
+            break
+
+    best_state = best.nematic.result.state
+    competition = classify_chapter6_spherical_wlc_competing_roots(
+        **phase_arguments,
+        molecular_density=best_state.target_molecular_density,
+        seed_concentration=6.0,
+        continuation_field=best_state.field_coefficients,
+        phase_tolerance=phase_tolerance,
+        phase_max_iterations=phase_max_iterations,
+        finite_difference_step=finite_difference_step,
+    )
+    result = evaluate_chapter6_spherical_wlc_coexistence_point(
+        nematic=competition.preferred_root,
+        competition=competition,
+        order_threshold=order_threshold,
+    )
+    converged = bool(
+        abs(result.multiplier_residual) < tolerance
+        and abs(result.pressure_residual) < tolerance
+        and result.isotropic.state.target_molecular_density
+        < result.nematic.result.state.target_molecular_density
+        and result.nematic_order_parameter > order_threshold
+        and result.tails_normalizable
+        and result.sampled_preferred
+        and result.tested_local_minimum
+    )
+    return Chapter6SphericalWLCCoexistenceRoot(
+        result=result,
+        pressure_residual_history=tuple(pressure_history),
+        nematic_density_bracket_history=tuple(bracket_history),
+        iterations=iterations,
+        converged=converged,
+        status=(
+            "spherical_wlc_coexistence_converged"
+            if converged
+            else "spherical_wlc_coexistence_not_converged"
+        ),
+    )
+
+
+def evaluate_chapter6_spherical_wlc_length_fractionation(
+    coexistence: Chapter6SphericalWLCCoexistenceRoot,
+    lengths: np.ndarray,
+) -> Chapter6SphericalWLCLengthFractionation:
+    """Reconstruct phase-resolved integer-length populations at coexistence."""
+
+    if not coexistence.converged:
+        raise ValueError("coexistence root must be converged")
+    requested = np.asarray(lengths)
+    if (
+        requested.ndim != 1
+        or len(requested) == 0
+        or not np.issubdtype(requested.dtype, np.integer)
+        or np.any(requested < 1)
+        or np.any(np.diff(requested) <= 0)
+    ):
+        raise ValueError("lengths must be strictly increasing positive integers")
+    integer_lengths = requested.astype(int, copy=True)
+
+    def reconstruct(
+        state: Chapter6SphericalWLCPhaseState,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        propagator = evaluate_chapter6_spherical_wlc_propagator(
+            basis=state.basis,
+            lengths=integer_lengths.astype(float),
+            field_coefficients=state.field_coefficients,
+            persistence_length=state.propagator.persistence_length,
+        )
+        log_densities = (
+            np.log(state.population.amplitude)
+            + propagator.log_partition_factors
+            - state.lambda_effective * integer_lengths
+        )
+        number_densities = np.exp(log_densities)
+        if np.any(~np.isfinite(number_densities)):
+            raise ValueError("requested length densities are not representable")
+        return number_densities, log_densities
+
+    isotropic = coexistence.result.isotropic.state
+    nematic = coexistence.result.nematic.result.state
+    isotropic_densities, isotropic_logs = reconstruct(isotropic)
+    nematic_densities, nematic_logs = reconstruct(nematic)
+    enrichment = np.exp(nematic_logs - isotropic_logs)
+    if np.any(~np.isfinite(enrichment)):
+        raise ValueError("length enrichment ratios are not representable")
+    enriched = np.flatnonzero(enrichment > 1.0)
+
+    def reconstruction_errors(
+        state: Chapter6SphericalWLCPhaseState,
+        number_densities: np.ndarray,
+    ) -> tuple[float, float]:
+        aggregate = float(np.sum(number_densities))
+        molecular = float(np.dot(integer_lengths, number_densities))
+        return (
+            abs(aggregate - state.population.aggregate_density)
+            / state.population.aggregate_density,
+            abs(molecular - state.population.molecular_density)
+            / state.population.molecular_density,
+        )
+
+    isotropic_aggregate_error, isotropic_molecular_error = (
+        reconstruction_errors(isotropic, isotropic_densities)
+    )
+    nematic_aggregate_error, nematic_molecular_error = reconstruction_errors(
+        nematic,
+        nematic_densities,
+    )
+    return Chapter6SphericalWLCLengthFractionation(
+        lengths=integer_lengths,
+        isotropic_number_densities=isotropic_densities,
+        nematic_number_densities=nematic_densities,
+        isotropic_aggregate_fractions=(
+            isotropic_densities / isotropic.population.aggregate_density
+        ),
+        nematic_aggregate_fractions=(
+            nematic_densities / nematic.population.aggregate_density
+        ),
+        isotropic_molecular_fractions=(
+            integer_lengths
+            * isotropic_densities
+            / isotropic.population.molecular_density
+        ),
+        nematic_molecular_fractions=(
+            integer_lengths
+            * nematic_densities
+            / nematic.population.molecular_density
+        ),
+        enrichment_ratios=enrichment,
+        first_enriched_length=(
+            int(integer_lengths[enriched[0]]) if len(enriched) else None
+        ),
+        mean_length_ratio=float(
+            nematic.population.mean_length / isotropic.population.mean_length
+        ),
+        tail_enrichment_exponent=float(
+            nematic.population.tail_exponent
+            - isotropic.population.tail_exponent
+        ),
+        isotropic_aggregate_reconstruction_error=isotropic_aggregate_error,
+        nematic_aggregate_reconstruction_error=nematic_aggregate_error,
+        isotropic_molecular_reconstruction_error=isotropic_molecular_error,
+        nematic_molecular_reconstruction_error=nematic_molecular_error,
+    )
+
+
+def evaluate_chapter6_spherical_wlc_lever_rule(
+    coexistence: Chapter6SphericalWLCCoexistenceRoot,
+    parent_molecular_density: float,
+) -> Chapter6SphericalWLCLeverRule:
+    """Return phase volume fractions for a parent inside the WLC binodal."""
+
+    if not coexistence.converged:
+        raise ValueError("coexistence root must be converged")
+    parent = float(parent_molecular_density)
+    if not np.isfinite(parent):
+        raise ValueError("parent_molecular_density must be finite")
+    isotropic = coexistence.result.isotropic.state.target_molecular_density
+    nematic = (
+        coexistence.result.nematic.result.state.target_molecular_density
+    )
+    if not isotropic <= parent <= nematic:
+        raise ValueError(
+            "parent_molecular_density must lie inside the coexistence interval"
+        )
+    nematic_fraction = float((parent - isotropic) / (nematic - isotropic))
+    isotropic_fraction = float(1.0 - nematic_fraction)
+    reconstructed = float(
+        isotropic_fraction * isotropic + nematic_fraction * nematic
+    )
+    return Chapter6SphericalWLCLeverRule(
+        parent_molecular_density=parent,
+        isotropic_molecular_density=isotropic,
+        nematic_molecular_density=nematic,
+        isotropic_volume_fraction=isotropic_fraction,
+        nematic_volume_fraction=nematic_fraction,
+        reconstructed_parent_molecular_density=reconstructed,
+        reconstruction_error=abs(reconstructed - parent),
     )
