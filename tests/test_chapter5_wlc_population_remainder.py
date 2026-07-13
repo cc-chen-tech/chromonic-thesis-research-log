@@ -43,6 +43,57 @@ def _decimal_population_kernels(tail_gap, top_two_even_spacing):
     return float(r01), float(r11)
 
 
+def _decimal_endpoint_kernel_powers(
+    left_persistence_length,
+    right_persistence_length,
+    left_tail_gap,
+    right_tail_gap,
+    left_top_two_even_spacing,
+    right_top_two_even_spacing,
+):
+    with localcontext() as context:
+        context.prec = 100
+
+        def decimal(value):
+            return Decimal.from_float(float(value))
+
+        left_persistence = decimal(left_persistence_length)
+        right_persistence = decimal(right_persistence_length)
+        one = Decimal(1)
+
+        def kernels(tail_gap, spacing):
+            tau = decimal(tail_gap)
+            gap = decimal(spacing)
+            one_minus_tail = one - (-tau).exp()
+            one_minus_spacing = one - (-gap).exp()
+            one_minus_combined = one - (-(tau + gap)).exp()
+            r01 = (
+                one_minus_tail
+                * one_minus_spacing
+                / (gap * one_minus_combined)
+            )
+            r11 = (
+                (-gap).exp()
+                * (one_minus_tail / one_minus_combined) ** 2
+            )
+            return r01, r11
+
+        left_r01, left_r11 = kernels(
+            left_tail_gap,
+            left_top_two_even_spacing,
+        )
+        right_r01, right_r11 = kernels(
+            right_tail_gap,
+            right_top_two_even_spacing,
+        )
+        persistence_span = (right_persistence / left_persistence).ln()
+        r01_change = (right_r01 / left_r01).ln()
+        r11_change = (right_r11 / left_r11).ln()
+    return float(r01_change / persistence_span), float(
+        r11_change / persistence_span
+    )
+
+
 @pytest.mark.parametrize(
     ("tail_gap", "top_two_even_spacing"),
     [
@@ -237,6 +288,14 @@ def test_effective_kernel_powers_use_stable_near_endpoint_log_slopes():
     ) / np.log1p(
         (right_persistence - left_persistence) / left_persistence
     )
+    expected_r01_power, expected_r11_power = _decimal_endpoint_kernel_powers(
+        left_persistence,
+        right_persistence,
+        left_tail_gap,
+        right_tail_gap,
+        0.5,
+        0.5,
+    )
 
     result = evaluate_chapter5_wlc_population_kernel_effective_powers(
         left_persistence_length=left_persistence,
@@ -248,8 +307,39 @@ def test_effective_kernel_powers_use_stable_near_endpoint_log_slopes():
     )
 
     assert result.tail_gap_power == pytest.approx(expected_tail_power, rel=2e-15)
-    assert np.isfinite(result.r01_power)
-    assert np.isfinite(result.r11_power)
+    assert expected_r01_power == pytest.approx(0.3279311517, rel=1e-10)
+    assert expected_r11_power == pytest.approx(0.6558623034, rel=1e-10)
+    assert result.r01_power == pytest.approx(expected_r01_power, rel=2e-14)
+    assert result.r11_power == pytest.approx(expected_r11_power, rel=2e-14)
+
+
+def test_effective_kernel_powers_preserve_opposed_tau_and_spacing_deltas():
+    left_persistence = 1.0e308
+    right_persistence = np.nextafter(left_persistence, np.inf)
+    left_tail_gap = 1.0
+    right_tail_gap = np.nextafter(left_tail_gap, np.inf)
+    left_spacing = 0.5
+    right_spacing = np.nextafter(left_spacing, 0.0)
+    expected_r01_power, expected_r11_power = _decimal_endpoint_kernel_powers(
+        left_persistence,
+        right_persistence,
+        left_tail_gap,
+        right_tail_gap,
+        left_spacing,
+        right_spacing,
+    )
+
+    result = evaluate_chapter5_wlc_population_kernel_effective_powers(
+        left_persistence_length=left_persistence,
+        right_persistence_length=right_persistence,
+        left_tail_gap=left_tail_gap,
+        right_tail_gap=right_tail_gap,
+        left_top_two_even_spacing=left_spacing,
+        right_top_two_even_spacing=right_spacing,
+    )
+
+    assert result.r01_power == pytest.approx(expected_r01_power, rel=2e-14)
+    assert result.r11_power == pytest.approx(expected_r11_power, rel=2e-14)
 
 
 def test_effective_kernel_powers_handle_huge_finite_persistence_ratio():

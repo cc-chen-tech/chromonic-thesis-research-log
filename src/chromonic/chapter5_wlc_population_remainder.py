@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import fsum
 from numbers import Real
 
 import numpy as np
@@ -175,21 +176,91 @@ def chapter5_wlc_population_kernel_r11(
     return float(ratio)
 
 
-def _population_kernel_log_ratios(
-    tail_gap: float,
-    spacing: float,
-) -> tuple[float, float]:
+def _stable_log_one_minus_exp_change(
+    value: float,
+    delta: float,
+    name: str,
+) -> float:
+    if delta == 0.0:
+        return 0.0
     with np.errstate(over="ignore", under="ignore", invalid="ignore"):
-        tail_factor = -np.expm1(-tail_gap)
-        spacing_factor = -np.expm1(-spacing)
-        combined_factor = -np.expm1(-(tail_gap + spacing))
-        log_tail_fraction = np.log(tail_factor) - np.log(combined_factor)
-        log_r01 = (
-            log_tail_fraction + np.log(spacing_factor) - np.log(spacing)
+        relative_change = (
+            np.exp(-value)
+            * (-np.expm1(-delta))
+            / (-np.expm1(-value))
         )
-        log_r11 = -spacing + 2.0 * log_tail_fraction
-    _require_finite_derived("population-kernel logarithms", (log_r01, log_r11))
-    return float(log_r01), float(log_r11)
+        result = float(np.log1p(relative_change))
+    if not np.isfinite(result):
+        raise ValueError(f"{name} must be finite")
+    if result == 0.0:
+        raise ValueError(f"{name} is numerically unresolved")
+    return result
+
+
+def _stable_fsum(values: tuple[float, ...], name: str) -> float:
+    try:
+        result = float(fsum(values))
+    except OverflowError as error:
+        raise ValueError(f"{name} must be finite") from error
+    if not np.isfinite(result):
+        raise ValueError(f"{name} must be finite")
+    return result
+
+
+def _population_kernel_log_changes(
+    left_tau: float,
+    right_tau: float,
+    left_spacing: float,
+    right_spacing: float,
+) -> tuple[float, float]:
+    delta_tau = right_tau - left_tau
+    delta_spacing = right_spacing - left_spacing
+    left_combined = _stable_fsum(
+        (left_tau, left_spacing),
+        "left combined population-kernel control",
+    )
+    delta_combined = _stable_fsum(
+        (delta_tau, delta_spacing),
+        "combined population-kernel control change",
+    )
+    tail_change = _stable_log_one_minus_exp_change(
+        left_tau,
+        delta_tau,
+        "tail F change",
+    )
+    spacing_change = _stable_log_one_minus_exp_change(
+        left_spacing,
+        delta_spacing,
+        "spacing F change",
+    )
+    combined_change = _stable_log_one_minus_exp_change(
+        left_combined,
+        delta_combined,
+        "combined F change",
+    )
+    log_spacing_change = _stable_log_ratio(
+        right_spacing,
+        left_spacing,
+        "spacing log change",
+    )
+    r01_change = _stable_fsum(
+        (
+            tail_change,
+            spacing_change,
+            -log_spacing_change,
+            -combined_change,
+        ),
+        "R01 log change",
+    )
+    r11_change = _stable_fsum(
+        (
+            -delta_spacing,
+            2.0 * tail_change,
+            -2.0 * combined_change,
+        ),
+        "R11 log change",
+    )
+    return r01_change, r11_change
 
 
 def derive_chapter5_wlc_population_kernel_conditional_law(
@@ -285,12 +356,10 @@ def evaluate_chapter5_wlc_population_kernel_effective_powers(
     right_r01 = chapter5_wlc_population_kernel_r01(right_tau, right_spacing)
     left_r11 = chapter5_wlc_population_kernel_r11(left_tau, left_spacing)
     right_r11 = chapter5_wlc_population_kernel_r11(right_tau, right_spacing)
-    left_log_r01, left_log_r11 = _population_kernel_log_ratios(
+    r01_log_change, r11_log_change = _population_kernel_log_changes(
         left_tau,
-        left_spacing,
-    )
-    right_log_r01, right_log_r11 = _population_kernel_log_ratios(
         right_tau,
+        left_spacing,
         right_spacing,
     )
     persistence_log_span = _stable_log_ratio(
@@ -314,8 +383,8 @@ def evaluate_chapter5_wlc_population_kernel_effective_powers(
     powers = (
         endpoint_power(left_tau, right_tau),
         endpoint_power(left_spacing, right_spacing),
-        (right_log_r01 - left_log_r01) / persistence_log_span,
-        (right_log_r11 - left_log_r11) / persistence_log_span,
+        r01_log_change / persistence_log_span,
+        r11_log_change / persistence_log_span,
     )
     _require_finite_derived("effective population-kernel powers", powers)
     return Chapter5WLCPopulationKernelEffectivePowers(
