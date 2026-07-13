@@ -4,9 +4,13 @@ import pytest
 from chromonic.chapter5_wlc import (
     evaluate_chapter5_wlc_propagator,
     even_legendre_wlc_basis,
+    solve_chapter5_wlc_phase,
 )
 from chromonic.chapter5_wlc_infinite import (
+    evaluate_chapter5_wlc_infinite_isotropic_state,
+    evaluate_chapter5_wlc_infinite_phase_residual,
     evaluate_chapter5_wlc_spectral_population,
+    solve_chapter5_wlc_infinite_phase,
 )
 
 
@@ -140,3 +144,103 @@ def test_spectral_population_rejects_invalid_thermodynamic_controls(
             beta,
             stacking_energy,
         )
+
+
+def test_infinite_isotropic_state_matches_exact_geometric_distribution():
+    basis = even_legendre_wlc_basis(12, 96)
+    density = 2.0
+    state = evaluate_chapter5_wlc_infinite_isotropic_state(
+        basis=basis,
+        molecular_density=density,
+        beta=1.0,
+        stacking_energy=0.3,
+        excluded_volume_scale=0.7,
+    )
+    prefactor = np.exp(-0.3)
+    mean_length = 0.5 * (1.0 + np.sqrt(1.0 + 4.0 * density / prefactor))
+    ratio = 1.0 - 1.0 / mean_length
+    constant_field = 2.0 * 0.7 * density * basis.onsager_eigenvalues[0]
+
+    assert state.geometric_ratio == pytest.approx(ratio, rel=2e-15)
+    assert state.aggregate_density == pytest.approx(density / mean_length)
+    assert state.mean_length == pytest.approx(mean_length)
+    assert state.lambda_effective == pytest.approx(-np.log(ratio))
+    assert state.physical_lambda == pytest.approx(-np.log(ratio) - constant_field)
+    assert state.tail_exponent == pytest.approx(np.log(ratio))
+    assert state.osmotic_pressure == pytest.approx(
+        state.aggregate_density
+        + 0.7 * density**2 * basis.onsager_eigenvalues[0]
+    )
+
+
+def test_infinite_unified_phase_closes_ordered_mass_and_field_equations():
+    basis = even_legendre_wlc_basis(12, 96)
+    root = solve_chapter5_wlc_infinite_phase(
+        basis=basis,
+        molecular_density=2.75,
+        initial_field_coefficients=np.array(
+            [-1.2, 0.1, -0.02, 0.004, 0.0, 0.0]
+        ),
+        initial_lambda_effective=2.0,
+        beta=1.0,
+        stacking_energy=0.3,
+        excluded_volume_scale=0.7,
+        persistence_length=10.0,
+        tolerance=1e-10,
+        max_iterations=80,
+        maier_saupe_strength=0.4,
+    )
+
+    assert root.converged
+    assert root.result.max_abs_residual < 1e-9
+    assert root.result.state.total_order_parameter > 0.1
+    assert root.result.state.spectral_population.tail_exponent < 0.0
+    assert root.result.state.molecular_density == pytest.approx(2.75, rel=1e-10)
+    assert root.result.state.osmotic_pressure > 0.0
+
+
+def test_finite_root_infinite_mass_residual_is_exact_omitted_tail_fraction():
+    basis = even_legendre_wlc_basis(12, 96)
+    lengths = np.arange(1, 21, dtype=float)
+    finite = solve_chapter5_wlc_phase(
+        basis=basis,
+        lengths=lengths,
+        molecular_density=2.75,
+        initial_field_coefficients=np.array(
+            [-1.2, 0.1, -0.02, 0.004, 0.0, 0.0]
+        ),
+        initial_lambda_effective=2.0,
+        beta=1.0,
+        stacking_energy=0.3,
+        excluded_volume_scale=0.7,
+        persistence_length=10.0,
+        tolerance=1e-10,
+        max_iterations=80,
+        maier_saupe_strength=0.4,
+    )
+    state = finite.result.state
+    omitted = evaluate_chapter5_wlc_spectral_population(
+        propagator=state.propagator,
+        lambda_effective=finite.result.lambda_effective,
+        beta=1.0,
+        stacking_energy=0.3,
+        minimum_length=21,
+    )
+    infinite = evaluate_chapter5_wlc_infinite_phase_residual(
+        basis=basis,
+        molecular_density=2.75,
+        field_coefficients=state.field_coefficients,
+        lambda_effective=finite.result.lambda_effective,
+        beta=1.0,
+        stacking_energy=0.3,
+        excluded_volume_scale=0.7,
+        persistence_length=10.0,
+        maier_saupe_strength=0.4,
+    )
+    expected = (
+        state.molecular_density + omitted.molecular_density - 2.75
+    ) / 2.75
+
+    assert finite.converged
+    assert infinite.relative_mass_residual == pytest.approx(expected, abs=3e-13)
+    assert infinite.relative_mass_residual > 0.0

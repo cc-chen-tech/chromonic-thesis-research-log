@@ -47,12 +47,12 @@
 - Consumes: `evaluate_chapter5_wlc_spectral_population`.
 - Produces: `Chapter5WLCInfinitePhaseResidual`, `Chapter5WLCInfinitePhaseRoot`, `Chapter5WLCInfiniteIsotropicState`, `evaluate_chapter5_wlc_infinite_phase_residual(...)`, `solve_chapter5_wlc_infinite_phase(...)`, and `evaluate_chapter5_wlc_infinite_isotropic_state(...)`.
 
-- [ ] Write a failing isotropic test for `rho=A r/(1-r)^2`, `N=A r/(1-r)`, mean length `1/(1-r)`, physical multiplier, pressure, and negative tail.
-- [ ] Write a failing ordered-phase test at nonzero `U` requiring mass and every field residual below `1e-9` and `S>0.1`.
-- [ ] Write a failing test that the finite `Lmax=40` root evaluated in the infinite equations has a mass residual equal to its exact omitted molecular fraction.
-- [ ] Implement the infinite state ledger, unified residual (design equation 7), physical multiplier, pressure, and on-shell free energy.
-- [ ] Implement a damped Newton solve that rejects the isotropic stationary point when an ordered phase is requested.
-- [ ] Run the focused tests and existing WLC phase/free-energy tests; commit the phase layer.
+- [x] Write a failing isotropic test for `rho=A r/(1-r)^2`, `N=A r/(1-r)`, mean length `1/(1-r)`, physical multiplier, pressure, and negative tail.
+- [x] Write a failing ordered-phase test at nonzero `U` requiring mass and every field residual below `1e-9` and `S>0.1`.
+- [x] Write a failing test that the finite `Lmax=40` root evaluated in the infinite equations has a mass residual equal to its exact omitted molecular fraction.
+- [x] Implement the infinite state ledger, unified residual (design equation 7), physical multiplier, pressure, and on-shell free energy.
+- [x] Implement a damped Newton solve that rejects the isotropic stationary point when an ordered phase is requested.
+- [x] Run the focused tests and existing WLC phase/free-energy tests; commit the phase layer.
 
 ### Task 3: Branch-preserving infinite I-N coexistence
 
