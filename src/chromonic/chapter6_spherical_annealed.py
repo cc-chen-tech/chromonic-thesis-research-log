@@ -97,6 +97,44 @@ class Chapter6SphericalAnnealedCompetition:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter6SphericalAnnealedCoexistenceResidual:
+    """Chemical and mechanical mismatch of one homogeneous I-N pair."""
+
+    isotropic: Chapter6SphericalAnnealedState
+    nematic: Chapter6SphericalAnnealedRoot
+    chemical_potential_residual: float
+    pressure_residual: float
+    residual_vector: np.ndarray
+    max_abs_residual: float
+    nematic_order_parameter: float
+    tails_normalizable: bool
+    sampled_preferred: bool
+
+
+@dataclass(frozen=True)
+class Chapter6SphericalAnnealedBranchPoint:
+    """One ordered-branch point paired to equal isotropic chemical potential."""
+
+    requested_nematic_molecular_density: float
+    nematic: Chapter6SphericalAnnealedRoot
+    isotropic: Chapter6SphericalAnnealedState | None
+    residual: Chapter6SphericalAnnealedCoexistenceResidual | None
+    valid: bool
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter6SphericalAnnealedBracketScan:
+    """Pressure-sign scan over warm-start ordered stationary samples."""
+
+    points: tuple[Chapter6SphericalAnnealedBranchPoint, ...]
+    valid_points: tuple[Chapter6SphericalAnnealedBranchPoint, ...]
+    pressure_sign_change_indices: tuple[tuple[int, int], ...]
+    pressure_bracket_found: bool
+    status: str
+
+
 def evaluate_chapter6_spherical_annealed_population(
     quadrature: Chapter6SphereQuadrature,
     molecular_density: float,
@@ -122,9 +160,15 @@ def evaluate_chapter6_spherical_annealed_population(
 
     ratios = np.exp(logs)
     denominators = -np.expm1(logs)
-    raw_aggregate = ratios / denominators
-    raw_molecular = ratios / denominators**2
-    raw_second = ratios * (1.0 + ratios) / denominators**3
+    with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
+        raw_aggregate = ratios / denominators
+        raw_molecular = ratios / denominators**2
+        raw_second = ratios * (1.0 + ratios) / denominators**3
+    if not all(
+        np.all(np.isfinite(moment))
+        for moment in (raw_aggregate, raw_molecular, raw_second)
+    ):
+        raise ValueError("annealed geometric moments are not representable")
     raw_mass = float(np.dot(quadrature.weights, raw_molecular))
     if not np.isfinite(raw_mass) or raw_mass <= 0.0:
         raise ValueError("annealed molecular population underflowed")
@@ -774,4 +818,309 @@ def classify_chapter6_spherical_annealed_competing_roots(
             orientation_spread <= degeneracy_tolerance
         ),
         status="sampled_preferred_stationary_root",
+    )
+
+
+def evaluate_chapter6_spherical_annealed_coexistence_residual(
+    isotropic: Chapter6SphericalAnnealedState,
+    nematic: Chapter6SphericalAnnealedRoot,
+    competition: Chapter6SphericalAnnealedCompetition | None = None,
+    order_threshold: float = 1e-3,
+) -> Chapter6SphericalAnnealedCoexistenceResidual:
+    """Evaluate monomer-chemical-potential and pressure equality."""
+
+    threshold = _positive(order_threshold, "order_threshold")
+    if not nematic.stationary:
+        raise ValueError("nematic root must be stationary")
+    if (
+        isotropic.max_stationarity_residual > 1e-7
+        or abs(isotropic.pressure_identity_error) > 1e-7
+    ):
+        raise ValueError("isotropic state must be stationary")
+    isotropic_parameters = np.array(
+        [
+            isotropic.beta,
+            isotropic.stacking_energy,
+            isotropic.rod_diameter,
+            isotropic.maier_saupe_strength,
+        ]
+    )
+    nematic_parameters = np.array(
+        [
+            nematic.state.beta,
+            nematic.state.stacking_energy,
+            nematic.state.rod_diameter,
+            nematic.state.maier_saupe_strength,
+        ]
+    )
+    if not np.allclose(
+        isotropic_parameters,
+        nematic_parameters,
+        rtol=1e-12,
+        atol=1e-14,
+    ):
+        raise ValueError(
+            "coexisting states must use the same thermodynamic parameters"
+        )
+    isotropic_quadrature = isotropic.population.quadrature
+    nematic_quadrature = nematic.state.population.quadrature
+    same_quadrature = bool(
+        isotropic_quadrature.directions.shape
+        == nematic_quadrature.directions.shape
+        and np.array_equal(
+            isotropic_quadrature.antipodal_indices,
+            nematic_quadrature.antipodal_indices,
+        )
+        and np.allclose(
+            isotropic_quadrature.directions,
+            nematic_quadrature.directions,
+            rtol=0.0,
+            atol=1e-14,
+        )
+        and np.allclose(
+            isotropic_quadrature.weights,
+            nematic_quadrature.weights,
+            rtol=0.0,
+            atol=1e-14,
+        )
+    )
+    if not same_quadrature:
+        raise ValueError("coexisting states must use the same sphere quadrature")
+    if nematic.state.population.molecular_density <= (
+        isotropic.population.molecular_density
+    ):
+        raise ValueError("nematic density must exceed isotropic density")
+    if np.ptp(isotropic.population.log_ratios) > 1e-12:
+        raise ValueError("isotropic state must have constant log ratios")
+    if np.linalg.norm(isotropic.total_orientation_tensor) > 1e-8:
+        raise ValueError("isotropic state must have zero tensor order")
+    order = float(
+        np.linalg.eigvalsh(nematic.state.total_orientation_tensor)[-1]
+    )
+    if order <= threshold:
+        raise ValueError("nematic root must retain nonzero tensor order")
+    sampled_preferred = False
+    if competition is not None:
+        nematic_logs = nematic.state.population.log_ratios
+        classified_nematic = any(
+            root.stationary
+            and root.state.population.log_ratios.shape == nematic_logs.shape
+            and abs(
+                root.state.population.molecular_density
+                - nematic.state.population.molecular_density
+            )
+            <= 1e-12
+            and np.max(
+                np.abs(root.state.population.log_ratios - nematic_logs)
+            )
+            <= 1e-7
+            for root in competition.roots
+        )
+        if not classified_nematic:
+            raise ValueError(
+                "competition must classify the supplied nematic state"
+            )
+        if competition.preferred_root.state.free_energy_density < (
+            nematic.state.free_energy_density - 1e-8
+        ):
+            raise ValueError("a lower sampled nematic competitor exists")
+        sampled_preferred = bool(
+            abs(
+                competition.preferred_root.state.free_energy_density
+                - nematic.state.free_energy_density
+            )
+            <= 1e-8
+        )
+    chemical = float(
+        isotropic.beta_monomer_chemical_potential
+        - nematic.state.beta_monomer_chemical_potential
+    )
+    pressure = float(
+        isotropic.virial_osmotic_pressure
+        - nematic.state.virial_osmotic_pressure
+    )
+    residual = np.array([chemical, pressure])
+    tails = bool(
+        isotropic.population.tail_gap > 0.0
+        and nematic.state.population.tail_gap > 0.0
+    )
+    return Chapter6SphericalAnnealedCoexistenceResidual(
+        isotropic=isotropic,
+        nematic=nematic,
+        chemical_potential_residual=chemical,
+        pressure_residual=pressure,
+        residual_vector=residual,
+        max_abs_residual=float(np.max(np.abs(residual))),
+        nematic_order_parameter=order,
+        tails_normalizable=tails,
+        sampled_preferred=sampled_preferred,
+    )
+
+
+def _isotropic_state_for_chemical_potential(
+    quadrature: Chapter6SphereQuadrature,
+    target_beta_mu: float,
+    upper_molecular_density: float,
+    beta: float,
+    stacking_energy: float,
+    rod_diameter: float,
+    maier_saupe_strength: float,
+    kernel_block_size: int,
+) -> Chapter6SphericalAnnealedState:
+    def evaluate(density: float) -> Chapter6SphericalAnnealedState:
+        return evaluate_chapter6_spherical_annealed_isotropic_state(
+            quadrature=quadrature,
+            molecular_density=density,
+            beta=beta,
+            stacking_energy=stacking_energy,
+            rod_diameter=rod_diameter,
+            maier_saupe_strength=maier_saupe_strength,
+            kernel_block_size=kernel_block_size,
+        )
+
+    lower = max(1e-12, 1e-10 * upper_molecular_density)
+    upper = float(upper_molecular_density)
+    lower_state = evaluate(lower)
+    upper_state = evaluate(upper)
+    lower_mu = lower_state.beta_monomer_chemical_potential
+    upper_mu = upper_state.beta_monomer_chemical_potential
+    if not lower_mu <= target_beta_mu <= upper_mu:
+        raise ValueError("isotropic chemical potential was not bracketed")
+    for _ in range(120):
+        midpoint = 0.5 * (lower + upper)
+        midpoint_state = evaluate(midpoint)
+        if midpoint_state.beta_monomer_chemical_potential < target_beta_mu:
+            lower = midpoint
+        else:
+            upper = midpoint
+        if upper - lower <= 2e-13 * max(1.0, upper):
+            break
+    return evaluate(0.5 * (lower + upper))
+
+
+def scan_chapter6_spherical_annealed_coexistence_bracket(
+    quadrature: Chapter6SphereQuadrature,
+    nematic_molecular_densities: np.ndarray,
+    initial_nematic_log_ratios: np.ndarray,
+    beta: float,
+    stacking_energy: float,
+    rod_diameter: float,
+    maier_saupe_strength: float = 0.0,
+    phase_tolerance: float = 1e-8,
+    phase_max_iterations: int = 1200,
+    initial_mix: float = 0.08,
+    minimum_mix: float = 1e-12,
+    order_threshold: float = 1e-3,
+    kernel_block_size: int = 128,
+) -> Chapter6SphericalAnnealedBracketScan:
+    """Warm-start ordered samples and look for an equal-mu pressure bracket."""
+
+    densities = np.asarray(nematic_molecular_densities, dtype=float)
+    if (
+        densities.ndim != 1
+        or len(densities) < 2
+        or np.any(~np.isfinite(densities))
+        or np.any(densities <= 0.0)
+        or np.any(np.diff(densities) >= 0.0)
+    ):
+        raise ValueError(
+            "nematic_molecular_densities must be strictly decreasing"
+        )
+    threshold = _positive(order_threshold, "order_threshold")
+    seed = np.asarray(initial_nematic_log_ratios, dtype=float).copy()
+    points: list[Chapter6SphericalAnnealedBranchPoint] = []
+    for density in densities:
+        root = solve_chapter6_spherical_annealed_phase(
+            quadrature=quadrature,
+            molecular_density=float(density),
+            initial_log_ratios=seed,
+            beta=beta,
+            stacking_energy=stacking_energy,
+            rod_diameter=rod_diameter,
+            maier_saupe_strength=maier_saupe_strength,
+            tolerance=phase_tolerance,
+            max_iterations=phase_max_iterations,
+            initial_mix=initial_mix,
+            minimum_mix=minimum_mix,
+            kernel_block_size=kernel_block_size,
+        )
+        order = float(
+            np.linalg.eigvalsh(root.state.total_orientation_tensor)[-1]
+        )
+        if not root.stationary or order <= threshold:
+            points.append(
+                Chapter6SphericalAnnealedBranchPoint(
+                    requested_nematic_molecular_density=float(density),
+                    nematic=root,
+                    isotropic=None,
+                    residual=None,
+                    valid=False,
+                    status="ordered_branch_not_stationary",
+                )
+            )
+            continue
+        seed = root.state.population.log_ratios
+        try:
+            isotropic = _isotropic_state_for_chemical_potential(
+                quadrature=quadrature,
+                target_beta_mu=root.state.beta_monomer_chemical_potential,
+                upper_molecular_density=float(density),
+                beta=beta,
+                stacking_energy=stacking_energy,
+                rod_diameter=rod_diameter,
+                maier_saupe_strength=maier_saupe_strength,
+                kernel_block_size=kernel_block_size,
+            )
+            residual = evaluate_chapter6_spherical_annealed_coexistence_residual(
+                isotropic,
+                root,
+                order_threshold=threshold,
+            )
+        except ValueError:
+            points.append(
+                Chapter6SphericalAnnealedBranchPoint(
+                    requested_nematic_molecular_density=float(density),
+                    nematic=root,
+                    isotropic=None,
+                    residual=None,
+                    valid=False,
+                    status="isotropic_equal_mu_branch_not_bracketed",
+                )
+            )
+            continue
+        points.append(
+            Chapter6SphericalAnnealedBranchPoint(
+                requested_nematic_molecular_density=float(density),
+                nematic=root,
+                isotropic=isotropic,
+                residual=residual,
+                valid=True,
+                status="equal_mu_branch_point",
+            )
+        )
+
+    valid = tuple(point for point in points if point.valid)
+    changes: list[tuple[int, int]] = []
+    for index in range(len(points) - 1):
+        left = points[index].residual
+        right = points[index + 1].residual
+        if left is None or right is None:
+            continue
+        if left.pressure_residual * right.pressure_residual <= 0.0:
+            changes.append((index, index + 1))
+    bracket_found = bool(changes)
+    if bracket_found:
+        status = "pressure_bracket_found_between_adjacent_stationary_samples"
+    elif len(valid) < 2:
+        status = "insufficient_valid_stationary_samples"
+    elif len(valid) < len(points):
+        status = "stationary_sample_sequence_interrupted"
+    else:
+        status = "pressure_bracket_not_found_on_stationary_samples"
+    return Chapter6SphericalAnnealedBracketScan(
+        points=tuple(points),
+        valid_points=valid,
+        pressure_sign_change_indices=tuple(changes),
+        pressure_bracket_found=bracket_found,
+        status=status,
     )

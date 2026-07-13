@@ -85,6 +85,9 @@ max_u log r(u) < 0.                                (5)
 ```
 
 No `Lmax`, dominant-eigenvalue ansatz, or fitted tail penalty enters (3)-(5).
+In floating-point evaluation, all three geometric moments must additionally be
+finite. A mathematically negative but machine-unrepresentable tail gap is
+reported as a numerical boundary failure, not as a usable physical state.
 
 ## Fixed-Density Stationary Residual
 
@@ -168,6 +171,10 @@ R_Pi=Pi_I-Pi_N.                                    (10)
 An outer two-density root may be called a coexistence candidate only when
 both tails satisfy (5), both phase residuals close, `M_N>M_I`, and the ordered
 root has nonzero tensor order. It is not automatically an equilibrium binodal.
+Both states must use the same `beta`, `J`, `D`, `U`, and sphere quadrature; the
+isotropic input must have constant `log r`, not merely a vanishing second-rank
+tensor. Any supplied competing-root ledger must contain the nematic root being
+classified.
 
 At every density, solve from isotropic and at least three rotated/biaxial
 Watson seeds. Retain distinct stationary roots and compare their free energies.
@@ -185,7 +192,7 @@ evaluate_chapter6_spherical_annealed_isotropic_state(...)
 solve_chapter6_spherical_annealed_phase(...)
 classify_chapter6_spherical_annealed_competing_roots(...)
 evaluate_chapter6_spherical_annealed_coexistence_residual(...)
-solve_chapter6_spherical_annealed_coexistence(...)
+scan_chapter6_spherical_annealed_coexistence_bracket(...)
 ```
 
 The module reuses only public full-sphere quadrature, Onsager action, tensor,
@@ -222,3 +229,20 @@ candidate among sampled homogeneous roots.
 This does not prove a global free-energy minimum, the continuum angular limit,
 a three-dimensional WLC internal-bending theory, dense FMT closure, or
 salt/solvent/counterion/crowding mechanisms.
+
+## Execution Outcome
+
+The exact-infinite residual was closed, but the sampled pure-hard rigid states
+did not provide the pressure sign change needed to justify an outer root solve.
+At nematic molecular densities `(0.85, 0.75, 0.68, 0.65)`, the equal-monomer-
+chemical-potential pressure residual remained positive for sphere cutoffs
+`(10,30)`, `(12,36)`, and `(14,42)`. The implementation therefore reports
+`pressure_bracket_not_found_on_stationary_samples`; it does not manufacture a
+coexistence candidate outside a demonstrated bracket.
+
+This is a bounded negative result over warm-start stationary samples, not proof
+that the samples form one continuous branch. It does not exclude a disconnected
+ordered branch, an unresolved saddle continuation, a jump between stationary
+roots, or a binodal restored by internal WLC flexibility. The next theory step
+is the full-sphere WLC transfer operator, which must reduce to the present rigid
+geometric population law as persistence length tends to infinity.

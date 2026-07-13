@@ -1,13 +1,19 @@
 from dataclasses import replace
+import os
+from pathlib import Path
+import subprocess
+import sys
 
 import numpy as np
 import pytest
 
 from chromonic.chapter6_spherical_annealed import (
     classify_chapter6_spherical_annealed_competing_roots,
+    evaluate_chapter6_spherical_annealed_coexistence_residual,
     evaluate_chapter6_spherical_annealed_isotropic_state,
     evaluate_chapter6_spherical_annealed_population,
     evaluate_chapter6_spherical_annealed_state,
+    scan_chapter6_spherical_annealed_coexistence_bracket,
     solve_chapter6_spherical_annealed_phase,
 )
 from chromonic.chapter6_spherical_entropy import (
@@ -92,6 +98,16 @@ def test_annealed_population_rejects_nonnegative_tail_node():
             sphere,
             molecular_density=0.4,
             log_ratios=log_ratios,
+        )
+
+
+def test_annealed_population_rejects_unrepresentable_geometric_moments():
+    sphere = chapter6_full_sphere_quadrature(8, 16)
+    with pytest.raises(ValueError, match="geometric moments are not representable"):
+        evaluate_chapter6_spherical_annealed_population(
+            sphere,
+            molecular_density=0.4,
+            log_ratios=np.full(len(sphere.weights), -1e-110),
         )
 
 
@@ -451,3 +467,234 @@ def test_annealed_smooth_biaxial_rotation_error_decreases_with_cutoff():
 
     assert np.all(np.diff(errors) < 0.0)
     assert errors[-1] < 2e-7
+
+
+def test_annealed_coexistence_residual_uses_one_thermodynamic_ledger():
+    sphere = chapter6_full_sphere_quadrature(12, 24)
+    competition = classify_chapter6_spherical_annealed_competing_roots(
+        quadrature=sphere,
+        molecular_density=0.5,
+        beta=1.0,
+        stacking_energy=0.4,
+        rod_diameter=0.05,
+        maier_saupe_strength=40.0,
+        seed_concentration=6.0,
+        tolerance=1e-8,
+        max_iterations=500,
+        initial_mix=0.2,
+        minimum_mix=1e-10,
+        kernel_block_size=64,
+    )
+    isotropic = evaluate_chapter6_spherical_annealed_isotropic_state(
+        sphere,
+        molecular_density=0.1,
+        beta=1.0,
+        stacking_energy=0.4,
+        rod_diameter=0.05,
+        maier_saupe_strength=40.0,
+        kernel_block_size=64,
+    )
+    nematic = competition.preferred_root
+    residual = evaluate_chapter6_spherical_annealed_coexistence_residual(
+        isotropic,
+        nematic,
+        competition=competition,
+    )
+
+    assert residual.chemical_potential_residual == pytest.approx(
+        isotropic.beta_monomer_chemical_potential
+        - nematic.state.beta_monomer_chemical_potential
+    )
+    assert residual.pressure_residual == pytest.approx(
+        isotropic.virial_osmotic_pressure
+        - nematic.state.virial_osmotic_pressure
+    )
+    assert residual.nematic_order_parameter > 0.2
+    assert residual.tails_normalizable
+    assert residual.sampled_preferred
+
+    incompatible = evaluate_chapter6_spherical_annealed_isotropic_state(
+        sphere,
+        molecular_density=0.1,
+        beta=1.0,
+        stacking_energy=0.4,
+        rod_diameter=0.06,
+        maier_saupe_strength=40.0,
+        kernel_block_size=64,
+    )
+    with pytest.raises(ValueError, match="same thermodynamic parameters"):
+        evaluate_chapter6_spherical_annealed_coexistence_residual(
+            incompatible,
+            nematic,
+        )
+
+    denser_isotropic = evaluate_chapter6_spherical_annealed_isotropic_state(
+        sphere,
+        molecular_density=0.6,
+        beta=1.0,
+        stacking_energy=0.4,
+        rod_diameter=0.05,
+        maier_saupe_strength=40.0,
+        kernel_block_size=64,
+    )
+    with pytest.raises(ValueError, match="nematic density must exceed"):
+        evaluate_chapter6_spherical_annealed_coexistence_residual(
+            denser_isotropic,
+            nematic,
+        )
+
+    other_sphere = chapter6_full_sphere_quadrature(10, 20)
+    other_isotropic = evaluate_chapter6_spherical_annealed_isotropic_state(
+        other_sphere,
+        molecular_density=0.1,
+        beta=1.0,
+        stacking_energy=0.4,
+        rod_diameter=0.05,
+        maier_saupe_strength=40.0,
+        kernel_block_size=64,
+    )
+    with pytest.raises(ValueError, match="same sphere quadrature"):
+        evaluate_chapter6_spherical_annealed_coexistence_residual(
+            other_isotropic,
+            nematic,
+        )
+
+    x, _, z = sphere.directions.T
+    l4_texture = x**4 - 6.0 * x**2 * z**2 + z**4
+    textured_population = replace(
+        isotropic.population,
+        log_ratios=isotropic.population.log_ratios + 1e-3 * l4_texture,
+    )
+    textured_zero_q = replace(isotropic, population=textured_population)
+    with pytest.raises(ValueError, match="constant log ratios"):
+        evaluate_chapter6_spherical_annealed_coexistence_residual(
+            textured_zero_q,
+            nematic,
+        )
+
+    other_competition = classify_chapter6_spherical_annealed_competing_roots(
+        quadrature=sphere,
+        molecular_density=0.4,
+        beta=1.0,
+        stacking_energy=0.4,
+        rod_diameter=0.05,
+        maier_saupe_strength=40.0,
+        seed_concentration=6.0,
+        tolerance=1e-8,
+        max_iterations=500,
+        initial_mix=0.2,
+        minimum_mix=1e-10,
+        kernel_block_size=64,
+    )
+    with pytest.raises(ValueError, match="classify the supplied nematic"):
+        evaluate_chapter6_spherical_annealed_coexistence_residual(
+            isotropic,
+            nematic,
+            competition=other_competition,
+        )
+
+
+def test_rigid_annealed_stationary_samples_report_no_pressure_sign_change():
+    sphere = chapter6_full_sphere_quadrature(12, 36)
+    reference = evaluate_chapter6_spherical_annealed_isotropic_state(
+        sphere,
+        molecular_density=0.85,
+        beta=1.0,
+        stacking_energy=0.0,
+        rod_diameter=1.0,
+        kernel_block_size=72,
+    )
+    z = sphere.directions[:, 2]
+    initial = (
+        reference.population.log_ratios[0]
+        + 5.0 * (z**2 - np.max(z**2))
+    )
+    scan = scan_chapter6_spherical_annealed_coexistence_bracket(
+        quadrature=sphere,
+        nematic_molecular_densities=np.array([0.85, 0.75, 0.68, 0.65]),
+        initial_nematic_log_ratios=initial,
+        beta=1.0,
+        stacking_energy=0.0,
+        rod_diameter=1.0,
+        maier_saupe_strength=0.0,
+        phase_tolerance=1e-7,
+        phase_max_iterations=1800,
+        initial_mix=0.06,
+        minimum_mix=1e-12,
+        kernel_block_size=72,
+    )
+
+    assert len(scan.valid_points) == 4
+    assert np.max(
+        np.abs(
+            [
+                point.residual.chemical_potential_residual
+                for point in scan.valid_points
+            ]
+        )
+    ) < 2e-11
+    assert all(
+        point.residual.pressure_residual > 0.0
+        for point in scan.valid_points
+    )
+    assert all(
+        point.residual.tails_normalizable for point in scan.valid_points
+    )
+    assert not scan.pressure_bracket_found
+    assert scan.status == "pressure_bracket_not_found_on_stationary_samples"
+
+
+def test_annealed_branch_scan_distinguishes_missing_valid_samples():
+    sphere = chapter6_full_sphere_quadrature(8, 16)
+    reference = evaluate_chapter6_spherical_annealed_isotropic_state(
+        sphere,
+        molecular_density=0.2,
+        beta=1.0,
+        stacking_energy=0.0,
+        rod_diameter=1.0,
+        kernel_block_size=64,
+    )
+    scan = scan_chapter6_spherical_annealed_coexistence_bracket(
+        quadrature=sphere,
+        nematic_molecular_densities=np.array([0.2, 0.1]),
+        initial_nematic_log_ratios=reference.population.log_ratios,
+        beta=1.0,
+        stacking_energy=0.0,
+        rod_diameter=1.0,
+        phase_tolerance=1e-9,
+        phase_max_iterations=20,
+        initial_mix=0.2,
+        minimum_mix=1e-12,
+        kernel_block_size=64,
+    )
+
+    assert len(scan.valid_points) == 0
+    assert not scan.pressure_bracket_found
+    assert scan.status == "insufficient_valid_stationary_samples"
+
+
+def test_full_sphere_annealed_reproduction_reports_bounded_no_bracket_result():
+    root = Path(__file__).resolve().parents[1]
+    environment = os.environ.copy()
+    environment["PYTHONPATH"] = f"{root / 'src'}:{root}"
+    completed = subprocess.run(
+        [sys.executable, "scripts/check_chapter6_spherical_annealed.py"],
+        cwd=root,
+        env=environment,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert "exact_infinite_population=1" in completed.stdout
+    assert "fixed_length_reconstruction=1" in completed.stdout
+    assert "stationary_thermodynamics=1" in completed.stdout
+    assert "unstable_isotropic_rejected=1" in completed.stdout
+    assert "smooth_rotation_cutoff=1" in completed.stdout
+    assert "rigid_stationary_sample_pressure_sign=1" in completed.stdout
+    assert (
+        "check=passed: exact-infinite full-sphere rigid stationary samples "
+        "show no pressure sign change on the tested window"
+        in completed.stdout
+    )
