@@ -3,6 +3,8 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+import chromonic.chapter5_wlc_infinite_fractionation as infinite_fractionation_module
+
 from chromonic.chapter5_wlc import (
     even_legendre_wlc_basis,
     solve_chapter5_wlc_coexistence,
@@ -12,6 +14,7 @@ from chromonic.chapter5_wlc_infinite import (
 )
 from chromonic.chapter5_wlc_infinite_fractionation import (
     evaluate_chapter5_wlc_infinite_fractionation,
+    evaluate_chapter5_wlc_infinite_fractionation_modal_error,
     evaluate_chapter5_wlc_infinite_rigid_fractionation_powers,
 )
 from chromonic.chapter5_wlc_infinite_rigid import (
@@ -108,6 +111,8 @@ def test_infinite_fractionation_reconstructs_all_length_ratios_and_tails(
         (np.array([0, 1]), "positive"),
         (np.array([1.0, 2.5]), "integers"),
         (np.array([1, 1, 2]), "strictly increasing"),
+        (np.array([1, 3, 4]), "contiguous"),
+        (np.array([2, 3, 4]), "start at one"),
         (np.array([[1, 2]]), "one-dimensional"),
     ],
 )
@@ -197,6 +202,7 @@ def infinite_rigid_refinement():
 
 def test_infinite_rigid_fractionation_approaches_sqrt_mean_ratio_law(
     infinite_rigid_refinement,
+    monkeypatch,
 ):
     low = evaluate_chapter5_wlc_infinite_rigid_fractionation_powers(
         infinite_rigid_refinement,
@@ -219,6 +225,9 @@ def test_infinite_rigid_fractionation_approaches_sqrt_mean_ratio_law(
     assert high.right_law.first_enriched_length >= high.left_law.first_enriched_length
     assert high.right_sampled_crossover_to_mean < high.left_sampled_crossover_to_mean
     assert high.right_spectral_crossover_to_mean < high.left_spectral_crossover_to_mean
+    assert high.left_fractionation_modal_error < 5e-4
+    assert high.right_fractionation_modal_error < 5e-4
+    assert high.fractionation_modal_converged
     assert not high.prefactors_converged
     assert high.status == "wlc_infinite_fractionation_exponent_converged"
 
@@ -256,10 +265,35 @@ def test_infinite_rigid_fractionation_approaches_sqrt_mean_ratio_law(
     assert crossover_to_means[-1] < crossover_to_means[0]
     assert np.all(np.diff(spectral_crossover_to_means) < 0.0)
     assert all(law.relative_tail_exponent > 0.0 for law in final_laws)
+    fractionation_modal_errors = np.array(
+        [
+            evaluate_chapter5_wlc_infinite_fractionation_modal_error(
+                infinite_rigid_refinement,
+                persistence,
+                np.arange(1, 201),
+            )
+            for persistence, _ in infinite_rigid_refinement.schedule
+        ]
+    )
+    assert np.all(fractionation_modal_errors < 5e-4)
 
     with pytest.raises(ValueError, match="modal cutoff"):
         evaluate_chapter5_wlc_infinite_rigid_fractionation_powers(
             replace(infinite_rigid_refinement, modal_cutoff_converged=False),
+            left_persistence_length=100.0,
+            right_persistence_length=300.0,
+            lengths=np.arange(1, 201),
+        )
+
+    nonunique = replace(high.left_law, single_sampled_crossover=False)
+    monkeypatch.setattr(
+        infinite_fractionation_module,
+        "evaluate_chapter5_wlc_infinite_fractionation",
+        lambda root, lengths: nonunique,
+    )
+    with pytest.raises(ValueError, match="unique sampled crossover"):
+        evaluate_chapter5_wlc_infinite_rigid_fractionation_powers(
+            infinite_rigid_refinement,
             left_persistence_length=100.0,
             right_persistence_length=300.0,
             lengths=np.arange(1, 201),

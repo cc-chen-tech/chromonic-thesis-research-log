@@ -12,7 +12,7 @@
 
 - Baseline reproduction is exactly `U=0`, `beta=1`, `J=0`, `d=1`.
 - No aggregate-length cutoff may enter the thermodynamic root or moment calculation.
-- Requested diagnostic lengths must be positive integers.
+- Requested crossover diagnostics must use the contiguous integer grid `1..N`.
 - No fitted exponent, prefactor, pressure, multiplier, or crossover correction.
 - Consume only converged physical I-to-N roots with normalizable tails.
 - Keep angular nonuniformity as an analytic prediction, not a numerical claim.
@@ -90,7 +90,7 @@ log_nematic_without_q = maximum + np.log(
 **Files:**
 - Modify only Task 1-3 owned files if review finds issues.
 
-- [ ] Obtain independent review of spectral weights, degeneracy handling, thermodynamic decomposition signs, crossover claims, and rigid-limit gates.
-- [ ] Run `PYTHONPATH=src:. pytest -q`; distinguish the known unrelated dirty-worktree `chapter5_residual` failure.
-- [ ] Run `git diff --check` and compile the new module/script.
-- [ ] Audit staged paths against the owned list and commit only the exact-infinite fractionation files.
+- [x] Obtain independent review of spectral weights, degeneracy handling, thermodynamic decomposition signs, crossover claims, and rigid-limit gates.
+- [x] Run `PYTHONPATH=src:. pytest -q`; distinguish the known unrelated dirty-worktree `chapter5_residual` failure.
+- [x] Run `git diff --check` and compile the new module/script.
+- [x] Audit staged paths against the owned list and commit only the exact-infinite fractionation files.

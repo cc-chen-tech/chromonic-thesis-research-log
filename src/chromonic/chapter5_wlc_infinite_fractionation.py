@@ -71,6 +71,10 @@ class Chapter5WLCInfiniteRigidFractionationPowers:
     right_sampled_crossover_to_mean: float
     left_spectral_crossover_to_mean: float
     right_spectral_crossover_to_mean: float
+    left_fractionation_modal_error: float
+    right_fractionation_modal_error: float
+    fractionation_modal_tolerance: float
+    fractionation_modal_converged: bool
     exponent_bound_satisfied: bool
     prefactors_converged: bool
     status: str
@@ -92,6 +96,10 @@ def _validate_lengths(lengths: np.ndarray) -> np.ndarray:
         raise ValueError("lengths must be positive")
     if np.any(np.diff(integer) <= 0):
         raise ValueError("lengths must be strictly increasing")
+    if integer[0] != 1:
+        raise ValueError("contiguous crossover lengths must start at one")
+    if not np.array_equal(integer, np.arange(1, integer[-1] + 1)):
+        raise ValueError("crossover lengths must be contiguous")
     return integer
 
 
@@ -194,7 +202,8 @@ def evaluate_chapter5_wlc_infinite_fractionation(
         int(np.flatnonzero(enriched_mask)[0]) if np.any(enriched_mask) else None
     )
     single_crossover = bool(
-        first_enriched_index is not None
+        np.any(depleted_mask)
+        and first_enriched_index is not None
         and np.all(log_ratios[:first_enriched_index] <= sign_tolerance)
         and np.all(log_ratios[first_enriched_index:] > sign_tolerance)
     )
@@ -227,6 +236,66 @@ def evaluate_chapter5_wlc_infinite_fractionation(
         single_sampled_crossover=single_crossover,
         tails_normalizable=bool(tail_i < 0.0 and tail_n < 0.0),
     )
+
+
+def _relative_change(left: float, right: float) -> float:
+    return abs(right - left) / max(1e-12, abs(left), abs(right))
+
+
+def evaluate_chapter5_wlc_infinite_fractionation_modal_error(
+    refinement: Chapter5WLCInfiniteRigidRefinement,
+    persistence_length: float,
+    lengths: np.ndarray,
+) -> float:
+    """Return the paired angular-cutoff error of fractionation observables."""
+
+    selected = sorted(
+        (
+            point
+            for point in refinement.points
+            if point.persistence_length == float(persistence_length)
+        ),
+        key=lambda point: point.maximum_degree,
+    )
+    if len(selected) != 2:
+        raise ValueError("persistence endpoint must contain one modal pair")
+    left = evaluate_chapter5_wlc_infinite_fractionation(
+        selected[0].root,
+        lengths,
+    )
+    right = evaluate_chapter5_wlc_infinite_fractionation(
+        selected[1].root,
+        lengths,
+    )
+    normalized_log_ratio_error = float(
+        np.max(
+            np.abs(right.log_density_ratios - left.log_density_ratios)
+            / np.maximum.reduce(
+                (
+                    np.ones_like(left.log_density_ratios),
+                    np.abs(left.log_density_ratios),
+                    np.abs(right.log_density_ratios),
+                )
+            )
+        )
+    )
+    errors = (
+        _relative_change(left.mean_length_ratio, right.mean_length_ratio),
+        _relative_change(
+            left.relative_tail_exponent,
+            right.relative_tail_exponent,
+        ),
+        _relative_change(
+            left.dominant_projection_weight,
+            right.dominant_projection_weight,
+        ),
+        _relative_change(
+            left.spectral_crossover_length,
+            right.spectral_crossover_length,
+        ),
+        normalized_log_ratio_error,
+    )
+    return float(max(errors))
 
 
 def _final_rigid_point(
@@ -273,11 +342,11 @@ def evaluate_chapter5_wlc_infinite_rigid_fractionation_powers(
         right_point.root,
         lengths,
     )
-    if (
-        left_law.first_enriched_length is None
-        or right_law.first_enriched_length is None
+    if not (
+        left_law.single_sampled_crossover
+        and right_law.single_sampled_crossover
     ):
-        raise ValueError("the sampled lengths do not contain an enriched class")
+        raise ValueError("both endpoints require a unique sampled crossover")
 
     logarithmic_width = float(np.log(right_persistence / left_persistence))
     mean_power = float(
@@ -314,6 +383,20 @@ def evaluate_chapter5_wlc_infinite_rigid_fractionation_powers(
     )
     exponent_error = abs(mean_power - 0.5)
     exponent_bound = exponent_error < 0.06
+    left_modal_error = evaluate_chapter5_wlc_infinite_fractionation_modal_error(
+        refinement,
+        left_persistence,
+        lengths,
+    )
+    right_modal_error = evaluate_chapter5_wlc_infinite_fractionation_modal_error(
+        refinement,
+        right_persistence,
+        lengths,
+    )
+    fractionation_modal_converged = bool(
+        left_modal_error < refinement.modal_tolerance
+        and right_modal_error < refinement.modal_tolerance
+    )
 
     left_prefactor_errors = np.array(
         [
@@ -349,7 +432,7 @@ def evaluate_chapter5_wlc_infinite_rigid_fractionation_powers(
     )
     status = (
         "wlc_infinite_fractionation_exponent_converged"
-        if exponent_bound
+        if exponent_bound and fractionation_modal_converged
         else "wlc_infinite_fractionation_preasymptotic"
     )
     return Chapter5WLCInfiniteRigidFractionationPowers(
@@ -374,6 +457,10 @@ def evaluate_chapter5_wlc_infinite_rigid_fractionation_powers(
         right_sampled_crossover_to_mean=right_sampled_to_mean,
         left_spectral_crossover_to_mean=left_spectral_to_mean,
         right_spectral_crossover_to_mean=right_spectral_to_mean,
+        left_fractionation_modal_error=left_modal_error,
+        right_fractionation_modal_error=right_modal_error,
+        fractionation_modal_tolerance=refinement.modal_tolerance,
+        fractionation_modal_converged=fractionation_modal_converged,
         exponent_bound_satisfied=exponent_bound,
         prefactors_converged=prefactors_converged,
         status=status,

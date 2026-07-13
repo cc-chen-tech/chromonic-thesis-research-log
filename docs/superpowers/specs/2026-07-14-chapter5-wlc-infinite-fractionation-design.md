@@ -61,9 +61,10 @@ L_n = log(rho_n^N/rho_n^I)
     = log[sum_i a_i exp(n t_i)]-n log r_I.         (3)
 ```
 
-Equation (3) is evaluated with a log-sum-exp operation. Requested lengths must
-be positive integers, but no maximum length enters the thermodynamic root or
-the moment calculation.
+Equation (3) is evaluated with a log-sum-exp operation. To make the sampled
+crossover unambiguous, requested diagnostic lengths must be the contiguous
+grid `1..N`. No maximum length enters the thermodynamic root or moment
+calculation.
 
 ## Thermodynamic decomposition
 
@@ -165,7 +166,8 @@ final member of each modal pair.
 
 ## Verification gates
 
-1. Reject unconverged roots and nonpositive/noninteger requested lengths.
+1. Reject unconverged roots and any requested length grid other than a
+   contiguous positive integer sequence `1..N`.
 2. Reconstruct equation (3) from explicit finite-length WLC partition factors
    to floating-point tolerance.
 3. Reconstruct equation (5) length by length; require the physical multiplier
@@ -174,11 +176,15 @@ final member of each modal pair.
    in the root.
 5. Require `t_I<0`, `t_N<0`, and `Delta t>0` at every rigid-limit endpoint.
 6. Require every final-modal endpoint to come from a converged physical
-   crossing and every modal pair to satisfy its existing `5e-4` gate.
+   crossing. Add a fractionation-specific paired-modal error over mean ratio,
+   relative tail, dominant weight, spectral crossover, and normalized `L_n`;
+   require it below `5e-4` at every persistence.
 7. Verify that the high-window mean-ratio power lies within `0.06` of `1/2`
    and is closer than the low-window power.
-8. Verify that `Delta t` moves toward `Lambda_I`, the sampled crossover grows
-   sub-power-law, and crossover divided by `<n>_N` decreases.
+8. Verify that `Delta t` moves toward `Lambda_I`, the sampled crossover is
+   nondecreasing, and crossover divided by `<n>_N` decreases. Treat the
+   logarithmic form as an analytic prediction unless its slope is separately
+   resolved.
 9. Keep prefactor discrepancies diagnostic-only; do not fit corrections.
 10. Preserve all existing finite and infinite WLC tests.
 

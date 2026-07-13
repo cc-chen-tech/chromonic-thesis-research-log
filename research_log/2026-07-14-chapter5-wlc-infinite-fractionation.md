@@ -2,11 +2,12 @@
 
 ## Result
 
-The Chapter 5 annealed WLC binodal now has an exact all-length fractionation
-law. No aggregate-length cutoff enters the coexistence root, phase means, tail
-exponents, or length-resolved phase preference.
+The Chapter 5 annealed WLC binodal now has a fractionation law that is exact in
+aggregate length at a checked finite angular cutoff. No aggregate-length
+cutoff enters the coexistence root, phase means, tail exponents, or
+length-resolved phase preference.
 
-The high-rigidity result is
+The high-rigidity boundary-layer prediction is
 
 ```text
 <n>_N/<n>_I ~ l_p^(1/2),
@@ -17,6 +18,10 @@ crossover/<n>_N -> 0.
 
 The exact-infinite roots through `l_p=300` give a high-window mean-ratio power
 of `0.50757`, compared with the parameter-free prediction `1/2`.
+They numerically validate the square-root mean-ratio exponent and the
+crossover-to-mean scale separation. The logarithmic crossover form remains an
+analytic prediction that is consistent with, but not independently resolved
+by, this finite persistence window.
 
 ## Exact spectral law
 
@@ -118,8 +123,11 @@ The final member of each independently checked modal pair gives:
 | 200 | 58 | 1.71213 | 8.66917 | 5.06340 | -0.87724 | -0.09793 | 0.77931 | 5 | 4.62762 | 0.53380 |
 | 300 | 62 | 1.69240 | 10.53688 | 6.22599 | -0.89374 | -0.08008 | 0.81366 | 5 | 4.83372 | 0.45874 |
 
-All paired modal errors remain below `5e-4`. Every root is the physical
-isotropic-to-nematic crossing and every phase tail is negative.
+All phase-boundary paired modal errors remain below `5e-4`. The independent
+fractionation-specific modal errors, including normalized `L_n` over
+`n=1..200`, relative tail, dominant weight, and spectral crossover, range from
+`2.93e-5` to `1.85e-4`. Every root is the physical isotropic-to-nematic
+crossing and every phase tail is negative.
 
 The effective mean-ratio powers are
 
@@ -154,7 +162,8 @@ l_p=100: 3.564617.
 The exact-infinite values are `1.429522`, `2.038985`, and `3.564792`.
 Therefore the earlier finite-cutoff trend was real, not produced by the
 length cutoff. The new result is stronger because chain-length normalizability
-is exact and angular convergence is independently checked through `l_p=300`.
+is exact and the reported fractionation observables have their own paired
+angular check through `l_p=300`.
 
 ## Physical interpretation
 
@@ -164,19 +173,22 @@ enough orientational partition advantage and are depleted. Long chains
 amortize orientational localization over many segments and become enriched.
 
 As rigidity increases, the characteristic N-chain scale diverges as
-`l_p^(1/2)`, while the depletion/enrichment boundary moves only
-logarithmically. Hence almost the entire characteristic N population lies on
-the enriched side in the rigid limit.
+`l_p^(1/2)`. The boundary-layer derivation makes the depletion/enrichment
+boundary logarithmic; the computed crossover grows slowly and its ratio to
+the N mean decreases. Thus the tested data show the predicted scale separation
+without independently resolving the logarithmic coefficient.
 
 ## Claim boundary
 
 Established here:
 
-- exact all-length I-N density-ratio and thermodynamic-decomposition laws;
+- I-N density-ratio and thermodynamic-decomposition laws exact in aggregate
+  length at the checked finite angular cutoffs;
 - normalizable long-chain enrichment at every tested coexistence endpoint;
 - modal-converged confirmation of the square-root mean-ratio exponent;
 - approach of the relative tail toward its finite positive limit;
-- logarithmically slow crossover relative to the diverging N mean length.
+- numerical crossover-to-mean scale separation consistent with the analytic
+  logarithmic crossover prediction.
 
 Not established:
 

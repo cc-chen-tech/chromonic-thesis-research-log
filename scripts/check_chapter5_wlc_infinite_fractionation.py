@@ -11,6 +11,7 @@ from chromonic.chapter5_wlc import (
 )
 from chromonic.chapter5_wlc_infinite_fractionation import (
     evaluate_chapter5_wlc_infinite_fractionation,
+    evaluate_chapter5_wlc_infinite_fractionation_modal_error,
     evaluate_chapter5_wlc_infinite_rigid_fractionation_powers,
 )
 from chromonic.chapter5_wlc_infinite_rigid import (
@@ -89,7 +90,8 @@ def main() -> None:
     print(
         "lp degree rho_I rho_N mean_I mean_N mean_ratio tail_I tail_N "
         "relative_tail sampled_crossover spectral_crossover predicted_crossover "
-        "sampled_over_mean spectral_over_mean modal_error crossing reconstruction"
+        "sampled_over_mean spectral_over_mean modal_error fractionation_modal_error "
+        "crossing reconstruction"
     )
     laws = []
     for persistence, degrees in SCHEDULE:
@@ -103,6 +105,13 @@ def main() -> None:
         prediction = evaluate_chapter5_wlc_rigid_fractionation_scaling(
             asymptote,
             persistence,
+        )
+        fractionation_modal_error = (
+            evaluate_chapter5_wlc_infinite_fractionation_modal_error(
+                refinement,
+                persistence,
+                LENGTHS,
+            )
         )
         laws.append(law)
         reconstruction = max(
@@ -125,6 +134,7 @@ def main() -> None:
             f"{law.first_enriched_length/law.nematic_mean_length:.12g} "
             f"{law.spectral_crossover_length/law.nematic_mean_length:.12g} "
             f"{modal_errors[persistence]:.12g} "
+            f"{fractionation_modal_error:.12g} "
             f"{point.root.transition_direction} {reconstruction:.12g}"
         )
 
@@ -168,7 +178,16 @@ def main() -> None:
         and law.single_sampled_crossover
         for law in laws
     )
-    crossover_law = bool(
+    fractionation_modal_converged = all(
+        evaluate_chapter5_wlc_infinite_fractionation_modal_error(
+            refinement,
+            persistence,
+            LENGTHS,
+        )
+        < refinement.modal_tolerance
+        for persistence, _ in SCHEDULE
+    )
+    crossover_scale_separation = bool(
         np.all(np.diff(sampled) >= 0.0)
         and sampled_to_mean[-1] < sampled_to_mean[0]
         and np.all(np.diff(spectral_to_mean) < 0.0)
@@ -185,9 +204,10 @@ def main() -> None:
         "tails_normalizable": refinement.tails_normalizable,
         "physical_crossings": refinement.physical_crossings,
         "modal_cutoff_converged": refinement.modal_cutoff_converged,
+        "fractionation_modal_converged": fractionation_modal_converged,
         "reconstruction_closed": reconstruction_closed,
         "relative_enrichment": relative_enrichment,
-        "crossover_law": crossover_law,
+        "crossover_scale_separation": crossover_scale_separation,
         "mean_ratio_exponent": high.exponent_bound_satisfied,
         "exponent_improvement": exponent_improvement,
         "relative_tail_approach": tail_approach,
@@ -197,7 +217,10 @@ def main() -> None:
     print(f"prefactors_converged={str(high.prefactors_converged).lower()}")
     if not all(gates.values()):
         raise SystemExit("check=failed")
-    print("check=passed: exact-infinite fractionation exponents converged")
+    print(
+        "check=passed: mean-ratio exponent converged; "
+        "crossover scale separation verified"
+    )
 
 
 if __name__ == "__main__":
