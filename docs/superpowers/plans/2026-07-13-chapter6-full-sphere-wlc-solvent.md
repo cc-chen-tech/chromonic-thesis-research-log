@@ -32,9 +32,9 @@
 - Produces `Chapter6SphericalWLCSolventGeometry`, `Chapter6SphericalWLCSolventState`, `Chapter6SphericalWLCSolventReducedState`, `chapter6_spherical_wlc_solvent_geometry(...)`, and `evaluate_chapter6_spherical_wlc_solvent_reduced_state(...)`.
 - Consumes the exact spectral population and base WLC phase evaluator from `chapter6_spherical_wlc.py`.
 
-- [ ] Write a failing geometry test that compares `b,c,g,A,B,C_s` with explicit sums from `chapter6_spherocylinder_geometry` for several integer lengths and arbitrary positive densities.
-- [ ] Run `pytest -q tests/test_chapter6_spherical_wlc_solvent.py -k geometry` and verify missing-interface RED.
-- [ ] Implement validated geometry using
+- [x] Write a failing geometry test that compares `b,c,g,A,B,C_s` with explicit sums from `chapter6_spherocylinder_geometry` for several integer lengths and arbitrary positive densities.
+- [x] Run `pytest -q tests/test_chapter6_spherical_wlc_solvent.py -k geometry` and verify missing-interface RED.
+- [x] Implement validated geometry using
 
 ```python
 b = np.pi * D**2 * L0
@@ -45,10 +45,10 @@ B = np.pi * (D + Ds) ** 3 / 6.0
 Cs = 2.0 * np.pi * Ds**3 / 3.0
 ```
 
-- [ ] Write failing isotropic, rotated-uniaxial, and biaxial reduced-state tests requiring `|R_s|,|R_a|<1e-10`, positive solvent density, exact molecular mass, and negative WLC tail.
-- [ ] Implement the inner monotone solvent root and outer spectral-tail-safe `lambda_effective` bisection. Return both scalar brackets, iteration counts, residuals, and explicit failure statuses.
-- [ ] Add invalid-control tests for nonpositive length unit/rod diameter, negative solvent diameter, malformed fields, invalid tolerances, and unbracketable spectral tails.
-- [ ] Run `pytest -q tests/test_chapter6_spherical_wlc_solvent.py -k "geometry or reduced"` and require GREEN.
+- [x] Write failing isotropic, rotated-uniaxial, and biaxial reduced-state tests requiring `|R_s|,|R_a|<1e-10`, positive solvent density, exact molecular mass, and negative WLC tail.
+- [x] Implement the inner monotone solvent root and outer spectral-tail-safe `lambda_effective` bisection. Return both scalar brackets, iteration counts, residuals, and explicit failure statuses.
+- [x] Add invalid-control tests for nonpositive length unit/rod diameter, negative solvent diameter, malformed fields, invalid tolerances, and unbracketable spectral tails.
+- [x] Run `pytest -q tests/test_chapter6_spherical_wlc_solvent.py -k "geometry or reduced"` and require GREEN.
 - [ ] Commit with `git commit -m "feat: eliminate full-sphere WLC solvent activity"`.
 
 ---
