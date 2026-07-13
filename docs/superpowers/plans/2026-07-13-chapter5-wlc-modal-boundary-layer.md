@@ -8,7 +8,7 @@ localization amplitude with the spherical heat-kernel spectrum.  It computes
 positive-term modal tails and a minimal even-degree certificate, then compares
 that prediction with the existing exact-infinite continuation schedule.
 
-**Tech stack:** Python 3.9+, NumPy, pytest, existing
+**Tech stack:** Python 3.9+, standard-library Decimal, NumPy, pytest, existing
 `chapter5_wlc_rigid_asymptotics` APIs.
 
 ## Constraints
@@ -58,9 +58,9 @@ that prediction with the existing exact-infinite continuation schedule.
 - Create: `scripts/check_chapter5_wlc_modal_boundary_layer.py`
 
 - [x] Write a failing schedule-coverage test for the exact-infinite final modal
-  degrees at `l_p=10..300` and `epsilon=1e-6`.
+  degrees at `l_p=10..300`, squared-L2 `eta=1e-6` (`delta=1e-3`).
 - [x] Implement schedule comparison with per-point required degree, safety
-  ratio, achieved tail, and explicit uncovered status.
+  ratio, achieved tail, and `covered`/`uncovered`/`unresolved` status.
 - [x] Add a smoke/full checker whose skipped work is never reported as passed.
 - [x] Run the full checker and record the analytic/numerical table.
 - [x] Commit `research: validate WLC modal cutoff law`.
