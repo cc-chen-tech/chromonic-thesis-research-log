@@ -10,6 +10,8 @@ from chromonic.chapter6_spherical_entropy import (
     chapter6_spherical_p2_pair_averages,
     chapter6_watson_odfs,
     evaluate_chapter6_spherical_free_energy,
+    evaluate_chapter6_spherical_odf_derivative,
+    solve_chapter6_spherical_odfs,
 )
 from chromonic.chapter6_spherocylinder import (
     evaluate_chapter6_spherocylinder_free_energy,
@@ -345,3 +347,149 @@ def test_full_sphere_free_energy_rejects_nonapolar_odf():
 
     with pytest.raises(ValueError, match="apolar"):
         _spherical_free_state(sphere, polar)
+
+
+def _generic_two_species_state():
+    sphere = chapter6_full_sphere_quadrature(
+        polar_points=14,
+        azimuth_points=28,
+    )
+    first_tensor = np.array(
+        [[0.4, 0.1, -0.2], [0.1, -0.3, 0.15], [-0.2, 0.15, -0.1]]
+    )
+    second_tensor = np.array(
+        [[-0.2, 0.25, 0.1], [0.25, 0.35, -0.05], [0.1, -0.05, -0.15]]
+    )
+    distributions = np.vstack(
+        [
+            _tensor_odf(sphere, first_tensor),
+            _tensor_odf(sphere, second_tensor),
+        ]
+    )
+    state = evaluate_chapter6_spherical_free_energy(
+        quadrature=sphere,
+        lengths=np.array([1.0, 2.5]),
+        aggregate_densities=np.array([0.07, 0.025]),
+        distributions=distributions,
+        beta=1.0,
+        stacking_energy=0.3,
+        rod_diameter=0.08,
+        maier_saupe_strength=0.4,
+        kernel_block_size=64,
+    )
+    return state
+
+
+def _apolar_zero_mass_direction(state, species):
+    x, y, z = state.quadrature.directions.T
+    if species == 0:
+        direction = x**2 - y**2 + 0.3 * (3.0 * z**2 - 1.0)
+    else:
+        direction = x * y + 0.2 * (x * z) ** 2
+    direction = 0.5 * (
+        direction + direction[state.quadrature.antipodal_indices]
+    )
+    direction -= np.dot(state.quadrature.weights, direction)
+    direction /= np.max(np.abs(direction))
+    return direction
+
+
+def test_analytic_euler_fields_match_directional_finite_differences():
+    state = _generic_two_species_state()
+    derivative = evaluate_chapter6_spherical_odf_derivative(state)
+    epsilon = 1.0e-6
+
+    for species in range(2):
+        direction = _apolar_zero_mass_direction(state, species)
+        plus = state.distributions.copy()
+        minus = state.distributions.copy()
+        plus[species] += epsilon * direction
+        minus[species] -= epsilon * direction
+        arguments = dict(
+            quadrature=state.quadrature,
+            lengths=state.lengths,
+            aggregate_densities=state.aggregate_densities,
+            beta=state.beta,
+            stacking_energy=state.stacking_energy,
+            rod_diameter=state.rod_diameter,
+            maier_saupe_strength=state.maier_saupe_strength,
+            kernel_block_size=64,
+        )
+        numerical = (
+            evaluate_chapter6_spherical_free_energy(
+                distributions=plus,
+                **arguments,
+            ).free_energy_density
+            - evaluate_chapter6_spherical_free_energy(
+                distributions=minus,
+                **arguments,
+            ).free_energy_density
+        ) / (2.0 * epsilon)
+        analytic = state.aggregate_densities[species] * np.dot(
+            state.quadrature.weights,
+            direction * derivative.euler_fields[species],
+        )
+
+        assert numerical == pytest.approx(analytic, rel=3e-6, abs=2e-9)
+
+
+def test_backtracked_full_sphere_iteration_closes_low_density_stationarity():
+    sphere = chapter6_full_sphere_quadrature(
+        polar_points=12,
+        azimuth_points=24,
+    )
+    initial = chapter6_watson_odfs(
+        quadrature=sphere,
+        concentrations=np.array([2.0, 4.0]),
+        directors=np.array(
+            [
+                [1.0, 1.0, 0.5],
+                [-0.3, 0.8, 1.0],
+            ]
+        ),
+    )
+    root = solve_chapter6_spherical_odfs(
+        quadrature=sphere,
+        lengths=np.array([1.0, 2.0]),
+        aggregate_densities=np.array([0.005, 0.003]),
+        initial_distributions=initial,
+        beta=1.0,
+        stacking_energy=0.3,
+        rod_diameter=0.05,
+        maier_saupe_strength=0.0,
+        tolerance=1e-9,
+        max_iterations=200,
+        initial_mix=0.5,
+        minimum_mix=1e-8,
+        kernel_block_size=64,
+    )
+
+    assert root.converged
+    assert root.status == "converged"
+    assert root.iterations > 0
+    assert np.all(np.diff(root.free_energy_history) <= 2e-14)
+    assert root.stationarity_history[-1] < 1e-9
+    assert root.stationarity_history[-1] < root.stationarity_history[0]
+    assert np.max(np.abs(root.state.distributions - 1.0)) < 2e-3
+    assert np.all(np.asarray(root.accepted_mix_history) > 0.0)
+
+
+def test_spherical_odf_solver_rejects_zero_support():
+    sphere = chapter6_full_sphere_quadrature(
+        polar_points=8,
+        azimuth_points=16,
+    )
+    initial = np.ones((1, len(sphere.weights)))
+    initial[0, 0] = 0.0
+    initial[0, sphere.antipodal_indices[0]] = 0.0
+
+    with pytest.raises(ValueError, match="strictly positive"):
+        solve_chapter6_spherical_odfs(
+            quadrature=sphere,
+            lengths=np.array([1.0]),
+            aggregate_densities=np.array([0.01]),
+            initial_distributions=initial,
+            beta=1.0,
+            stacking_energy=0.0,
+            rod_diameter=0.05,
+        )

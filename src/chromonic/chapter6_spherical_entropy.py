@@ -72,6 +72,35 @@ class Chapter6SphericalFreeEnergyState:
     free_energy_density: float
 
 
+@dataclass(frozen=True)
+class Chapter6SphericalODFDerivative:
+    """Gauge-fixed Euler fields of the full-sphere ODF functional."""
+
+    state: Chapter6SphericalFreeEnergyState
+    ideal_fields: np.ndarray
+    excluded_fields: np.ndarray
+    meanfield_fields: np.ndarray
+    interaction_fields: np.ndarray
+    euler_fields: np.ndarray
+    gauge_constants: np.ndarray
+    stationarity_residuals: np.ndarray
+    max_stationarity_residual: float
+
+
+@dataclass(frozen=True)
+class Chapter6SphericalODFRoot:
+    """Backtracked fixed-count solution of the full-sphere ODF equations."""
+
+    state: Chapter6SphericalFreeEnergyState
+    derivative: Chapter6SphericalODFDerivative
+    free_energy_history: tuple[float, ...]
+    stationarity_history: tuple[float, ...]
+    accepted_mix_history: tuple[float, ...]
+    iterations: int
+    converged: bool
+    status: str
+
+
 def _positive(value: float, name: str) -> float:
     value = float(value)
     if not np.isfinite(value) or value <= 0.0:
@@ -397,6 +426,180 @@ def evaluate_chapter6_spherical_free_energy(
         rod_rod_free_energy_density=rod_rod,
         maier_saupe_free_energy_density=meanfield,
         free_energy_density=float(total),
+    )
+
+
+def evaluate_chapter6_spherical_odf_derivative(
+    state: Chapter6SphericalFreeEnergyState,
+) -> Chapter6SphericalODFDerivative:
+    """Evaluate the analytic fixed-density derivative with ODF gauges removed."""
+
+    distributions = state.distributions
+    if np.any(distributions <= 0.0):
+        raise ValueError("ODF derivative requires strictly positive support")
+    ideal_fields = np.log(distributions) + 1.0
+    excluded_fields = np.einsum(
+        "b,ab,bn->an",
+        state.aggregate_densities,
+        state.geometry.angular_pair_prefactors,
+        state.onsager_actions,
+    )
+    segment_p2_field = np.einsum(
+        "b,bn->n",
+        state.aggregate_densities * state.lengths,
+        state.p2_actions,
+    )
+    meanfield_fields = (
+        -state.maier_saupe_strength
+        * state.lengths[:, None]
+        * segment_p2_field[None, :]
+    )
+    interaction_fields = excluded_fields + meanfield_fields
+    euler_fields = ideal_fields + interaction_fields
+    gauges = np.sum(
+        state.quadrature.weights[None, :]
+        * distributions
+        * euler_fields,
+        axis=1,
+    )
+    residuals = euler_fields - gauges[:, None]
+    return Chapter6SphericalODFDerivative(
+        state=state,
+        ideal_fields=ideal_fields,
+        excluded_fields=excluded_fields,
+        meanfield_fields=meanfield_fields,
+        interaction_fields=interaction_fields,
+        euler_fields=euler_fields,
+        gauge_constants=gauges,
+        stationarity_residuals=residuals,
+        max_stationarity_residual=float(np.max(np.abs(residuals))),
+    )
+
+
+def solve_chapter6_spherical_odfs(
+    quadrature: Chapter6SphereQuadrature,
+    lengths: np.ndarray,
+    aggregate_densities: np.ndarray,
+    initial_distributions: np.ndarray,
+    beta: float,
+    stacking_energy: float,
+    rod_diameter: float,
+    maier_saupe_strength: float = 0.0,
+    tolerance: float = 1e-9,
+    max_iterations: int = 200,
+    initial_mix: float = 0.2,
+    minimum_mix: float = 1e-7,
+    kernel_block_size: int = 128,
+) -> Chapter6SphericalODFRoot:
+    """Solve the full-sphere fixed-count ODF equations with backtracking."""
+
+    raw_initial = np.asarray(initial_distributions, dtype=float)
+    if np.any(~np.isfinite(raw_initial)) or np.any(raw_initial <= 0.0):
+        raise ValueError("initial_distributions must have strictly positive support")
+    tolerance = _positive(tolerance, "tolerance")
+    iterations_limit = _integer_at_least(
+        max_iterations,
+        1,
+        "max_iterations",
+    )
+    mix = float(initial_mix)
+    minimum = float(minimum_mix)
+    if not np.isfinite(mix) or not 0.0 < mix <= 1.0:
+        raise ValueError("initial_mix must be finite and in (0, 1]")
+    if not np.isfinite(minimum) or not 0.0 < minimum <= mix:
+        raise ValueError("minimum_mix must be finite and in (0, initial_mix]")
+
+    arguments = dict(
+        quadrature=quadrature,
+        lengths=lengths,
+        aggregate_densities=aggregate_densities,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        rod_diameter=rod_diameter,
+        maier_saupe_strength=maier_saupe_strength,
+        kernel_block_size=kernel_block_size,
+    )
+    state = evaluate_chapter6_spherical_free_energy(
+        distributions=raw_initial,
+        **arguments,
+    )
+    derivative = evaluate_chapter6_spherical_odf_derivative(state)
+    free_energy_history = [state.free_energy_density]
+    stationarity_history = [derivative.max_stationarity_residual]
+    accepted_mix_history: list[float] = []
+
+    for _ in range(iterations_limit):
+        if derivative.max_stationarity_residual <= tolerance:
+            return Chapter6SphericalODFRoot(
+                state=state,
+                derivative=derivative,
+                free_energy_history=tuple(free_energy_history),
+                stationarity_history=tuple(stationarity_history),
+                accepted_mix_history=tuple(accepted_mix_history),
+                iterations=len(accepted_mix_history),
+                converged=True,
+                status="converged",
+            )
+
+        log_target = -derivative.interaction_fields
+        log_target -= np.max(log_target, axis=1)[:, None]
+        target = np.exp(log_target)
+        target /= (target @ quadrature.weights)[:, None]
+        log_target = np.log(target)
+        log_current = np.log(state.distributions)
+        trial_mix = mix
+        accepted = None
+        energy_tolerance = 64.0 * np.finfo(float).eps * max(
+            1.0,
+            abs(state.free_energy_density),
+        )
+        while trial_mix >= minimum:
+            trial_log = (
+                (1.0 - trial_mix) * log_current
+                + trial_mix * log_target
+            )
+            trial_log -= np.max(trial_log, axis=1)[:, None]
+            trial = np.exp(trial_log)
+            trial /= (trial @ quadrature.weights)[:, None]
+            candidate = evaluate_chapter6_spherical_free_energy(
+                distributions=trial,
+                **arguments,
+            )
+            if (
+                candidate.free_energy_density
+                <= state.free_energy_density + energy_tolerance
+            ):
+                accepted = candidate
+                break
+            trial_mix *= 0.5
+
+        if accepted is None:
+            return Chapter6SphericalODFRoot(
+                state=state,
+                derivative=derivative,
+                free_energy_history=tuple(free_energy_history),
+                stationarity_history=tuple(stationarity_history),
+                accepted_mix_history=tuple(accepted_mix_history),
+                iterations=len(accepted_mix_history),
+                converged=False,
+                status="free_energy_backtracking_failed",
+            )
+
+        state = accepted
+        derivative = evaluate_chapter6_spherical_odf_derivative(state)
+        accepted_mix_history.append(float(trial_mix))
+        free_energy_history.append(state.free_energy_density)
+        stationarity_history.append(derivative.max_stationarity_residual)
+
+    return Chapter6SphericalODFRoot(
+        state=state,
+        derivative=derivative,
+        free_energy_history=tuple(free_energy_history),
+        stationarity_history=tuple(stationarity_history),
+        accepted_mix_history=tuple(accepted_mix_history),
+        iterations=len(accepted_mix_history),
+        converged=False,
+        status="maximum_iterations_reached",
     )
 
 
