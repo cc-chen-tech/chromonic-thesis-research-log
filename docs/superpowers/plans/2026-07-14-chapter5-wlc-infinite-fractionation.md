@@ -60,13 +60,13 @@ log_nematic_without_q = maximum + np.log(
 - Consumes: `Chapter5WLCInfiniteRigidRefinement` and two persistence-window endpoints.
 - Produces: `Chapter5WLCInfiniteRigidFractionationPowers` and `evaluate_chapter5_wlc_infinite_rigid_fractionation_powers(...)`.
 
-- [ ] Add a test using the validated schedule through `l_p=300`; evaluate only final-modal roots.
-- [ ] Compute exact logarithmic powers of `<n>_N/<n>_I` on `(30,100)` and `(100,300)` without fitting.
-- [ ] Require the high-window power to lie within `0.06` of `1/2` and improve over the lower window.
-- [ ] Compare each relative tail with `Lambda_I=-log(r_I*)` and require the high-persistence error to decrease.
-- [ ] Record exact sampled crossover, spectral tail crossover, asymptotic crossover, and each ratio to `<n>_N`.
-- [ ] Require the sampled crossover to be nondecreasing and its ratio to `<n>_N` to decrease over the tested endpoints.
-- [ ] Keep mean-ratio and crossover prefactor errors diagnostic-only; commit the rigid diagnostics.
+- [x] Add a test using the validated schedule through `l_p=300`; evaluate only final-modal roots.
+- [x] Compute exact logarithmic powers of `<n>_N/<n>_I` on `(30,100)` and `(100,300)` without fitting.
+- [x] Require the high-window power to lie within `0.06` of `1/2` and improve over the lower window.
+- [x] Compare each relative tail with `Lambda_I=-log(r_I*)` and require the high-persistence error to decrease.
+- [x] Record exact sampled crossover, spectral tail crossover, asymptotic crossover, and each ratio to `<n>_N`.
+- [x] Require the sampled crossover to be nondecreasing, its endpoint ratio to `<n>_N` to decrease, and the continuous spectral ratio to decrease pointwise.
+- [x] Keep mean-ratio and crossover prefactor errors diagnostic-only; commit the rigid diagnostics.
 
 ### Task 3: Reproduction and bounded research record
 

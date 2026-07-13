@@ -10,6 +10,15 @@ from chromonic.chapter5_wlc import evaluate_chapter5_wlc_propagator
 from chromonic.chapter5_wlc_infinite import (
     Chapter5WLCInfiniteCoexistenceRoot,
 )
+from chromonic.chapter5_wlc_infinite_rigid import (
+    Chapter5WLCInfiniteRigidRefinement,
+)
+from chromonic.chapter5_wlc_rigid_asymptotics import (
+    solve_chapter5_wlc_rigid_binodal_asymptote,
+)
+from chromonic.chapter5_wlc_rigid_fractionation import (
+    evaluate_chapter5_wlc_rigid_fractionation_scaling,
+)
 
 
 @dataclass(frozen=True)
@@ -39,6 +48,32 @@ class Chapter5WLCInfiniteFractionationLaw:
     first_enriched_length: int | None
     single_sampled_crossover: bool
     tails_normalizable: bool
+
+
+@dataclass(frozen=True)
+class Chapter5WLCInfiniteRigidFractionationPowers:
+    """One persistence window of exact-infinite fractionation diagnostics."""
+
+    left_persistence_length: float
+    right_persistence_length: float
+    left_law: Chapter5WLCInfiniteFractionationLaw
+    right_law: Chapter5WLCInfiniteFractionationLaw
+    mean_length_ratio_power: float
+    mean_length_ratio_power_error: float
+    relative_tail_limit: float
+    left_relative_tail_error: float
+    right_relative_tail_error: float
+    left_predicted_mean_length_ratio: float
+    right_predicted_mean_length_ratio: float
+    left_predicted_crossover_length: float
+    right_predicted_crossover_length: float
+    left_sampled_crossover_to_mean: float
+    right_sampled_crossover_to_mean: float
+    left_spectral_crossover_to_mean: float
+    right_spectral_crossover_to_mean: float
+    exponent_bound_satisfied: bool
+    prefactors_converged: bool
+    status: str
 
 
 def _validate_lengths(lengths: np.ndarray) -> np.ndarray:
@@ -191,4 +226,155 @@ def evaluate_chapter5_wlc_infinite_fractionation(
         first_enriched_length=(int(enriched[0]) if len(enriched) else None),
         single_sampled_crossover=single_crossover,
         tails_normalizable=bool(tail_i < 0.0 and tail_n < 0.0),
+    )
+
+
+def _final_rigid_point(
+    refinement: Chapter5WLCInfiniteRigidRefinement,
+    persistence_length: float,
+):
+    selected = [
+        point
+        for point in refinement.points
+        if point.persistence_length == persistence_length
+    ]
+    if not selected:
+        raise ValueError("requested persistence length is absent from refinement")
+    return max(selected, key=lambda point: point.maximum_degree)
+
+
+def evaluate_chapter5_wlc_infinite_rigid_fractionation_powers(
+    refinement: Chapter5WLCInfiniteRigidRefinement,
+    left_persistence_length: float,
+    right_persistence_length: float,
+    lengths: np.ndarray,
+) -> Chapter5WLCInfiniteRigidFractionationPowers:
+    """Compare exact fractionation with the parameter-free rigid asymptote."""
+
+    if not refinement.finite_roots_converged:
+        raise ValueError("converged exact-infinite roots are required")
+    if not refinement.tails_normalizable:
+        raise ValueError("normalizable exact-infinite tails are required")
+    if not refinement.physical_crossings:
+        raise ValueError("physical isotropic-to-nematic crossings are required")
+    if not refinement.modal_cutoff_converged:
+        raise ValueError("a converged angular modal cutoff is required")
+    left_persistence = float(left_persistence_length)
+    right_persistence = float(right_persistence_length)
+    if not 0.0 < left_persistence < right_persistence:
+        raise ValueError("persistence window endpoints must be increasing")
+    left_point = _final_rigid_point(refinement, left_persistence)
+    right_point = _final_rigid_point(refinement, right_persistence)
+    left_law = evaluate_chapter5_wlc_infinite_fractionation(
+        left_point.root,
+        lengths,
+    )
+    right_law = evaluate_chapter5_wlc_infinite_fractionation(
+        right_point.root,
+        lengths,
+    )
+    if (
+        left_law.first_enriched_length is None
+        or right_law.first_enriched_length is None
+    ):
+        raise ValueError("the sampled lengths do not contain an enriched class")
+
+    logarithmic_width = float(np.log(right_persistence / left_persistence))
+    mean_power = float(
+        np.log(right_law.mean_length_ratio / left_law.mean_length_ratio)
+        / logarithmic_width
+    )
+    asymptote = solve_chapter5_wlc_rigid_binodal_asymptote(
+        beta=refinement.beta,
+        stacking_energy=refinement.stacking_energy,
+        excluded_volume_scale=refinement.excluded_volume_scale,
+    )
+    left_prediction = evaluate_chapter5_wlc_rigid_fractionation_scaling(
+        asymptote,
+        left_persistence,
+    )
+    right_prediction = evaluate_chapter5_wlc_rigid_fractionation_scaling(
+        asymptote,
+        right_persistence,
+    )
+    relative_limit = left_prediction.relative_tail_limit
+    left_tail_error = abs(left_law.relative_tail_exponent - relative_limit)
+    right_tail_error = abs(right_law.relative_tail_exponent - relative_limit)
+    left_sampled_to_mean = float(
+        left_law.first_enriched_length / left_law.nematic_mean_length
+    )
+    right_sampled_to_mean = float(
+        right_law.first_enriched_length / right_law.nematic_mean_length
+    )
+    left_spectral_to_mean = float(
+        left_law.spectral_crossover_length / left_law.nematic_mean_length
+    )
+    right_spectral_to_mean = float(
+        right_law.spectral_crossover_length / right_law.nematic_mean_length
+    )
+    exponent_error = abs(mean_power - 0.5)
+    exponent_bound = exponent_error < 0.06
+
+    left_prefactor_errors = np.array(
+        [
+            abs(
+                left_law.mean_length_ratio
+                / left_prediction.mean_length_ratio
+                - 1.0
+            ),
+            abs(
+                left_law.spectral_crossover_length
+                / left_prediction.finite_gap_crossover_length
+                - 1.0
+            ),
+        ]
+    )
+    right_prefactor_errors = np.array(
+        [
+            abs(
+                right_law.mean_length_ratio
+                / right_prediction.mean_length_ratio
+                - 1.0
+            ),
+            abs(
+                right_law.spectral_crossover_length
+                / right_prediction.finite_gap_crossover_length
+                - 1.0
+            ),
+        ]
+    )
+    prefactors_converged = bool(
+        np.all(right_prefactor_errors < 0.1)
+        and np.all(right_prefactor_errors < left_prefactor_errors)
+    )
+    status = (
+        "wlc_infinite_fractionation_exponent_converged"
+        if exponent_bound
+        else "wlc_infinite_fractionation_preasymptotic"
+    )
+    return Chapter5WLCInfiniteRigidFractionationPowers(
+        left_persistence_length=left_persistence,
+        right_persistence_length=right_persistence,
+        left_law=left_law,
+        right_law=right_law,
+        mean_length_ratio_power=mean_power,
+        mean_length_ratio_power_error=exponent_error,
+        relative_tail_limit=relative_limit,
+        left_relative_tail_error=left_tail_error,
+        right_relative_tail_error=right_tail_error,
+        left_predicted_mean_length_ratio=left_prediction.mean_length_ratio,
+        right_predicted_mean_length_ratio=right_prediction.mean_length_ratio,
+        left_predicted_crossover_length=(
+            left_prediction.finite_gap_crossover_length
+        ),
+        right_predicted_crossover_length=(
+            right_prediction.finite_gap_crossover_length
+        ),
+        left_sampled_crossover_to_mean=left_sampled_to_mean,
+        right_sampled_crossover_to_mean=right_sampled_to_mean,
+        left_spectral_crossover_to_mean=left_spectral_to_mean,
+        right_spectral_crossover_to_mean=right_spectral_to_mean,
+        exponent_bound_satisfied=exponent_bound,
+        prefactors_converged=prefactors_converged,
+        status=status,
     )
