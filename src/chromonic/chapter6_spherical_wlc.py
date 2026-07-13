@@ -136,6 +136,22 @@ class Chapter6SphericalWLCReducedState:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter6SphericalWLCCompetition:
+    """Sampled stationary roots and reduced-free-energy stability diagnostics."""
+
+    roots: tuple[Chapter6SphericalWLCPhaseRoot, ...]
+    stationary_indices: tuple[int, ...]
+    distinct_stationary_indices: tuple[int, ...]
+    degree_norms: np.ndarray
+    minimum_tested_curvatures: np.ndarray
+    preferred_index: int
+    preferred_root: Chapter6SphericalWLCPhaseRoot
+    sampled_preferred: bool
+    tested_local_minimum: bool
+    status: str
+
+
 def _real_normalized_spherical_harmonic(
     degree: int,
     order: int,
@@ -954,4 +970,249 @@ def evaluate_chapter6_spherical_wlc_reduced_state(
             if closed
             else "spherical_wlc_activity_not_closed"
         ),
+    )
+
+
+def _project_spherical_wlc_seed(
+    basis: Chapter6SphericalWLCBasis,
+    values: np.ndarray,
+    concentration: float,
+) -> np.ndarray:
+    shape = np.asarray(values, dtype=float)
+    shape -= float(np.dot(basis.quadrature.weights, shape))
+    maximum = float(np.max(np.abs(shape)))
+    if maximum <= 0.0:
+        raise ValueError("WLC seed field must be nonconstant")
+    coefficients = np.einsum(
+        "ax,x,x->a",
+        basis.basis_values,
+        shape / maximum,
+        basis.quadrature.weights,
+        optimize=True,
+    )
+    return -float(concentration) * coefficients[1:]
+
+
+def _spherical_wlc_seed_fields(
+    basis: Chapter6SphericalWLCBasis,
+    concentration: float,
+    continuation_field: np.ndarray | None,
+) -> tuple[np.ndarray, ...]:
+    directions = basis.quadrature.directions
+    seeds = [np.zeros(len(basis.mode_degrees) - 1)]
+    for axis in (
+        np.array([0.0, 0.0, 1.0]),
+        np.array([1.0, 2.0, -1.0]),
+        np.array([1.0, -1.0, 2.0]),
+    ):
+        unit = axis / np.linalg.norm(axis)
+        seeds.append(
+            _project_spherical_wlc_seed(
+                basis,
+                (directions @ unit) ** 2,
+                concentration,
+            )
+        )
+    for tensor in (
+        np.diag([1.0, -1.0, 0.0]),
+        np.array(
+            [[0.3, 0.4, -0.2], [0.4, -0.8, 0.1], [-0.2, 0.1, 0.5]]
+        ),
+    ):
+        seeds.append(
+            _project_spherical_wlc_seed(
+                basis,
+                np.einsum(
+                    "ni,ij,nj->n",
+                    directions,
+                    tensor,
+                    directions,
+                ),
+                concentration,
+            )
+        )
+    if continuation_field is not None:
+        continuation = np.asarray(continuation_field, dtype=float)
+        if continuation.shape != (len(basis.mode_degrees) - 1,):
+            raise ValueError("continuation_field has the wrong shape")
+        seeds.append(continuation.copy())
+    return tuple(seeds)
+
+
+def _spherical_wlc_degree_norms(
+    basis: Chapter6SphericalWLCBasis,
+    modes: np.ndarray,
+) -> np.ndarray:
+    return np.array(
+        [
+            np.linalg.norm(modes[basis.mode_degrees == degree])
+            for degree in range(2, basis.maximum_degree + 1, 2)
+        ]
+    )
+
+
+def classify_chapter6_spherical_wlc_competing_roots(
+    basis: Chapter6SphericalWLCBasis,
+    molecular_density: float,
+    beta: float,
+    stacking_energy: float,
+    geometry: Chapter6SphericalWLCGeometry,
+    persistence_length: float,
+    maier_saupe_strength: float = 0.0,
+    seed_concentration: float = 6.0,
+    continuation_field: np.ndarray | None = None,
+    phase_tolerance: float = 1e-8,
+    phase_max_iterations: int = 80,
+    finite_difference_step: float = 1e-5,
+    perturbation_size: float = 2e-4,
+    curvature_tolerance: float = 2e-4,
+) -> Chapter6SphericalWLCCompetition:
+    """Solve symmetry-distinct roots and test reduced-free-energy curvatures."""
+
+    concentration = float(seed_concentration)
+    perturbation = float(perturbation_size)
+    curvature_limit = float(curvature_tolerance)
+    if not np.isfinite(concentration) or concentration <= 0.0:
+        raise ValueError("seed_concentration must be finite and positive")
+    if not np.isfinite(perturbation) or perturbation <= 0.0:
+        raise ValueError("perturbation_size must be finite and positive")
+    if not np.isfinite(curvature_limit) or curvature_limit < 0.0:
+        raise ValueError("curvature_tolerance must be finite and nonnegative")
+    seeds = _spherical_wlc_seed_fields(
+        basis,
+        concentration,
+        continuation_field,
+    )
+    roots: list[Chapter6SphericalWLCPhaseRoot] = []
+    for seed in seeds:
+        reduced = evaluate_chapter6_spherical_wlc_reduced_state(
+            basis=basis,
+            molecular_density=molecular_density,
+            field_coefficients=seed,
+            beta=beta,
+            stacking_energy=stacking_energy,
+            geometry=geometry,
+            persistence_length=persistence_length,
+            maier_saupe_strength=maier_saupe_strength,
+        )
+        roots.append(
+            solve_chapter6_spherical_wlc_phase(
+                basis=basis,
+                molecular_density=molecular_density,
+                initial_field_coefficients=seed,
+                initial_lambda_effective=(
+                    reduced.result.state.lambda_effective
+                ),
+                beta=beta,
+                stacking_energy=stacking_energy,
+                geometry=geometry,
+                persistence_length=persistence_length,
+                maier_saupe_strength=maier_saupe_strength,
+                tolerance=phase_tolerance,
+                max_iterations=phase_max_iterations,
+                finite_difference_step=finite_difference_step,
+                require_ordered=False,
+            )
+        )
+    stationary_indices = tuple(
+        index for index, root in enumerate(roots) if root.stationary
+    )
+    if not stationary_indices:
+        raise ValueError("no stationary full-sphere WLC root was found")
+    degree_norms = np.array(
+        [
+            _spherical_wlc_degree_norms(
+                basis,
+                root.result.state.segment_harmonic_coefficients,
+            )
+            for root in roots
+        ]
+    )
+    distinct: list[int] = []
+    for index in stationary_indices:
+        state = roots[index].result.state
+        if not any(
+            abs(
+                state.free_energy_density
+                - roots[previous].result.state.free_energy_density
+            )
+            < 1e-7
+            and abs(
+                state.population.tail_exponent
+                - roots[previous].result.state.population.tail_exponent
+            )
+            < 1e-6
+            and np.max(np.abs(degree_norms[index] - degree_norms[previous]))
+            < 1e-5
+            for previous in distinct
+        ):
+            distinct.append(index)
+
+    field_count = len(basis.mode_degrees) - 1
+    directions = list(np.eye(field_count))
+    for left, right in ((0, 1), (0, min(2, field_count - 1)), (-2, -1)):
+        if field_count < 2:
+            break
+        mixed = np.zeros(field_count)
+        mixed[left] = 1.0 / np.sqrt(2.0)
+        mixed[right] += 1.0 / np.sqrt(2.0)
+        directions.append(mixed)
+    curvatures = np.full(len(roots), np.nan)
+    for index in stationary_indices:
+        field = roots[index].result.state.field_coefficients
+        base = evaluate_chapter6_spherical_wlc_reduced_state(
+            basis=basis,
+            molecular_density=molecular_density,
+            field_coefficients=field,
+            beta=beta,
+            stacking_energy=stacking_energy,
+            geometry=geometry,
+            persistence_length=persistence_length,
+            maier_saupe_strength=maier_saupe_strength,
+        ).result.state.free_energy_density
+        directional_curvatures = []
+        for direction in directions:
+            plus = evaluate_chapter6_spherical_wlc_reduced_state(
+                basis=basis,
+                molecular_density=molecular_density,
+                field_coefficients=field + perturbation * direction,
+                beta=beta,
+                stacking_energy=stacking_energy,
+                geometry=geometry,
+                persistence_length=persistence_length,
+                maier_saupe_strength=maier_saupe_strength,
+            ).result.state.free_energy_density
+            minus = evaluate_chapter6_spherical_wlc_reduced_state(
+                basis=basis,
+                molecular_density=molecular_density,
+                field_coefficients=field - perturbation * direction,
+                beta=beta,
+                stacking_energy=stacking_energy,
+                geometry=geometry,
+                persistence_length=persistence_length,
+                maier_saupe_strength=maier_saupe_strength,
+            ).result.state.free_energy_density
+            directional_curvatures.append(
+                (plus + minus - 2.0 * base) / perturbation**2
+            )
+        curvatures[index] = float(np.min(directional_curvatures))
+
+    preferred_index = min(
+        stationary_indices,
+        key=lambda index: roots[index].result.state.free_energy_density,
+    )
+    tested_local_minimum = bool(
+        curvatures[preferred_index] >= -curvature_limit
+    )
+    return Chapter6SphericalWLCCompetition(
+        roots=tuple(roots),
+        stationary_indices=stationary_indices,
+        distinct_stationary_indices=tuple(distinct),
+        degree_norms=degree_norms,
+        minimum_tested_curvatures=curvatures,
+        preferred_index=preferred_index,
+        preferred_root=roots[preferred_index],
+        sampled_preferred=True,
+        tested_local_minimum=tested_local_minimum,
+        status="sampled_preferred_spherical_wlc_root",
     )

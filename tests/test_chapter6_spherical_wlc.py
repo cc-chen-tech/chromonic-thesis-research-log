@@ -25,6 +25,7 @@ from chromonic.chapter6_spherical_wlc import (
     _shifted_divided_difference,
     chapter6_real_apolar_wlc_basis,
     chapter6_spherical_wlc_geometry,
+    classify_chapter6_spherical_wlc_competing_roots,
     evaluate_chapter6_spherical_wlc_propagator,
     evaluate_chapter6_spherical_wlc_population,
     evaluate_chapter6_spherical_wlc_isotropic_state,
@@ -743,3 +744,38 @@ def test_full_sphere_wlc_reduced_state_eliminates_activity(seed_kind):
     assert reduced.result.state.population.tail_exponent < 0.0
     assert reduced.lower_lambda < reduced.result.state.lambda_effective
     assert reduced.result.state.lambda_effective < reduced.upper_lambda
+
+
+def test_full_sphere_wlc_competition_rejects_unstable_isotropic_root():
+    sphere = chapter6_full_sphere_quadrature(20, 48)
+    basis = chapter6_real_apolar_wlc_basis(4, sphere)
+    competition = classify_chapter6_spherical_wlc_competing_roots(
+        basis=basis,
+        molecular_density=0.5,
+        beta=1.0,
+        stacking_energy=0.4,
+        geometry=chapter6_spherical_wlc_geometry(0.05),
+        persistence_length=10.0,
+        maier_saupe_strength=10.0,
+        seed_concentration=12.0,
+        phase_tolerance=1e-8,
+        phase_max_iterations=80,
+        perturbation_size=2e-4,
+        curvature_tolerance=2e-4,
+    )
+    order_norms = np.array(
+        [root.result.state.second_rank_order_norm for root in competition.roots]
+    )
+    isotropic_index = int(np.argmin(order_norms))
+    preferred = competition.preferred_root
+
+    assert len(competition.distinct_stationary_indices) >= 2
+    assert order_norms[isotropic_index] < 1e-8
+    assert competition.minimum_tested_curvatures[isotropic_index] < 0.0
+    assert preferred.result.state.second_rank_order_norm > 0.2
+    assert preferred.result.state.free_energy_density < (
+        competition.roots[isotropic_index].result.state.free_energy_density
+    )
+    assert competition.sampled_preferred
+    assert competition.tested_local_minimum
+    assert competition.status == "sampled_preferred_spherical_wlc_root"
