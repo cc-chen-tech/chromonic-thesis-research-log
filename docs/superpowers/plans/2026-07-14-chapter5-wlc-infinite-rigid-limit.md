@@ -29,12 +29,12 @@
 - Consumes: `solve_chapter5_wlc_infinite_coexistence`, `even_legendre_wlc_basis`, and a raw initial coexistence seed.
 - Produces: `Chapter5WLCInfiniteRigidPoint`, `Chapter5WLCInfiniteRigidRefinement`, and `continue_chapter5_wlc_infinite_rigid_refinement(...)`.
 
-- [ ] Write failing tests for an increasing persistence schedule with two nondecreasing even modal degrees per target.
-- [ ] Require every point to close phase/coexistence residuals, preserve both negative tails, and report the physical I-to-N crossing.
-- [ ] Add invalid-schedule tests for decreasing persistence, decreasing/odd modal degree, missing modal pairs, and a nonzero mean-field strength.
-- [ ] Implement field prolongation by coefficient preservation and zero padding, then re-solve every scheduled point.
-- [ ] Compute each target's largest paired relative change across `rho_I,rho_N,<n>_N,delta,1-S_N` and set `modal_cutoff_converged` only when every change is below the requested threshold.
-- [ ] Run focused tests and commit the continuation layer.
+- [x] Write failing tests for an increasing persistence schedule with two nondecreasing even modal degrees per target.
+- [x] Require every point to close phase/coexistence residuals, preserve both negative tails, and report the physical I-to-N crossing.
+- [x] Add invalid-schedule tests for decreasing persistence, decreasing/odd modal degree, missing modal pairs, and a nonzero mean-field strength.
+- [x] Implement field prolongation by coefficient preservation and zero padding, then re-solve every scheduled point.
+- [x] Compute each target's largest paired relative change across `rho_I,rho_N,<n>_N,delta,1-S_N` and set `modal_cutoff_converged` only when every change is below the requested threshold.
+- [x] Run focused tests and commit the continuation layer.
 
 ### Task 2: Effective powers and asymptotic diagnostics
 
