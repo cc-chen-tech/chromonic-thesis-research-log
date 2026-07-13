@@ -152,6 +152,46 @@ class Chapter6SphericalWLCCompetition:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter6SphericalWLCCoexistenceResidual:
+    """Equal-multiplier isotropic-nematic pressure mismatch."""
+
+    isotropic: Chapter6SphericalWLCPhaseResidual
+    nematic: Chapter6SphericalWLCPhaseRoot
+    multiplier_residual: float
+    pressure_residual: float
+    residual_vector: np.ndarray
+    max_abs_residual: float
+    nematic_order_parameter: float
+    tails_normalizable: bool
+    sampled_preferred: bool
+    tested_local_minimum: bool
+
+
+@dataclass(frozen=True)
+class Chapter6SphericalWLCBranchPoint:
+    """One sampled ordered density paired to an equal-multiplier isotropic state."""
+
+    requested_nematic_molecular_density: float
+    competition: Chapter6SphericalWLCCompetition | None
+    nematic: Chapter6SphericalWLCPhaseRoot | None
+    isotropic: Chapter6SphericalWLCPhaseResidual | None
+    residual: Chapter6SphericalWLCCoexistenceResidual | None
+    valid: bool
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter6SphericalWLCBracketScan:
+    """Pressure-sign scan over an unbroken ordered full-sphere WLC branch."""
+
+    points: tuple[Chapter6SphericalWLCBranchPoint, ...]
+    valid_points: tuple[Chapter6SphericalWLCBranchPoint, ...]
+    pressure_sign_change_indices: tuple[tuple[int, int], ...]
+    pressure_bracket_found: bool
+    status: str
+
+
 def _real_normalized_spherical_harmonic(
     degree: int,
     order: int,
@@ -1215,4 +1255,314 @@ def classify_chapter6_spherical_wlc_competing_roots(
         sampled_preferred=True,
         tested_local_minimum=tested_local_minimum,
         status="sampled_preferred_spherical_wlc_root",
+    )
+
+
+def evaluate_chapter6_spherical_wlc_coexistence_point(
+    nematic: Chapter6SphericalWLCPhaseRoot,
+    competition: Chapter6SphericalWLCCompetition | None = None,
+    isotropic_density_tolerance: float = 1e-12,
+    order_threshold: float = 1e-3,
+) -> Chapter6SphericalWLCCoexistenceResidual:
+    """Pair one ordered state with its equal-physical-multiplier isotropic state."""
+
+    density_tolerance = float(isotropic_density_tolerance)
+    threshold = float(order_threshold)
+    if not np.isfinite(density_tolerance) or density_tolerance <= 0.0:
+        raise ValueError(
+            "isotropic_density_tolerance must be finite and positive"
+        )
+    if not np.isfinite(threshold) or threshold <= 0.0:
+        raise ValueError("order_threshold must be finite and positive")
+    if not nematic.stationary:
+        raise ValueError("nematic root must be stationary")
+    state = nematic.result.state
+    if state.second_rank_order_norm <= threshold:
+        raise ValueError("nematic root must retain nonzero second-rank order")
+    if state.population.tail_exponent >= 0.0:
+        raise ValueError("nematic aggregate tail must be normalizable")
+    if abs(state.pressure_identity_error) > 1e-7:
+        raise ValueError("nematic pressure identity must be closed")
+
+    sampled_preferred = False
+    tested_local_minimum = False
+    if competition is not None:
+        matching = tuple(
+            index
+            for index, root in enumerate(competition.roots)
+            if root.stationary
+            and abs(
+                root.result.state.target_molecular_density
+                - state.target_molecular_density
+            )
+            <= 1e-12 * max(1.0, state.target_molecular_density)
+            and abs(
+                root.result.state.free_energy_density
+                - state.free_energy_density
+            )
+            <= 1e-8
+            and np.allclose(
+                root.result.state.field_coefficients,
+                state.field_coefficients,
+                rtol=0.0,
+                atol=1e-7,
+            )
+        )
+        if not matching:
+            raise ValueError("competition must classify the supplied nematic root")
+        if competition.preferred_root.result.state.free_energy_density < (
+            state.free_energy_density - 1e-8
+        ):
+            raise ValueError("a lower sampled stationary competitor exists")
+        sampled_preferred = bool(
+            abs(
+                competition.preferred_root.result.state.free_energy_density
+                - state.free_energy_density
+            )
+            <= 1e-8
+        )
+        tested_local_minimum = bool(
+            np.all(
+                competition.minimum_tested_curvatures[list(matching)]
+                >= -2e-4
+            )
+        )
+        if sampled_preferred and not competition.tested_local_minimum:
+            tested_local_minimum = False
+
+    target = state.physical_lambda
+    upper_density = state.target_molecular_density
+
+    def evaluate_isotropic(density: float) -> Chapter6SphericalWLCPhaseResidual:
+        return evaluate_chapter6_spherical_wlc_isotropic_state(
+            basis=state.basis,
+            molecular_density=density,
+            beta=state.beta,
+            stacking_energy=state.stacking_energy,
+            geometry=state.geometry,
+            persistence_length=state.propagator.persistence_length,
+            maier_saupe_strength=state.maier_saupe_strength,
+        )
+
+    lower_density = max(1e-12, 1e-10 * upper_density)
+    lower = evaluate_isotropic(lower_density)
+    upper = evaluate_isotropic(upper_density)
+    if not (
+        lower.state.physical_lambda >= target
+        and upper.state.physical_lambda <= target
+    ):
+        raise ValueError("isotropic physical multiplier was not bracketed")
+    isotropic = lower
+    for _ in range(160):
+        midpoint_density = 0.5 * (lower_density + upper_density)
+        isotropic = evaluate_isotropic(midpoint_density)
+        if isotropic.state.physical_lambda > target:
+            lower_density = midpoint_density
+        else:
+            upper_density = midpoint_density
+        if (
+            abs(isotropic.state.physical_lambda - target) < 1e-12
+            and upper_density - lower_density
+            <= density_tolerance * max(1.0, upper_density)
+        ):
+            break
+    isotropic = evaluate_isotropic(0.5 * (lower_density + upper_density))
+    multiplier = float(isotropic.state.physical_lambda - target)
+    pressure = float(
+        isotropic.state.virial_osmotic_pressure
+        - state.virial_osmotic_pressure
+    )
+    residual = np.array([multiplier, pressure])
+    tails = bool(
+        isotropic.state.population.tail_exponent < 0.0
+        and state.population.tail_exponent < 0.0
+    )
+    return Chapter6SphericalWLCCoexistenceResidual(
+        isotropic=isotropic,
+        nematic=nematic,
+        multiplier_residual=multiplier,
+        pressure_residual=pressure,
+        residual_vector=residual,
+        max_abs_residual=float(np.max(np.abs(residual))),
+        nematic_order_parameter=state.second_rank_order_norm,
+        tails_normalizable=tails,
+        sampled_preferred=sampled_preferred,
+        tested_local_minimum=tested_local_minimum,
+    )
+
+
+def _adjacent_spherical_wlc_pressure_sign_changes(
+    valid: np.ndarray,
+    pressure_residuals: np.ndarray,
+) -> tuple[tuple[int, int], ...]:
+    """Return sign changes only across adjacent valid original samples."""
+
+    validity = np.asarray(valid, dtype=bool)
+    residuals = np.asarray(pressure_residuals, dtype=float)
+    if validity.ndim != 1 or residuals.shape != validity.shape:
+        raise ValueError("valid and pressure_residuals must be matching vectors")
+    if np.any(~np.isfinite(residuals[validity])):
+        raise ValueError("valid pressure residuals must be finite")
+    return tuple(
+        (index, index + 1)
+        for index in range(len(validity) - 1)
+        if validity[index]
+        and validity[index + 1]
+        and residuals[index] * residuals[index + 1] <= 0.0
+    )
+
+
+def scan_chapter6_spherical_wlc_coexistence_bracket(
+    basis: Chapter6SphericalWLCBasis,
+    nematic_molecular_densities: np.ndarray,
+    beta: float,
+    stacking_energy: float,
+    geometry: Chapter6SphericalWLCGeometry,
+    persistence_length: float,
+    maier_saupe_strength: float = 0.0,
+    seed_concentration: float = 6.0,
+    phase_tolerance: float = 1e-8,
+    phase_max_iterations: int = 100,
+    finite_difference_step: float = 1e-5,
+    perturbation_size: float = 2e-4,
+    curvature_tolerance: float = 2e-4,
+    isotropic_density_tolerance: float = 1e-12,
+    order_threshold: float = 1e-3,
+) -> Chapter6SphericalWLCBracketScan:
+    """Scan decreasing ordered densities for an adjacent pressure bracket."""
+
+    densities = np.asarray(nematic_molecular_densities, dtype=float)
+    if (
+        densities.ndim != 1
+        or len(densities) < 2
+        or np.any(~np.isfinite(densities))
+        or np.any(densities <= 0.0)
+        or np.any(np.diff(densities) >= 0.0)
+    ):
+        raise ValueError(
+            "nematic_molecular_densities must be strictly decreasing"
+        )
+    points: list[Chapter6SphericalWLCBranchPoint] = []
+    continuation: np.ndarray | None = None
+    for density in densities:
+        try:
+            competition = classify_chapter6_spherical_wlc_competing_roots(
+                basis=basis,
+                molecular_density=float(density),
+                beta=beta,
+                stacking_energy=stacking_energy,
+                geometry=geometry,
+                persistence_length=persistence_length,
+                maier_saupe_strength=maier_saupe_strength,
+                seed_concentration=seed_concentration,
+                continuation_field=continuation,
+                phase_tolerance=phase_tolerance,
+                phase_max_iterations=phase_max_iterations,
+                finite_difference_step=finite_difference_step,
+                perturbation_size=perturbation_size,
+                curvature_tolerance=curvature_tolerance,
+            )
+        except ValueError:
+            points.append(
+                Chapter6SphericalWLCBranchPoint(
+                    requested_nematic_molecular_density=float(density),
+                    competition=None,
+                    nematic=None,
+                    isotropic=None,
+                    residual=None,
+                    valid=False,
+                    status="stationary_root_competition_failed",
+                )
+            )
+            continue
+        nematic = competition.preferred_root
+        state = nematic.result.state
+        if (
+            state.second_rank_order_norm <= order_threshold
+            or not competition.tested_local_minimum
+        ):
+            points.append(
+                Chapter6SphericalWLCBranchPoint(
+                    requested_nematic_molecular_density=float(density),
+                    competition=competition,
+                    nematic=nematic,
+                    isotropic=None,
+                    residual=None,
+                    valid=False,
+                    status="sampled_preferred_ordered_root_not_stable",
+                )
+            )
+            continue
+        continuation = state.field_coefficients.copy()
+        try:
+            residual = evaluate_chapter6_spherical_wlc_coexistence_point(
+                nematic=nematic,
+                competition=competition,
+                isotropic_density_tolerance=isotropic_density_tolerance,
+                order_threshold=order_threshold,
+            )
+        except ValueError:
+            points.append(
+                Chapter6SphericalWLCBranchPoint(
+                    requested_nematic_molecular_density=float(density),
+                    competition=competition,
+                    nematic=nematic,
+                    isotropic=None,
+                    residual=None,
+                    valid=False,
+                    status="isotropic_equal_multiplier_branch_not_bracketed",
+                )
+            )
+            continue
+        valid = bool(
+            residual.tails_normalizable
+            and residual.sampled_preferred
+            and residual.tested_local_minimum
+            and residual.isotropic.state.target_molecular_density
+            < state.target_molecular_density
+        )
+        points.append(
+            Chapter6SphericalWLCBranchPoint(
+                requested_nematic_molecular_density=float(density),
+                competition=competition,
+                nematic=nematic,
+                isotropic=residual.isotropic,
+                residual=residual,
+                valid=valid,
+                status=(
+                    "equal_multiplier_ordered_branch_point"
+                    if valid
+                    else "equal_multiplier_branch_point_failed_gates"
+                ),
+            )
+        )
+
+    valid_mask = np.array([point.valid for point in points], dtype=bool)
+    pressure_residuals = np.array(
+        [
+            point.residual.pressure_residual
+            if point.residual is not None
+            else np.nan
+            for point in points
+        ]
+    )
+    changes = _adjacent_spherical_wlc_pressure_sign_changes(
+        valid_mask,
+        pressure_residuals,
+    )
+    valid_points = tuple(point for point in points if point.valid)
+    if changes:
+        status = "pressure_bracket_found_between_adjacent_stationary_samples"
+    elif len(valid_points) < 2:
+        status = "insufficient_valid_stationary_samples"
+    elif len(valid_points) < len(points):
+        status = "stationary_sample_sequence_interrupted"
+    else:
+        status = "pressure_bracket_not_found_on_stationary_samples"
+    return Chapter6SphericalWLCBracketScan(
+        points=tuple(points),
+        valid_points=valid_points,
+        pressure_sign_change_indices=changes,
+        pressure_bracket_found=bool(changes),
+        status=status,
     )

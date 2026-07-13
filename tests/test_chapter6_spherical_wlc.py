@@ -22,16 +22,19 @@ from chromonic.chapter6_spherical_entropy import (
 )
 from chromonic.chapter6_spherical_wlc import (
     Chapter6SphericalWLCGeometry,
+    _adjacent_spherical_wlc_pressure_sign_changes,
     _shifted_divided_difference,
     chapter6_real_apolar_wlc_basis,
     chapter6_spherical_wlc_geometry,
     classify_chapter6_spherical_wlc_competing_roots,
+    evaluate_chapter6_spherical_wlc_coexistence_point,
     evaluate_chapter6_spherical_wlc_propagator,
     evaluate_chapter6_spherical_wlc_population,
     evaluate_chapter6_spherical_wlc_isotropic_state,
     evaluate_chapter6_spherical_wlc_phase_residual,
     evaluate_chapter6_spherical_wlc_reduced_state,
     solve_chapter6_spherical_wlc_phase,
+    scan_chapter6_spherical_wlc_coexistence_bracket,
 )
 from chromonic.odf import onsager_legendre_eigenvalue
 
@@ -779,3 +782,100 @@ def test_full_sphere_wlc_competition_rejects_unstable_isotropic_root():
     assert competition.sampled_preferred
     assert competition.tested_local_minimum
     assert competition.status == "sampled_preferred_spherical_wlc_root"
+
+
+def test_full_sphere_wlc_coexistence_point_eliminates_physical_multiplier():
+    sphere = chapter6_full_sphere_quadrature(20, 48)
+    basis = chapter6_real_apolar_wlc_basis(4, sphere)
+    competition = classify_chapter6_spherical_wlc_competing_roots(
+        basis=basis,
+        molecular_density=2.26104455,
+        beta=1.0,
+        stacking_energy=0.3,
+        geometry=Chapter6SphericalWLCGeometry(0.0, 0.0, 0.7),
+        persistence_length=10.0,
+        maier_saupe_strength=0.4,
+        seed_concentration=6.0,
+        phase_tolerance=1e-8,
+        phase_max_iterations=100,
+    )
+    point = evaluate_chapter6_spherical_wlc_coexistence_point(
+        nematic=competition.preferred_root,
+        competition=competition,
+        isotropic_density_tolerance=1e-12,
+        order_threshold=1e-3,
+    )
+    isotropic = point.isotropic.state
+    nematic = point.nematic.result.state
+
+    assert abs(point.multiplier_residual) < 2e-11
+    assert isotropic.physical_lambda == pytest.approx(
+        nematic.physical_lambda,
+        abs=2e-11,
+    )
+    assert point.pressure_residual == pytest.approx(
+        isotropic.virial_osmotic_pressure
+        - nematic.virial_osmotic_pressure,
+        abs=1e-14,
+    )
+    assert isotropic.target_molecular_density < nematic.target_molecular_density
+    assert point.nematic_order_parameter > 0.5
+    assert isotropic.population.tail_exponent < 0.0
+    assert nematic.population.tail_exponent < 0.0
+    assert point.tails_normalizable
+    assert point.sampled_preferred
+    assert point.tested_local_minimum
+
+
+def test_full_sphere_wlc_pressure_bracket_cannot_skip_invalid_sample():
+    changes = _adjacent_spherical_wlc_pressure_sign_changes(
+        valid=np.array([True, False, True, True]),
+        pressure_residuals=np.array([-0.3, np.nan, 0.2, -0.1]),
+    )
+
+    assert changes == ((2, 3),)
+
+
+def test_full_sphere_wlc_coexistence_scan_requires_decreasing_densities():
+    sphere = chapter6_full_sphere_quadrature(12, 24)
+    basis = chapter6_real_apolar_wlc_basis(4, sphere)
+
+    with pytest.raises(ValueError, match="strictly decreasing"):
+        scan_chapter6_spherical_wlc_coexistence_bracket(
+            basis=basis,
+            nematic_molecular_densities=np.array([2.0, 2.1]),
+            beta=1.0,
+            stacking_energy=0.3,
+            geometry=Chapter6SphericalWLCGeometry(0.0, 0.0, 0.7),
+            persistence_length=10.0,
+            maier_saupe_strength=0.4,
+        )
+
+
+def test_full_sphere_wlc_coexistence_scan_finds_adjacent_pressure_bracket():
+    sphere = chapter6_full_sphere_quadrature(20, 48)
+    basis = chapter6_real_apolar_wlc_basis(4, sphere)
+    scan = scan_chapter6_spherical_wlc_coexistence_bracket(
+        basis=basis,
+        nematic_molecular_densities=np.array([2.5, 2.3, 2.1]),
+        beta=1.0,
+        stacking_energy=0.3,
+        geometry=Chapter6SphericalWLCGeometry(0.0, 0.0, 0.7),
+        persistence_length=10.0,
+        maier_saupe_strength=0.4,
+        seed_concentration=6.0,
+        phase_tolerance=1e-8,
+        phase_max_iterations=100,
+    )
+    pressures = np.array(
+        [point.residual.pressure_residual for point in scan.points]
+    )
+
+    assert all(point.valid for point in scan.points)
+    assert pressures[0] < 0.0
+    assert pressures[1] < 0.0 < pressures[2]
+    assert scan.pressure_sign_change_indices == ((1, 2),)
+    assert scan.pressure_bracket_found
+    assert scan.status == (
+        "pressure_bracket_found_between_adjacent_stationary_samples"
+    )
