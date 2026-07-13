@@ -1,4 +1,8 @@
-"""Heat-kernel modal tails for the high-rigidity Chapter 5 WLC boundary layer."""
+"""Axisymmetric even-Legendre heat-kernel resolution for the WLC boundary layer.
+
+This module certifies the leading axisymmetric angular-resolution law only.  It
+does not establish full-S2 convergence or a nonlinear binodal error bound.
+"""
 
 from __future__ import annotations
 
@@ -7,6 +11,15 @@ import math
 from numbers import Integral
 
 import numpy as np
+
+__all__ = [
+    "Chapter5WLCModalBoundaryLayer",
+    "Chapter5WLCModalTail",
+    "evaluate_chapter5_wlc_modal_tail",
+]
+
+_LOG_MIN_SUBNORMAL = math.log(float(np.nextafter(0.0, 1.0)))
+_LOG_MAX_FLOAT = math.log(float(np.finfo(float).max))
 
 
 def _finite_positive(value: float, name: str) -> float:
@@ -47,7 +60,7 @@ def _positive_integer(value: int, name: str) -> int:
 
 @dataclass(frozen=True)
 class Chapter5WLCModalBoundaryLayer:
-    """One validated heat-kernel boundary layer at fixed persistence length."""
+    """One axisymmetric even-Legendre heat-kernel state at fixed persistence."""
 
     persistence_length: float
     localization_parameter: float
@@ -78,9 +91,11 @@ class Chapter5WLCModalBoundaryLayer:
 
 @dataclass(frozen=True)
 class Chapter5WLCModalTail:
-    """Positive-term certificate for one even-Legendre truncation tail.
+    """Log-space positive-term certificate for one even-Legendre truncation tail.
 
-    ``next_term_bound`` bounds every unaccumulated term after the finite sums.
+    ``remaining_tail_bound`` bounds the whole unaccumulated remainder sum after
+    the finite sums.  Float-space norm values can be zero only because they
+    underflow; their corresponding finite log fields retain the certificate.
     A false ``converged`` flag means the supplied work bound was exhausted.
     """
 
@@ -90,36 +105,89 @@ class Chapter5WLCModalTail:
     total_norm: float
     omitted_norm: float
     relative_omitted_norm: float
-    next_term_bound: float
+    log_total_norm: float
+    log_omitted_norm: float
+    log_relative_omitted_norm: float
+    remaining_tail_bound: float
+    log_remaining_tail_bound: float
     terms_evaluated: int
     converged: bool
 
 
-def _successive_norm_ratio(degree: int, localization_parameter: float) -> float:
-    """Return ``term_(l+2) / term_l`` for positive even-spectrum norm terms."""
+def _logaddexp(left: float, right: float) -> float:
+    """Return ``log(exp(left) + exp(right))`` without float-space underflow."""
 
-    numerator = float(2 * degree + 5)
-    denominator = float(2 * degree + 1)
-    exponent = -float(4 * degree + 6) / (2.0 * localization_parameter)
-    return numerator / denominator * math.exp(exponent)
+    if left == -math.inf:
+        return right
+    if right == -math.inf:
+        return left
+    largest = max(left, right)
+    return largest + math.log1p(math.exp(min(left, right) - largest))
 
 
-def _remaining_norm_bound(
+def _float_from_log(log_value: float) -> float:
+    """Project a log-space positive quantity to float without false finiteness."""
+
+    if log_value == -math.inf or log_value < _LOG_MIN_SUBNORMAL:
+        return 0.0
+    if log_value > _LOG_MAX_FLOAT:
+        return math.inf
+    return math.exp(log_value)
+
+
+def _log_successive_norm_ratio(
     degree: int,
-    term: float,
     localization_parameter: float,
 ) -> float:
-    """Bound the geometric-majorized norm remaining after the current term."""
+    """Return the log ratio ``log(term_(l+2) / term_l)`` for norm terms."""
 
-    ratio = _successive_norm_ratio(degree, localization_parameter)
-    if ratio >= 1.0:
+    return (
+        math.log(float(2 * degree + 5))
+        - math.log(float(2 * degree + 1))
+        - float(4 * degree + 6) / (2.0 * localization_parameter)
+    )
+
+
+def _log_remaining_norm_bound(
+    degree: int,
+    log_term: float,
+    localization_parameter: float,
+) -> float:
+    """Bound the log remaining norm after the current term by a geometric sum."""
+
+    log_ratio = _log_successive_norm_ratio(degree, localization_parameter)
+    if log_ratio >= 0.0:
         return math.inf
-    next_term = term * ratio
-    if next_term == 0.0:
-        return 0.0
-    denominator = 1.0 - ratio
-    bound = next_term / denominator
-    return bound if math.isfinite(bound) else math.inf
+    return log_term + log_ratio - math.log1p(-math.exp(log_ratio))
+
+
+def _tail_certificate(
+    boundary_layer: Chapter5WLCModalBoundaryLayer,
+    cutoff: int,
+    log_total: float,
+    log_omitted: float,
+    log_remainder: float,
+    terms_evaluated: int,
+    converged: bool,
+) -> Chapter5WLCModalTail:
+    """Project a complete log-space tail certificate into its immutable state."""
+
+    log_relative = log_omitted - log_total
+    return Chapter5WLCModalTail(
+        persistence_length=boundary_layer.persistence_length,
+        localization_parameter=boundary_layer.localization_parameter,
+        maximum_degree=cutoff,
+        total_norm=_float_from_log(log_total),
+        omitted_norm=_float_from_log(log_omitted),
+        relative_omitted_norm=_float_from_log(log_relative),
+        log_total_norm=log_total,
+        log_omitted_norm=log_omitted,
+        log_relative_omitted_norm=log_relative,
+        remaining_tail_bound=_float_from_log(log_remainder),
+        log_remaining_tail_bound=log_remainder,
+        terms_evaluated=terms_evaluated,
+        converged=converged,
+    )
 
 
 def evaluate_chapter5_wlc_modal_tail(
@@ -128,12 +196,14 @@ def evaluate_chapter5_wlc_modal_tail(
     summation_tolerance: float = 1e-12,
     maximum_terms: int = 1_000_000,
 ) -> Chapter5WLCModalTail:
-    """Accumulate the exact positive even-spectrum tail with a remainder bound.
+    """Accumulate an axisymmetric even-spectrum tail with a log-space bound.
 
-    The calculation terminates only once the unaccumulated positive remainder
-    is below both an absolute tolerance and that tolerance times the accumulated
-    norm.  The return value records an explicit non-convergence diagnostic when
-    ``maximum_terms`` is insufficient for the requested controls.
+    The calculation terminates only once the remaining positive sum is below
+    both an absolute tolerance and that tolerance times the accumulated norm.
+    Float fields are projections of log-space sums, so an underflowed zero is
+    representational only and cannot trigger convergence. The return value
+    records an explicit non-convergence diagnostic when ``maximum_terms`` is
+    insufficient for the requested controls.
     """
 
     if not isinstance(boundary_layer, Chapter5WLCModalBoundaryLayer):
@@ -142,54 +212,50 @@ def evaluate_chapter5_wlc_modal_tail(
     tolerance = _finite_positive(summation_tolerance, "summation_tolerance")
     term_limit = _positive_integer(maximum_terms, "maximum_terms")
 
+    log_tolerance = math.log(tolerance)
     degree = 0
-    term = 1.0
-    total = term
-    omitted = 0.0
-    remainder = math.inf
+    log_term = 0.0
+    log_total = log_term
+    log_omitted = -math.inf
+    log_remainder = math.inf
     terms_evaluated = 1
 
     while terms_evaluated < term_limit:
-        ratio = _successive_norm_ratio(
+        log_term += _log_successive_norm_ratio(
             degree,
             boundary_layer.localization_parameter,
         )
         degree += 2
-        term *= ratio
-        total += term
+        log_total = _logaddexp(log_total, log_term)
         if degree > cutoff:
-            omitted += term
+            log_omitted = _logaddexp(log_omitted, log_term)
         terms_evaluated += 1
-        remainder = _remaining_norm_bound(
+        log_remainder = _log_remaining_norm_bound(
             degree,
-            term,
+            log_term,
             boundary_layer.localization_parameter,
         )
         if (
             degree > cutoff
-            and remainder <= tolerance
-            and remainder <= tolerance * total
+            and log_remainder <= log_tolerance
+            and log_remainder <= log_tolerance + log_total
         ):
-            return Chapter5WLCModalTail(
-                persistence_length=boundary_layer.persistence_length,
-                localization_parameter=boundary_layer.localization_parameter,
-                maximum_degree=cutoff,
-                total_norm=total,
-                omitted_norm=omitted,
-                relative_omitted_norm=omitted / total,
-                next_term_bound=remainder,
-                terms_evaluated=terms_evaluated,
+            return _tail_certificate(
+                boundary_layer,
+                cutoff,
+                log_total,
+                log_omitted,
+                log_remainder,
+                terms_evaluated,
                 converged=True,
             )
 
-    return Chapter5WLCModalTail(
-        persistence_length=boundary_layer.persistence_length,
-        localization_parameter=boundary_layer.localization_parameter,
-        maximum_degree=cutoff,
-        total_norm=total,
-        omitted_norm=omitted,
-        relative_omitted_norm=omitted / total,
-        next_term_bound=remainder,
-        terms_evaluated=terms_evaluated,
+    return _tail_certificate(
+        boundary_layer,
+        cutoff,
+        log_total,
+        log_omitted,
+        log_remainder,
+        terms_evaluated,
         converged=False,
     )
