@@ -79,11 +79,11 @@ log_nematic_without_q = maximum + np.log(
 - Consumes: the Task 1 law, Task 2 powers, and the validated paired modal schedule.
 - Produces: one reproducible exact-infinite endpoint/fractionation table and a claim-bounded derivation record.
 
-- [ ] Start from a finite `l_p=10` seed only for initialization, then use exact-infinite roots for every reported quantity.
-- [ ] Print `rho_I,rho_N,<n>_I,<n>_N`, mean ratio, both tails, relative tail, sampled and spectral crossovers, crossover-to-mean ratio, modal error, and transition direction.
-- [ ] Print both effective-power windows and all predetermined pass/fail gates.
-- [ ] Write equations (1)-(13), numerical evidence, comparison with the obsolete `Lmax=160` reproduction, prefactor discrepancies, and claim boundary.
-- [ ] Run the reproduction plus exact-infinite, rigid-limit, and previous fractionation tests.
+- [x] Start from a finite `l_p=10` seed only for initialization, then use exact-infinite roots for every reported quantity.
+- [x] Print `rho_I,rho_N,<n>_I,<n>_N`, mean ratio, both tails, relative tail, sampled and spectral crossovers, crossover-to-mean ratio, modal error, and transition direction.
+- [x] Print both effective-power windows and all predetermined pass/fail gates.
+- [x] Write equations (1)-(13), numerical evidence, comparison with the obsolete `Lmax=160` reproduction, prefactor discrepancies, and claim boundary.
+- [x] Run the reproduction plus exact-infinite, rigid-limit, and previous fractionation tests.
 
 ### Task 4: Independent review, full verification, and owned commit
 
