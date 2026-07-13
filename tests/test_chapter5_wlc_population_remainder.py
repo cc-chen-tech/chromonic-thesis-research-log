@@ -1,4 +1,4 @@
-from dataclasses import FrozenInstanceError, replace
+from dataclasses import FrozenInstanceError, fields, replace
 
 import numpy as np
 import pytest
@@ -115,10 +115,10 @@ def test_exact_blocks_reconstruct_every_retained_population_mode(
     expected = _independent_blocks(propagator, population, 1.8)
 
     assert isinstance(result, Chapter5WLCPopulationRemainder)
-    assert np.allclose(result.dominant_coefficients, expected[0], atol=2e-15)
-    assert np.allclose(result.dominant_excited_cross, expected[1], atol=2e-15)
-    assert np.allclose(result.excited_diagonal, expected[2], atol=2e-15)
-    assert np.allclose(result.excited_excited_cross, expected[3], atol=2e-15)
+    assert np.allclose(result.dominant_coefficients, expected[0], rtol=0.0, atol=2e-15)
+    assert np.allclose(result.dominant_excited_cross, expected[1], rtol=0.0, atol=2e-15)
+    assert np.allclose(result.excited_diagonal, expected[2], rtol=0.0, atol=2e-15)
+    assert np.allclose(result.excited_excited_cross, expected[3], rtol=0.0, atol=2e-15)
     assert np.linalg.norm(result.dominant_excited_cross) > 0.0
     assert np.linalg.norm(result.excited_diagonal) > 0.0
     assert np.linalg.norm(result.excited_excited_cross) > 0.0
@@ -193,8 +193,14 @@ def test_gap_and_source_dimensions_use_the_actual_eigh_ordering(
     assert not result.near_degenerate_excited_subspace
 
 
-def test_exact_decomposition_is_invariant_under_independent_sign_flips(
+@pytest.mark.parametrize(
+    "flipped_state",
+    range(7),
+    ids=lambda state: f"state-{state}",
+)
+def test_exact_decomposition_is_invariant_under_each_single_column_sign_flip(
     real_population_case,
+    flipped_state,
 ):
     propagator, population = real_population_case
     baseline = evaluate_chapter5_wlc_population_remainder(
@@ -202,7 +208,8 @@ def test_exact_decomposition_is_invariant_under_independent_sign_flips(
         population,
         lambda_effective=1.8,
     )
-    signs = np.where(np.arange(len(propagator.eigenvalues)) % 2, -1.0, 1.0)
+    signs = np.ones(len(propagator.eigenvalues))
+    signs[flipped_state] = -1.0
     flipped_propagator = replace(
         propagator,
         eigenvectors=propagator.eigenvectors * signs,
@@ -219,18 +226,67 @@ def test_exact_decomposition_is_invariant_under_independent_sign_flips(
         lambda_effective=1.8,
     )
 
-    for field in (
+    vector_fields = (
         "dominant_coefficients",
         "dominant_excited_cross",
         "excited_diagonal",
         "excited_excited_cross",
         "remainder_coefficients",
         "reconstructed_coefficients",
+        "population_coefficients",
         "reconstruction_defects",
-    ):
+    )
+    for field in vector_fields:
         assert np.allclose(
-            getattr(flipped, field), getattr(baseline, field), atol=2e-15
+            getattr(flipped, field),
+            getattr(baseline, field),
+            rtol=0.0,
+            atol=2e-15,
         )
+
+    exact_invariant_fields = (
+        "source_state_count",
+        "source_mode_count",
+        "dominant_index",
+        "tail_gap",
+        "top_two_even_spacing",
+        "dominant_gap_tolerance",
+        "minimum_excited_spacing",
+        "minimum_excited_spacing_tolerance",
+        "near_degenerate_excited_subspace",
+        "t0_identity_defect",
+        "status",
+    )
+    for field in exact_invariant_fields:
+        assert getattr(flipped, field) == getattr(baseline, field)
+
+    approximate_invariant_fields = (
+        "max_abs_reconstruction_defect",
+        "p0_coefficient_defect",
+        "reconstructed_p0_defect",
+    )
+    for field in approximate_invariant_fields:
+        assert getattr(flipped, field) == pytest.approx(
+            getattr(baseline, field),
+            rel=0.0,
+            abs=2e-15,
+        )
+
+    dominant_sign = -1.0 if flipped_state == baseline.dominant_index else 1.0
+    assert flipped.dominant_projection == pytest.approx(
+        dominant_sign * baseline.dominant_projection,
+        rel=0.0,
+        abs=2e-15,
+    )
+    covered_fields = (
+        set(vector_fields)
+        | set(exact_invariant_fields)
+        | set(approximate_invariant_fields)
+        | {"dominant_projection"}
+    )
+    assert covered_fields == {
+        field.name for field in fields(Chapter5WLCPopulationRemainder)
+    }
 
 
 def test_result_state_and_vector_payloads_are_immutable(real_population_case):
