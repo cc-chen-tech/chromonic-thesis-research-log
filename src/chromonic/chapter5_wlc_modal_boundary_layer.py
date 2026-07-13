@@ -543,11 +543,10 @@ def compare_chapter5_wlc_modal_schedule(
         else:
             achieved_log_tail = math.inf
         required_degree = scaling.required_degree
-        safety_ratio = (
-            math.inf
-            if required_degree == 0
-            else float(prescribed_degree) / float(required_degree)
-        )
+        if required_degree == 0:
+            safety_ratio = 1.0 if prescribed_degree == 0 else math.inf
+        else:
+            safety_ratio = float(prescribed_degree) / float(required_degree)
         covered = bool(
             achieved_tail.converged
             and prescribed_degree >= required_degree

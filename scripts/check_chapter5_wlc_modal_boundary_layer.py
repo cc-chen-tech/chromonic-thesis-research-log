@@ -9,6 +9,7 @@ cutoff-law parameter to those degrees and does not claim full-S2 convergence.
 from __future__ import annotations
 
 import argparse
+from collections.abc import Sequence
 
 from chromonic.chapter5_wlc_modal_boundary_layer import (
     compare_chapter5_wlc_modal_schedule,
@@ -30,35 +31,45 @@ FINAL_MODAL_SCHEDULE = (
 )
 
 
-def _arguments() -> argparse.Namespace:
+def _arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=("smoke", "full"), default="smoke")
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
-def _run_smoke() -> None:
+def _run_smoke(relative_tolerance: float) -> int:
     scaling = evaluate_chapter5_wlc_modal_degree_scaling(
         beta=1.0,
         stacking_energy=0.0,
         excluded_volume_scale=1.0,
         persistence_length=100.0,
-        relative_tolerance=EPSILON,
+        relative_tolerance=relative_tolerance,
     )
-    print(f"mode=smoke epsilon={EPSILON:.0e}")
+    print(f"mode=smoke epsilon={relative_tolerance:.0e}")
     print(f"smoke_required_degree={scaling.required_degree:d}")
     print("full_schedule=SKIPPED/NOT RUN")
     print("check=passed: smoke validation only")
+    return 0
 
 
-def _run_full() -> None:
+def _run_full(
+    schedule: Sequence[tuple[float, int]],
+    relative_tolerance: float,
+    summation_tolerance: float,
+    maximum_terms: int,
+    maximum_degree: int,
+) -> int:
     comparison = compare_chapter5_wlc_modal_schedule(
         beta=1.0,
         stacking_energy=0.0,
         excluded_volume_scale=1.0,
-        schedule=FINAL_MODAL_SCHEDULE,
-        relative_tolerance=EPSILON,
+        schedule=schedule,
+        relative_tolerance=relative_tolerance,
+        summation_tolerance=summation_tolerance,
+        maximum_terms=maximum_terms,
+        maximum_degree=maximum_degree,
     )
-    print(f"mode=full epsilon={EPSILON:.0e}")
+    print(f"mode=full epsilon={relative_tolerance:.0e}")
     print("lp required prescribed safety achieved_tail achieved_log_tail status")
     for point in comparison.points:
         print(
@@ -86,17 +97,34 @@ def _run_full() -> None:
             details.append(f"uncovered={','.join(uncovered)}")
         if nonconverged:
             details.append(f"nonconverged={','.join(nonconverged)}")
-        raise SystemExit(f"check=failed: {' '.join(details)}")
+        print(f"check=failed: {' '.join(details)}")
+        return 1
     print("check=passed: full schedule covered")
+    return 0
 
 
-def main() -> None:
-    arguments = _arguments()
+def main(
+    argv: Sequence[str] | None = None,
+    schedule: Sequence[tuple[float, int]] = FINAL_MODAL_SCHEDULE,
+    *,
+    relative_tolerance: float = EPSILON,
+    summation_tolerance: float = 1e-12,
+    maximum_terms: int = 1_000_000,
+    maximum_degree: int = 100_000,
+) -> int:
+    """Run one default or injected schedule check and return its exit status."""
+
+    arguments = _arguments(argv)
     if arguments.mode == "smoke":
-        _run_smoke()
-        return
-    _run_full()
+        return _run_smoke(relative_tolerance)
+    return _run_full(
+        schedule,
+        relative_tolerance,
+        summation_tolerance,
+        maximum_terms,
+        maximum_degree,
+    )
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

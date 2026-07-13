@@ -1,14 +1,11 @@
 from dataclasses import FrozenInstanceError
 import math
-import os
-from pathlib import Path
-import subprocess
-import sys
 
 import numpy as np
 import pytest
 
 import chromonic.chapter5_wlc_modal_boundary_layer as modal_boundary_layer
+from scripts import check_chapter5_wlc_modal_boundary_layer as modal_checker
 from chromonic.chapter5_wlc_modal_boundary_layer import (
     Chapter5WLCModalBoundaryLayer,
     evaluate_chapter5_wlc_modal_tail,
@@ -18,8 +15,6 @@ from chromonic.chapter5_wlc_rigid_asymptotics import (
 )
 
 
-_ROOT = Path(__file__).resolve().parents[1]
-_CHECKER = _ROOT / "scripts" / "check_chapter5_wlc_modal_boundary_layer.py"
 _FINAL_MODAL_SCHEDULE = (
     (10.0, 20),
     (20.0, 24),
@@ -384,6 +379,28 @@ def test_schedule_comparison_reports_an_explicit_uncovered_fixture():
     assert point.status == "uncovered"
 
 
+def test_schedule_comparison_uses_defined_zero_required_degree_safety_ratios():
+    zero_degree = modal_boundary_layer.compare_chapter5_wlc_modal_schedule(
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        schedule=((10.0, 0),),
+        relative_tolerance=0.9,
+    ).points[0]
+    positive_degree = modal_boundary_layer.compare_chapter5_wlc_modal_schedule(
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+        schedule=((10.0, 2),),
+        relative_tolerance=0.9,
+    ).points[0]
+
+    assert zero_degree.required_degree == 0
+    assert zero_degree.safety_ratio == 1.0
+    assert positive_degree.required_degree == 0
+    assert positive_degree.safety_ratio == math.inf
+
+
 @pytest.mark.parametrize(
     "schedule",
     [
@@ -405,37 +422,63 @@ def test_schedule_comparison_rejects_invalid_benchmark_inputs(schedule):
         )
 
 
-def _run_modal_boundary_layer_checker(mode):
-    environment = os.environ.copy()
-    environment["PYTHONPATH"] = str(_ROOT / "src")
-    return subprocess.run(
-        [sys.executable, str(_CHECKER), "--mode", mode],
-        cwd=_ROOT,
-        env=environment,
-        check=False,
-        capture_output=True,
-        text=True,
-    )
+def test_smoke_checker_marks_the_full_schedule_skipped_without_passing_it(capsys):
+    status = modal_checker.main(["--mode", "smoke"])
+    output = capsys.readouterr().out
+
+    assert status == 0
+    assert "mode=smoke" in output
+    assert "full_schedule=SKIPPED/NOT RUN" in output
+    assert "check=passed: smoke validation only" in output
+    assert "check=passed: full schedule" not in output
 
 
-def test_smoke_checker_marks_the_full_schedule_skipped_without_passing_it():
-    result = _run_modal_boundary_layer_checker("smoke")
+def test_full_checker_prints_a_deterministic_covered_schedule_table(capsys):
+    status = modal_checker.main(["--mode", "full"])
+    output = capsys.readouterr().out
 
-    assert result.returncode == 0, result.stderr
-    assert "mode=smoke" in result.stdout
-    assert "full_schedule=SKIPPED/NOT RUN" in result.stdout
-    assert "check=passed: smoke validation only" in result.stdout
-    assert "check=passed: full schedule" not in result.stdout
-
-
-def test_full_checker_prints_a_deterministic_covered_schedule_table():
-    result = _run_modal_boundary_layer_checker("full")
-
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines()[0] == "mode=full epsilon=1e-06"
-    assert result.stdout.splitlines()[1] == (
+    assert status == 0
+    assert output.splitlines()[0] == "mode=full epsilon=1e-06"
+    assert output.splitlines()[1] == (
         "lp required prescribed safety achieved_tail achieved_log_tail status"
     )
-    assert "10 14 20 1.42857142857" in result.stdout
-    assert "300 60 62 1.03333333333" in result.stdout
-    assert result.stdout.rstrip().endswith("check=passed: full schedule covered")
+    assert "10 14 20 1.42857142857" in output
+    assert "300 60 62 1.03333333333" in output
+    assert output.rstrip().endswith("check=passed: full schedule covered")
+
+
+def test_full_checker_returns_nonzero_after_an_uncovered_table_row(capsys):
+    status = modal_checker.main(
+        ["--mode", "full"],
+        schedule=((10.0, 12),),
+    )
+    lines = capsys.readouterr().out.splitlines()
+
+    failure_index = lines.index("check=failed: uncovered=10")
+    row_index = next(index for index, line in enumerate(lines) if " uncovered" in line)
+    assert status == 1
+    assert lines[1] == (
+        "lp required prescribed safety achieved_tail achieved_log_tail status"
+    )
+    assert lines[row_index].startswith("10 14 12 ")
+    assert row_index < failure_index
+    assert not any("check=passed" in line for line in lines)
+
+
+def test_full_checker_returns_nonzero_after_a_nonconverged_table_row(capsys):
+    status = modal_checker.main(
+        ["--mode", "full"],
+        schedule=((10.0, 1000),),
+        maximum_terms=100,
+    )
+    lines = capsys.readouterr().out.splitlines()
+
+    failure_index = lines.index("check=failed: uncovered=10 nonconverged=10")
+    row_index = next(index for index, line in enumerate(lines) if " uncovered" in line)
+    assert status == 1
+    assert lines[1] == (
+        "lp required prescribed safety achieved_tail achieved_log_tail status"
+    )
+    assert lines[row_index].startswith("10 14 1000 ")
+    assert row_index < failure_index
+    assert not any("check=passed" in line for line in lines)
