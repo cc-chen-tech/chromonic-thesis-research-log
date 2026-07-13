@@ -107,6 +107,13 @@ def _require_finite_derived(name: str, values: object) -> None:
         raise ValueError(f"derived {name} must be finite")
 
 
+def _require_positive_finite_derived(name: str, value: float) -> float:
+    result = float(value)
+    if not np.isfinite(result) or result <= 0.0:
+        raise ValueError(f"derived {name} must be finite and positive")
+    return result
+
+
 def _positive_finite_scalar(value: object, name: str) -> float:
     if isinstance(value, (bool, np.bool_)) or not isinstance(
         value,
@@ -116,6 +123,18 @@ def _positive_finite_scalar(value: object, name: str) -> float:
     result = float(value)
     if not np.isfinite(result) or result <= 0.0:
         raise ValueError(f"{name} must be finite and positive")
+    return result
+
+
+def _stable_log_ratio(right: float, left: float, name: str) -> float:
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        relative_change = (right - left) / left
+    if np.isfinite(relative_change) and relative_change > -1.0:
+        result = float(np.log1p(relative_change))
+    else:
+        result = float(np.log(right) - np.log(left))
+    if not np.isfinite(result):
+        raise ValueError(f"{name} must be finite")
     return result
 
 
@@ -192,18 +211,31 @@ def derive_chapter5_wlc_population_kernel_conditional_law(
         asymptote.localization_amplitude,
         "asymptote.localization_amplitude",
     )
-    omega_amplitude = float(np.sqrt(curvature_amplitude))
-    consistency_tolerance = float(
-        64.0
-        * np.finfo(float).eps
-        * max(1.0, omega_amplitude, localization_amplitude)
+    omega_amplitude = _require_positive_finite_derived(
+        "omega_amplitude",
+        np.sqrt(curvature_amplitude),
     )
-    if abs(omega_amplitude - localization_amplitude) > consistency_tolerance:
+    relative_consistency_error = (
+        abs(omega_amplitude - localization_amplitude)
+        / max(omega_amplitude, localization_amplitude)
+    )
+    if relative_consistency_error > 64.0 * np.finfo(float).eps:
         raise ValueError(
             "rigid curvature and localization amplitudes are inconsistent"
         )
-    top_two_even_spacing_amplitude = 2.0 * omega_amplitude
-    r01_amplitude = tail_amplitude / top_two_even_spacing_amplitude
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        top_two_even_spacing_amplitude = _require_positive_finite_derived(
+            "top_two_even_spacing_amplitude",
+            np.multiply(2.0, omega_amplitude),
+        )
+        r01_amplitude = _require_positive_finite_derived(
+            "r01_amplitude",
+            np.divide(tail_amplitude, top_two_even_spacing_amplitude),
+        )
+        r11_amplitude = _require_positive_finite_derived(
+            "r11_amplitude",
+            np.multiply(r01_amplitude, r01_amplitude),
+        )
     return Chapter5WLCPopulationKernelConditionalLaw(
         tail_gap_amplitude=tail_amplitude,
         curvature_amplitude=curvature_amplitude,
@@ -212,8 +244,8 @@ def derive_chapter5_wlc_population_kernel_conditional_law(
         top_two_even_spacing_amplitude=top_two_even_spacing_amplitude,
         r01_power=-3.0 / 10.0,
         r11_power=-3.0 / 5.0,
-        r01_amplitude=float(r01_amplitude),
-        r11_amplitude=float(r01_amplitude**2),
+        r01_amplitude=r01_amplitude,
+        r11_amplitude=r11_amplitude,
         claim_label="conditional_scalar_kernel_law",
     )
 
@@ -261,13 +293,22 @@ def evaluate_chapter5_wlc_population_kernel_effective_powers(
         right_tau,
         right_spacing,
     )
-    persistence_log_span = float(
-        np.log(right_persistence) - np.log(left_persistence)
+    persistence_log_span = _stable_log_ratio(
+        right_persistence,
+        left_persistence,
+        "persistence log span",
     )
+    if persistence_log_span <= 0.0:
+        raise ValueError("persistence log span must be finite and positive")
 
     def endpoint_power(left_value: float, right_value: float) -> float:
         return float(
-            (np.log(right_value) - np.log(left_value)) / persistence_log_span
+            _stable_log_ratio(
+                right_value,
+                left_value,
+                "endpoint observable log ratio",
+            )
+            / persistence_log_span
         )
 
     powers = (

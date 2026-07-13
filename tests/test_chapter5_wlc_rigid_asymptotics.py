@@ -191,3 +191,58 @@ def test_population_kernel_conditional_amplitudes_follow_input_laws_algebraicall
     assert law.top_two_even_spacing_amplitude == 6.0
     assert law.r01_amplitude == pytest.approx(5.0 / 6.0)
     assert law.r11_amplitude == pytest.approx((5.0 / 6.0) ** 2)
+
+
+def test_population_kernel_conditional_law_rejects_tiny_relative_mismatch():
+    baseline = solve_chapter5_wlc_rigid_binodal_asymptote(1.0, 0.0, 1.0)
+    inconsistent = replace(
+        baseline,
+        curvature_amplitude=1.0e-32,
+        localization_amplitude=1.0e-14,
+    )
+
+    with pytest.raises(ValueError, match="curvature and localization"):
+        derive_chapter5_wlc_population_kernel_conditional_law(inconsistent)
+
+
+def test_population_kernel_conditional_law_accepts_consistent_tiny_amplitudes():
+    baseline = solve_chapter5_wlc_rigid_binodal_asymptote(1.0, 0.0, 1.0)
+    consistent = replace(
+        baseline,
+        tail_gap_amplitude=1.0e-16,
+        curvature_amplitude=1.0e-32,
+        localization_amplitude=1.0e-16,
+    )
+
+    law = derive_chapter5_wlc_population_kernel_conditional_law(consistent)
+
+    assert law.omega_amplitude == pytest.approx(1.0e-16, rel=2e-15)
+    assert law.top_two_even_spacing_amplitude == pytest.approx(2.0e-16)
+    assert law.r01_amplitude == pytest.approx(0.5)
+    assert law.r11_amplitude == pytest.approx(0.25)
+
+
+@pytest.mark.parametrize(
+    ("tail_gap_amplitude", "curvature_amplitude", "derived_name"),
+    [
+        (np.finfo(float).max, np.nextafter(0.0, 1.0), "r01_amplitude"),
+        (np.finfo(float).max, 1.0, "r11_amplitude"),
+        (np.nextafter(0.0, 1.0), 1.0, "r01_amplitude"),
+        (1.0e-200, 1.0, "r11_amplitude"),
+    ],
+)
+def test_population_kernel_conditional_law_rejects_unrepresentable_derived_amplitudes(
+    tail_gap_amplitude,
+    curvature_amplitude,
+    derived_name,
+):
+    baseline = solve_chapter5_wlc_rigid_binodal_asymptote(1.0, 0.0, 1.0)
+    asymptote = replace(
+        baseline,
+        tail_gap_amplitude=tail_gap_amplitude,
+        curvature_amplitude=curvature_amplitude,
+        localization_amplitude=float(np.sqrt(curvature_amplitude)),
+    )
+
+    with pytest.raises(ValueError, match=derived_name):
+        derive_chapter5_wlc_population_kernel_conditional_law(asymptote)

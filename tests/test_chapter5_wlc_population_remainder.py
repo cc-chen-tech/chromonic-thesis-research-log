@@ -48,8 +48,10 @@ def _decimal_population_kernels(tail_gap, top_two_even_spacing):
     [
         (1.0e-16, 3.0e-17),
         (2.0e-24, 7.0e-25),
+        (2.0e-30, 3.0e-30),
         (1.0e-8, 2.0e-12),
         (0.7, 0.2),
+        (700.0, 700.0),
     ],
 )
 def test_m1_population_kernels_match_independent_high_precision_oracle(
@@ -203,6 +205,67 @@ def test_effective_kernel_powers_require_increasing_persistence_endpoints():
             left_top_two_even_spacing=0.5,
             right_top_two_even_spacing=0.18,
         )
+
+
+def test_effective_kernel_powers_resolve_adjacent_huge_persistence_endpoints():
+    left_persistence = 1.0e308
+    right_persistence = np.nextafter(left_persistence, np.inf)
+
+    with np.errstate(all="raise"):
+        result = evaluate_chapter5_wlc_population_kernel_effective_powers(
+            left_persistence_length=left_persistence,
+            right_persistence_length=right_persistence,
+            left_tail_gap=0.2,
+            right_tail_gap=0.2,
+            left_top_two_even_spacing=0.5,
+            right_top_two_even_spacing=0.5,
+        )
+
+    assert result.tail_gap_power == 0.0
+    assert result.top_two_even_spacing_power == 0.0
+    assert result.r01_power == 0.0
+    assert result.r11_power == 0.0
+
+
+def test_effective_kernel_powers_use_stable_near_endpoint_log_slopes():
+    left_persistence = 1.0e308
+    right_persistence = np.nextafter(left_persistence, np.inf)
+    left_tail_gap = 1.0
+    right_tail_gap = np.nextafter(left_tail_gap, np.inf)
+    expected_tail_power = np.log1p(
+        (right_tail_gap - left_tail_gap) / left_tail_gap
+    ) / np.log1p(
+        (right_persistence - left_persistence) / left_persistence
+    )
+
+    result = evaluate_chapter5_wlc_population_kernel_effective_powers(
+        left_persistence_length=left_persistence,
+        right_persistence_length=right_persistence,
+        left_tail_gap=left_tail_gap,
+        right_tail_gap=right_tail_gap,
+        left_top_two_even_spacing=0.5,
+        right_top_two_even_spacing=0.5,
+    )
+
+    assert result.tail_gap_power == pytest.approx(expected_tail_power, rel=2e-15)
+    assert np.isfinite(result.r01_power)
+    assert np.isfinite(result.r11_power)
+
+
+def test_effective_kernel_powers_handle_huge_finite_persistence_ratio():
+    result = evaluate_chapter5_wlc_population_kernel_effective_powers(
+        left_persistence_length=np.nextafter(0.0, 1.0),
+        right_persistence_length=np.finfo(float).max,
+        left_tail_gap=0.2,
+        right_tail_gap=0.2,
+        left_top_two_even_spacing=0.5,
+        right_top_two_even_spacing=0.5,
+    )
+
+    assert result.tail_gap_power == 0.0
+    assert result.top_two_even_spacing_power == 0.0
+    assert result.r01_power == 0.0
+    assert result.r11_power == 0.0
 
 
 @pytest.fixture(scope="module")
