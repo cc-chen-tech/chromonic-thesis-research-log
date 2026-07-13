@@ -6,6 +6,7 @@ does not establish full-S2 convergence or a nonlinear binodal error bound.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 import math
 from numbers import Integral
@@ -21,8 +22,11 @@ __all__ = [
     "Chapter5WLCModalBoundaryLayer",
     "Chapter5WLCModalDegreeCertificate",
     "Chapter5WLCModalDegreeScaling",
+    "Chapter5WLCModalScheduleComparison",
+    "Chapter5WLCModalSchedulePoint",
     "Chapter5WLCModalTail",
     "certify_chapter5_wlc_modal_degree",
+    "compare_chapter5_wlc_modal_schedule",
     "continuous_chapter5_wlc_modal_degree",
     "evaluate_chapter5_wlc_modal_degree_scaling",
     "evaluate_chapter5_wlc_modal_tail",
@@ -179,6 +183,50 @@ class Chapter5WLCModalDegreeScaling:
         """Return the exact certified minimal even cutoff."""
 
         return self.certificate.required_degree
+
+
+@dataclass(frozen=True)
+class Chapter5WLCModalSchedulePoint:
+    """One independent continuation degree compared with the heat-kernel law.
+
+    The prescribed degree is an observable-convergence benchmark.  It is never
+    used to determine the rigid-binodal amplitude or the analytic cutoff.
+    """
+
+    persistence_length: float
+    required_degree: int
+    prescribed_degree: int
+    safety_ratio: float
+    achieved_tail: Chapter5WLCModalTail
+    achieved_certified_relative_omitted_norm: float
+    achieved_log_certified_relative_omitted_norm: float
+    covered: bool
+
+    @property
+    def status(self) -> str:
+        """Return the explicit benchmark-coverage status."""
+
+        return "covered" if self.covered else "uncovered"
+
+
+@dataclass(frozen=True)
+class Chapter5WLCModalScheduleComparison:
+    """Coverage verdict for independently prescribed axisymmetric cutoffs."""
+
+    relative_tolerance: float
+    points: tuple[Chapter5WLCModalSchedulePoint, ...]
+
+    @property
+    def converged(self) -> bool:
+        """Return whether every achieved prescribed-cutoff tail converged."""
+
+        return all(point.achieved_tail.converged for point in self.points)
+
+    @property
+    def covered(self) -> bool:
+        """Return whether every converged prescribed cutoff covers the law."""
+
+        return self.converged and all(point.covered for point in self.points)
 
 
 def _logaddexp(left: float, right: float) -> float:
@@ -420,6 +468,109 @@ def evaluate_chapter5_wlc_modal_degree_scaling(
             math.sqrt(-2.0 * math.log(tolerance))
             * asymptote.modal_scale_amplitude
         ),
+    )
+
+
+def compare_chapter5_wlc_modal_schedule(
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+    schedule: Sequence[tuple[float, int]],
+    relative_tolerance: float,
+    summation_tolerance: float = 1e-12,
+    maximum_terms: int = 1_000_000,
+    maximum_degree: int = 100_000,
+) -> Chapter5WLCModalScheduleComparison:
+    """Compare an input continuation schedule with the independent cutoff law.
+
+    ``schedule`` is a read-only benchmark of exact-infinite continuation
+    degrees.  The required degree is evaluated for each persistence length
+    before comparison, with no fit or calibration against prescribed values.
+    """
+
+    if isinstance(schedule, (str, bytes)):
+        raise ValueError("schedule must be a nonempty persistence-degree sequence")
+    try:
+        raw_schedule = tuple(schedule)
+    except TypeError as error:
+        raise ValueError(
+            "schedule must be a nonempty persistence-degree sequence"
+        ) from error
+    if not raw_schedule:
+        raise ValueError("schedule must be a nonempty persistence-degree sequence")
+
+    normalized_schedule: list[tuple[float, int]] = []
+    previous_persistence = 0.0
+    for entry in raw_schedule:
+        try:
+            persistence_length, prescribed_degree = entry
+        except (TypeError, ValueError) as error:
+            raise ValueError("each schedule entry must contain persistence and degree") from error
+        persistence = _finite_positive(persistence_length, "persistence_length")
+        degree = _nonnegative_even_degree(
+            prescribed_degree,
+            "prescribed_degree",
+        )
+        if persistence <= previous_persistence:
+            raise ValueError("schedule persistence lengths must be strictly increasing")
+        normalized_schedule.append((persistence, degree))
+        previous_persistence = persistence
+
+    tolerance = _relative_tolerance(relative_tolerance, "relative_tolerance")
+    log_tolerance = math.log(tolerance)
+    points = []
+    for persistence, prescribed_degree in normalized_schedule:
+        scaling = evaluate_chapter5_wlc_modal_degree_scaling(
+            beta=beta,
+            stacking_energy=stacking_energy,
+            excluded_volume_scale=excluded_volume_scale,
+            persistence_length=persistence,
+            relative_tolerance=tolerance,
+            summation_tolerance=summation_tolerance,
+            maximum_terms=maximum_terms,
+            maximum_degree=maximum_degree,
+        )
+        achieved_tail = evaluate_chapter5_wlc_modal_tail(
+            scaling.certificate.boundary_layer,
+            maximum_degree=prescribed_degree,
+            summation_tolerance=summation_tolerance,
+            maximum_terms=maximum_terms,
+        )
+        if achieved_tail.converged:
+            achieved_log_tail = _log_certified_relative_omitted_norm(
+                achieved_tail
+            )
+        else:
+            achieved_log_tail = math.inf
+        required_degree = scaling.required_degree
+        safety_ratio = (
+            math.inf
+            if required_degree == 0
+            else float(prescribed_degree) / float(required_degree)
+        )
+        covered = bool(
+            achieved_tail.converged
+            and prescribed_degree >= required_degree
+            and achieved_log_tail <= log_tolerance
+        )
+        points.append(
+            Chapter5WLCModalSchedulePoint(
+                persistence_length=persistence,
+                required_degree=required_degree,
+                prescribed_degree=prescribed_degree,
+                safety_ratio=safety_ratio,
+                achieved_tail=achieved_tail,
+                achieved_certified_relative_omitted_norm=_float_from_log(
+                    achieved_log_tail
+                ),
+                achieved_log_certified_relative_omitted_norm=achieved_log_tail,
+                covered=covered,
+            )
+        )
+
+    return Chapter5WLCModalScheduleComparison(
+        relative_tolerance=tolerance,
+        points=tuple(points),
     )
 
 
