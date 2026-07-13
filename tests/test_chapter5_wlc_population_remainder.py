@@ -103,6 +103,81 @@ def _independent_blocks(propagator, population, lambda_effective):
     )
 
 
+def _independent_triangle_bound(propagator, population, lambda_effective):
+    eigenvalues = propagator.eigenvalues
+    eigenvectors = propagator.eigenvectors
+    projections = eigenvectors[0, :]
+    exponents = eigenvalues - lambda_effective
+    _, masses, _ = spectral_geometric_moments(
+        exponents,
+        population.minimum_length,
+    )
+    divided = spectral_geometric_divided_difference(
+        exponents,
+        population.minimum_length,
+    )
+    transformed = np.array(
+        [
+            eigenvectors.T @ tensor @ eigenvectors
+            for tensor in propagator.basis.gaunt_tensors
+        ]
+    )
+    dominant = len(eigenvalues) - 1
+    excited = np.arange(dominant)
+    denominator = float(np.dot(projections**2, masses))
+
+    dominant_excited = 2.0 * abs(projections[dominant]) * np.sum(
+        np.abs(projections[excited] * divided[dominant, excited])
+        * np.linalg.norm(transformed[:, dominant, excited], axis=0)
+    )
+    excited_diagonal = np.sum(
+        projections[excited] ** 2
+        * masses[excited]
+        * np.linalg.norm(
+            transformed[:, excited, excited]
+            - transformed[:, dominant, dominant, None],
+            axis=0,
+        )
+    )
+    excited_excited = 0.0
+    for left in excited:
+        for right in range(left + 1, dominant):
+            excited_excited += (
+                2.0
+                * abs(
+                    projections[left]
+                    * projections[right]
+                    * divided[left, right]
+                )
+                * np.linalg.norm(transformed[:, left, right])
+            )
+    return float(
+        (dominant_excited + excited_diagonal + excited_excited) / denominator
+    )
+
+
+def _coefficient_budget(
+    propagator,
+    population_coefficients,
+    reconstructed,
+    dominant,
+):
+    eps = np.finfo(float).eps
+    state_count = len(propagator.eigenvalues)
+    mode_count = len(propagator.basis.degrees)
+    return float(
+        256.0
+        * eps
+        * max(1, mode_count * state_count**2)
+        * max(
+            1.0,
+            np.linalg.norm(population_coefficients),
+            np.linalg.norm(reconstructed),
+            np.linalg.norm(dominant),
+        )
+    )
+
+
 def test_exact_blocks_reconstruct_every_retained_population_mode(
     real_population_case,
 ):
@@ -139,7 +214,90 @@ def test_exact_blocks_reconstruct_every_retained_population_mode(
         population.total_segment_odf_coefficients,
     )
     assert result.max_abs_reconstruction_defect < 2e-13
-    assert result.status == "exact_population_remainder_decomposed"
+    assert result.status == "closed"
+
+
+def test_euclidean_remainder_and_absolute_weight_triangle_bound_close(
+    real_population_case,
+):
+    propagator, population = real_population_case
+    result = evaluate_chapter5_wlc_population_remainder(
+        propagator,
+        population,
+        lambda_effective=1.8,
+    )
+    expected_triangle_bound = _independent_triangle_bound(
+        propagator,
+        population,
+        1.8,
+    )
+    signed_block_norm_sum = sum(
+        np.linalg.norm(block)
+        for block in (
+            result.dominant_excited_cross,
+            result.excited_diagonal,
+            result.excited_excited_cross,
+        )
+    )
+
+    assert result.remainder_norm == np.linalg.norm(result.remainder_coefficients)
+    assert result.triangle_bound == pytest.approx(
+        expected_triangle_bound,
+        rel=2e-15,
+        abs=0.0,
+    )
+    assert result.triangle_bound > signed_block_norm_sum
+    assert result.remainder_norm <= (
+        result.triangle_bound + result.triangle_allowance
+    )
+
+
+def test_binary64_closure_budgets_use_the_three_exact_independent_scales(
+    real_population_case,
+):
+    propagator, population = real_population_case
+    result = evaluate_chapter5_wlc_population_remainder(
+        propagator,
+        population,
+        lambda_effective=1.8,
+    )
+    eps = np.finfo(float).eps
+    state_count = len(propagator.eigenvalues)
+    mode_count = len(propagator.basis.degrees)
+    t0_norm = np.linalg.norm(propagator.basis.gaunt_tensors[0], ord=2)
+    expected_t0_budget = (
+        256.0
+        * eps
+        * max(1, state_count**3)
+        * max(1.0, t0_norm)
+    )
+    expected_coefficient_budget = _coefficient_budget(
+        propagator,
+        result.population_coefficients,
+        result.reconstructed_coefficients,
+        result.dominant_coefficients,
+    )
+    expected_triangle_allowance = (
+        256.0
+        * eps
+        * max(1, mode_count * state_count**2)
+        * max(
+            1.0,
+            np.linalg.norm(result.population_coefficients),
+            np.linalg.norm(result.dominant_coefficients),
+            result.triangle_bound,
+        )
+    )
+
+    assert result.t0_budget == expected_t0_budget
+    assert result.coefficient_budget == expected_coefficient_budget
+    assert result.triangle_allowance == expected_triangle_allowance
+    assert result.reconstruction_defect_norm == np.linalg.norm(
+        result.reconstruction_defects
+    )
+    assert result.t0_identity_defect <= result.t0_budget
+    assert result.p0_coefficient_defect <= result.coefficient_budget
+    assert result.reconstruction_defect_norm <= result.coefficient_budget
 
 
 def test_p0_identity_and_analytic_block_cancellation_are_reported(
@@ -166,6 +324,96 @@ def test_p0_identity_and_analytic_block_cancellation_are_reported(
     )
 
 
+def test_t0_defect_uses_only_t0_budget_even_when_triangle_bound_is_large(
+    real_population_case,
+):
+    propagator, population = real_population_case
+    gaunt_tensors = propagator.basis.gaunt_tensors.copy()
+    gaunt_tensors[0, 0, 0] += 1.0e-8
+    gaunt_tensors[1] *= 1.0e12
+    perturbed = replace(
+        propagator,
+        basis=replace(propagator.basis, gaunt_tensors=gaunt_tensors),
+    )
+    triangle_bound = _independent_triangle_bound(perturbed, population, 1.8)
+    t0_defect = np.linalg.norm(
+        gaunt_tensors[0] - np.eye(len(gaunt_tensors[0])),
+        ord=2,
+    )
+
+    assert triangle_bound > 1.0e6 * t0_defect
+    with pytest.raises(ValueError, match="T0.*T0_budget"):
+        evaluate_chapter5_wlc_population_remainder(
+            perturbed,
+            population,
+            lambda_effective=1.8,
+        )
+
+
+def test_p0_defect_uses_only_coefficient_budget(real_population_case):
+    propagator, population = real_population_case
+    baseline = evaluate_chapter5_wlc_population_remainder(
+        propagator,
+        population,
+        lambda_effective=1.8,
+    )
+    coefficients = population.total_segment_odf_coefficients.copy()
+    coefficients[0] += 8.0 * baseline.coefficient_budget
+    perturbed_population = replace(
+        population,
+        total_segment_odf_coefficients=coefficients,
+    )
+    expected_budget = _coefficient_budget(
+        propagator,
+        coefficients,
+        baseline.reconstructed_coefficients,
+        baseline.dominant_coefficients,
+    )
+
+    assert abs(coefficients[0] - 1.0) > expected_budget
+    assert baseline.triangle_bound > abs(coefficients[0] - 1.0)
+    with pytest.raises(ValueError, match="P0.*coefficient_budget"):
+        evaluate_chapter5_wlc_population_remainder(
+            propagator,
+            perturbed_population,
+            lambda_effective=1.8,
+        )
+
+
+def test_reconstruction_defect_uses_only_coefficient_budget(real_population_case):
+    propagator, population = real_population_case
+    baseline = evaluate_chapter5_wlc_population_remainder(
+        propagator,
+        population,
+        lambda_effective=1.8,
+    )
+    coefficients = population.total_segment_odf_coefficients.copy()
+    coefficients[1] += 8.0 * baseline.coefficient_budget
+    perturbed_population = replace(
+        population,
+        total_segment_odf_coefficients=coefficients,
+    )
+    expected_budget = _coefficient_budget(
+        propagator,
+        coefficients,
+        baseline.reconstructed_coefficients,
+        baseline.dominant_coefficients,
+    )
+
+    assert np.linalg.norm(coefficients - baseline.reconstructed_coefficients) > (
+        expected_budget
+    )
+    assert baseline.triangle_bound > np.linalg.norm(
+        coefficients - baseline.reconstructed_coefficients
+    )
+    with pytest.raises(ValueError, match="reconstruction.*coefficient_budget"):
+        evaluate_chapter5_wlc_population_remainder(
+            propagator,
+            perturbed_population,
+            lambda_effective=1.8,
+        )
+
+
 def test_gap_and_source_dimensions_use_the_actual_eigh_ordering(
     real_population_case,
 ):
@@ -189,6 +437,25 @@ def test_gap_and_source_dimensions_use_the_actual_eigh_ordering(
     )
     assert result.dominant_projection == pytest.approx(
         propagator.eigenvectors[0, -1], rel=2e-15
+    )
+    assert result.dominant_gap_tolerance == (
+        64.0
+        * np.finfo(float).eps
+        * max(
+            1.0,
+            abs(propagator.eigenvalues[-1]),
+            abs(propagator.eigenvalues[-2]),
+        )
+    )
+    minimum_index = int(np.argmin(excited_spacings))
+    assert result.minimum_excited_spacing_tolerance == (
+        64.0
+        * np.finfo(float).eps
+        * max(
+            1.0,
+            abs(propagator.eigenvalues[minimum_index + 1]),
+            abs(propagator.eigenvalues[minimum_index]),
+        )
     )
     assert not result.near_degenerate_excited_subspace
 
@@ -254,6 +521,12 @@ def test_exact_decomposition_is_invariant_under_each_single_column_sign_flip(
         "minimum_excited_spacing",
         "minimum_excited_spacing_tolerance",
         "near_degenerate_excited_subspace",
+        "remainder_norm",
+        "triangle_bound",
+        "t0_budget",
+        "coefficient_budget",
+        "triangle_allowance",
+        "reconstruction_defect_norm",
         "t0_identity_defect",
         "status",
     )
@@ -355,6 +628,98 @@ def test_decomposition_rejects_an_unresolved_dominant_gap(real_population_case):
         )
 
 
+def test_dominant_gap_tolerance_is_scale_aware(real_population_case):
+    propagator, population = real_population_case
+    shift = -1.0e6
+    eigenvalues = propagator.eigenvalues + shift
+    top = float(eigenvalues[-1])
+    tolerance = 64.0 * np.finfo(float).eps * max(1.0, abs(top))
+    eigenvalues[-2] = top - 0.5 * tolerance
+    unresolved = replace(propagator, eigenvalues=eigenvalues)
+
+    assert eigenvalues[-1] - eigenvalues[-2] <= tolerance
+    with pytest.raises(ValueError, match="dominant.*unresolved"):
+        evaluate_chapter5_wlc_population_remainder(
+            unresolved,
+            population,
+            lambda_effective=1.8 + shift,
+        )
+
+
+def test_near_degenerate_excited_split_is_basis_sensitive_but_total_is_preserved(
+    real_population_case,
+):
+    propagator, _ = real_population_case
+    shift = -1.0e6
+    eigenvalues = propagator.eigenvalues + shift
+    eigenvalues[1] = eigenvalues[0]
+    degenerate = replace(propagator, eigenvalues=eigenvalues)
+    lambda_effective = 1.8 + shift
+    population = evaluate_chapter5_wlc_spectral_population(
+        degenerate,
+        lambda_effective=lambda_effective,
+        beta=1.0,
+        stacking_energy=0.4,
+    )
+    result = evaluate_chapter5_wlc_population_remainder(
+        degenerate,
+        population,
+        lambda_effective=lambda_effective,
+    )
+
+    angle = 0.37
+    rotation = np.eye(len(eigenvalues))
+    rotation[:2, :2] = np.array(
+        [
+            [np.cos(angle), -np.sin(angle)],
+            [np.sin(angle), np.cos(angle)],
+        ]
+    )
+    rotated = replace(
+        degenerate,
+        eigenvectors=degenerate.eigenvectors @ rotation,
+    )
+    rotated_population = evaluate_chapter5_wlc_spectral_population(
+        rotated,
+        lambda_effective=lambda_effective,
+        beta=1.0,
+        stacking_energy=0.4,
+    )
+    rotated_result = evaluate_chapter5_wlc_population_remainder(
+        rotated,
+        rotated_population,
+        lambda_effective=lambda_effective,
+    )
+
+    expected_tolerance = (
+        64.0
+        * np.finfo(float).eps
+        * max(1.0, abs(eigenvalues[0]), abs(eigenvalues[1]))
+    )
+    assert result.minimum_excited_spacing == 0.0
+    assert result.minimum_excited_spacing_tolerance == expected_tolerance
+    assert result.near_degenerate_excited_subspace
+    assert rotated_result.near_degenerate_excited_subspace
+    assert result.status == "near_degenerate"
+    assert rotated_result.status == "near_degenerate"
+    assert result.reconstruction_defect_norm <= result.coefficient_budget
+    assert rotated_result.reconstruction_defect_norm <= (
+        rotated_result.coefficient_budget
+    )
+    assert np.allclose(
+        result.reconstructed_coefficients,
+        rotated_result.reconstructed_coefficients,
+        rtol=0.0,
+        atol=max(result.coefficient_budget, rotated_result.coefficient_budget),
+    )
+    assert not np.allclose(
+        result.excited_diagonal,
+        rotated_result.excited_diagonal,
+        rtol=0.0,
+        atol=1.0e-15,
+    )
+
+
 def test_one_excited_state_has_no_excited_spacing_warning():
     basis = even_legendre_wlc_basis(2, 96)
     propagator = evaluate_chapter5_wlc_propagator(
@@ -383,4 +748,4 @@ def test_one_excited_state_has_no_excited_spacing_warning():
         result.excited_excited_cross,
         np.zeros(len(basis.degrees)),
     )
-    assert result.status == "exact_population_remainder_decomposed"
+    assert result.status == "closed"

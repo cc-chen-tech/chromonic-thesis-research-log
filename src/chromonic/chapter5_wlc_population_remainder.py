@@ -38,9 +38,15 @@ class Chapter5WLCPopulationRemainder:
     population_coefficients: np.ndarray
     reconstruction_defects: np.ndarray
     max_abs_reconstruction_defect: float
+    reconstruction_defect_norm: float
+    remainder_norm: float
+    triangle_bound: float
     t0_identity_defect: float
+    t0_budget: float
     p0_coefficient_defect: float
     reconstructed_p0_defect: float
+    coefficient_budget: float
+    triangle_allowance: float
     status: str
 
 
@@ -54,6 +60,45 @@ def _readonly(values: np.ndarray) -> np.ndarray:
     result = np.array(values, dtype=float, copy=True)
     result.setflags(write=False)
     return result
+
+
+def _retained_mode_triangle_bound(
+    transformed: np.ndarray,
+    projections: np.ndarray,
+    masses: np.ndarray,
+    divided: np.ndarray,
+    dominant: int,
+    unscaled_molecular_density: float,
+) -> float:
+    excited = np.arange(dominant)
+    dominant_excited = 2.0 * abs(projections[dominant]) * np.sum(
+        np.abs(projections[excited] * divided[dominant, excited])
+        * np.linalg.norm(transformed[:, dominant, excited], axis=0)
+    )
+    excited_diagonal = np.sum(
+        np.abs(projections[excited] ** 2 * masses[excited])
+        * np.linalg.norm(
+            transformed[:, excited, excited]
+            - transformed[:, dominant, dominant, None],
+            axis=0,
+        )
+    )
+    excited_excited = 0.0
+    for left in excited:
+        for right in range(left + 1, dominant):
+            excited_excited += (
+                2.0
+                * abs(
+                    projections[left]
+                    * projections[right]
+                    * divided[left, right]
+                )
+                * np.linalg.norm(transformed[:, left, right])
+            )
+    return float(
+        (dominant_excited + excited_diagonal + excited_excited)
+        / unscaled_molecular_density
+    )
 
 
 def _validate_sources(
@@ -231,18 +276,66 @@ def evaluate_chapter5_wlc_population_remainder(
     reconstructed = dominant_coefficients + remainder
     reconstruction_defects = reconstructed - population_coefficients
 
+    remainder_norm = float(np.linalg.norm(remainder))
+    triangle_bound = _retained_mode_triangle_bound(
+        transformed,
+        projections,
+        masses,
+        divided,
+        dominant,
+        unscaled_molecular_density,
+    )
+    reconstruction_defect_norm = float(np.linalg.norm(reconstruction_defects))
+    t0_tensor = np.asarray(propagator.basis.gaunt_tensors[0], dtype=float)
+    t0_norm = float(np.linalg.norm(t0_tensor, ord=2))
     t0_identity_defect = float(
-        np.linalg.norm(
-            np.asarray(propagator.basis.gaunt_tensors[0], dtype=float)
-            - np.eye(state_count),
-            ord=2,
+        np.linalg.norm(t0_tensor - np.eye(state_count), ord=2)
+    )
+    p0_coefficient_defect = float(abs(population_coefficients[0] - 1.0))
+    reconstructed_p0_defect = float(abs(reconstructed[0] - 1.0))
+
+    eps = np.finfo(float).eps
+    t0_budget = float(
+        256.0
+        * eps
+        * max(1, state_count**3)
+        * max(1.0, t0_norm)
+    )
+    coefficient_budget = float(
+        256.0
+        * eps
+        * max(1, mode_count * state_count**2)
+        * max(
+            1.0,
+            np.linalg.norm(population_coefficients),
+            np.linalg.norm(reconstructed),
+            np.linalg.norm(dominant_coefficients),
         )
     )
-    status = (
-        "near_degenerate_excited_subspace"
-        if near_degenerate_excited
-        else "exact_population_remainder_decomposed"
+    triangle_allowance = float(
+        256.0
+        * eps
+        * max(1, mode_count * state_count**2)
+        * max(
+            1.0,
+            np.linalg.norm(population_coefficients),
+            np.linalg.norm(dominant_coefficients),
+            triangle_bound,
+        )
     )
+
+    if t0_identity_defect > t0_budget:
+        raise ValueError("T0 identity defect exceeds T0_budget")
+    if p0_coefficient_defect > coefficient_budget:
+        raise ValueError("P0 coefficient defect exceeds coefficient_budget")
+    if reconstruction_defect_norm > coefficient_budget:
+        raise ValueError("reconstruction defect exceeds coefficient_budget")
+    if remainder_norm > triangle_bound + triangle_allowance:
+        raise ValueError("remainder norm exceeds triangle_bound + triangle_allowance")
+
+    # This evaluator raises on numerical non-closure, so only the final two
+    # summary-precedence states apply at this layer.
+    status = "near_degenerate" if near_degenerate_excited else "closed"
     return Chapter5WLCPopulationRemainder(
         source_state_count=state_count,
         source_mode_count=mode_count,
@@ -263,8 +356,14 @@ def evaluate_chapter5_wlc_population_remainder(
         population_coefficients=_readonly(population_coefficients),
         reconstruction_defects=_readonly(reconstruction_defects),
         max_abs_reconstruction_defect=float(np.max(np.abs(reconstruction_defects))),
+        reconstruction_defect_norm=reconstruction_defect_norm,
+        remainder_norm=remainder_norm,
+        triangle_bound=triangle_bound,
         t0_identity_defect=t0_identity_defect,
-        p0_coefficient_defect=float(abs(population_coefficients[0] - 1.0)),
-        reconstructed_p0_defect=float(abs(reconstructed[0] - 1.0)),
+        t0_budget=t0_budget,
+        p0_coefficient_defect=p0_coefficient_defect,
+        reconstructed_p0_defect=reconstructed_p0_defect,
+        coefficient_budget=coefficient_budget,
+        triangle_allowance=triangle_allowance,
         status=status,
     )
