@@ -109,6 +109,18 @@ class Chapter6SphericalWLCSolventReducedState:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter6SphericalWLCSolventPhaseRoot:
+    """Damped-Newton stationary root after nested scalar elimination."""
+
+    result: Chapter6SphericalWLCSolventPhaseResidual
+    residual_norm_history: tuple[float, ...]
+    step_norm_history: tuple[float, ...]
+    iterations: int
+    stationary: bool
+    status: str
+
+
 def _positive(value: float, name: str) -> float:
     converted = float(value)
     if not np.isfinite(converted) or converted <= 0.0:
@@ -431,4 +443,157 @@ def evaluate_chapter6_spherical_wlc_solvent_reduced_state(
             if closed
             else "spherical_wlc_solvent_scalars_not_closed"
         ),
+    )
+
+
+def evaluate_chapter6_spherical_wlc_solvent_isotropic_state(
+    basis: Chapter6SphericalWLCBasis,
+    molecular_density: float,
+    beta: float,
+    stacking_energy: float,
+    geometry: Chapter6SphericalWLCSolventGeometry,
+    persistence_length: float,
+    solvent_reservoir_chemical_potential: float,
+    maier_saupe_strength: float = 0.0,
+    scalar_tolerance: float = 1e-11,
+) -> Chapter6SphericalWLCSolventPhaseResidual:
+    """Return the scalar-closed analytic-symmetry isotropic state."""
+
+    reduced = evaluate_chapter6_spherical_wlc_solvent_reduced_state(
+        basis=basis,
+        molecular_density=molecular_density,
+        field_coefficients=np.zeros(len(basis.mode_degrees) - 1),
+        beta=beta,
+        stacking_energy=stacking_energy,
+        geometry=geometry,
+        persistence_length=persistence_length,
+        solvent_reservoir_chemical_potential=(
+            solvent_reservoir_chemical_potential
+        ),
+        maier_saupe_strength=maier_saupe_strength,
+        scalar_tolerance=scalar_tolerance,
+    )
+    return reduced.result
+
+
+def solve_chapter6_spherical_wlc_solvent_phase(
+    basis: Chapter6SphericalWLCBasis,
+    molecular_density: float,
+    initial_field_coefficients: np.ndarray,
+    beta: float,
+    stacking_energy: float,
+    geometry: Chapter6SphericalWLCSolventGeometry,
+    persistence_length: float,
+    solvent_reservoir_chemical_potential: float,
+    maier_saupe_strength: float = 0.0,
+    tolerance: float = 1e-9,
+    max_iterations: int = 60,
+    finite_difference_step: float = 1e-5,
+    require_ordered: bool = True,
+) -> Chapter6SphericalWLCSolventPhaseRoot:
+    """Solve only nonconstant harmonic fields at fixed reservoir and mass."""
+
+    tolerance_value = _positive(tolerance, "tolerance")
+    difference_step = _positive(
+        finite_difference_step, "finite_difference_step"
+    )
+    if isinstance(max_iterations, (bool, np.bool_)) or not isinstance(
+        max_iterations, (int, np.integer)
+    ):
+        raise TypeError("max_iterations must be an integer")
+    if max_iterations < 1:
+        raise ValueError("max_iterations must be positive")
+    field = np.asarray(initial_field_coefficients, dtype=float)
+    expected = len(basis.mode_degrees) - 1
+    if field.shape != (expected,) or np.any(~np.isfinite(field)):
+        raise ValueError(
+            "initial_field_coefficients must contain every finite mode"
+        )
+    field = field.copy()
+
+    def evaluate(candidate: np.ndarray):
+        return evaluate_chapter6_spherical_wlc_solvent_reduced_state(
+            basis=basis,
+            molecular_density=molecular_density,
+            field_coefficients=candidate,
+            beta=beta,
+            stacking_energy=stacking_energy,
+            geometry=geometry,
+            persistence_length=persistence_length,
+            solvent_reservoir_chemical_potential=(
+                solvent_reservoir_chemical_potential
+            ),
+            maier_saupe_strength=maier_saupe_strength,
+            scalar_tolerance=min(0.05 * tolerance_value, 1e-11),
+        ).result
+
+    current = evaluate(field)
+    residual_history = [current.max_abs_residual]
+    step_history: list[float] = []
+    for _ in range(int(max_iterations)):
+        if current.max_abs_residual < tolerance_value:
+            break
+        base = current.field_residuals
+        jacobian = np.empty((expected, expected), dtype=float)
+        for index in range(expected):
+            step = difference_step * max(1.0, abs(field[index]))
+            plus_field = field.copy()
+            minus_field = field.copy()
+            plus_field[index] += step
+            minus_field[index] -= step
+            try:
+                plus = evaluate(plus_field).field_residuals
+                minus = evaluate(minus_field).field_residuals
+                jacobian[:, index] = (plus - minus) / (2.0 * step)
+            except ValueError:
+                plus = evaluate(plus_field).field_residuals
+                jacobian[:, index] = (plus - base) / step
+        delta = np.linalg.lstsq(jacobian, -base, rcond=None)[0]
+        if np.any(~np.isfinite(delta)):
+            break
+        accepted = False
+        damping = 1.0
+        for _ in range(28):
+            candidate_field = field + damping * delta
+            try:
+                candidate = evaluate(candidate_field)
+            except ValueError:
+                damping *= 0.5
+                continue
+            if candidate.max_abs_residual < current.max_abs_residual:
+                field = candidate_field
+                current = candidate
+                accepted = True
+                break
+            damping *= 0.5
+        step_history.append(float(damping * np.linalg.norm(delta)))
+        residual_history.append(current.max_abs_residual)
+        if not accepted:
+            break
+    residual_closed = current.max_abs_residual < tolerance_value
+    pressure_closed = abs(current.state.pressure_identity_error) <= max(
+        1e-8, 10.0 * tolerance_value
+    )
+    ordered = current.state.second_rank_order_norm > 1e-4
+    stationary = bool(
+        residual_closed
+        and pressure_closed
+        and current.state.population.tail_exponent < 0.0
+        and (ordered or not require_ordered)
+    )
+    if stationary:
+        status = "spherical_wlc_solvent_phase_stationary"
+    elif residual_closed and require_ordered and not ordered:
+        status = "spherical_wlc_solvent_ordered_branch_lost"
+    elif residual_closed and not pressure_closed:
+        status = "spherical_wlc_solvent_pressure_identity_not_closed"
+    else:
+        status = "spherical_wlc_solvent_phase_not_converged"
+    return Chapter6SphericalWLCSolventPhaseRoot(
+        result=current,
+        residual_norm_history=tuple(residual_history),
+        step_norm_history=tuple(step_history),
+        iterations=len(step_history),
+        stationary=stationary,
+        status=status,
     )

@@ -63,7 +63,7 @@ Cs = 2.0 * np.pi * Ds**3 / 3.0
 - Produces `Chapter6SphericalWLCSolventPhaseRoot`, `evaluate_chapter6_spherical_wlc_solvent_phase_residual(...)`, `evaluate_chapter6_spherical_wlc_solvent_isotropic_state(...)`, and `solve_chapter6_spherical_wlc_solvent_phase(...)`.
 - Extends `Chapter6SphericalWLCSolventState` with Helmholtz, semi-grand, physical multiplier, solvent chemical potential, virial pressure, Legendre pressure, and pressure-identity fields.
 
-- [ ] Write a failing thermodynamic-ledger test evaluating
+- [x] Write a failing thermodynamic-ledger test evaluating
 
 ```python
 solvent_ideal = rho_s * (np.log(rho_s) - 1.0)
@@ -75,11 +75,11 @@ Pi = -omega - lambda_physical * M
 ```
 
 and independently compare the virial pressure.
-- [ ] Verify RED, then implement the derivative-consistent ledger and require pressure-identity error below `1e-9` for scalar-closed trial states.
-- [ ] Write failing isotropic and three rotated ordered root tests. Require field residual below `1e-8`, scalar residuals below `1e-10`, negative tails, and equal rotated scalar thermodynamics.
-- [ ] Implement damped Newton only in nonconstant harmonic fields; every finite-difference and line-search trial must re-eliminate equations (2)-(4) from the design.
-- [ ] Add the dilute-reservoir limit test: as `mu_s^R` decreases, solvent density and all deviations from the solvent-free full-sphere state decrease monotonically.
-- [ ] Run the complete focused test file and commit with `git commit -m "feat: solve full-sphere WLC solvent phases"`.
+- [x] Verify RED, then implement the derivative-consistent ledger and require pressure-identity error below `1e-9` for scalar-closed trial states.
+- [x] Write failing isotropic and three rotated ordered root tests. Require field residual below `1e-8`, scalar residuals below `1e-10`, negative tails, and equal rotated scalar thermodynamics.
+- [x] Implement damped Newton only in nonconstant harmonic fields; every finite-difference and line-search trial must re-eliminate equations (2)-(4) from the design.
+- [x] Add the dilute-reservoir limit test: as `mu_s^R` decreases, solvent density and all deviations from the solvent-free full-sphere state decrease monotonically.
+- [x] Run the complete focused test file and commit with `git commit -m "feat: solve full-sphere WLC solvent phases"`.
 
 ---
 

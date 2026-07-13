@@ -8,7 +8,9 @@ from chromonic.chapter6_spherical_wlc import (
 )
 from chromonic.chapter6_spherical_wlc_solvent import (
     chapter6_spherical_wlc_solvent_geometry,
+    evaluate_chapter6_spherical_wlc_solvent_isotropic_state,
     evaluate_chapter6_spherical_wlc_solvent_reduced_state,
+    solve_chapter6_spherical_wlc_solvent_phase,
 )
 from chromonic.chapter6_spherocylinder import chapter6_spherocylinder_geometry
 
@@ -151,3 +153,125 @@ def test_full_sphere_solvent_reduced_state_rejects_invalid_solver_controls():
             max_iterations=0,
             **controls,
         )
+
+
+def test_full_sphere_solvent_semigrand_ledger_and_pressure_identity():
+    basis = _basis()
+    reduced = evaluate_chapter6_spherical_wlc_solvent_reduced_state(
+        basis=basis,
+        field_coefficients=np.zeros(len(basis.mode_degrees) - 1),
+        **_controls(),
+    )
+    state = reduced.result.state
+    base = state.base_state
+    geometry = state.geometry
+    solvent = state.solvent_density
+    molecular = state.target_molecular_density
+    aggregate = state.population.aggregate_density
+    solvent_ideal = solvent * (np.log(solvent) - 1.0)
+    rod_solvent = solvent * (
+        geometry.solvent_molecular_coefficient * molecular
+        + geometry.solvent_aggregate_coefficient * aggregate
+    )
+    solvent_pair = geometry.solvent_pair_coefficient * solvent**2
+    free_energy = (
+        base.free_energy_density + solvent_ideal + rod_solvent + solvent_pair
+    )
+    omega = (
+        free_energy
+        - state.solvent_reservoir_chemical_potential * solvent
+    )
+    physical_lambda = (
+        base.physical_lambda
+        - geometry.solvent_molecular_coefficient * solvent
+    )
+
+    assert state.solvent_ideal_free_energy_density == pytest.approx(solvent_ideal)
+    assert state.rod_solvent_free_energy_density == pytest.approx(rod_solvent)
+    assert state.solvent_pair_free_energy_density == pytest.approx(solvent_pair)
+    assert state.free_energy_density == pytest.approx(free_energy)
+    assert state.semi_grand_free_energy_density == pytest.approx(omega)
+    assert state.physical_lambda == pytest.approx(physical_lambda)
+    assert state.legendre_osmotic_pressure == pytest.approx(
+        -omega - physical_lambda * molecular
+    )
+    assert state.pressure_identity_error == pytest.approx(0.0, abs=1e-9)
+
+
+def test_full_sphere_solvent_isotropic_state_is_stationary():
+    basis = _basis()
+    state = evaluate_chapter6_spherical_wlc_solvent_isotropic_state(
+        basis=basis, **_controls()
+    )
+
+    assert state.max_abs_residual < 1e-9
+    assert state.state.second_rank_order_norm < 1e-12
+    assert state.state.pressure_identity_error == pytest.approx(0.0, abs=1e-9)
+
+
+def test_full_sphere_solvent_rotated_ordered_roots_have_equal_scalars():
+    basis = _basis()
+    controls = dict(
+        molecular_density=24.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        geometry=chapter6_spherical_wlc_solvent_geometry(1.0, 0.05, 0.1),
+        persistence_length=10.0,
+        solvent_reservoir_chemical_potential=-4.0,
+        maier_saupe_strength=0.0,
+    )
+    roots = []
+    for axis in (
+        np.array([0.0, 0.0, 1.0]),
+        np.array([1.0, 2.0, -1.0]),
+        np.array([1.0, -1.0, 2.0]),
+    ):
+        axis /= np.linalg.norm(axis)
+        seed = _project_spherical_wlc_seed(
+            basis,
+            (basis.quadrature.directions @ axis) ** 2,
+            concentration=6.0,
+        )
+        root = solve_chapter6_spherical_wlc_solvent_phase(
+            basis=basis,
+            initial_field_coefficients=seed,
+            tolerance=1e-9,
+            max_iterations=80,
+            **controls,
+        )
+        assert root.stationary, root.status
+        assert root.result.max_abs_residual < 1e-9
+        assert root.result.state.second_rank_order_norm > 0.1
+        assert root.result.state.population.tail_exponent < 0.0
+        assert root.result.state.pressure_identity_error == pytest.approx(
+            0.0, abs=1e-9
+        )
+        roots.append(root)
+    for attribute in (
+        "semi_grand_free_energy_density",
+        "virial_osmotic_pressure",
+        "physical_lambda",
+        "solvent_density",
+    ):
+        values = [getattr(root.result.state, attribute) for root in roots]
+        assert np.ptp(values) < 2e-9
+
+
+def test_full_sphere_solvent_dilute_reservoir_recovers_solvent_free_state():
+    basis = _basis()
+    controls = _controls()
+    states = [
+        evaluate_chapter6_spherical_wlc_solvent_isotropic_state(
+            basis=basis,
+            **{
+                **controls,
+                "solvent_reservoir_chemical_potential": chemical_potential,
+            },
+        ).state
+        for chemical_potential in (-5.0, -10.0, -20.0)
+    ]
+
+    assert states[0].solvent_density > states[1].solvent_density > states[2].solvent_density
+    assert abs(states[0].physical_lambda - states[0].base_state.physical_lambda) > abs(
+        states[1].physical_lambda - states[1].base_state.physical_lambda
+    ) > abs(states[2].physical_lambda - states[2].base_state.physical_lambda)
