@@ -4,10 +4,13 @@ import numpy as np
 import pytest
 
 from chromonic.chapter6_spherical_annealed import (
+    evaluate_chapter6_spherical_annealed_isotropic_state,
     evaluate_chapter6_spherical_annealed_population,
+    evaluate_chapter6_spherical_annealed_state,
 )
 from chromonic.chapter6_spherical_entropy import (
     chapter6_full_sphere_quadrature,
+    evaluate_chapter6_spherical_free_energy,
 )
 
 
@@ -113,3 +116,90 @@ def test_annealed_population_rejects_malformed_sphere_quadrature():
             molecular_density=0.4,
             log_ratios=-np.ones(len(sphere.weights)),
         )
+
+
+def test_annealed_ledger_matches_explicit_fixed_length_reconstruction():
+    sphere = chapter6_full_sphere_quadrature(16, 32)
+    log_ratios = _generic_apolar_log_ratios(sphere)
+    state = evaluate_chapter6_spherical_annealed_state(
+        quadrature=sphere,
+        molecular_density=0.7,
+        log_ratios=log_ratios,
+        beta=1.0,
+        stacking_energy=0.4,
+        rod_diameter=0.08,
+        maier_saupe_strength=0.3,
+        kernel_block_size=64,
+    )
+
+    lengths = np.arange(1, 121, dtype=float)
+    orientation_resolved = state.population.amplitude * np.exp(
+        np.outer(lengths, log_ratios)
+    )
+    densities = orientation_resolved @ sphere.weights
+    distributions = orientation_resolved / densities[:, None]
+    finite = evaluate_chapter6_spherical_free_energy(
+        quadrature=sphere,
+        lengths=lengths,
+        aggregate_densities=densities,
+        distributions=distributions,
+        beta=1.0,
+        stacking_energy=0.4,
+        rod_diameter=0.08,
+        maier_saupe_strength=0.3,
+        kernel_block_size=64,
+    )
+
+    assert state.stacking_free_energy_density == pytest.approx(
+        finite.stacking_free_energy_density,
+        abs=3e-13,
+    )
+    assert state.ideal_free_energy_density == pytest.approx(
+        finite.aggregate_mixing_free_energy_density
+        + finite.orientational_free_energy_density,
+        abs=3e-13,
+    )
+    assert state.hard_free_energy_density == pytest.approx(
+        finite.rod_rod_free_energy_density,
+        abs=3e-13,
+    )
+    assert state.maier_saupe_free_energy_density == pytest.approx(
+        finite.maier_saupe_free_energy_density,
+        abs=3e-13,
+    )
+    assert state.free_energy_density == pytest.approx(
+        finite.free_energy_density,
+        abs=8e-13,
+    )
+
+
+def test_annealed_isotropic_state_closes_exact_mass_action_ledger():
+    sphere = chapter6_full_sphere_quadrature(32, 96)
+    molecular_density = 0.6
+    state = evaluate_chapter6_spherical_annealed_isotropic_state(
+        quadrature=sphere,
+        molecular_density=molecular_density,
+        beta=1.0,
+        stacking_energy=0.4,
+        rod_diameter=0.2,
+        maier_saupe_strength=0.3,
+        kernel_block_size=96,
+    )
+    ratio = float(state.population.ratios[0])
+
+    assert np.ptp(state.population.log_ratios) == pytest.approx(0.0)
+    assert state.population.aggregate_density == pytest.approx(
+        molecular_density * (1.0 - ratio),
+        abs=2e-13,
+    )
+    assert state.amplitude_residual == pytest.approx(0.0, abs=2e-13)
+    assert np.linalg.norm(state.total_orientation_tensor) < 2e-14
+    assert state.angular_pair_average == pytest.approx(
+        np.pi / 4.0,
+        abs=2e-5,
+    )
+    assert state.virial_osmotic_pressure == pytest.approx(
+        state.legendre_osmotic_pressure,
+        abs=2e-13,
+    )
+    assert state.pressure_identity_error == pytest.approx(0.0, abs=2e-13)
