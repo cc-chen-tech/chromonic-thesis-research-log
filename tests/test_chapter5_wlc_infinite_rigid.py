@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -6,6 +8,9 @@ from chromonic.chapter5_wlc import (
     solve_chapter5_wlc_coexistence,
 )
 from chromonic.chapter5_wlc_infinite_rigid import (
+    Chapter5WLCInfiniteRigidScaledEndpoint,
+    _prefactors_converged,
+    _relative_change,
     continue_chapter5_wlc_infinite_rigid_refinement,
     evaluate_chapter5_wlc_infinite_rigid_effective_powers,
 )
@@ -34,6 +39,43 @@ def _finite_rigid_seed():
     )
     assert root.converged
     return root
+
+
+def test_infinite_rigid_modal_error_is_relative_below_one():
+    assert _relative_change(0.1, 0.2) == pytest.approx(0.5)
+
+
+def _scaled_endpoint_with_prefactor_errors(errors):
+    observed = 1.0 + np.asarray(errors, dtype=float)
+    return Chapter5WLCInfiniteRigidScaledEndpoint(
+        persistence_length=1.0,
+        maximum_degree=2,
+        density_scaled=observed[0],
+        mean_length_scaled=observed[1],
+        tail_gap_scaled=observed[2],
+        order_defect_scaled=observed[3],
+        gap_mean_product=1.0,
+        predicted_density_amplitude=1.0,
+        predicted_mean_length_amplitude=1.0,
+        predicted_tail_gap_amplitude=1.0,
+        predicted_order_defect_amplitude=1.0,
+    )
+
+
+def test_infinite_rigid_prefactors_require_all_four_to_improve_below_ten_percent():
+    left = _scaled_endpoint_with_prefactor_errors((0.2, 0.2, 0.2, 0.2))
+    assert _prefactors_converged(
+        left,
+        _scaled_endpoint_with_prefactor_errors((0.05, 0.05, 0.05, 0.05)),
+    )
+    assert not _prefactors_converged(
+        left,
+        _scaled_endpoint_with_prefactor_errors((0.05, 0.05, 0.05, 0.11)),
+    )
+    assert not _prefactors_converged(
+        _scaled_endpoint_with_prefactor_errors((0.04, 0.2, 0.2, 0.2)),
+        _scaled_endpoint_with_prefactor_errors((0.05, 0.05, 0.05, 0.05)),
+    )
 
 
 def test_infinite_rigid_refinement_closes_persistence_and_modal_pairs():
@@ -181,6 +223,10 @@ def test_infinite_rigid_effective_powers_approach_derived_exponents():
     )
 
     assert refinement.modal_cutoff_converged
+    assert refinement.physical_crossings
+    assert refinement.points[-1].root.transition_direction == (
+        "isotropic_to_nematic"
+    )
     assert high.density_power == pytest.approx(0.1658, abs=2e-3)
     assert high.mean_length_power == pytest.approx(0.4765, abs=2e-3)
     assert high.tail_gap_power == pytest.approx(-0.4977, abs=2e-3)
@@ -197,3 +243,21 @@ def test_infinite_rigid_effective_powers_approach_derived_exponents():
         high.status
         == "wlc_infinite_rigid_exponents_converged_prefactors_preasymptotic"
     )
+    with pytest.raises(ValueError, match="physical crossings"):
+        evaluate_chapter5_wlc_infinite_rigid_effective_powers(
+            replace(refinement, physical_crossings=False),
+            left_persistence_length=100.0,
+            right_persistence_length=300.0,
+        )
+    with pytest.raises(ValueError, match="normalizable"):
+        evaluate_chapter5_wlc_infinite_rigid_effective_powers(
+            replace(refinement, tails_normalizable=False),
+            left_persistence_length=100.0,
+            right_persistence_length=300.0,
+        )
+    with pytest.raises(ValueError, match="modal cutoff"):
+        evaluate_chapter5_wlc_infinite_rigid_effective_powers(
+            replace(refinement, modal_cutoff_converged=False),
+            left_persistence_length=100.0,
+            right_persistence_length=300.0,
+        )

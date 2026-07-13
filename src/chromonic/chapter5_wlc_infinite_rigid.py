@@ -87,7 +87,43 @@ class Chapter5WLCInfiniteRigidEffectivePowers:
 
 
 def _relative_change(left: float, right: float) -> float:
-    return abs(right - left) / max(1.0, abs(left), abs(right))
+    return abs(right - left) / max(1e-12, abs(left), abs(right))
+
+
+def _prefactor_errors(
+    endpoint: Chapter5WLCInfiniteRigidScaledEndpoint,
+) -> np.ndarray:
+    observed = np.array(
+        [
+            endpoint.density_scaled,
+            endpoint.mean_length_scaled,
+            endpoint.tail_gap_scaled,
+            endpoint.order_defect_scaled,
+        ],
+        dtype=float,
+    )
+    predicted = np.array(
+        [
+            endpoint.predicted_density_amplitude,
+            endpoint.predicted_mean_length_amplitude,
+            endpoint.predicted_tail_gap_amplitude,
+            endpoint.predicted_order_defect_amplitude,
+        ],
+        dtype=float,
+    )
+    return np.abs(observed / predicted - 1.0)
+
+
+def _prefactors_converged(
+    left: Chapter5WLCInfiniteRigidScaledEndpoint,
+    right: Chapter5WLCInfiniteRigidScaledEndpoint,
+) -> bool:
+    left_errors = _prefactor_errors(left)
+    right_errors = _prefactor_errors(right)
+    return bool(
+        np.all(right_errors < 0.1)
+        and np.all(right_errors < left_errors)
+    )
 
 
 def _validate_rigid_schedule(
@@ -323,6 +359,12 @@ def evaluate_chapter5_wlc_infinite_rigid_effective_powers(
 
     if not refinement.finite_roots_converged:
         raise ValueError("a converged infinite rigid refinement is required")
+    if not refinement.tails_normalizable:
+        raise ValueError("normalizable infinite rigid tails are required")
+    if not refinement.physical_crossings:
+        raise ValueError("physical crossings are required")
+    if not refinement.modal_cutoff_converged:
+        raise ValueError("a converged modal cutoff is required")
     left_persistence = float(left_persistence_length)
     right_persistence = float(right_persistence_length)
     if not 0.0 < left_persistence < right_persistence:
@@ -362,10 +404,7 @@ def evaluate_chapter5_wlc_infinite_rigid_effective_powers(
         and errors[2] < 0.03
         and errors[3] < 0.15
     )
-    prefactors_converged = bool(
-        abs(right_scaled.gap_mean_product - 1.0)
-        < abs(left_scaled.gap_mean_product - 1.0)
-    )
+    prefactors_converged = _prefactors_converged(left_scaled, right_scaled)
     if exponent_bounds and prefactors_converged:
         status = "wlc_infinite_rigid_exponents_and_prefactors_converged"
     elif exponent_bounds:

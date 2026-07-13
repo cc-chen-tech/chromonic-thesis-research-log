@@ -55,6 +55,8 @@ rho_I, rho_N, <n>_N, delta, 1-S_N.                 (3)
 ```
 
 The bounded gate is `modal_error<5e-4` at every persistence.
+For each observable, relative change means
+`|X_right-X_left|/max(|X_left|,|X_right|,1e-12)`.
 
 ## Effective powers
 
@@ -91,16 +93,18 @@ delta l_p^(1/2),
 ```
 
 Compare these with the analytic constants, but do not use prefactor agreement
-as a pass condition. In particular, the finite-persistence identity
+as a reproduction pass condition. The diagnostic `prefactors_converged` label
+requires all four relative amplitude errors to improve across the window and
+to end below ten percent. In particular, the finite-persistence identity
 
 ```text
 delta <n>_N -> 1                                  (7)
 ```
 
 is delayed by excited WLC eigenmodes. Report whether equation (7) approaches
-its limit, but do not require monotone approach over the finite window. If it
-moves away from one while the powers converge, classify the exponents as
-validated and the prefactors as preasymptotic.
+its limit, but do not use it alone to classify all prefactors. If it moves
+away from one while the powers converge, classify the exponents as validated
+and the prefactors as preasymptotic.
 
 ## Physical conclusion to test
 
@@ -110,16 +114,16 @@ Finite flexibility regularizes the length distribution pointwise:
 for every finite l_p: delta>0 and <n>_N<infinity.
 ```
 
-The regularization is not uniform in the rigid limit:
+The length regularization is not uniform in the rigid limit:
 
 ```text
-l_p -> infinity:
-delta -> 0, <n>_N -> infinity, required M -> infinity. (8)
+l_p -> infinity: delta -> 0, <n>_N -> infinity.       (8)
 ```
 
-Thus there is no regular finite annealed rigid-chain binodal at fixed angular
-cutoff. The coupled limit must scale both chain statistics and angular
-resolution according to equation (1).
+Equation (1) separately predicts that the required angular degree diverges.
+The reproduction prescribes and checks increasing modal pairs, but does not
+measure the minimum converged degree or test fixed-degree failure. Angular
+nonuniformity is therefore an analytic prediction, not a numerical gate.
 
 ## Interfaces
 
@@ -142,8 +146,8 @@ existing exact-infinite coexistence solver and rigid asymptotic formulas.
 4. High-window powers satisfy equation (5).
 5. Density, mean-length, and tail-gap powers move closer to prediction from
    the lower to higher window.
-6. `delta<n>_N` is reported at every final endpoint and determines a separate
-   prefactor-convergence status.
+6. All four amplitude errors determine the separate prefactor-convergence
+   status; `delta<n>_N` remains an additional diagnostic.
 7. No length cutoff appears in the continuation API or reproduction script.
 8. Existing exact-infinite and finite WLC tests remain unchanged.
 
@@ -151,8 +155,9 @@ existing exact-infinite coexistence solver and rigid asymptotic formulas.
 
 Passing these gates establishes a controlled finite-modal numerical
 confirmation of the rigid-limit exponents through `l_p=300`, with exact chain
-length closure. It establishes pointwise but nonuniform flexibility
-regularization in the tested axisymmetric second-virial theory.
+length closure. It establishes pointwise finite-flexibility regularization and
+nonuniformity of the length distribution in the tested axisymmetric
+second-virial theory. Angular nonuniformity remains analytically predicted.
 
 It does not prove a uniform nonlinear error bound, the complete asymptotic
 prefactor expansion, arbitrary three-dimensional orientation, finite packing,

@@ -762,6 +762,43 @@ def solve_chapter5_wlc_infinite_coexistence(
         if selected_bracket is not None:
             break
 
+    # A sharply ordered branch can terminate before the default continuation
+    # step even when the supplied seed is already close to coexistence. Probe
+    # progressively smaller symmetric neighborhoods before leaving such a root
+    # unclassified.
+    if selected_bracket is None:
+        for local_step in (
+            0.5 * density_step,
+            0.2 * density_step,
+            0.1 * density_step,
+        ):
+            try:
+                lower = evaluate(
+                    current.nematic_molecular_density * (1.0 - local_step),
+                    current.isotropic_molecular_density,
+                    current.nematic.result,
+                )
+                upper = evaluate(
+                    current.nematic_molecular_density * (1.0 + local_step),
+                    current.isotropic_molecular_density,
+                    current.nematic.result,
+                )
+            except RuntimeError:
+                branch_lost = True
+                continue
+            step_history.extend((local_step, local_step))
+            residual_history.extend(
+                (lower.max_abs_residual, upper.max_abs_residual)
+            )
+            if lower.pressure_residual * upper.pressure_residual <= 0.0:
+                candidate_brackets.append((lower, upper))
+                if (
+                    lower.pressure_residual >= 0.0
+                    and upper.pressure_residual <= 0.0
+                ):
+                    selected_bracket = (lower, upper)
+                    break
+
     best = current
     if selected_bracket is not None:
         lower, upper = sorted(

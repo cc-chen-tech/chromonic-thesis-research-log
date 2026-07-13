@@ -64,16 +64,16 @@
 - Consumes: continuation and effective-power APIs.
 - Produces: one reproducible endpoint/modal/power table and a bounded physical conclusion.
 
-- [ ] Generate the complete design schedule through `l_p=300` from a finite `l_p=10` seed, then use only exact-infinite roots in the analysis.
-- [ ] Print every modal pair, modal error, scaled combination, asymptotic prediction, and both power windows.
-- [ ] Write the derivation, evidence, prefactor discrepancy, pointwise/nonuniform regularization conclusion, and claim boundary.
-- [ ] Run the reproduction and focused/adjacent tests.
+- [x] Generate the complete design schedule through `l_p=300` from a finite `l_p=10` seed, then use only exact-infinite roots in the analysis.
+- [x] Print every modal pair, modal error, scaled combination, asymptotic prediction, and both power windows.
+- [x] Write the derivation, evidence, prefactor discrepancy, pointwise/nonuniform regularization conclusion, and claim boundary.
+- [x] Run the reproduction and focused/adjacent tests.
 
 ### Task 4: Review, full verification, and commit
 
 **Files:**
 - Modify only owned files from Tasks 1-3 if review finds issues.
 
-- [ ] Obtain independent review of continuation seed independence, modal-pair gate, effective powers, and claim boundaries.
-- [ ] Run `PYTHONPATH=src:. pytest -q` and distinguish unrelated dirty-worktree failures.
-- [ ] Run `git diff --check`, compile the new module/script, audit staged paths against the owned file list, and commit only owned files.
+- [x] Obtain independent review of continuation seed independence, modal-pair gate, effective powers, and claim boundaries.
+- [x] Run `PYTHONPATH=src:. pytest -q` and distinguish unrelated dirty-worktree failures.
+- [x] Run `git diff --check`, compile the new module/script, audit staged paths against the owned file list, and commit only owned files.
