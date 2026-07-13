@@ -66,6 +66,19 @@ class Chapter6SphericalAnnealedState:
     pressure_identity_error: float
 
 
+@dataclass(frozen=True)
+class Chapter6SphericalAnnealedRoot:
+    """Backtracked stationary root of the annealed full-sphere equations."""
+
+    state: Chapter6SphericalAnnealedState
+    free_energy_history: tuple[float, ...]
+    stationarity_history: tuple[float, ...]
+    accepted_mix_history: tuple[float, ...]
+    iterations: int
+    stationary: bool
+    status: str
+
+
 def evaluate_chapter6_spherical_annealed_population(
     quadrature: Chapter6SphereQuadrature,
     molecular_density: float,
@@ -331,4 +344,186 @@ def evaluate_chapter6_spherical_annealed_isotropic_state(
         rod_diameter=diameter,
         maier_saupe_strength=maier_saupe_strength,
         kernel_block_size=kernel_block_size,
+    )
+
+
+def _solve_annealed_amplitude_shift(
+    quadrature: Chapter6SphereQuadrature,
+    molecular_density: float,
+    shape: np.ndarray,
+    beta: float,
+    stacking_energy: float,
+    rod_diameter: float,
+) -> np.ndarray:
+    """Solve the additive log-ratio shift that closes aggregate mass action."""
+
+    density = float(molecular_density)
+    diameter = float(rod_diameter)
+    upper = -float(np.max(shape)) - 1e-12
+
+    def evaluate(shift: float) -> tuple[float, np.ndarray]:
+        logs = shift + shape
+        population = evaluate_chapter6_spherical_annealed_population(
+            quadrature,
+            density,
+            logs,
+        )
+        residual = (
+            np.log(population.amplitude)
+            + beta * stacking_energy
+            + np.pi * diameter**2 * density
+            + (4.0 * np.pi * diameter**3 / 3.0)
+            * population.aggregate_density
+        )
+        return float(residual), logs
+
+    upper_value, _ = evaluate(upper)
+    if upper_value >= 0.0:
+        raise ValueError("could not reach the normalizable amplitude branch")
+    lower = upper - 80.0
+    lower_value, _ = evaluate(lower)
+    for _ in range(20):
+        if lower_value > 0.0:
+            break
+        lower -= 80.0
+        lower_value, _ = evaluate(lower)
+    if lower_value <= 0.0:
+        raise ValueError("could not bracket the annealed amplitude shift")
+    for _ in range(200):
+        midpoint = 0.5 * (lower + upper)
+        value, _ = evaluate(midpoint)
+        if value > 0.0:
+            lower = midpoint
+        else:
+            upper = midpoint
+        if upper - lower < 2e-13:
+            break
+    return 0.5 * (lower + upper) + shape
+
+
+def solve_chapter6_spherical_annealed_phase(
+    quadrature: Chapter6SphereQuadrature,
+    molecular_density: float,
+    initial_log_ratios: np.ndarray,
+    beta: float,
+    stacking_energy: float,
+    rod_diameter: float,
+    maier_saupe_strength: float = 0.0,
+    tolerance: float = 1e-9,
+    max_iterations: int = 300,
+    initial_mix: float = 0.2,
+    minimum_mix: float = 1e-9,
+    kernel_block_size: int = 128,
+) -> Chapter6SphericalAnnealedRoot:
+    """Solve the exact-infinite fixed-density Euler equations in log-ratio space."""
+
+    tolerance_value = _positive(tolerance, "tolerance")
+    if isinstance(max_iterations, (bool, np.bool_)) or not isinstance(
+        max_iterations,
+        (int, np.integer),
+    ):
+        raise TypeError("max_iterations must be an integer")
+    if max_iterations < 1:
+        raise ValueError("max_iterations must be positive")
+    mix = float(initial_mix)
+    minimum = float(minimum_mix)
+    if not np.isfinite(mix) or not 0.0 < mix <= 1.0:
+        raise ValueError("initial_mix must be finite and in (0, 1]")
+    if not np.isfinite(minimum) or not 0.0 < minimum <= mix:
+        raise ValueError("minimum_mix must be finite and in (0, initial_mix]")
+
+    arguments = dict(
+        quadrature=quadrature,
+        molecular_density=molecular_density,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        rod_diameter=rod_diameter,
+        maier_saupe_strength=maier_saupe_strength,
+        kernel_block_size=kernel_block_size,
+    )
+    state = evaluate_chapter6_spherical_annealed_state(
+        log_ratios=initial_log_ratios,
+        **arguments,
+    )
+    free_energy_history = [state.free_energy_density]
+    stationarity_history = [state.max_stationarity_residual]
+    accepted_mix_history: list[float] = []
+
+    def is_stationary(candidate: Chapter6SphericalAnnealedState) -> bool:
+        return bool(
+            candidate.max_stationarity_residual <= tolerance_value
+            and abs(candidate.pressure_identity_error)
+            <= max(1e-10, 10.0 * tolerance_value)
+            and candidate.population.tail_gap > 0.0
+        )
+
+    for _ in range(int(max_iterations)):
+        if is_stationary(state):
+            return Chapter6SphericalAnnealedRoot(
+                state=state,
+                free_energy_history=tuple(free_energy_history),
+                stationarity_history=tuple(stationarity_history),
+                accepted_mix_history=tuple(accepted_mix_history),
+                iterations=len(accepted_mix_history),
+                stationary=True,
+                status="stationary",
+            )
+        shape = _apolarized(
+            quadrature,
+            -2.0 * state.rod_diameter * state.onsager_action
+            + state.maier_saupe_strength * state.p2_action,
+        )
+        target = _solve_annealed_amplitude_shift(
+            quadrature=quadrature,
+            molecular_density=state.population.molecular_density,
+            shape=shape,
+            beta=state.beta,
+            stacking_energy=state.stacking_energy,
+            rod_diameter=state.rod_diameter,
+        )
+        current_logs = state.population.log_ratios
+        trial_mix = mix
+        accepted = None
+        energy_tolerance = 64.0 * np.finfo(float).eps * max(
+            1.0,
+            abs(state.free_energy_density),
+        )
+        while trial_mix >= minimum:
+            trial_logs = (
+                (1.0 - trial_mix) * current_logs + trial_mix * target
+            )
+            trial_logs = _apolarized(quadrature, trial_logs)
+            candidate = evaluate_chapter6_spherical_annealed_state(
+                log_ratios=trial_logs,
+                **arguments,
+            )
+            if candidate.free_energy_density <= (
+                state.free_energy_density + energy_tolerance
+            ):
+                accepted = candidate
+                break
+            trial_mix *= 0.5
+        if accepted is None:
+            return Chapter6SphericalAnnealedRoot(
+                state=state,
+                free_energy_history=tuple(free_energy_history),
+                stationarity_history=tuple(stationarity_history),
+                accepted_mix_history=tuple(accepted_mix_history),
+                iterations=len(accepted_mix_history),
+                stationary=False,
+                status="free_energy_backtracking_failed",
+            )
+        state = accepted
+        accepted_mix_history.append(float(trial_mix))
+        free_energy_history.append(state.free_energy_density)
+        stationarity_history.append(state.max_stationarity_residual)
+
+    return Chapter6SphericalAnnealedRoot(
+        state=state,
+        free_energy_history=tuple(free_energy_history),
+        stationarity_history=tuple(stationarity_history),
+        accepted_mix_history=tuple(accepted_mix_history),
+        iterations=len(accepted_mix_history),
+        stationary=False,
+        status="maximum_iterations_reached",
     )

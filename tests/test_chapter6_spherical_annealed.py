@@ -7,6 +7,7 @@ from chromonic.chapter6_spherical_annealed import (
     evaluate_chapter6_spherical_annealed_isotropic_state,
     evaluate_chapter6_spherical_annealed_population,
     evaluate_chapter6_spherical_annealed_state,
+    solve_chapter6_spherical_annealed_phase,
 )
 from chromonic.chapter6_spherical_entropy import (
     chapter6_full_sphere_quadrature,
@@ -203,3 +204,143 @@ def test_annealed_isotropic_state_closes_exact_mass_action_ledger():
         abs=2e-13,
     )
     assert state.pressure_identity_error == pytest.approx(0.0, abs=2e-13)
+
+
+def _watson_log_ratio_seed(sphere, isotropic_log_ratio, kappa, director):
+    axis = np.asarray(director, dtype=float)
+    axis /= np.linalg.norm(axis)
+    projections = sphere.directions @ axis
+    return isotropic_log_ratio + kappa * (projections**2 - 1.0)
+
+
+def test_annealed_stationary_solver_closes_discrete_isotropic_root():
+    sphere = chapter6_full_sphere_quadrature(12, 24)
+    reference = evaluate_chapter6_spherical_annealed_isotropic_state(
+        sphere,
+        molecular_density=0.4,
+        beta=1.0,
+        stacking_energy=0.4,
+        rod_diameter=0.08,
+        kernel_block_size=64,
+    )
+    root = solve_chapter6_spherical_annealed_phase(
+        quadrature=sphere,
+        molecular_density=0.4,
+        initial_log_ratios=reference.population.log_ratios,
+        beta=1.0,
+        stacking_energy=0.4,
+        rod_diameter=0.08,
+        tolerance=1e-9,
+        max_iterations=300,
+        initial_mix=0.5,
+        minimum_mix=1e-10,
+        kernel_block_size=64,
+    )
+
+    assert root.stationary
+    assert root.status == "stationary"
+    assert root.state.max_stationarity_residual < 1e-9
+    assert abs(root.state.pressure_identity_error) < 1e-10
+    assert root.state.population.tail_gap > 0.0
+    assert np.linalg.norm(root.state.total_orientation_tensor) < 2e-4
+    assert np.max(
+        np.abs(
+            root.state.population.log_ratios
+            - reference.population.log_ratios
+        )
+    ) < 2e-4
+    assert np.all(np.diff(root.free_energy_history) <= 2e-14)
+
+
+def test_annealed_stationary_solver_closes_rotated_ordered_root():
+    sphere = chapter6_full_sphere_quadrature(14, 28)
+    reference = evaluate_chapter6_spherical_annealed_isotropic_state(
+        sphere,
+        molecular_density=0.5,
+        beta=1.0,
+        stacking_energy=0.4,
+        rod_diameter=0.05,
+        maier_saupe_strength=40.0,
+        kernel_block_size=64,
+    )
+    initial = _watson_log_ratio_seed(
+        sphere,
+        reference.population.log_ratios[0],
+        kappa=6.0,
+        director=np.array([0.3, -0.4, np.sqrt(0.75)]),
+    )
+    root = solve_chapter6_spherical_annealed_phase(
+        quadrature=sphere,
+        molecular_density=0.5,
+        initial_log_ratios=initial,
+        beta=1.0,
+        stacking_energy=0.4,
+        rod_diameter=0.05,
+        maier_saupe_strength=40.0,
+        tolerance=1e-8,
+        max_iterations=500,
+        initial_mix=0.2,
+        minimum_mix=1e-10,
+        kernel_block_size=64,
+    )
+
+    tensor_eigenvalues = np.linalg.eigvalsh(
+        root.state.total_orientation_tensor
+    )
+    assert root.stationary
+    assert root.state.max_stationarity_residual < 1e-8
+    assert abs(root.state.pressure_identity_error) < 1e-8
+    assert root.state.population.tail_gap > 0.0
+    assert tensor_eigenvalues[-1] > 0.2
+    assert np.all(np.diff(root.free_energy_history) <= 2e-13)
+
+
+def test_annealed_stationary_solver_keeps_strong_field_in_log_space():
+    sphere = chapter6_full_sphere_quadrature(12, 24)
+    reference = evaluate_chapter6_spherical_annealed_isotropic_state(
+        sphere,
+        molecular_density=1.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        rod_diameter=0.05,
+        maier_saupe_strength=1000.0,
+        kernel_block_size=64,
+    )
+    initial = _watson_log_ratio_seed(
+        sphere,
+        reference.population.log_ratios[0],
+        kappa=16.0,
+        director=np.array([0.3, -0.4, np.sqrt(0.75)]),
+    )
+    root = solve_chapter6_spherical_annealed_phase(
+        quadrature=sphere,
+        molecular_density=1.0,
+        initial_log_ratios=initial,
+        beta=1.0,
+        stacking_energy=0.0,
+        rod_diameter=0.05,
+        maier_saupe_strength=1000.0,
+        tolerance=1e-8,
+        max_iterations=700,
+        initial_mix=0.1,
+        minimum_mix=1e-11,
+        kernel_block_size=64,
+    )
+
+    assert root.stationary
+    assert np.all(np.isfinite(root.state.population.log_ratios))
+    assert np.min(root.state.population.log_ratios) < -745.0
+    assert root.state.population.tail_gap > 0.0
+
+
+def test_annealed_stationary_solver_rejects_nonnormalizable_seed():
+    sphere = chapter6_full_sphere_quadrature(8, 16)
+    with pytest.raises(ValueError, match="strictly negative"):
+        solve_chapter6_spherical_annealed_phase(
+            quadrature=sphere,
+            molecular_density=0.4,
+            initial_log_ratios=np.zeros(len(sphere.weights)),
+            beta=1.0,
+            stacking_energy=0.4,
+            rod_diameter=0.08,
+        )
