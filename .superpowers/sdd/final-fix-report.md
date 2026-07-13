@@ -1,6 +1,6 @@
 # Chapter 5 WLC modal boundary-layer final-fix report
 
-**Status:** DONE
+**Status:** DONE_WITH_CONCERNS
 **Date:** 2026-07-14
 **Branch:** `feat/chapter5-annealed-coexistence`
 
@@ -198,3 +198,21 @@ heat-kernel spectrum and its schedule coverage, not the approximation error to
 the true WLC ODF, nonlinear binodal/observable convergence, or full-S2 modes.
 Fixed 60-digit precision is a documented work choice; any threshold overlap is
 reported as unresolved rather than accepted.
+
+## Interruption status
+
+After the user requested an immediate stop/status report, `pgrep` was unavailable
+in the sandbox (`Cannot get process list`). A direct `ps` audit showed no
+task-owned `pytest`, Python checker, `py_compile`, or Decimal process, so no
+process was killed. Unrelated Lean and browser processes were left untouched.
+
+No command hung. The slow completed command was:
+
+```text
+PYTHONPATH=src:. pytest -q tests/test_chapter5_wlc_modal_boundary_layer.py tests/test_chapter5_wlc_rigid_asymptotics.py tests/test_chapter5_wlc_infinite_rigid.py tests/test_chapter5_wlc_infinite_fractionation.py
+73 passed in 153.21s (0:02:33)
+```
+
+The heavy million-term Decimal path was not restarted. All implementation,
+focused-test, adjacent-test, checker, documentation, and prior commit evidence
+remains preserved.
