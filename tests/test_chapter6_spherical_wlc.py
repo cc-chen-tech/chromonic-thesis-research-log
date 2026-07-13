@@ -29,6 +29,7 @@ from chromonic.chapter6_spherical_wlc import (
     evaluate_chapter6_spherical_wlc_population,
     evaluate_chapter6_spherical_wlc_isotropic_state,
     evaluate_chapter6_spherical_wlc_phase_residual,
+    evaluate_chapter6_spherical_wlc_reduced_state,
     solve_chapter6_spherical_wlc_phase,
 )
 from chromonic.odf import onsager_legendre_eigenvalue
@@ -699,3 +700,46 @@ def test_full_sphere_wlc_reproduction_reports_all_bounded_gates():
         "finite-modal and exact in aggregate length"
         in completed.stdout
     )
+
+
+@pytest.mark.parametrize("seed_kind", ["isotropic", "uniaxial", "biaxial"])
+def test_full_sphere_wlc_reduced_state_eliminates_activity(seed_kind):
+    sphere = chapter6_full_sphere_quadrature(20, 48)
+    basis = chapter6_real_apolar_wlc_basis(4, sphere)
+    if seed_kind == "isotropic":
+        field = np.zeros(len(basis.mode_degrees) - 1)
+    elif seed_kind == "uniaxial":
+        field = _rotated_quadrupolar_field(basis, concentration=6.0)
+    else:
+        x, y, z = sphere.directions.T
+        shape = x**2 - y**2 + 0.3 * x * z - 0.2 * y * z
+        coefficients = np.einsum(
+            "ax,x,x->a",
+            basis.basis_values,
+            shape,
+            sphere.weights,
+            optimize=True,
+        )
+        field = -4.0 * coefficients[1:]
+    reduced = evaluate_chapter6_spherical_wlc_reduced_state(
+        basis=basis,
+        molecular_density=0.5,
+        field_coefficients=field,
+        beta=1.0,
+        stacking_energy=0.4,
+        geometry=chapter6_spherical_wlc_geometry(0.05),
+        persistence_length=10.0,
+        maier_saupe_strength=40.0,
+        activity_tolerance=1e-11,
+    )
+
+    assert reduced.activity_closed
+    assert reduced.status == "spherical_wlc_activity_eliminated"
+    assert abs(reduced.result.activity_residual) < 1e-11
+    assert reduced.result.state.population.molecular_density == pytest.approx(
+        0.5,
+        abs=2e-14,
+    )
+    assert reduced.result.state.population.tail_exponent < 0.0
+    assert reduced.lower_lambda < reduced.result.state.lambda_effective
+    assert reduced.result.state.lambda_effective < reduced.upper_lambda

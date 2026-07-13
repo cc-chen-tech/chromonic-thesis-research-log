@@ -124,6 +124,18 @@ class Chapter6SphericalWLCPhaseRoot:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter6SphericalWLCReducedState:
+    """Fixed-density WLC trial state after scalar activity elimination."""
+
+    result: Chapter6SphericalWLCPhaseResidual
+    lower_lambda: float
+    upper_lambda: float
+    iterations: int
+    activity_closed: bool
+    status: str
+
+
 def _real_normalized_spherical_harmonic(
     degree: int,
     order: int,
@@ -842,4 +854,104 @@ def solve_chapter6_spherical_wlc_phase(
         iterations=len(step_history),
         stationary=stationary,
         status=status,
+    )
+
+
+def evaluate_chapter6_spherical_wlc_reduced_state(
+    basis: Chapter6SphericalWLCBasis,
+    molecular_density: float,
+    field_coefficients: np.ndarray,
+    beta: float,
+    stacking_energy: float,
+    geometry: Chapter6SphericalWLCGeometry,
+    persistence_length: float,
+    maier_saupe_strength: float = 0.0,
+    activity_tolerance: float = 1e-11,
+    max_iterations: int = 160,
+) -> Chapter6SphericalWLCReducedState:
+    """Eliminate `lambda_effective` from aggregate mass action at fixed field."""
+
+    tolerance = float(activity_tolerance)
+    if not np.isfinite(tolerance) or tolerance <= 0.0:
+        raise ValueError("activity_tolerance must be finite and positive")
+    if isinstance(max_iterations, (bool, np.bool_)) or not isinstance(
+        max_iterations,
+        (int, np.integer),
+    ):
+        raise TypeError("max_iterations must be an integer")
+    if max_iterations < 1:
+        raise ValueError("max_iterations must be positive")
+    field = np.asarray(field_coefficients, dtype=float)
+    propagator = evaluate_chapter6_spherical_wlc_propagator(
+        basis=basis,
+        lengths=np.array([1.0]),
+        field_coefficients=field,
+        persistence_length=persistence_length,
+    )
+
+    def evaluate(multiplier: float) -> Chapter6SphericalWLCPhaseResidual:
+        return evaluate_chapter6_spherical_wlc_phase_residual(
+            basis=basis,
+            molecular_density=molecular_density,
+            field_coefficients=field,
+            lambda_effective=multiplier,
+            beta=beta,
+            stacking_energy=stacking_energy,
+            geometry=geometry,
+            persistence_length=persistence_length,
+            maier_saupe_strength=maier_saupe_strength,
+        )
+
+    gap = 1e-6
+    lower_state = None
+    for _ in range(12):
+        lower = propagator.dominant_eigenvalue + gap
+        try:
+            candidate = evaluate(lower)
+        except ValueError:
+            gap *= 10.0
+            continue
+        if candidate.activity_residual < 0.0:
+            lower_state = candidate
+            break
+        gap *= 0.1
+    if lower_state is None:
+        raise ValueError("could not bracket activity above the spectral tail")
+
+    upper = propagator.dominant_eigenvalue + max(1.0, 2.0 * gap)
+    upper_state = evaluate(upper)
+    expansion = 1.0
+    for _ in range(80):
+        if upper_state.activity_residual > 0.0:
+            break
+        expansion *= 2.0
+        upper = propagator.dominant_eigenvalue + expansion
+        upper_state = evaluate(upper)
+    else:
+        raise ValueError("could not bracket the aggregate activity root")
+    initial_lower = float(lower)
+    initial_upper = float(upper)
+    current = lower_state
+    iterations = 0
+    for iterations in range(1, int(max_iterations) + 1):
+        midpoint = 0.5 * (lower + upper)
+        current = evaluate(midpoint)
+        if abs(current.activity_residual) < tolerance:
+            break
+        if current.activity_residual > 0.0:
+            upper = midpoint
+        else:
+            lower = midpoint
+    closed = abs(current.activity_residual) < tolerance
+    return Chapter6SphericalWLCReducedState(
+        result=current,
+        lower_lambda=initial_lower,
+        upper_lambda=initial_upper,
+        iterations=iterations,
+        activity_closed=closed,
+        status=(
+            "spherical_wlc_activity_eliminated"
+            if closed
+            else "spherical_wlc_activity_not_closed"
+        ),
     )
