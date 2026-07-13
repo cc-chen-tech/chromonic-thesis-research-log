@@ -64,16 +64,20 @@ exponent, and rotational invariants of their `l=2` and higher-degree harmonic
 norms. Do not deduplicate by raw field coefficients because rotated roots have
 different components.
 
-For each distinct root, perturb `h` along every coordinate harmonic and several
-fixed mixed directions. Re-solve equation (1) at `h+/-delta v` and evaluate
+For each root, differentiate the fixed-mass segment modes and Euler residuals
+after re-solving equation (1) at `h+/-delta e_a`. At a stationary point the
+complete reduced Hessian is
 
 ```text
-kappa_v=[F_red(h+delta v)+F_red(h-delta v)-2F_red(h)]/delta^2. (4)
+H_red=-M [dm/dh]^T [dR_h/dh].                     (4)
 ```
 
-Record the minimum tested curvature. Rotational Goldstone directions may have
-zero curvature at finite precision; a root is a tested local minimum when no
-sampled curvature is less than `-curvature_tolerance`.
+Symmetrize the finite-difference matrix, record its full eigenvalue spectrum,
+and verify that the antisymmetric remainder is below tolerance. Rotational
+Goldstone directions may have zero eigenvalues at finite precision; a root is
+a tested local minimum when the minimum eigenvalue is not less than
+`-curvature_tolerance`. Rotated roots must have the same spectrum within the
+phase-solver tolerance.
 
 The lowest-free-energy tested stationary root is called
 `sampled_preferred`. This is not a proof of the global minimum or continuous
@@ -195,12 +199,13 @@ binodal at each common harmonic cutoff. Current references are
 
 | Maximum degree | `M_I` | `M_N` |
 |---:|---:|---:|
-| 4 | `1.66925464` | `2.26104455` |
+| 4 | `1.66925449` | `2.26104370` |
 | 8 | `1.62590866` | `2.72734998` |
 | 12 | `1.62546316` | `2.74598459` |
 
 The degree-4 value is a low-order implementation benchmark, not the final
-phase boundary. Modal refinement remains mandatory.
+phase boundary. The tighter value supersedes an older tolerance-limited
+`M_N=2.26104455` record. Modal refinement remains mandatory.
 
 ## Interfaces
 

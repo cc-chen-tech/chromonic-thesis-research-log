@@ -29,15 +29,15 @@
 **Interfaces:**
 - Produces: `Chapter6SphericalWLCReducedState` and `evaluate_chapter6_spherical_wlc_reduced_state(...)`.
 
-- [ ] Write failing isotropic, uniaxial, and biaxial activity tests requiring
+- [x] Write failing isotropic, uniaxial, and biaxial activity tests requiring
   `|R_a|<1e-11`, strict tail normalizability, and fixed molecular mass.
-- [ ] Run `pytest -q tests/test_chapter6_spherical_wlc.py -k reduced_state` and
+- [x] Run `pytest -q tests/test_chapter6_spherical_wlc.py -k reduced_state` and
   verify missing-interface RED.
-- [ ] Implement a safeguarded scalar bracket in `lambda_effective` above the
+- [x] Implement a safeguarded scalar bracket in `lambda_effective` above the
   transfer dominant eigenvalue; return the phase residual and bracket history.
-- [ ] Add failures for an unbracketable tail, invalid tolerance, and malformed
+- [x] Add failures for an unbracketable tail, invalid tolerance, and malformed
   field vectors.
-- [ ] Verify GREEN and commit:
+- [x] Verify GREEN and commit:
   `git commit -m "feat: eliminate full-sphere WLC activity"`.
 
 ---
@@ -51,16 +51,17 @@
 **Interfaces:**
 - Produces: `Chapter6SphericalWLCCompetition` and `classify_chapter6_spherical_wlc_competing_roots(...)`.
 
-- [ ] Write a failing strong-order test in which isotropic and ordered Euler
+- [x] Write a failing strong-order test in which isotropic and ordered Euler
   roots both exist but reduced-free-energy curvature rejects isotropic.
-- [ ] Run the competition test and verify RED.
-- [ ] Generate isotropic, three rotated uniaxial, two biaxial, and optional
+- [x] Run the competition test and verify RED.
+- [x] Generate isotropic, three rotated uniaxial, two biaxial, and optional
   continuation seeds; solve and deduplicate by free energy, tail, and per-degree
   harmonic norms.
-- [ ] Re-solve activity for `h+/-delta v` along coordinate and mixed harmonic
-  directions; record minimum tested curvature and sampled-preferred root.
-- [ ] Add rotation-covariance and insufficient-root tests.
-- [ ] Verify GREEN and commit:
+- [x] Re-solve activity for coordinate perturbations, construct the complete
+  reduced Hessian from response and Euler Jacobian matrices, and record its
+  rotation-invariant spectrum plus the sampled-preferred root.
+- [x] Add rotation-covariance and insufficient-root tests.
+- [x] Verify GREEN and commit:
   `git commit -m "feat: classify full-sphere WLC roots"`.
 
 ---
@@ -74,16 +75,16 @@
 **Interfaces:**
 - Produces: `Chapter6SphericalWLCCoexistenceResidual`, `Chapter6SphericalWLCBracketScan`, `evaluate_chapter6_spherical_wlc_coexistence_point(...)`, and `scan_chapter6_spherical_wlc_coexistence_bracket(...)`.
 
-- [ ] Write a failing coexistence-point test that independently checks
+- [x] Write a failing coexistence-point test that independently checks
   `lambda_I=lambda_N`, `R_Pi=Pi_I-Pi_N`, `M_I<M_N`, order, and both tails.
-- [ ] Run the test and verify RED.
-- [ ] Implement isotropic-density bisection for the ordered physical multiplier,
+- [x] Run the test and verify RED.
+- [x] Implement isotropic-density bisection for the ordered physical multiplier,
   then evaluate the single pressure residual.
-- [ ] Implement a strictly monotone warm-start scan with explicit insufficient,
+- [x] Implement a strictly monotone warm-start scan with explicit insufficient,
   interrupted, no-bracket, and adjacent-bracket statuses.
-- [ ] Add a test proving invalid samples cannot be skipped when forming a
+- [x] Add a test proving invalid samples cannot be skipped when forming a
   bracket.
-- [ ] Verify GREEN and commit:
+- [x] Verify GREEN and commit:
   `git commit -m "feat: scan full-sphere WLC coexistence"`.
 
 ---
@@ -97,19 +98,19 @@
 **Interfaces:**
 - Produces: `Chapter6SphericalWLCCoexistenceRoot`, `solve_chapter6_spherical_wlc_coexistence(...)`, `Chapter6SphericalWLCLengthFractionation`, `evaluate_chapter6_spherical_wlc_length_fractionation(...)`, `Chapter6SphericalWLCLeverRule`, and `evaluate_chapter6_spherical_wlc_lever_rule(...)`.
 
-- [ ] Write failing degree-4 benchmark root test against
-  `(M_I,M_N)=(1.66925464,2.26104455)`.
-- [ ] Run the root test and verify RED.
-- [ ] Bisect an adjacent pressure bracket while preserving the ordered root
+- [x] Write failing degree-4 benchmark root test against the tightly solved
+  current reference `(M_I,M_N)=(1.66925449,2.26104370)`.
+- [x] Run the root test and verify RED.
+- [x] Bisect an adjacent pressure bracket while preserving the ordered root
   invariants and close pressure/multiplier residuals below `2e-8`.
-- [ ] Write failing fractionation tests: explicit `rho_n`, exact moment
+- [x] Write failing fractionation tests: explicit `rho_n`, exact moment
   reconstruction, `mean_N/mean_I>1`, and positive nematic tail enrichment.
-- [ ] Implement spectral `Q_n`, phase length distributions, enrichment ratios,
+- [x] Implement spectral `Q_n`, phase length distributions, enrichment ratios,
   crossover, and exact tail comparison.
-- [ ] Write and implement lever-rule tests for endpoint, midpoint, and invalid
+- [x] Write and implement lever-rule tests for endpoint, midpoint, and invalid
   parent densities.
-- [ ] Verify degree-8 benchmark and report degree-4-to-8 drift.
-- [ ] Verify GREEN and commit:
+- [x] Verify degree-8 benchmark and report degree-4-to-8 drift.
+- [x] Verify GREEN and commit:
   `git commit -m "feat: solve full-sphere WLC binodal"`.
 
 ---
@@ -125,15 +126,15 @@
 - Consumes: Tasks 1-4.
 - Produces: deterministic benchmark, fractionation, and finite-geometry report.
 
-- [ ] Write a failing reproduction test for benchmark recovery, root gates,
+- [x] Write a failing reproduction test for benchmark recovery, root gates,
   fractionation, lever rule, modal drift, and finite-geometry bounded status.
-- [ ] Verify RED because the checker is absent.
-- [ ] Scan at least one finite-spherocylinder parameter family. Report a root
+- [x] Verify RED because the checker is absent.
+- [x] Scan at least one finite-spherocylinder parameter family. Report a root
   only after a validated adjacent bracket; otherwise report all valid pressure
   signs and the bounded no-bracket status.
-- [ ] Write the research log with equations, benchmark table, length law,
+- [x] Write the research log with equations, benchmark table, length law,
   finite-geometry evidence, and modal/branch claim boundaries.
-- [ ] Run final verification:
+- [x] Run final verification:
 
 ```bash
 python -m py_compile src/chromonic/chapter6_spherical_wlc.py \
@@ -145,8 +146,8 @@ PYTHONPATH=src:. python scripts/check_chapter6_spherical_wlc_coexistence.py
 git diff --check
 ```
 
-- [ ] Request independent review of activity elimination, curvature semantics,
+- [x] Request independent review of activity elimination, curvature semantics,
   pressure sign, multiplier relation, branch adjacency, length reconstruction,
   lever rule, modal claims, and finite-geometry wording.
-- [ ] Commit:
+- [x] Commit:
   `git commit -m "research: close full-sphere WLC coexistence benchmark"`.

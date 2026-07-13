@@ -709,6 +709,39 @@ def test_full_sphere_wlc_reproduction_reports_all_bounded_gates():
     )
 
 
+def test_full_sphere_wlc_coexistence_reproduction_reports_bounded_claims():
+    root = Path(__file__).resolve().parents[1]
+    environment = os.environ.copy()
+    environment["PYTHONPATH"] = f"{root / 'src'}:{root}"
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "scripts/check_chapter6_spherical_wlc_coexistence.py",
+            "--quick",
+        ],
+        cwd=root,
+        env=environment,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert "degree4_axisymmetric_benchmark=1" in completed.stdout
+    assert "coexistence_gates=1" in completed.stdout
+    assert "length_fractionation=1" in completed.stdout
+    assert "lever_rule=1" in completed.stdout
+    assert "degree8_modal_check=skipped_in_quick_mode" in completed.stdout
+    assert "modal_cutoff_reported=0" in completed.stdout
+    assert "finite_geometry_bounded_status=1" in completed.stdout
+    assert "finite_geometry_root_claimed=0" in completed.stdout
+    assert (
+        "check=passed: quick full-sphere WLC coexistence gates pass; "
+        "degree-8 modal reproduction was skipped"
+        in completed.stdout
+    )
+
+
 @pytest.mark.parametrize("seed_kind", ["isotropic", "uniaxial", "biaxial"])
 def test_full_sphere_wlc_reduced_state_eliminates_activity(seed_kind):
     sphere = chapter6_full_sphere_quadrature(20, 48)
@@ -787,6 +820,9 @@ def test_full_sphere_wlc_competition_rejects_unstable_isotropic_root():
             for index in ordered_indices
         ]
     )
+    ordered_stability_spectra = competition.reduced_hessian_eigenvalues[
+        ordered_indices
+    ]
 
     assert len(competition.distinct_stationary_indices) >= 2
     assert order_norms[isotropic_index] < 1e-8
@@ -797,6 +833,45 @@ def test_full_sphere_wlc_competition_rejects_unstable_isotropic_root():
     )
     assert np.ptp(ordered_free_energies) < 5e-12
     assert np.ptp(ordered_pressures) < 2e-9
+    assert np.max(np.ptp(ordered_stability_spectra, axis=0)) < 3e-8
+    assert np.max(
+        competition.reduced_hessian_symmetry_errors[ordered_indices]
+    ) < 2e-8
+    direction = np.arange(
+        1.0,
+        len(preferred.result.state.field_coefficients) + 1.0,
+    )
+    direction /= np.linalg.norm(direction)
+    delta = 2e-4
+    state = preferred.result.state
+    reduced_arguments = dict(
+        basis=basis,
+        molecular_density=state.target_molecular_density,
+        beta=state.beta,
+        stacking_energy=state.stacking_energy,
+        geometry=state.geometry,
+        persistence_length=state.propagator.persistence_length,
+        maier_saupe_strength=state.maier_saupe_strength,
+    )
+    base = evaluate_chapter6_spherical_wlc_reduced_state(
+        field_coefficients=state.field_coefficients,
+        **reduced_arguments,
+    ).result.state.free_energy_density
+    plus = evaluate_chapter6_spherical_wlc_reduced_state(
+        field_coefficients=state.field_coefficients + delta * direction,
+        **reduced_arguments,
+    ).result.state.free_energy_density
+    minus = evaluate_chapter6_spherical_wlc_reduced_state(
+        field_coefficients=state.field_coefficients - delta * direction,
+        **reduced_arguments,
+    ).result.state.free_energy_density
+    direct_curvature = (plus + minus - 2.0 * base) / delta**2
+    response_curvature = float(
+        direction
+        @ competition.reduced_hessians[competition.preferred_index]
+        @ direction
+    )
+    assert direct_curvature == pytest.approx(response_curvature, abs=2e-6)
     assert competition.sampled_preferred
     assert competition.tested_local_minimum
     assert competition.status == "sampled_preferred_spherical_wlc_root"
@@ -910,6 +985,8 @@ def test_full_sphere_wlc_coexistence_scan_finds_adjacent_pressure_bracket():
     )
 
     assert all(point.valid for point in scan.points)
+    assert scan.points[1].nematic is scan.points[1].competition.roots[-1]
+    assert scan.points[2].nematic is scan.points[2].competition.roots[-1]
     assert pressures[0] < 0.0
     assert pressures[1] < 0.0 < pressures[2]
     assert scan.pressure_sign_change_indices == ((1, 2),)
@@ -951,6 +1028,7 @@ def test_full_sphere_wlc_coexistence_recovers_degree_four_axisymmetric_binodal(
     result = root.result
 
     assert root.converged
+    assert root.max_branch_signature_step < 0.35
     assert result.max_abs_residual < 2e-8
     assert result.isotropic.state.target_molecular_density == pytest.approx(
         1.66925449,

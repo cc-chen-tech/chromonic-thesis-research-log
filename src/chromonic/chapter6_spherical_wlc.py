@@ -144,7 +144,11 @@ class Chapter6SphericalWLCCompetition:
     stationary_indices: tuple[int, ...]
     distinct_stationary_indices: tuple[int, ...]
     degree_norms: np.ndarray
+    reduced_hessians: np.ndarray
+    reduced_hessian_eigenvalues: np.ndarray
+    reduced_hessian_symmetry_errors: np.ndarray
     minimum_tested_curvatures: np.ndarray
+    curvature_tolerance: float
     preferred_index: int
     preferred_root: Chapter6SphericalWLCPhaseRoot
     sampled_preferred: bool
@@ -179,6 +183,8 @@ class Chapter6SphericalWLCBranchPoint:
     residual: Chapter6SphericalWLCCoexistenceResidual | None
     valid: bool
     status: str
+    branch_signature: np.ndarray | None = None
+    branch_signature_step: float = float("nan")
 
 
 @dataclass(frozen=True)
@@ -199,6 +205,8 @@ class Chapter6SphericalWLCCoexistenceRoot:
     result: Chapter6SphericalWLCCoexistenceResidual
     pressure_residual_history: tuple[float, ...]
     nematic_density_bracket_history: tuple[tuple[float, float], ...]
+    branch_signature_step_history: tuple[float, ...]
+    max_branch_signature_step: float
     iterations: int
     converged: bool
     status: str
@@ -1235,29 +1243,20 @@ def classify_chapter6_spherical_wlc_competing_roots(
             distinct.append(index)
 
     field_count = len(basis.mode_degrees) - 1
-    directions = list(np.eye(field_count))
-    for left, right in ((0, 1), (0, min(2, field_count - 1)), (-2, -1)):
-        if field_count < 2:
-            break
-        mixed = np.zeros(field_count)
-        mixed[left] = 1.0 / np.sqrt(2.0)
-        mixed[right] += 1.0 / np.sqrt(2.0)
-        directions.append(mixed)
+    reduced_hessians = np.full(
+        (len(roots), field_count, field_count),
+        np.nan,
+    )
+    hessian_eigenvalues = np.full((len(roots), field_count), np.nan)
+    hessian_symmetry_errors = np.full(len(roots), np.nan)
     curvatures = np.full(len(roots), np.nan)
     for index in stationary_indices:
         field = roots[index].result.state.field_coefficients
-        base = evaluate_chapter6_spherical_wlc_reduced_state(
-            basis=basis,
-            molecular_density=molecular_density,
-            field_coefficients=field,
-            beta=beta,
-            stacking_energy=stacking_energy,
-            geometry=geometry,
-            persistence_length=persistence_length,
-            maier_saupe_strength=maier_saupe_strength,
-        ).result.state.free_energy_density
-        directional_curvatures = []
-        for direction in directions:
+        segment_response = np.empty((field_count, field_count))
+        residual_jacobian = np.empty((field_count, field_count))
+        for column in range(field_count):
+            direction = np.zeros(field_count)
+            direction[column] = 1.0
             plus = evaluate_chapter6_spherical_wlc_reduced_state(
                 basis=basis,
                 molecular_density=molecular_density,
@@ -1267,7 +1266,7 @@ def classify_chapter6_spherical_wlc_competing_roots(
                 geometry=geometry,
                 persistence_length=persistence_length,
                 maier_saupe_strength=maier_saupe_strength,
-            ).result.state.free_energy_density
+            ).result
             minus = evaluate_chapter6_spherical_wlc_reduced_state(
                 basis=basis,
                 molecular_density=molecular_density,
@@ -1277,11 +1276,33 @@ def classify_chapter6_spherical_wlc_competing_roots(
                 geometry=geometry,
                 persistence_length=persistence_length,
                 maier_saupe_strength=maier_saupe_strength,
-            ).result.state.free_energy_density
-            directional_curvatures.append(
-                (plus + minus - 2.0 * base) / perturbation**2
-            )
-        curvatures[index] = float(np.min(directional_curvatures))
+            ).result
+            segment_response[:, column] = (
+                plus.state.segment_harmonic_coefficients[1:]
+                - minus.state.segment_harmonic_coefficients[1:]
+            ) / (2.0 * perturbation)
+            residual_jacobian[:, column] = (
+                plus.field_residuals - minus.field_residuals
+            ) / (2.0 * perturbation)
+
+        # At a stationary point, grad(F_red)=-M (dm/dh)^T R_h. Hence the
+        # reduced Hessian is the following congruence to first order in R_h.
+        raw_hessian = (
+            -float(molecular_density)
+            * segment_response.T
+            @ residual_jacobian
+        )
+        symmetry_error = float(
+            np.max(np.abs(raw_hessian - raw_hessian.T))
+        )
+        reduced_hessian = 0.5 * (raw_hessian + raw_hessian.T)
+        spectrum = np.linalg.eigvalsh(reduced_hessian)
+        if np.any(~np.isfinite(spectrum)):
+            raise ValueError("reduced WLC Hessian spectrum is not finite")
+        reduced_hessians[index] = reduced_hessian
+        hessian_eigenvalues[index] = spectrum
+        hessian_symmetry_errors[index] = symmetry_error
+        curvatures[index] = float(spectrum[0])
 
     preferred_index = min(
         stationary_indices,
@@ -1295,7 +1316,11 @@ def classify_chapter6_spherical_wlc_competing_roots(
         stationary_indices=stationary_indices,
         distinct_stationary_indices=tuple(distinct),
         degree_norms=degree_norms,
+        reduced_hessians=reduced_hessians,
+        reduced_hessian_eigenvalues=hessian_eigenvalues,
+        reduced_hessian_symmetry_errors=hessian_symmetry_errors,
         minimum_tested_curvatures=curvatures,
+        curvature_tolerance=curvature_limit,
         preferred_index=preferred_index,
         preferred_root=roots[preferred_index],
         sampled_preferred=True,
@@ -1374,7 +1399,7 @@ def evaluate_chapter6_spherical_wlc_coexistence_point(
         tested_local_minimum = bool(
             np.all(
                 competition.minimum_tested_curvatures[list(matching)]
-                >= -2e-4
+                >= -competition.curvature_tolerance
             )
         )
         if sampled_preferred and not competition.tested_local_minimum:
@@ -1478,6 +1503,7 @@ def scan_chapter6_spherical_wlc_coexistence_bracket(
     curvature_tolerance: float = 2e-4,
     isotropic_density_tolerance: float = 1e-12,
     order_threshold: float = 1e-3,
+    branch_signature_tolerance: float = 0.35,
 ) -> Chapter6SphericalWLCBracketScan:
     """Scan decreasing ordered densities for an adjacent pressure bracket."""
 
@@ -1492,8 +1518,12 @@ def scan_chapter6_spherical_wlc_coexistence_bracket(
         raise ValueError(
             "nematic_molecular_densities must be strictly decreasing"
         )
+    signature_tolerance = float(branch_signature_tolerance)
+    if not np.isfinite(signature_tolerance) or signature_tolerance <= 0.0:
+        raise ValueError("branch_signature_tolerance must be finite and positive")
     points: list[Chapter6SphericalWLCBranchPoint] = []
     continuation: np.ndarray | None = None
+    continuation_signature: np.ndarray | None = None
     for density in densities:
         try:
             competition = classify_chapter6_spherical_wlc_competing_roots(
@@ -1525,11 +1555,40 @@ def scan_chapter6_spherical_wlc_coexistence_bracket(
                 )
             )
             continue
-        nematic = competition.preferred_root
+        nematic_index = (
+            competition.preferred_index
+            if continuation is None
+            else len(competition.roots) - 1
+        )
+        nematic = competition.roots[nematic_index]
         state = nematic.result.state
+        signature = _spherical_wlc_degree_norms(
+            basis,
+            state.segment_harmonic_coefficients,
+        )
+        signature_step = 0.0
+        if continuation_signature is not None:
+            signature_step = float(
+                np.linalg.norm(signature - continuation_signature)
+                / max(1.0, np.linalg.norm(continuation_signature))
+            )
+        sampled_preferred = bool(
+            abs(
+                state.free_energy_density
+                - competition.preferred_root.result.state.free_energy_density
+            )
+            <= 1e-8
+        )
+        candidate_stable = bool(
+            competition.minimum_tested_curvatures[nematic_index]
+            >= -competition.curvature_tolerance
+        )
         if (
-            state.second_rank_order_norm <= order_threshold
-            or not competition.tested_local_minimum
+            not nematic.stationary
+            or state.second_rank_order_norm <= order_threshold
+            or not candidate_stable
+            or not sampled_preferred
+            or signature_step > signature_tolerance
         ):
             points.append(
                 Chapter6SphericalWLCBranchPoint(
@@ -1539,11 +1598,14 @@ def scan_chapter6_spherical_wlc_coexistence_bracket(
                     isotropic=None,
                     residual=None,
                     valid=False,
-                    status="sampled_preferred_ordered_root_not_stable",
+                    status="continued_ordered_root_failed_branch_gates",
+                    branch_signature=signature,
+                    branch_signature_step=signature_step,
                 )
             )
             continue
         continuation = state.field_coefficients.copy()
+        continuation_signature = signature.copy()
         try:
             residual = evaluate_chapter6_spherical_wlc_coexistence_point(
                 nematic=nematic,
@@ -1584,6 +1646,8 @@ def scan_chapter6_spherical_wlc_coexistence_bracket(
                     if valid
                     else "equal_multiplier_branch_point_failed_gates"
                 ),
+                branch_signature=signature,
+                branch_signature_step=signature_step,
             )
         )
 
@@ -1626,6 +1690,7 @@ def solve_chapter6_spherical_wlc_coexistence(
     coexistence_max_iterations: int = 80,
     finite_difference_step: float = 1e-5,
     order_threshold: float = 1e-3,
+    branch_signature_tolerance: float = 0.35,
 ) -> Chapter6SphericalWLCCoexistenceRoot:
     """Bisect the first validated adjacent isotropic-to-nematic pressure bracket."""
 
@@ -1639,6 +1704,9 @@ def solve_chapter6_spherical_wlc_coexistence(
         raise TypeError("coexistence_max_iterations must be an integer")
     if coexistence_max_iterations < 1:
         raise ValueError("coexistence_max_iterations must be positive")
+    signature_tolerance = float(branch_signature_tolerance)
+    if not np.isfinite(signature_tolerance) or signature_tolerance <= 0.0:
+        raise ValueError("branch_signature_tolerance must be finite and positive")
     if not scan.pressure_bracket_found or not scan.pressure_sign_change_indices:
         raise ValueError("scan must contain an adjacent pressure bracket")
     left_index, right_index = scan.pressure_sign_change_indices[0]
@@ -1678,8 +1746,12 @@ def solve_chapter6_spherical_wlc_coexistence(
     def evaluate(
         density: float,
         seed_point: Chapter6SphericalWLCBranchPoint,
-    ) -> Chapter6SphericalWLCCoexistenceResidual:
-        if seed_point.nematic is None:
+    ) -> tuple[
+        Chapter6SphericalWLCCoexistenceResidual,
+        np.ndarray,
+        float,
+    ]:
+        if seed_point.nematic is None or seed_point.branch_signature is None:
             raise ValueError("coexistence continuation seed is missing")
         seed = seed_point.nematic.result.state
         root = solve_chapter6_spherical_wlc_phase(
@@ -1694,6 +1766,16 @@ def solve_chapter6_spherical_wlc_coexistence(
         )
         if not root.stationary:
             raise RuntimeError("ordered WLC branch was lost inside the bracket")
+        signature = _spherical_wlc_degree_norms(
+            reference.basis,
+            root.result.state.segment_harmonic_coefficients,
+        )
+        signature_step = float(
+            np.linalg.norm(signature - seed_point.branch_signature)
+            / max(1.0, np.linalg.norm(seed_point.branch_signature))
+        )
+        if signature_step > signature_tolerance:
+            raise RuntimeError("ordered WLC branch signature changed discontinuously")
         point = evaluate_chapter6_spherical_wlc_coexistence_point(
             nematic=root,
             order_threshold=order_threshold,
@@ -1704,7 +1786,7 @@ def solve_chapter6_spherical_wlc_coexistence(
             or not point.tails_normalizable
         ):
             raise RuntimeError("coexistence branch invariants were lost")
-        return point
+        return point, signature, signature_step
 
     best = min(
         (lower.residual, upper.residual),
@@ -1715,6 +1797,7 @@ def solve_chapter6_spherical_wlc_coexistence(
         upper.residual.pressure_residual,
     ]
     bracket_history: list[tuple[float, float]] = []
+    signature_step_history: list[float] = []
     iterations = 0
     for iterations in range(1, int(coexistence_max_iterations) + 1):
         lower_density = lower.requested_nematic_molecular_density
@@ -1726,7 +1809,11 @@ def solve_chapter6_spherical_wlc_coexistence(
             if midpoint_density - lower_density <= upper_density - midpoint_density
             else upper
         )
-        midpoint = evaluate(midpoint_density, seed_point)
+        midpoint, midpoint_signature, signature_step = evaluate(
+            midpoint_density,
+            seed_point,
+        )
+        signature_step_history.append(signature_step)
         pressure_history.append(midpoint.pressure_residual)
         if abs(midpoint.pressure_residual) < abs(best.pressure_residual):
             best = midpoint
@@ -1738,6 +1825,8 @@ def solve_chapter6_spherical_wlc_coexistence(
             residual=midpoint,
             valid=True,
             status="pressure_bisection_branch_point",
+            branch_signature=midpoint_signature,
+            branch_signature_step=signature_step,
         )
         if midpoint.pressure_residual >= 0.0:
             lower = midpoint_point
@@ -1756,8 +1845,43 @@ def solve_chapter6_spherical_wlc_coexistence(
         phase_max_iterations=phase_max_iterations,
         finite_difference_step=finite_difference_step,
     )
+    continuation_index = len(competition.roots) - 1
+    continued_root = competition.roots[continuation_index]
+    continued_signature = _spherical_wlc_degree_norms(
+        reference.basis,
+        continued_root.result.state.segment_harmonic_coefficients,
+    )
+    final_signature_step = float(
+        np.linalg.norm(
+            continued_signature
+            - _spherical_wlc_degree_norms(
+                reference.basis,
+                best_state.segment_harmonic_coefficients,
+            )
+        )
+        / max(
+            1.0,
+            np.linalg.norm(
+                _spherical_wlc_degree_norms(
+                    reference.basis,
+                    best_state.segment_harmonic_coefficients,
+                )
+            ),
+        )
+    )
+    signature_step_history.append(final_signature_step)
+    continued_preferred = bool(
+        abs(
+            continued_root.result.state.free_energy_density
+            - competition.preferred_root.result.state.free_energy_density
+        )
+        <= 1e-8
+        and competition.minimum_tested_curvatures[continuation_index]
+        >= -competition.curvature_tolerance
+        and final_signature_step <= signature_tolerance
+    )
     result = evaluate_chapter6_spherical_wlc_coexistence_point(
-        nematic=competition.preferred_root,
+        nematic=continued_root,
         competition=competition,
         order_threshold=order_threshold,
     )
@@ -1770,11 +1894,16 @@ def solve_chapter6_spherical_wlc_coexistence(
         and result.tails_normalizable
         and result.sampled_preferred
         and result.tested_local_minimum
+        and continued_preferred
     )
     return Chapter6SphericalWLCCoexistenceRoot(
         result=result,
         pressure_residual_history=tuple(pressure_history),
         nematic_density_bracket_history=tuple(bracket_history),
+        branch_signature_step_history=tuple(signature_step_history),
+        max_branch_signature_step=float(
+            max(signature_step_history, default=0.0)
+        ),
         iterations=iterations,
         converged=converged,
         status=(
