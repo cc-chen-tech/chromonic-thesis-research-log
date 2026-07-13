@@ -8,11 +8,11 @@ from chromonic.chapter5_wlc import (
     solve_chapter5_wlc_coexistence,
 )
 from chromonic.chapter5_wlc_infinite import (
-    _spectral_geometric_divided_difference,
-    _spectral_geometric_moments,
     evaluate_chapter5_wlc_infinite_isotropic_state,
     evaluate_chapter5_wlc_infinite_phase_residual,
     evaluate_chapter5_wlc_spectral_population,
+    spectral_geometric_divided_difference,
+    spectral_geometric_moments,
     solve_chapter5_wlc_infinite_phase,
     solve_chapter5_wlc_infinite_coexistence,
 )
@@ -153,7 +153,7 @@ def test_spectral_population_rejects_invalid_thermodynamic_controls(
 def test_spectral_second_moment_is_stable_for_large_tail_origin():
     exponent = np.array([-1e-12])
     minimum_length = 10**12
-    _, _, second = _spectral_geometric_moments(exponent, minimum_length)
+    _, _, second = spectral_geometric_moments(exponent, minimum_length)
     high_exponent = np.longdouble("-1e-12")
     ratio = np.exp(high_exponent)
     denominator = -np.expm1(high_exponent)
@@ -167,14 +167,63 @@ def test_spectral_second_moment_is_stable_for_large_tail_origin():
     assert second[0] == pytest.approx(float(expected), rel=2e-14)
 
 
-def test_spectral_divided_difference_resolves_near_pole_pair():
-    exponents = np.array([-1e-12, -2e-12])
-    divided = _spectral_geometric_divided_difference(exponents, 1)
-    high = exponents.astype(np.longdouble)
-    values = np.exp(high) / (-np.expm1(high))
-    expected = float((values[0] - values[1]) / (high[0] - high[1]))
+def test_public_spectral_moments_match_the_explicit_geometric_tail():
+    exponents = np.array([-0.35, -0.8])
+    minimum_length = 3
+    counts, masses, second = spectral_geometric_moments(
+        exponents,
+        minimum_length,
+    )
+    lengths = np.arange(minimum_length, 1000, dtype=float)
+    weights = np.exp(lengths[:, None] * exponents)
 
-    assert divided[0, 1] == pytest.approx(expected, rel=2e-14)
+    assert np.allclose(counts, np.sum(weights, axis=0), rtol=2e-14)
+    assert np.allclose(
+        masses,
+        np.sum(lengths[:, None] * weights, axis=0),
+        rtol=2e-14,
+    )
+    assert np.allclose(
+        second,
+        np.sum(lengths[:, None] ** 2 * weights, axis=0),
+        rtol=2e-14,
+    )
+
+
+def test_public_spectral_divided_difference_uses_quotient_away_from_gap():
+    exponents = np.array([-0.35, -0.8])
+    counts, _, _ = spectral_geometric_moments(exponents, 3)
+    divided = spectral_geometric_divided_difference(exponents, 3)
+    expected = (counts[0] - counts[1]) / (exponents[0] - exponents[1])
+
+    assert divided[0, 1] == pytest.approx(expected, rel=2e-15)
+    assert divided[1, 0] == pytest.approx(expected, rel=2e-15)
+
+
+def test_public_spectral_divided_difference_uses_mass_at_coincident_gap():
+    exponents = np.array([-0.35, -0.35])
+    _, masses, _ = spectral_geometric_moments(exponents, 3)
+    divided = spectral_geometric_divided_difference(exponents, 3)
+
+    assert np.allclose(np.diag(divided), masses, rtol=2e-15)
+    assert divided[0, 1] == pytest.approx(masses[0], rel=2e-15)
+
+
+def test_public_spectral_divided_difference_uses_midpoint_mass_at_near_gap():
+    epsilon = np.finfo(float).eps
+    x = -0.35
+    y = x + 0.5 * np.sqrt(epsilon) * max(min(abs(x), abs(x)), np.finfo(float).tiny)
+    exponents = np.array([x, y])
+    midpoint = np.array([0.5 * (x + y)])
+    _, midpoint_mass, _ = spectral_geometric_moments(midpoint, 3)
+    divided = spectral_geometric_divided_difference(exponents, 3)
+
+    assert abs(x - y) <= np.sqrt(epsilon) * max(
+        min(abs(x), abs(y)),
+        np.finfo(float).tiny,
+    )
+    assert divided[0, 1] == pytest.approx(midpoint_mass[0], rel=2e-15)
+    assert divided[1, 0] == pytest.approx(midpoint_mass[0], rel=2e-15)
 
 
 def test_infinite_isotropic_state_matches_exact_geometric_distribution():

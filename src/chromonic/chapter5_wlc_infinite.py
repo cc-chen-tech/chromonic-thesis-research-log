@@ -122,10 +122,16 @@ class Chapter5WLCInfiniteCoexistenceRoot:
     candidate_density_brackets: tuple[tuple[float, float], ...]
 
 
-def _spectral_geometric_moments(
+def spectral_geometric_moments(
     exponents: np.ndarray,
     minimum_length: int,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Return count, mass, and second moments for ``n >= minimum_length``.
+
+    Each returned array is evaluated elementwise for the geometric spectral
+    population with exponent ``x < 0``: ``sum_n exp(n*x)``,
+    ``sum_n n*exp(n*x)``, and ``sum_n n**2*exp(n*x)``.
+    """
     ratios = np.exp(exponents)
     denominator = -np.expm1(exponents)
     powers = np.exp(float(minimum_length) * exponents)
@@ -144,11 +150,17 @@ def _spectral_geometric_moments(
     return counts, masses, second
 
 
-def _spectral_geometric_divided_difference(
+def spectral_geometric_divided_difference(
     exponents: np.ndarray,
     minimum_length: int,
 ) -> np.ndarray:
-    counts, _, _ = _spectral_geometric_moments(
+    """Return the geometric-count divided difference for every exponent pair.
+
+    Near coincident exponents use the midpoint mass limit when their gap is at
+    most ``sqrt(eps) * max(min(abs(x), abs(y)), tiny)``; all other pairs use
+    the direct count quotient.
+    """
+    counts, _, _ = spectral_geometric_moments(
         exponents,
         minimum_length,
     )
@@ -165,7 +177,7 @@ def _spectral_geometric_divided_difference(
     numerator = counts[:, None] - counts[None, :]
     np.divide(numerator, gaps, out=divided, where=~near)
     midpoint = 0.5 * (exponents[:, None] + exponents[None, :])
-    _, midpoint_masses, _ = _spectral_geometric_moments(
+    _, midpoint_masses, _ = spectral_geometric_moments(
         midpoint[near],
         minimum_length,
     )
@@ -199,7 +211,7 @@ def evaluate_chapter5_wlc_spectral_population(
     dominant_exponent = float(np.max(exponents))
     if dominant_exponent >= 0.0:
         raise ValueError("the annealed WLC spectrum must be normalizable")
-    counts, masses, second = _spectral_geometric_moments(
+    counts, masses, second = spectral_geometric_moments(
         exponents,
         int(minimum_length),
     )
@@ -212,7 +224,7 @@ def evaluate_chapter5_wlc_spectral_population(
     if molecular_density <= 0.0 or not np.isfinite(molecular_density):
         raise ValueError("the spectral molecular population underflowed")
 
-    divided = _spectral_geometric_divided_difference(
+    divided = spectral_geometric_divided_difference(
         exponents,
         int(minimum_length),
     )
