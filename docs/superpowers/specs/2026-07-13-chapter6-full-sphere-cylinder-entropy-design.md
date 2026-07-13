@@ -250,7 +250,8 @@ Established by this stage:
   hard-particle excess is exact through second order in density;
 - a rotationally invariant combination of that Onsager term with a
   phenomenological quadratic Maier-Saupe mean field;
-- its analytic variational derivative and a full-sphere fixed-count solver;
+- its analytic variational derivative and a full-sphere fixed-count
+  stationary-root solver;
 - reduction to isotropic and axisymmetric limits, plus explicit angular-cutoff
   and strong-field numerical gates in the tested regimes.
 
@@ -262,3 +263,5 @@ Not established:
 - the annealed chain-length binodal after replacing the Chapter 5 angular
   sector with this full-sphere representation;
 - solvent, salt, counterion, or crowding mechanisms.
+- classification of every stationary root as a local or global free-energy
+  minimum; that requires stability analysis and competing initializations.

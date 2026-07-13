@@ -142,7 +142,7 @@ directional derivative and a central free-energy difference is
 ```
 
 Starting from two differently directed Watson ODFs, the low-density solver
-converges in 32 accepted steps. Its maximum Euler residual is
+reaches a stationary root in 32 accepted steps. Its maximum Euler residual is
 
 ```text
 6.19322815254e-10,
@@ -158,6 +158,14 @@ the represented precision. For a deliberately extreme Maier-Saupe field
 `log f=-1494.66800304` and reaches residual `8.80561401573e-9`. Linear ODF
 entries may underflow there, but the variational calculation does not take a
 logarithm of those underflowed entries.
+
+`stationary` is intentionally not called `equilibrium`. A strong-field
+counterexample makes the distinction explicit: with `D=1e-12` and `U=10`, an
+isotropic initialization is already an Euler root at free-energy density
+`-0.999999999999`, while a `kappa=20` Watson competitor has lower free-energy
+density `-2.62503453655`. Selecting a phase therefore requires stability
+analysis and competing initializations after solving the self-consistency
+equation.
 
 ## Full-sphere checks
 
@@ -246,8 +254,8 @@ This stage establishes:
   spherocylinders;
 - one rotationally invariant functional combining hard-particle exclusion
   exact through second virial order with a phenomenological Maier-Saupe term;
-- its analytic ODF derivative and a full-sphere fixed-count solver converged
-  in the documented low-density, finite-density, and strong-field regimes;
+- its analytic ODF derivative and full-sphere fixed-count stationary roots in
+  the documented low-density, finite-density, and strong-field regimes;
 - isotropic, axisymmetric, rotated-biaxial, angular-cutoff, and strong-field
   checks.
 
@@ -259,6 +267,9 @@ It does not establish:
 - the annealed length-distribution binodal after replacing the Chapter 5
   angular sector by this full-sphere functional;
 - solvent, salt, counterion, or crowding mechanisms.
+- that every stationary root returned by one initialization is a local or
+  global free-energy minimum; phase selection still requires stability tests
+  and competing initializations.
 
 The next theory step is not another angular correction. It is to insert this
 full-sphere ODF functional into the already closed annealed length-distribution

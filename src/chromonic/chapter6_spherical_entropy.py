@@ -90,7 +90,7 @@ class Chapter6SphericalODFDerivative:
 
 @dataclass(frozen=True)
 class Chapter6SphericalODFRoot:
-    """Backtracked fixed-count solution of the full-sphere ODF equations."""
+    """Backtracked fixed-count stationary root of the full-sphere equations."""
 
     state: Chapter6SphericalFreeEnergyState
     derivative: Chapter6SphericalODFDerivative
@@ -98,7 +98,7 @@ class Chapter6SphericalODFRoot:
     stationarity_history: tuple[float, ...]
     accepted_mix_history: tuple[float, ...]
     iterations: int
-    converged: bool
+    stationary: bool
     status: str
 
 
@@ -134,8 +134,25 @@ def _validate_sphere_quadrature(
         raise ValueError("quadrature polar_nodes must be a nonempty vector")
     if polar_weights.shape != polar_nodes.shape:
         raise ValueError("quadrature polar_weights must match polar_nodes")
+    if (
+        np.any(~np.isfinite(polar_nodes))
+        or np.any(np.abs(polar_nodes) > 1.0)
+        or np.any(~np.isfinite(polar_weights))
+        or np.any(polar_weights <= 0.0)
+        or not np.isclose(
+            np.sum(polar_weights),
+            1.0,
+            rtol=0.0,
+            atol=1e-12,
+        )
+    ):
+        raise ValueError(
+            "quadrature polar nodes and weights must define a normalized rule"
+        )
     if azimuths.ndim != 1 or len(azimuths) < 2 or len(azimuths) % 2:
         raise ValueError("quadrature azimuths must have positive even length")
+    if np.any(~np.isfinite(azimuths)):
+        raise ValueError("quadrature azimuths must be finite")
     point_count = len(polar_nodes) * len(azimuths)
     if directions.shape != (point_count, 3):
         raise ValueError("quadrature directions have the wrong shape")
@@ -522,9 +539,12 @@ def evaluate_chapter6_spherical_odf_derivative(
     """Evaluate the analytic fixed-density derivative with ODF gauges removed."""
 
     distributions = state.distributions
-    if np.any(~np.isfinite(state.log_distributions)):
+    inactive = state.aggregate_densities == 0.0
+    active = ~inactive
+    if np.any(~np.isfinite(state.log_distributions[active])):
         raise ValueError("ODF derivative requires finite log distributions")
-    ideal_fields = state.log_distributions + 1.0
+    ideal_fields = np.zeros_like(state.log_distributions)
+    ideal_fields[active] = state.log_distributions[active] + 1.0
     excluded_fields = np.einsum(
         "b,ab,bn->an",
         state.aggregate_densities,
@@ -543,6 +563,7 @@ def evaluate_chapter6_spherical_odf_derivative(
     )
     interaction_fields = excluded_fields + meanfield_fields
     euler_fields = ideal_fields + interaction_fields
+    euler_fields[inactive] = 0.0
     gauges = np.sum(
         state.quadrature.weights[None, :]
         * distributions
@@ -550,7 +571,6 @@ def evaluate_chapter6_spherical_odf_derivative(
         axis=1,
     )
     residuals = euler_fields - gauges[:, None]
-    inactive = state.aggregate_densities == 0.0
     residuals[inactive] = 0.0
     return Chapter6SphericalODFDerivative(
         state=state,
@@ -654,8 +674,8 @@ def solve_chapter6_spherical_odfs(
                 stationarity_history=tuple(stationarity_history),
                 accepted_mix_history=tuple(accepted_mix_history),
                 iterations=len(accepted_mix_history),
-                converged=True,
-                status="converged",
+                stationary=True,
+                status="stationary",
             )
 
         log_target = _normalized_apolar_log_odfs(
@@ -695,7 +715,7 @@ def solve_chapter6_spherical_odfs(
                 stationarity_history=tuple(stationarity_history),
                 accepted_mix_history=tuple(accepted_mix_history),
                 iterations=len(accepted_mix_history),
-                converged=False,
+                stationary=False,
                 status="free_energy_backtracking_failed",
             )
 
@@ -712,7 +732,7 @@ def solve_chapter6_spherical_odfs(
         stationarity_history=tuple(stationarity_history),
         accepted_mix_history=tuple(accepted_mix_history),
         iterations=len(accepted_mix_history),
-        converged=False,
+        stationary=False,
         status="maximum_iterations_reached",
     )
 
@@ -733,20 +753,23 @@ def chapter6_aligned_cell_virial_bridge(
 
     ideal = count * (np.log(count / placements) - 1.0)
     second_virial = ideal + count**2 * excluded / (2.0 * placements)
-    predicted_cubic = count**3 * excluded**2 / (6.0 * placements**2)
+    second_correction = 0.5 * count * occupied
+    predicted_cubic = second_correction * occupied / 3.0
     scale = placements / excluded
     if occupied < 1e-3:
-        dimensionless_remainder = 0.0
-        power = occupied**3
+        remainder = 0.0
+        term = predicted_cubic
+        cubic_ratio = 0.0
+        ratio_term = 1.0
         for order in range(3, 1000):
-            term = power / (order * (order - 1.0))
-            dimensionless_remainder += term
-            if term <= np.finfo(float).eps * dimensionless_remainder:
+            remainder += term
+            cubic_ratio += ratio_term
+            if term <= np.finfo(float).eps * remainder:
                 break
-            power *= occupied
-        dimensionless_correction = (
-            0.5 * occupied**2 + dimensionless_remainder
-        )
+            recurrence = occupied * (order - 1.0) / (order + 1.0)
+            term *= recurrence
+            ratio_term *= recurrence
+        correction = second_correction + remainder
     else:
         dimensionless_correction = (
             (1.0 - occupied) * np.log1p(-occupied) + occupied
@@ -754,8 +777,10 @@ def chapter6_aligned_cell_virial_bridge(
         dimensionless_remainder = (
             dimensionless_correction - 0.5 * occupied**2
         )
-    remainder = scale * dimensionless_remainder
-    exact = ideal + scale * dimensionless_correction
+        remainder = scale * dimensionless_remainder
+        correction = scale * dimensionless_correction
+        cubic_ratio = remainder / predicted_cubic
+    exact = ideal + correction
     return Chapter6AlignedCellVirialBridge(
         cylinder_count=count,
         placement_cells=placements,
@@ -766,5 +791,5 @@ def chapter6_aligned_cell_virial_bridge(
         second_virial_free_energy_over_kbt=float(second_virial),
         cubic_remainder=float(remainder),
         predicted_cubic_remainder=float(predicted_cubic),
-        cubic_remainder_ratio=float(remainder / predicted_cubic),
+        cubic_remainder_ratio=float(cubic_ratio),
     )

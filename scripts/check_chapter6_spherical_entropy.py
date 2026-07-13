@@ -460,7 +460,7 @@ def run_chapter6_spherical_entropy_check() -> dict[str, object]:
             metrics["directional_derivative_relative_error"] < 3e-6
         ),
         "odf_stationarity": (
-            root.converged
+            root.stationary
             and metrics["solver_stationarity_residual"] < 1e-8
             and metrics["solver_max_energy_increase"] < 2e-14
         ),
@@ -470,12 +470,12 @@ def run_chapter6_spherical_entropy_check() -> dict[str, object]:
             and metrics["angular_cutoff_last_difference"] < 2e-5
         ),
         "finite_density_apolar_solver": (
-            finite_density_root.converged
+            finite_density_root.stationary
             and metrics["finite_density_stationarity_residual"] < 1e-8
             and metrics["finite_density_apolarity_error"] < 2e-14
         ),
         "strong_meanfield_log_solver": (
-            strong_root.converged
+            strong_root.stationary
             and metrics["strong_meanfield_stationarity_residual"] < 1e-8
             and np.all(np.isfinite(strong_root.state.log_distributions))
             and metrics["strong_meanfield_min_log_odf"] < -745.0

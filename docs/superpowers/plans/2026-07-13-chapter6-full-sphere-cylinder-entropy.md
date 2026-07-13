@@ -339,7 +339,7 @@ def test_analytic_euler_fields_match_directional_finite_differences():
 
 def test_backtracked_full_sphere_iteration_reduces_stationarity_residual():
     root = _solve_low_density_biaxial_seed()
-    assert root.converged
+    assert root.stationary
     assert np.all(np.diff(root.free_energy_history) <= 1e-12)
     assert root.stationarity_history[-1] < 1e-8
     assert root.stationarity_history[-1] < root.stationarity_history[0]
@@ -381,7 +381,7 @@ class Chapter6SphericalODFRoot:
     stationarity_history: tuple[float, ...]
     accepted_mix_history: tuple[float, ...]
     iterations: int
-    converged: bool
+    stationary: bool
     status: str
 ```
 
@@ -413,7 +413,7 @@ git commit -m "feat: solve full-sphere cylinder ODFs"
 - Consumes: all Task 1-4 public interfaces.
 - Produces: a deterministic diagnostic for thesis bridge, `Y_22` spectrum,
   rotation covariance, axisymmetric reduction, strong-alignment trend,
-  derivative closure, and solver convergence.
+  derivative closure, and stationary-root convergence.
 
 - [ ] **Step 1: Write the reproduction script with explicit gates**
 
@@ -425,10 +425,10 @@ checks = {
     "rotation_covariance": rotation_error < 5e-5,
     "axisymmetric_reduction": axisymmetric_error < 5e-5,
     "variational_derivative": derivative_error < 3e-6,
-    "odf_stationarity": root.converged and root.derivative.max_stationarity_residual < 1e-8,
-    "angular_cutoff_convergence": last_difference < previous_difference < 2e-5,
-    "finite_density_apolar_solver": finite_root.converged and apolar_error < 2e-14,
-    "strong_meanfield_log_solver": strong_root.converged and min_log_odf < -745,
+    "odf_stationarity": root.stationary and root.derivative.max_stationarity_residual < 1e-8,
+    "angular_cutoff_convergence": last_difference < previous_difference and last_difference < 2e-5,
+    "finite_density_apolar_solver": finite_root.stationary and apolar_error < 2e-14,
+    "strong_meanfield_log_solver": strong_root.stationary and min_log_odf < -745,
     "alignment_limit": aligned_angular_average < nematic_angular_average < np.pi / 4,
 }
 if not all(checks.values()):

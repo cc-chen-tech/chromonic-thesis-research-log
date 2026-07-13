@@ -52,6 +52,18 @@ def test_aligned_cell_bridge_is_stable_in_the_extreme_dilute_limit():
         )
 
 
+def test_aligned_cell_bridge_preserves_representable_ultradilute_remainder():
+    bridge = chapter6_aligned_cell_virial_bridge(
+        cylinder_count=1.0,
+        placement_cells=1e108,
+        excluded_cells=1.0,
+    )
+
+    assert bridge.predicted_cubic_remainder > 0.0
+    assert bridge.cubic_remainder > 0.0
+    assert bridge.cubic_remainder_ratio == pytest.approx(1.0)
+
+
 @pytest.mark.parametrize(
     ("cylinder_count", "placement_cells", "excluded_cells", "message"),
     [
@@ -171,14 +183,26 @@ def test_full_sphere_quadrature_rejects_invalid_orders(
         )
 
 
-def test_full_sphere_operators_reject_malformed_quadrature():
+@pytest.mark.parametrize(
+    "replacement",
+    [
+        {"weights": "rescale"},
+        {"polar_weights": "nan"},
+    ],
+)
+def test_full_sphere_operators_reject_malformed_quadrature(replacement):
     sphere = chapter6_full_sphere_quadrature(
         polar_points=8,
         azimuth_points=16,
     )
-    malformed = replace(sphere, weights=2.0 * sphere.weights)
+    if replacement == {"weights": "rescale"}:
+        malformed = replace(sphere, weights=2.0 * sphere.weights)
+    else:
+        polar_weights = sphere.polar_weights.copy()
+        polar_weights[0] = np.nan
+        malformed = replace(sphere, polar_weights=polar_weights)
 
-    with pytest.raises(ValueError, match="sum to one"):
+    with pytest.raises(ValueError, match="quadrature"):
         chapter6_spherical_onsager_actions(
             malformed,
             np.ones((1, len(malformed.weights))),
@@ -528,6 +552,29 @@ def test_zero_density_species_is_masked_from_stationarity():
     )
 
 
+def test_zero_density_species_may_have_zero_linear_odf_support():
+    sphere = chapter6_full_sphere_quadrature(
+        polar_points=10,
+        azimuth_points=20,
+    )
+    distributions = np.ones((2, len(sphere.weights)))
+    distributions[1, 0] = 0.0
+    distributions[1, sphere.antipodal_indices[0]] = 0.0
+    state = evaluate_chapter6_spherical_free_energy(
+        quadrature=sphere,
+        lengths=np.array([1.0, 2.0]),
+        aggregate_densities=np.array([0.1, 0.0]),
+        distributions=distributions,
+        beta=1.0,
+        stacking_energy=0.0,
+        rod_diameter=0.05,
+    )
+
+    derivative = evaluate_chapter6_spherical_odf_derivative(state)
+
+    assert np.all(derivative.stationarity_residuals[1] == 0.0)
+
+
 def test_backtracked_full_sphere_iteration_closes_low_density_stationarity():
     sphere = chapter6_full_sphere_quadrature(
         polar_points=12,
@@ -559,8 +606,8 @@ def test_backtracked_full_sphere_iteration_closes_low_density_stationarity():
         kernel_block_size=64,
     )
 
-    assert root.converged
-    assert root.status == "converged"
+    assert root.stationary
+    assert root.status == "stationary"
     assert root.iterations > 0
     assert np.all(np.diff(root.free_energy_history) <= 2e-14)
     assert root.stationarity_history[-1] < 1e-9
@@ -594,7 +641,7 @@ def test_finite_density_generic_director_solver_preserves_apolarity():
         kernel_block_size=64,
     )
 
-    assert root.converged
+    assert root.stationary
     assert np.max(root.state.apolarity_errors) < 2e-14
     assert np.max(
         np.abs(
@@ -630,11 +677,43 @@ def test_strong_meanfield_solver_keeps_finite_log_odf_support():
         kernel_block_size=64,
     )
 
-    assert root.converged
+    assert root.stationary
     assert np.all(np.isfinite(root.state.log_distributions))
     assert root.derivative.max_stationarity_residual < 1e-8
     assert np.max(root.state.log_distributions) > 0.0
     assert np.min(root.state.log_distributions) < -745.0
+
+
+def test_stationary_root_is_not_claimed_to_be_a_free_energy_minimum():
+    sphere = chapter6_full_sphere_quadrature(
+        polar_points=16,
+        azimuth_points=32,
+    )
+    arguments = dict(
+        quadrature=sphere,
+        lengths=np.array([1.0]),
+        aggregate_densities=np.array([1.0]),
+        beta=1.0,
+        stacking_energy=0.0,
+        rod_diameter=1e-12,
+        maier_saupe_strength=10.0,
+    )
+    root = solve_chapter6_spherical_odfs(
+        initial_distributions=np.ones((1, len(sphere.weights))),
+        **arguments,
+    )
+    competitor = evaluate_chapter6_spherical_free_energy(
+        distributions=chapter6_watson_odfs(
+            sphere,
+            concentrations=np.array([20.0]),
+            directors=np.array([0.0, 0.0, 1.0]),
+        ),
+        **arguments,
+    )
+
+    assert root.stationary
+    assert root.status == "stationary"
+    assert competitor.free_energy_density < root.state.free_energy_density
 
 
 def test_spherical_odf_solver_rejects_zero_support():
