@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 from dataclasses import dataclass
 
 import numpy as np
@@ -107,6 +108,10 @@ class Chapter6SphericalWLCSolventReducedState:
     solvent_log_density_bracket: tuple[float, float]
     activity_iterations: int
     solvent_iterations: int
+    scalar_root_count: int
+    selected_scalar_slope: float
+    multiple_scalar_roots: bool
+    scalar_root_scan_certified: bool
     scalar_closed: bool
     status: str
 
@@ -131,6 +136,7 @@ class Chapter6SphericalWLCSolventCompetition:
     stationary_indices: tuple[int, ...]
     distinct_stationary_indices: tuple[int, ...]
     degree_norms: np.ndarray
+    invariant_signatures: np.ndarray
     reduced_hessians: np.ndarray
     reduced_hessian_eigenvalues: np.ndarray
     reduced_hessian_symmetry_errors: np.ndarray
@@ -488,9 +494,29 @@ def evaluate_chapter6_spherical_wlc_solvent_reduced_state(
         gap *= 0.1
     if lower_state is None:
         raise ValueError("could not bracket activity above the spectral tail")
+    solvent_bound_log, _, _, _ = _solve_solvent_log_density(
+        float(solvent_reservoir_chemical_potential)
+        - geometry.solvent_molecular_coefficient * float(molecular_density),
+        geometry.solvent_pair_coefficient,
+        min(0.1 * tolerance, 1e-13),
+        int(max_iterations),
+    )
+    solvent_bound = float(np.exp(solvent_bound_log))
+    scalar_monotone = bool(
+        2.0 * geometry.aggregate_aggregate_coefficient
+        - geometry.solvent_aggregate_coefficient**2
+        * solvent_bound
+        / (
+            1.0
+            + 2.0
+            * geometry.solvent_pair_coefficient
+            * solvent_bound
+        )
+        >= 0.0
+    )
     upper = propagator.dominant_eigenvalue + max(1.0, 2.0 * gap)
     upper_state = evaluate(upper)
-    expansion = 1.0
+    expansion = max(1.0, 2.0 * gap)
     for _ in range(80):
         if upper_state.activity_residual > 0.0:
             break
@@ -500,17 +526,83 @@ def evaluate_chapter6_spherical_wlc_solvent_reduced_state(
     else:
         raise ValueError("could not bracket the aggregate activity root")
     initial_lower = float(lower)
+    if not scalar_monotone:
+        # The solvent-eliminated activity residual can be reentrant when the
+        # rod-solvent constant term overwhelms aggregate-aggregate repulsion.
+        # Scan to a large asymptotic multiplier and retain resolved crossings.
+        expansion = max(expansion, 1.0)
+        while expansion < 512.0:
+            expansion *= 2.0
+        upper = propagator.dominant_eigenvalue + expansion
+        upper_state = evaluate(upper)
+        if upper_state.activity_residual <= 0.0:
+            raise ValueError("aggregate activity was not positive asymptotically")
     initial_upper = float(upper)
-    current = lower_state
-    for iteration in range(1, int(max_iterations) + 1):
-        midpoint = 0.5 * (lower + upper)
-        current = evaluate(midpoint)
-        if abs(current.activity_residual) < tolerance:
-            break
-        if current.activity_residual > 0.0:
-            upper = midpoint
-        else:
-            lower = midpoint
+
+    def bisect_activity(left: float, right: float):
+        left_state = evaluate(left)
+        right_state = evaluate(right)
+        if left_state.activity_residual * right_state.activity_residual > 0.0:
+            raise ValueError("activity bracket must contain a sign change")
+        current_state = left_state
+        used = 0
+        for used in range(1, int(max_iterations) + 1):
+            midpoint = 0.5 * (left + right)
+            current_state = evaluate(midpoint)
+            if abs(current_state.activity_residual) < tolerance:
+                break
+            if (
+                left_state.activity_residual
+                * current_state.activity_residual
+                <= 0.0
+            ):
+                right = midpoint
+                right_state = current_state
+            else:
+                left = midpoint
+                left_state = current_state
+        distance_to_tail = (
+            current_state.state.lambda_effective
+            - propagator.dominant_eigenvalue
+        )
+        step = min(
+            1e-5 * max(1.0, abs(current_state.state.lambda_effective)),
+            0.25 * distance_to_tail,
+        )
+        plus = evaluate(current_state.state.lambda_effective + step)
+        minus = evaluate(current_state.state.lambda_effective - step)
+        slope = float(
+            (plus.activity_residual - minus.activity_residual) / (2.0 * step)
+        )
+        return current_state, used, slope
+
+    if scalar_monotone:
+        candidates = [bisect_activity(initial_lower, initial_upper)]
+    else:
+        lower_gap = initial_lower - propagator.dominant_eigenvalue
+        upper_gap = initial_upper - propagator.dominant_eigenvalue
+        ratios = np.linspace(
+            np.exp(-lower_gap),
+            np.exp(-upper_gap),
+            32769,
+        )
+        multipliers = propagator.dominant_eigenvalue - np.log(ratios)
+        sampled = [evaluate(float(value)) for value in multipliers]
+        brackets = [
+            (float(multipliers[index]), float(multipliers[index + 1]))
+            for index in range(len(multipliers) - 1)
+            if sampled[index].activity_residual
+            * sampled[index + 1].activity_residual
+            <= 0.0
+        ]
+        candidates = [bisect_activity(*bracket) for bracket in brackets]
+    stable = [candidate for candidate in candidates if candidate[2] > 0.0]
+    if not stable:
+        raise ValueError("no scalar-stable aggregate activity root was found")
+    current, iteration, selected_slope = min(
+        stable,
+        key=lambda candidate: candidate[0].state.semi_grand_free_energy_density,
+    )
     target = (
         float(solvent_reservoir_chemical_potential)
         - geometry.solvent_molecular_coefficient * float(molecular_density)
@@ -534,9 +626,15 @@ def evaluate_chapter6_spherical_wlc_solvent_reduced_state(
         solvent_log_density_bracket=solvent_bracket,
         activity_iterations=iteration,
         solvent_iterations=solvent_iterations,
+        scalar_root_count=len(candidates),
+        selected_scalar_slope=selected_slope,
+        multiple_scalar_roots=len(candidates) > 1,
+        scalar_root_scan_certified=scalar_monotone,
         scalar_closed=closed,
         status=(
             "spherical_wlc_solvent_scalars_eliminated"
+            if closed and scalar_monotone
+            else "spherical_wlc_solvent_reentrant_roots_diagnostic"
             if closed
             else "spherical_wlc_solvent_scalars_not_closed"
         ),
@@ -570,6 +668,10 @@ def evaluate_chapter6_spherical_wlc_solvent_isotropic_state(
         maier_saupe_strength=maier_saupe_strength,
         scalar_tolerance=scalar_tolerance,
     )
+    if not reduced.scalar_root_scan_certified:
+        raise ValueError(
+            "isotropic phase requires a globally certified scalar activity root"
+        )
     return reduced.result
 
 
@@ -609,7 +711,7 @@ def solve_chapter6_spherical_wlc_solvent_phase(
     field = field.copy()
 
     def evaluate(candidate: np.ndarray):
-        return evaluate_chapter6_spherical_wlc_solvent_reduced_state(
+        reduced = evaluate_chapter6_spherical_wlc_solvent_reduced_state(
             basis=basis,
             molecular_density=molecular_density,
             field_coefficients=candidate,
@@ -622,7 +724,12 @@ def solve_chapter6_spherical_wlc_solvent_phase(
             ),
             maier_saupe_strength=maier_saupe_strength,
             scalar_tolerance=min(0.05 * tolerance_value, 1e-11),
-        ).result
+        )
+        if not reduced.scalar_root_scan_certified:
+            raise ValueError(
+                "phase solve requires a globally certified scalar activity root"
+            )
+        return reduced.result
 
     current = evaluate(field)
     residual_history = [current.max_abs_residual]
@@ -701,6 +808,56 @@ def solve_chapter6_spherical_wlc_solvent_phase(
     )
 
 
+def _spherical_wlc_solvent_invariant_signature(
+    basis: Chapter6SphericalWLCBasis,
+    modes: np.ndarray,
+) -> np.ndarray:
+    """Rotation invariants retaining degree amplitudes and cubic couplings."""
+
+    coefficients = np.asarray(modes, dtype=float)
+    if coefficients.shape != basis.mode_degrees.shape:
+        raise ValueError("modes must contain every spherical harmonic mode")
+    degrees = tuple(range(2, basis.maximum_degree + 1, 2))
+    norms = {
+        degree: float(np.linalg.norm(coefficients[basis.mode_degrees == degree]))
+        for degree in degrees
+    }
+    invariants = [norms[degree] for degree in degrees]
+    for first, second, third in itertools.combinations_with_replacement(
+        degrees, 3
+    ):
+        first_mask = basis.mode_degrees == first
+        second_mask = basis.mode_degrees == second
+        third_mask = basis.mode_degrees == third
+        numerator = float(
+            np.einsum(
+                "cab,c,a,b->",
+                basis.gaunt_tensors[
+                    np.ix_(third_mask, first_mask, second_mask)
+                ],
+                coefficients[third_mask],
+                coefficients[first_mask],
+                coefficients[second_mask],
+                optimize=True,
+            )
+        )
+        scale = norms[first] * norms[second] * norms[third]
+        invariants.append(numerator / scale if scale > 1e-14 else 0.0)
+    return np.asarray(invariants, dtype=float)
+
+
+def _spherical_wlc_solvent_branch_signature(
+    basis: Chapter6SphericalWLCBasis,
+    modes: np.ndarray,
+) -> np.ndarray:
+    """Complete fixed-frame signature used for conservative continuation."""
+
+    coefficients = np.asarray(modes, dtype=float)
+    if coefficients.shape != basis.mode_degrees.shape:
+        raise ValueError("modes must contain every spherical harmonic mode")
+    return coefficients[1:].copy()
+
+
 def classify_chapter6_spherical_wlc_solvent_roots(
     basis: Chapter6SphericalWLCBasis,
     molecular_density: float,
@@ -764,6 +921,14 @@ def classify_chapter6_spherical_wlc_solvent_roots(
             for root in roots
         ]
     )
+    invariant_signatures = np.array(
+        [
+            _spherical_wlc_solvent_invariant_signature(
+                basis, root.result.state.segment_harmonic_coefficients
+            )
+            for root in roots
+        ]
+    )
     distinct: list[int] = []
     for index in stationary_indices:
         state = roots[index].result.state
@@ -783,7 +948,13 @@ def classify_chapter6_spherical_wlc_solvent_roots(
                 - roots[previous].result.state.solvent_density
             )
             < 1e-7
-            and np.max(np.abs(degree_norms[index] - degree_norms[previous]))
+            and np.max(
+                np.abs(
+                    state.segment_harmonic_coefficients[1:]
+                    - roots[previous]
+                    .result.state.segment_harmonic_coefficients[1:]
+                )
+            )
             < 1e-5
             for previous in distinct
         ):
@@ -840,6 +1011,7 @@ def classify_chapter6_spherical_wlc_solvent_roots(
         stationary_indices=stationary_indices,
         distinct_stationary_indices=tuple(distinct),
         degree_norms=degree_norms,
+        invariant_signatures=invariant_signatures,
         reduced_hessians=hessians,
         reduced_hessian_eigenvalues=spectra,
         reduced_hessian_symmetry_errors=symmetry_errors,
@@ -874,8 +1046,8 @@ def evaluate_chapter6_spherical_wlc_solvent_coexistence_point(
     state = nematic.result.state
     if state.second_rank_order_norm <= threshold:
         raise ValueError("nematic root must retain nonzero second-rank order")
-    sampled_preferred = competition is None
-    tested_minimum = competition is None
+    sampled_preferred = False
+    tested_minimum = False
     if competition is not None:
         matches = [
             index
@@ -1055,7 +1227,7 @@ def scan_chapter6_spherical_wlc_solvent_bracket(
             index = competition.preferred_index if continuation is None else len(competition.roots) - 1
             nematic = competition.roots[index]
             state = nematic.result.state
-            signature = _spherical_wlc_degree_norms(
+            signature = _spherical_wlc_solvent_branch_signature(
                 basis, state.segment_harmonic_coefficients
             )
             signature_step = 0.0 if previous_signature is None else float(
@@ -1172,7 +1344,7 @@ def solve_chapter6_spherical_wlc_solvent_coexistence(
         )
         if not root.stationary:
             raise RuntimeError("ordered solvent branch was lost inside bracket")
-        signature = _spherical_wlc_degree_norms(
+        signature = _spherical_wlc_solvent_branch_signature(
             reference.basis, root.result.state.segment_harmonic_coefficients
         )
         step = float(
@@ -1242,10 +1414,10 @@ def solve_chapter6_spherical_wlc_solvent_coexistence(
     final = evaluate_chapter6_spherical_wlc_solvent_coexistence_point(
         continued, competition, order_threshold=order_threshold
     )
-    final_signature = _spherical_wlc_degree_norms(
+    final_signature = _spherical_wlc_solvent_branch_signature(
         reference.basis, continued.result.state.segment_harmonic_coefficients
     )
-    best_signature = _spherical_wlc_degree_norms(
+    best_signature = _spherical_wlc_solvent_branch_signature(
         reference.basis, best_state.segment_harmonic_coefficients
     )
     final_step = float(
@@ -1337,6 +1509,7 @@ def evaluate_chapter6_spherical_wlc_solvent_fractionation(
 def evaluate_chapter6_spherical_wlc_solvent_parent(
     coexistence: Chapter6SphericalWLCSolventCoexistenceRoot,
     parent_molecular_density: float,
+    parent_solvent_density: float | None = None,
 ) -> Chapter6SphericalWLCSolventParent:
     """Apply molecular and solvent lever rules along one tie line."""
 
@@ -1352,8 +1525,18 @@ def evaluate_chapter6_spherical_wlc_solvent_parent(
     phi_n = float((parent - low) / (high - low))
     phi_i = 1.0 - phi_n
     molecular = phi_i * low + phi_n * high
-    solvent = phi_i * isotropic.solvent_density + phi_n * nematic.solvent_density
+    reconstructed_solvent = (
+        phi_i * isotropic.solvent_density
+        + phi_n * nematic.solvent_density
+    )
+    if parent_solvent_density is None:
+        parent_solvent = reconstructed_solvent
+    else:
+        parent_solvent = float(parent_solvent_density)
+        if not np.isfinite(parent_solvent) or parent_solvent < 0.0:
+            raise ValueError("parent_solvent_density must be finite and nonnegative")
     return Chapter6SphericalWLCSolventParent(
-        parent, solvent, phi_i, phi_n, molecular, solvent,
-        abs(molecular - parent), 0.0,
+        parent, parent_solvent, phi_i, phi_n, molecular,
+        reconstructed_solvent, abs(molecular - parent),
+        abs(reconstructed_solvent - parent_solvent),
     )

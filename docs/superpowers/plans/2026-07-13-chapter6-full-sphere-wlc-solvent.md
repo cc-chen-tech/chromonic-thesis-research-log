@@ -15,7 +15,7 @@
 - Work at fixed solvent reservoir chemical potential and compare the solvent-eliminated semi-grand free energy.
 - Use the complete symmetrized reduced Hessian spectrum for stability.
 - Only adjacent original valid samples may bracket pressure.
-- Continuation-root identity and per-degree harmonic signatures must be preserved.
+- Continuation-root identity and complete fixed-frame harmonic signatures must be preserved.
 - Report degree-4 and degree-8 results separately; neither alone proves modal convergence.
 - Do not modify dirty Chapter 5 residual, ODF, or open-problem files.
 - Use TDD and commit only owned files.
@@ -46,10 +46,10 @@ Cs = 2.0 * np.pi * Ds**3 / 3.0
 ```
 
 - [x] Write failing isotropic, rotated-uniaxial, and biaxial reduced-state tests requiring `|R_s|,|R_a|<1e-10`, positive solvent density, exact molecular mass, and negative WLC tail.
-- [x] Implement the inner monotone solvent root and outer spectral-tail-safe `lambda_effective` bisection. Return both scalar brackets, iteration counts, residuals, and explicit failure statuses.
+- [x] Implement the inner monotone solvent root and spectral-tail-safe activity elimination. Certify the monotone regime; expose resolution-limited roots only as diagnostics in the reentrant regime. Return scalar brackets, root counts, slopes, iteration counts, residuals, and explicit failure statuses.
 - [x] Add invalid-control tests for nonpositive length unit/rod diameter, negative solvent diameter, malformed fields, invalid tolerances, and unbracketable spectral tails.
 - [x] Run `pytest -q tests/test_chapter6_spherical_wlc_solvent.py -k "geometry or reduced"` and require GREEN.
-- [ ] Commit with `git commit -m "feat: eliminate full-sphere WLC solvent activity"`.
+- [x] Commit with `git commit -m "feat: eliminate full-sphere WLC solvent activity"`.
 
 ---
 
@@ -121,7 +121,7 @@ and store the full matrix, eigenvalues, antisymmetry error, and minimum eigenval
 - [x] Write a failing coexistence-point test that independently checks equal physical monomer multiplier, both phases at the requested solvent chemical potential, `Pi_I-Pi_N`, `M_I<M_N`, order, and tails.
 - [x] Implement isotropic-density bisection for the ordered physical multiplier and return the single pressure residual.
 - [x] Write failing scan tests for strictly decreasing densities, explicit insufficient/interrupted/no-bracket/bracket statuses, and proof that an invalid original sample cannot be skipped.
-- [x] Implement continuation-root selection from the final continuation seed and per-degree signature gates.
+- [x] Implement continuation-root selection from the final continuation seed and complete fixed-frame signature gates.
 - [x] Write a failing pressure-root benchmark at `beta J=0`, `L0=1`, `D=0.05`, `Ds=0.1`, `lp=10`, `U=0`, and `mu_s^R=-4`. Compare full-sphere axisymmetric scalars against the refined finite-cutoff solvent benchmark within the documented cutoff uncertainty, not its raw last digits.
 - [x] Bisect the first adjacent isotropic-to-nematic pressure bracket; preserve branch signatures and reclassify the final continuation root.
 - [x] Write fractionation tests using `n=1..300`: explicit `rho_n`, exact aggregate/molecular reconstruction, positive long-chain enrichment, and negative phase tails.
@@ -141,11 +141,11 @@ and store the full matrix, eigenvalues, antisymmetry error, and minimum eigenval
 **Interfaces:**
 - Consumes Tasks 1-4 and produces a deterministic quick/full reproduction report.
 
-- [ ] Write a failing subprocess reproduction test for the absent checker. Quick mode must report skipped degree-8 work as skipped, not passed.
-- [ ] Implement a quick degree-4 benchmark and a full degree-8 run at `mu_s^R=-4`.
-- [ ] Run at least `mu_s^R=(-6,-4,-2)` and report validated binodals or bounded no-bracket statuses. Record solvent partition, density shifts, order, mean-length ratio, and tail enrichment.
-- [ ] Write the research log with equations, axisymmetric comparison, reservoir table, full-sphere stability evidence, exact length law, branch gates, and explicit exclusions for ion-specific physics.
-- [ ] Run final verification:
+- [x] Write a failing subprocess reproduction test for the absent checker. Quick mode must report skipped degree-8 work as skipped, not passed.
+- [x] Implement a quick degree-4 benchmark and a full degree-8 run at `mu_s^R=-4`.
+- [x] Run at least `mu_s^R=(-6,-4,-2)` and report validated binodals or bounded no-bracket statuses. Record solvent partition, density shifts, order, mean-length ratio, and tail enrichment.
+- [x] Write the research log with equations, axisymmetric comparison, reservoir table, full-sphere stability evidence, exact length law, branch gates, and explicit exclusions for ion-specific physics.
+- [x] Run final verification:
 
 ```bash
 python -m py_compile src/chromonic/chapter6_spherical_wlc_solvent.py \
@@ -157,5 +157,5 @@ PYTHONPATH=src:. python scripts/check_chapter6_spherical_wlc_solvent.py
 git diff --check
 ```
 
-- [ ] Request independent review of geometry factors, nested scalar signs, physical multiplier, semi-grand pressure, Hessian identity, branch preservation, length reconstruction, and claim wording. Fix all critical/important findings.
-- [ ] Mark every plan checkbox complete and commit with `git commit -m "research: close full-sphere WLC solvent benchmark"`.
+- [x] Request independent review of geometry factors, nested scalar signs, physical multiplier, semi-grand pressure, Hessian identity, branch preservation, length reconstruction, and claim wording. Fix all critical/important findings.
+- [x] Mark every plan checkbox complete and commit with `git commit -m "research: close full-sphere WLC solvent benchmark"`.

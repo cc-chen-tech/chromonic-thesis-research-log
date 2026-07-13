@@ -1,5 +1,10 @@
+import json
+import importlib.util
 import numpy as np
+from pathlib import Path
 import pytest
+import subprocess
+import sys
 
 from chromonic.chapter6_spherical_entropy import chapter6_full_sphere_quadrature
 from chromonic.chapter6_spherical_wlc import (
@@ -9,6 +14,8 @@ from chromonic.chapter6_spherical_wlc import (
 from chromonic.chapter6_spherical_wlc_solvent import (
     _adjacent_solvent_pressure_changes,
     _solvent_scan_status,
+    _spherical_wlc_solvent_branch_signature,
+    _spherical_wlc_solvent_invariant_signature,
     chapter6_spherical_wlc_solvent_geometry,
     classify_chapter6_spherical_wlc_solvent_roots,
     evaluate_chapter6_spherical_wlc_solvent_coexistence_point,
@@ -21,6 +28,18 @@ from chromonic.chapter6_spherical_wlc_solvent import (
     solve_chapter6_spherical_wlc_solvent_coexistence,
 )
 from chromonic.chapter6_spherocylinder import chapter6_spherocylinder_geometry
+
+_CHECKER_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "scripts/check_chapter6_spherical_wlc_solvent.py"
+)
+_CHECKER_SPEC = importlib.util.spec_from_file_location(
+    "chapter6_spherical_wlc_solvent_checker", _CHECKER_PATH
+)
+assert _CHECKER_SPEC is not None and _CHECKER_SPEC.loader is not None
+_CHECKER_MODULE = importlib.util.module_from_spec(_CHECKER_SPEC)
+_CHECKER_SPEC.loader.exec_module(_CHECKER_MODULE)
+_report_has_failure = _CHECKER_MODULE._report_has_failure
 
 
 def _basis():
@@ -161,6 +180,35 @@ def test_full_sphere_solvent_reduced_state_rejects_invalid_solver_controls():
             max_iterations=0,
             **controls,
         )
+
+
+@pytest.mark.parametrize(
+    ("stacking_energy", "minimum_mean_length"),
+    [(-6.4, 5.0), (-6.757470245832333, 1.0)],
+)
+def test_full_sphere_solvent_resolves_reentrant_activity_roots_diagnostically(
+    stacking_energy, minimum_mean_length
+):
+    sphere = chapter6_full_sphere_quadrature(20, 48)
+    basis = chapter6_real_apolar_wlc_basis(0, sphere)
+    reduced = evaluate_chapter6_spherical_wlc_solvent_reduced_state(
+        basis=basis,
+        molecular_density=100.0,
+        field_coefficients=np.zeros(0),
+        beta=1.0,
+        stacking_energy=stacking_energy,
+        geometry=chapter6_spherical_wlc_solvent_geometry(1.0, 0.05, 1.0),
+        persistence_length=10.0,
+        solvent_reservoir_chemical_potential=130.0,
+    )
+
+    assert reduced.scalar_root_count == 3
+    assert reduced.multiple_scalar_roots
+    assert reduced.selected_scalar_slope > 0.0
+    assert reduced.result.state.population.mean_length > minimum_mean_length
+    assert not reduced.scalar_root_scan_certified
+    assert reduced.status == "spherical_wlc_solvent_reentrant_roots_diagnostic"
+    assert reduced.scalar_closed
 
 
 def test_full_sphere_solvent_semigrand_ledger_and_pressure_identity():
@@ -342,6 +390,53 @@ def test_full_sphere_solvent_rotated_ordered_hessian_spectra_are_invariant(
         )
 
 
+def test_full_sphere_solvent_signature_is_rotation_invariant_and_biaxial_sensitive():
+    basis = _basis()
+    directions = basis.quadrature.directions
+
+    def modes(tensor):
+        values = np.einsum("ni,ij,nj->n", directions, tensor, directions)
+        coefficients = np.einsum(
+            "ax,x,x->a",
+            basis.basis_values,
+            values,
+            basis.quadrature.weights,
+        )
+        coefficients /= np.linalg.norm(coefficients[basis.mode_degrees == 2])
+        return coefficients
+
+    uniaxial = np.diag([-0.5, -0.5, 1.0])
+    biaxial = np.diag([1.0, -1.0, 0.0])
+    axis = np.array([1.0, 2.0, -1.0])
+    axis /= np.linalg.norm(axis)
+    angle = 0.73
+    cross = np.array(
+        [[0.0, -axis[2], axis[1]], [axis[2], 0.0, -axis[0]], [-axis[1], axis[0], 0.0]]
+    )
+    rotation = (
+        np.eye(3)
+        + np.sin(angle) * cross
+        + (1.0 - np.cos(angle)) * (cross @ cross)
+    )
+    rotated = rotation @ uniaxial @ rotation.T
+    signature = _spherical_wlc_solvent_invariant_signature(basis, modes(uniaxial))
+    rotated_signature = _spherical_wlc_solvent_invariant_signature(
+        basis, modes(rotated)
+    )
+    biaxial_signature = _spherical_wlc_solvent_invariant_signature(
+        basis, modes(biaxial)
+    )
+
+    assert np.allclose(signature, rotated_signature, atol=2e-12)
+    assert signature[0] == pytest.approx(biaxial_signature[0], abs=2e-12)
+    assert np.max(np.abs(signature - biaxial_signature)) > 0.1
+    assert not np.allclose(
+        _spherical_wlc_solvent_branch_signature(basis, modes(uniaxial)),
+        _spherical_wlc_solvent_branch_signature(basis, modes(rotated)),
+        atol=1e-6,
+    )
+
+
 def test_full_sphere_solvent_response_hessian_matches_semigrand_curvature(
     strong_order_competition,
 ):
@@ -413,6 +508,8 @@ def test_full_sphere_solvent_coexistence_point_eliminates_monomer_multiplier():
     assert point.isotropic.state.target_molecular_density < 24.0
     assert point.nematic_order_parameter > 0.1
     assert point.tails_normalizable
+    assert not point.sampled_preferred
+    assert not point.tested_local_minimum
 
 
 def test_full_sphere_solvent_scan_requires_decreasing_adjacent_samples():
@@ -467,7 +564,7 @@ def solvent_coexistence_evidence():
     )
     root = solve_chapter6_spherical_wlc_solvent_coexistence(
         scan,
-        coexistence_tolerance=2e-7,
+        coexistence_tolerance=2e-8,
         phase_tolerance=1e-8,
     )
     return scan, root
@@ -482,8 +579,8 @@ def test_full_sphere_solvent_pressure_root_matches_refined_axisymmetric_window(
 
     assert scan.pressure_bracket_found, scan.status
     assert root.converged, root.status
-    assert abs(root.result.multiplier_residual) < 2e-7
-    assert abs(root.result.pressure_residual) < 2e-7
+    assert abs(root.result.multiplier_residual) < 2e-8
+    assert abs(root.result.pressure_residual) < 2e-8
     assert isotropic.target_molecular_density == pytest.approx(21.27, abs=0.15)
     assert nematic.target_molecular_density == pytest.approx(23.65, abs=0.15)
     assert isotropic.solvent_density == pytest.approx(0.0125, abs=8e-4)
@@ -513,7 +610,13 @@ def test_full_sphere_solvent_fractionation_and_parent_close_exact_moments(
         (0.5 * (isotropic.target_molecular_density + nematic.target_molecular_density), 0.5),
         (nematic.target_molecular_density, 1.0),
     ):
-        parent = evaluate_chapter6_spherical_wlc_solvent_parent(root, density)
+        expected_solvent = (
+            (1.0 - expected_nematic_fraction) * isotropic.solvent_density
+            + expected_nematic_fraction * nematic.solvent_density
+        )
+        parent = evaluate_chapter6_spherical_wlc_solvent_parent(
+            root, density, parent_solvent_density=expected_solvent
+        )
         assert parent.nematic_volume_fraction == pytest.approx(expected_nematic_fraction)
         assert parent.molecular_reconstruction_error < 1e-12
         assert parent.solvent_reconstruction_error < 1e-12
@@ -521,3 +624,33 @@ def test_full_sphere_solvent_fractionation_and_parent_close_exact_moments(
         evaluate_chapter6_spherical_wlc_solvent_parent(
             root, isotropic.target_molecular_density - 1.0
         )
+
+
+def test_full_sphere_solvent_checker_reports_skipped_work_explicitly():
+    project = Path(__file__).resolve().parents[1]
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(project / "scripts/check_chapter6_spherical_wlc_solvent.py"),
+            "--smoke",
+        ],
+        cwd=project,
+        env={**__import__("os").environ, "PYTHONPATH": f"{project / 'src'}:{project}"},
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    report = json.loads(completed.stdout)
+
+    assert report["degree4"]["status"] == "smoke_passed"
+    assert report["degree8"]["status"] == "skipped"
+    assert report["reservoir_scan"]["status"] == "skipped"
+
+
+def test_full_sphere_solvent_checker_distinguishes_failure_from_bounded_result():
+    assert _report_has_failure({"status": "verification_failed"})
+    assert _report_has_failure(
+        {"cases": {"one": {"status": "verification_failed"}}}
+    )
+    assert not _report_has_failure({"status": "bounded_no_bracket"})
+    assert not _report_has_failure({"status": "skipped"})

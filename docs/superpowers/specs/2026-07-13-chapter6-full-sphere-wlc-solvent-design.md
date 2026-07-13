@@ -89,10 +89,20 @@ R_a = log a + beta J + b M + 2 c N + B rho_s = 0,        (3)
 lambda_e > epsilon_max(h).                                (4)
 ```
 
-Equation (3) is monotone in the same spectral interval used by the
-solvent-free exact-length closure. A safeguarded outer bisection in
-`lambda_e`, with equation (2) solved at every trial, eliminates both scalar
-variables without a two-dimensional unconstrained Newton solve.
+Equation (3) is monotone only when aggregate-aggregate repulsion exceeds the
+solvent-mediated reentrant contribution. The implementation first checks the
+sufficient bound
+
+```text
+2 c - B^2 rho_s,max / (1 + 2 Cs rho_s,max) >= 0.
+```
+
+When it holds, a safeguarded outer bisection in `lambda_e` eliminates both
+scalar variables with a global uniqueness certificate. Otherwise the
+implementation performs a resolution-limited scan through the large-
+`lambda_e` asymptote, rejects detected negative-slope roots, and reports the
+lowest detected semi-grand stable root as a diagnostic only. Production phase
+and coexistence solvers reject that uncertified reentrant regime.
 
 The physical monomer multiplier is
 
@@ -165,7 +175,8 @@ R_Pi = Pi_I - Pi_N.                                       (12)
 ```
 
 Only adjacent original valid samples may bracket equation (12). Continuation
-root identity and per-degree harmonic norm signatures must be preserved during
+root identity and the complete fixed-frame nonconstant harmonic coefficient
+vector must be preserved during
 the scan and pressure bisection.
 
 ## Fractionation and parent composition
@@ -227,7 +238,8 @@ modify the dirty Chapter 5 residual/ODF files.
 
 ## Claim boundary
 
-Passing these gates establishes a homogeneous, exact-in-aggregate-length,
+Passing these gates establishes, within the globally certified monotone
+scalar-activity regime, a homogeneous, exact-in-aggregate-length,
 finite-harmonic, arbitrary-apolar-orientation WLC solvent coexistence theory.
 It does not establish finite-packing accuracy, electrostatic or ion-specific
 physics, spatially modulated phases, or material-specific parameter values.
