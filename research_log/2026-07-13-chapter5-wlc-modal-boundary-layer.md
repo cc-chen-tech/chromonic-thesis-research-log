@@ -186,17 +186,22 @@ check=passed: smoke validation only
 
 PYTHONPATH=src:. python scripts/check_chapter5_wlc_modal_boundary_layer.py --mode full
 exit 0; full nine-row covered table reproduced above
-```
 
-The final staged whitespace check is recorded with the Task 4 commit below.
+git diff --cached --check -- research_log/2026-07-13-chapter5-wlc-modal-boundary-layer.md docs/superpowers/plans/2026-07-13-chapter5-wlc-modal-boundary-layer.md
+exit 0
+
+git diff --check e1bfa2a^ e1bfa2a -- docs/superpowers/plans/2026-07-13-chapter5-wlc-modal-boundary-layer.md research_log/2026-07-13-chapter5-wlc-modal-boundary-layer.md
+exit 0
+```
 
 ## Independent scientific review
 
-An independent xhigh scientific review of the final implementation, after
-the squared-L2 metric remediation, returned no Critical, Important, or Minor
-findings. It accepted the coefficient normalization, exact positive tail and
-minimality certificate, `2/5` scaling, schedule independence, and the stated
-claim wording. No review-driven code or documentation correction remained.
+An independent read-only scientific review of the final design, source, tests,
+checker, and rigid-asymptotic composition, after the squared-L2 metric
+remediation, returned no Critical, Important, or Minor findings. It accepted
+the coefficient normalization, exact positive tail and minimality certificate,
+`2/5` scaling, schedule independence, and the stated claim wording. No
+review-driven code or documentation correction remained.
 
 ## Claim boundary and next step
 
