@@ -9,6 +9,9 @@ from chromonic.chapter5_wlc_modal_boundary_layer import (
     Chapter5WLCModalBoundaryLayer,
     evaluate_chapter5_wlc_modal_tail,
 )
+from chromonic.chapter5_wlc_rigid_asymptotics import (
+    solve_chapter5_wlc_rigid_binodal_asymptote,
+)
 
 
 def _direct_positive_even_sum(alpha, first_degree, last_degree):
@@ -111,7 +114,12 @@ def test_remaining_tail_bound_contains_independent_unaccumulated_reference():
 def test_module_scope_is_axisymmetric_even_legendre_not_full_s2():
     assert modal_boundary_layer.__all__ == [
         "Chapter5WLCModalBoundaryLayer",
+        "Chapter5WLCModalDegreeCertificate",
+        "Chapter5WLCModalDegreeScaling",
         "Chapter5WLCModalTail",
+        "certify_chapter5_wlc_modal_degree",
+        "continuous_chapter5_wlc_modal_degree",
+        "evaluate_chapter5_wlc_modal_degree_scaling",
         "evaluate_chapter5_wlc_modal_tail",
     ]
     assert "axisymmetric" in modal_boundary_layer.__doc__
@@ -211,3 +219,83 @@ def test_tail_reports_explicit_nonconvergence_when_work_bound_is_exhausted():
     assert not tail.converged
     assert tail.remaining_tail_bound == np.inf
     assert tail.log_remaining_tail_bound == np.inf
+
+
+def test_required_degree_is_minimal_even_certificate():
+    layer = Chapter5WLCModalBoundaryLayer(30.0, 12.0)
+    tolerance = 1e-6
+    certificate = modal_boundary_layer.certify_chapter5_wlc_modal_degree(
+        layer,
+        relative_tolerance=tolerance,
+        summation_tolerance=1e-12,
+    )
+
+    assert certificate.required_degree % 2 == 0
+    assert certificate.tail.converged
+    assert certificate.log_certified_relative_omitted_norm <= math.log(tolerance)
+    assert certificate.previous_tail is not None
+    assert certificate.previous_tail.maximum_degree == certificate.required_degree - 2
+    assert certificate.previous_tail.converged
+    assert (
+        certificate.previous_log_relative_omitted_norm
+        > math.log(tolerance)
+    )
+
+
+def test_required_degree_uses_log_space_when_float_tail_underflows():
+    layer = Chapter5WLCModalBoundaryLayer(1.0, 1e-12)
+    certificate = modal_boundary_layer.certify_chapter5_wlc_modal_degree(
+        layer,
+        relative_tolerance=1e-100,
+        summation_tolerance=1e-200,
+    )
+
+    assert certificate.required_degree == 0
+    assert certificate.tail.omitted_norm == 0.0
+    assert math.isfinite(certificate.log_certified_relative_omitted_norm)
+    assert certificate.log_certified_relative_omitted_norm <= math.log(1e-100)
+    assert certificate.previous_tail is None
+
+
+def test_required_degree_rejects_an_exhausted_tail_certificate():
+    layer = Chapter5WLCModalBoundaryLayer(30.0, 12.0)
+
+    with pytest.raises(ValueError, match="converged"):
+        modal_boundary_layer.certify_chapter5_wlc_modal_degree(
+            layer,
+            relative_tolerance=1e-6,
+            maximum_terms=1,
+        )
+
+
+def test_continuous_degree_has_parameter_free_rigid_amplitude():
+    tolerance = 1e-6
+    persistence_lengths = np.array([10.0, 100.0, 1000.0])
+    results = [
+        modal_boundary_layer.evaluate_chapter5_wlc_modal_degree_scaling(
+            beta=1.0,
+            stacking_energy=0.0,
+            excluded_volume_scale=1.0,
+            persistence_length=persistence_length,
+            relative_tolerance=tolerance,
+        )
+        for persistence_length in persistence_lengths
+    ]
+    asymptote = solve_chapter5_wlc_rigid_binodal_asymptote(1.0, 0.0, 1.0)
+    expected_amplitude = (
+        math.sqrt(2.0 * math.log(1.0 / tolerance))
+        * asymptote.modal_scale_amplitude
+    )
+
+    assert [result.required_degree for result in results] == sorted(
+        result.required_degree for result in results
+    )
+    assert np.all(np.diff([result.required_degree for result in results]) > 0)
+    assert [result.continuous_degree_amplitude for result in results] == pytest.approx(
+        [expected_amplitude] * len(results),
+        rel=2e-14,
+    )
+    assert [
+        result.continuous_degree / persistence_length**0.4
+        for result, persistence_length in zip(results, persistence_lengths)
+    ] == pytest.approx([expected_amplitude] * len(results), rel=2e-14)

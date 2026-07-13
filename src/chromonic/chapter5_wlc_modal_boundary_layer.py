@@ -12,9 +12,19 @@ from numbers import Integral
 
 import numpy as np
 
+from chromonic.chapter5_wlc_rigid_asymptotics import (
+    Chapter5WLCRigidBinodalAsymptote,
+    solve_chapter5_wlc_rigid_binodal_asymptote,
+)
+
 __all__ = [
     "Chapter5WLCModalBoundaryLayer",
+    "Chapter5WLCModalDegreeCertificate",
+    "Chapter5WLCModalDegreeScaling",
     "Chapter5WLCModalTail",
+    "certify_chapter5_wlc_modal_degree",
+    "continuous_chapter5_wlc_modal_degree",
+    "evaluate_chapter5_wlc_modal_degree_scaling",
     "evaluate_chapter5_wlc_modal_tail",
 ]
 
@@ -56,6 +66,15 @@ def _positive_integer(value: int, name: str) -> int:
     if normalized <= 0:
         raise ValueError(f"{name} must be a positive integer")
     return normalized
+
+
+def _relative_tolerance(value: float, name: str) -> float:
+    """Require a finite relative tolerance strictly below one."""
+
+    tolerance = _finite_positive(value, name)
+    if tolerance >= 1.0:
+        raise ValueError(f"{name} must be finite and in (0, 1)")
+    return tolerance
 
 
 @dataclass(frozen=True)
@@ -112,6 +131,54 @@ class Chapter5WLCModalTail:
     log_remaining_tail_bound: float
     terms_evaluated: int
     converged: bool
+
+
+@dataclass(frozen=True)
+class Chapter5WLCModalDegreeCertificate:
+    """Exact minimal even cutoff certified by log-space tail bounds."""
+
+    boundary_layer: Chapter5WLCModalBoundaryLayer
+    relative_tolerance: float
+    continuous_degree: float
+    required_degree: int
+    tail: Chapter5WLCModalTail
+    log_certified_relative_omitted_norm: float
+    previous_tail: Chapter5WLCModalTail | None
+    previous_log_relative_omitted_norm: float | None
+    previous_log_certified_relative_omitted_norm: float | None
+
+
+@dataclass(frozen=True)
+class Chapter5WLCModalDegreeScaling:
+    """Parameter-free rigid-binodal composition of the modal cutoff law."""
+
+    asymptote: Chapter5WLCRigidBinodalAsymptote
+    certificate: Chapter5WLCModalDegreeCertificate
+    continuous_degree_amplitude: float
+
+    @property
+    def persistence_length(self) -> float:
+        """Return the persistence length of the certified boundary layer."""
+
+        return self.certificate.boundary_layer.persistence_length
+
+    @property
+    def localization_parameter(self) -> float:
+        """Return ``A_alpha l_p^(4/5)`` from the rigid asymptote."""
+
+        return self.certificate.boundary_layer.localization_parameter
+
+    @property
+    def continuous_degree(self) -> float:
+        """Return the continuous leading cutoff law at this persistence."""
+
+        return self.certificate.continuous_degree
+
+    @property
+    def required_degree(self) -> int:
+        """Return the exact certified minimal even cutoff."""
+
+        return self.certificate.required_degree
 
 
 def _logaddexp(left: float, right: float) -> float:
@@ -187,6 +254,172 @@ def _tail_certificate(
         log_remaining_tail_bound=log_remainder,
         terms_evaluated=terms_evaluated,
         converged=converged,
+    )
+
+
+def _log_certified_relative_omitted_norm(tail: Chapter5WLCModalTail) -> float:
+    """Return the log upper bound for the complete relative omitted norm."""
+
+    if not tail.converged:
+        raise ValueError("a converged modal tail certificate is required")
+    return _logaddexp(
+        tail.log_omitted_norm,
+        tail.log_remaining_tail_bound,
+    ) - tail.log_total_norm
+
+
+def continuous_chapter5_wlc_modal_degree(
+    localization_parameter: float,
+    relative_tolerance: float,
+) -> float:
+    """Return ``sqrt(2 alpha log(1 / epsilon))`` without cutoff fitting."""
+
+    alpha = _finite_positive(localization_parameter, "localization_parameter")
+    tolerance = _relative_tolerance(relative_tolerance, "relative_tolerance")
+    return float(math.sqrt(-2.0 * alpha * math.log(tolerance)))
+
+
+def certify_chapter5_wlc_modal_degree(
+    boundary_layer: Chapter5WLCModalBoundaryLayer,
+    relative_tolerance: float,
+    summation_tolerance: float = 1e-12,
+    maximum_terms: int = 1_000_000,
+    maximum_degree: int = 100_000,
+) -> Chapter5WLCModalDegreeCertificate:
+    """Certify the minimal even cutoff whose complete tail is below tolerance.
+
+    The search uses the exact Task 1 positive-term certificate, including its
+    unaccumulated-tail bound.  A work-limit diagnostic is never interpreted as
+    a passing tail.
+    """
+
+    if not isinstance(boundary_layer, Chapter5WLCModalBoundaryLayer):
+        raise ValueError("boundary_layer must be a Chapter5WLCModalBoundaryLayer")
+    tolerance = _relative_tolerance(relative_tolerance, "relative_tolerance")
+    degree_limit = _nonnegative_even_degree(maximum_degree, "maximum_degree")
+    log_tolerance = math.log(tolerance)
+    evaluated: dict[int, tuple[Chapter5WLCModalTail, float, float]] = {}
+
+    def tail_at(degree: int) -> tuple[Chapter5WLCModalTail, float, float]:
+        if degree not in evaluated:
+            tail = evaluate_chapter5_wlc_modal_tail(
+                boundary_layer,
+                maximum_degree=degree,
+                summation_tolerance=summation_tolerance,
+                maximum_terms=maximum_terms,
+            )
+            evaluated[degree] = (
+                tail,
+                tail.log_relative_omitted_norm,
+                _log_certified_relative_omitted_norm(tail),
+            )
+        return evaluated[degree]
+
+    def tail_passes(log_lower_tail: float, log_upper_tail: float) -> bool:
+        if log_upper_tail <= log_tolerance:
+            return True
+        if log_lower_tail > log_tolerance:
+            return False
+        raise ValueError("modal tail certificate does not resolve the cutoff")
+
+    continuous_degree = continuous_chapter5_wlc_modal_degree(
+        boundary_layer.localization_parameter,
+        tolerance,
+    )
+    zero_tail, zero_log_lower_tail, zero_log_upper_tail = tail_at(0)
+    if tail_passes(zero_log_lower_tail, zero_log_upper_tail):
+        return Chapter5WLCModalDegreeCertificate(
+            boundary_layer=boundary_layer,
+            relative_tolerance=tolerance,
+            continuous_degree=continuous_degree,
+            required_degree=0,
+            tail=zero_tail,
+            log_certified_relative_omitted_norm=zero_log_upper_tail,
+            previous_tail=None,
+            previous_log_relative_omitted_norm=None,
+            previous_log_certified_relative_omitted_norm=None,
+        )
+    if degree_limit == 0:
+        raise ValueError("maximum_degree does not contain a passing modal cutoff")
+
+    lower_degree = 0
+    upper_degree = 2
+    while True:
+        upper_degree = min(upper_degree, degree_limit)
+        _, upper_log_lower_tail, upper_log_upper_tail = tail_at(
+            upper_degree
+        )
+        if tail_passes(upper_log_lower_tail, upper_log_upper_tail):
+            break
+        lower_degree = upper_degree
+        if upper_degree == degree_limit:
+            raise ValueError("maximum_degree does not contain a passing modal cutoff")
+        upper_degree = min(2 * upper_degree, degree_limit)
+
+    while upper_degree - lower_degree > 2:
+        midpoint = 2 * ((upper_degree // 2 + lower_degree // 2) // 2)
+        _, midpoint_log_lower_tail, midpoint_log_upper_tail = tail_at(midpoint)
+        if tail_passes(midpoint_log_lower_tail, midpoint_log_upper_tail):
+            upper_degree = midpoint
+        else:
+            lower_degree = midpoint
+
+    tail, _, log_tail = tail_at(upper_degree)
+    previous_tail, previous_log_tail, previous_log_certified_tail = tail_at(
+        lower_degree
+    )
+    return Chapter5WLCModalDegreeCertificate(
+        boundary_layer=boundary_layer,
+        relative_tolerance=tolerance,
+        continuous_degree=continuous_degree,
+        required_degree=upper_degree,
+        tail=tail,
+        log_certified_relative_omitted_norm=log_tail,
+        previous_tail=previous_tail,
+        previous_log_relative_omitted_norm=previous_log_tail,
+        previous_log_certified_relative_omitted_norm=previous_log_certified_tail,
+    )
+
+
+def evaluate_chapter5_wlc_modal_degree_scaling(
+    beta: float,
+    stacking_energy: float,
+    excluded_volume_scale: float,
+    persistence_length: float,
+    relative_tolerance: float,
+    summation_tolerance: float = 1e-12,
+    maximum_terms: int = 1_000_000,
+    maximum_degree: int = 100_000,
+) -> Chapter5WLCModalDegreeScaling:
+    """Compose the rigid asymptote with the exact axisymmetric cutoff search."""
+
+    persistence = _finite_positive(persistence_length, "persistence_length")
+    tolerance = _relative_tolerance(relative_tolerance, "relative_tolerance")
+    asymptote = solve_chapter5_wlc_rigid_binodal_asymptote(
+        beta=beta,
+        stacking_energy=stacking_energy,
+        excluded_volume_scale=excluded_volume_scale,
+    )
+    boundary_layer = Chapter5WLCModalBoundaryLayer(
+        persistence_length=persistence,
+        localization_parameter=(
+            asymptote.localization_amplitude * persistence ** (4.0 / 5.0)
+        ),
+    )
+    certificate = certify_chapter5_wlc_modal_degree(
+        boundary_layer,
+        relative_tolerance=tolerance,
+        summation_tolerance=summation_tolerance,
+        maximum_terms=maximum_terms,
+        maximum_degree=maximum_degree,
+    )
+    return Chapter5WLCModalDegreeScaling(
+        asymptote=asymptote,
+        certificate=certificate,
+        continuous_degree_amplitude=float(
+            math.sqrt(-2.0 * math.log(tolerance))
+            * asymptote.modal_scale_amplitude
+        ),
     )
 
 
