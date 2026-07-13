@@ -64,12 +64,12 @@
 - Consumes: infinite nematic phase solve and analytic isotropic state.
 - Produces: `Chapter5WLCInfiniteCoexistenceResidual`, `Chapter5WLCInfiniteCoexistenceRoot`, `evaluate_chapter5_wlc_infinite_coexistence_point(...)`, and `solve_chapter5_wlc_infinite_coexistence(...)`.
 
-- [ ] Write failing parameterized tests for `U=(0.0,0.1,0.2,0.4)` seeded from the finite `Lmax=40` roots.
-- [ ] Require pressure and multiplier closure, `rho_N>rho_I`, `S_N>0`, and both tails negative.
-- [ ] Implement exact isotropic multiplier elimination and local ordered-branch continuation from the finite seed using small multiplicative density steps.
-- [ ] Reject any continuation candidate whose order falls below `1e-4`; bisect only a bracket whose endpoints remain ordered.
-- [ ] Verify finite `Lmax=10,20,40` endpoints approach the infinite root and that the `Lmax=40` discrepancy is commensurate with the exact omitted-mass residual.
-- [ ] Run focused and adjacent coexistence/fractionation tests; commit the coexistence layer.
+- [x] Write failing parameterized tests for `U=(0.0,0.1,0.2,0.4)` seeded from the finite `Lmax=40` roots.
+- [x] Require pressure and multiplier closure, `rho_N>rho_I`, `S_N>0`, and both tails negative.
+- [x] Implement exact isotropic multiplier elimination and local ordered-branch continuation from the finite seed using small multiplicative density steps.
+- [x] Reject any continuation candidate whose order falls below `1e-4`; bisect only a bracket whose endpoints remain ordered.
+- [x] Verify finite `Lmax=10,20,40` endpoints approach the infinite root and that the `Lmax=40` discrepancy is commensurate with the exact omitted-mass residual.
+- [x] Run focused and adjacent coexistence/fractionation tests; commit the coexistence layer.
 
 ### Task 4: Modal refinement, reproduction, and research record
 

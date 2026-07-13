@@ -5,12 +5,14 @@ from chromonic.chapter5_wlc import (
     evaluate_chapter5_wlc_propagator,
     even_legendre_wlc_basis,
     solve_chapter5_wlc_phase,
+    solve_chapter5_wlc_coexistence,
 )
 from chromonic.chapter5_wlc_infinite import (
     evaluate_chapter5_wlc_infinite_isotropic_state,
     evaluate_chapter5_wlc_infinite_phase_residual,
     evaluate_chapter5_wlc_spectral_population,
     solve_chapter5_wlc_infinite_phase,
+    solve_chapter5_wlc_infinite_coexistence,
 )
 
 
@@ -244,3 +246,109 @@ def test_finite_root_infinite_mass_residual_is_exact_omitted_tail_fraction():
     assert finite.converged
     assert infinite.relative_mass_residual == pytest.approx(expected, abs=3e-13)
     assert infinite.relative_mass_residual > 0.0
+
+
+def _finite_coexistence_seed(basis, length_cutoff, strength):
+    return solve_chapter5_wlc_coexistence(
+        basis=basis,
+        lengths=np.arange(1, length_cutoff + 1, dtype=float),
+        initial_isotropic_molecular_density=2.5,
+        initial_nematic_molecular_density=3.2,
+        initial_field_coefficients=np.array(
+            [-1.2, 0.1, -0.02, 0.004] + [0.0] * (len(basis.degrees) - 5)
+        ),
+        initial_lambda_effective=2.0,
+        beta=1.0,
+        stacking_energy=0.3,
+        excluded_volume_scale=0.7,
+        persistence_length=10.0,
+        phase_tolerance=1e-8,
+        coexistence_tolerance=2e-5,
+        phase_max_iterations=80,
+        coexistence_max_iterations=60,
+        azimuth_points=96,
+        maier_saupe_strength=strength,
+    )
+
+
+@pytest.mark.parametrize("strength", [0.0, 0.1, 0.2, 0.4])
+def test_infinite_wlc_coexistence_closes_ordered_normalizable_binodal(strength):
+    basis = even_legendre_wlc_basis(12, 96)
+    finite = _finite_coexistence_seed(basis, 40, strength)
+    finite_nematic = finite.result.nematic.result
+    root = solve_chapter5_wlc_infinite_coexistence(
+        basis=basis,
+        initial_isotropic_molecular_density=(
+            finite.result.isotropic_molecular_density
+        ),
+        initial_nematic_molecular_density=finite.result.nematic_molecular_density,
+        initial_field_coefficients=finite_nematic.state.field_coefficients,
+        initial_lambda_effective=finite_nematic.lambda_effective,
+        beta=1.0,
+        stacking_energy=0.3,
+        excluded_volume_scale=0.7,
+        persistence_length=10.0,
+        phase_tolerance=1e-10,
+        coexistence_tolerance=2e-8,
+        phase_max_iterations=80,
+        coexistence_max_iterations=80,
+        maier_saupe_strength=strength,
+    )
+    result = root.result
+
+    assert finite.converged and root.converged
+    assert result.max_abs_residual < 2e-8
+    assert result.isotropic_molecular_density < result.nematic_molecular_density
+    assert result.nematic.result.state.total_order_parameter > 0.1
+    assert result.isotropic.tail_exponent < 0.0
+    assert (
+        result.nematic.result.state.spectral_population.tail_exponent < 0.0
+    )
+    assert abs(result.multiplier_residual) < 2e-8
+    assert abs(result.pressure_residual) < 2e-8
+
+
+def test_finite_cutoff_sequence_approaches_infinite_wlc_binodal():
+    basis = even_legendre_wlc_basis(12, 96)
+    finite_roots = [
+        _finite_coexistence_seed(basis, cutoff, 0.4)
+        for cutoff in (10, 20, 40)
+    ]
+    last = finite_roots[-1].result
+    finite_nematic = last.nematic.result
+    infinite = solve_chapter5_wlc_infinite_coexistence(
+        basis=basis,
+        initial_isotropic_molecular_density=last.isotropic_molecular_density,
+        initial_nematic_molecular_density=last.nematic_molecular_density,
+        initial_field_coefficients=finite_nematic.state.field_coefficients,
+        initial_lambda_effective=finite_nematic.lambda_effective,
+        beta=1.0,
+        stacking_energy=0.3,
+        excluded_volume_scale=0.7,
+        persistence_length=10.0,
+        phase_tolerance=1e-10,
+        coexistence_tolerance=2e-8,
+        phase_max_iterations=80,
+        coexistence_max_iterations=80,
+        maier_saupe_strength=0.4,
+    )
+    target = infinite.result
+    density_errors = np.array(
+        [
+            abs(root.result.nematic_molecular_density - target.nematic_molecular_density)
+            for root in finite_roots
+        ]
+    )
+    omitted = evaluate_chapter5_wlc_spectral_population(
+        propagator=finite_nematic.state.propagator,
+        lambda_effective=finite_nematic.lambda_effective,
+        beta=1.0,
+        stacking_energy=0.3,
+        minimum_length=41,
+    )
+
+    assert infinite.converged
+    assert np.all(np.diff(density_errors) < 0.0)
+    assert density_errors[-1] / target.nematic_molecular_density < 5e-4
+    assert omitted.molecular_density / last.nematic_molecular_density < 5e-4
+    assert omitted.molecular_density / last.nematic_molecular_density > 0.0
