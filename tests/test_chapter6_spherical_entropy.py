@@ -1,3 +1,8 @@
+import os
+from pathlib import Path
+import subprocess
+import sys
+
 import numpy as np
 import pytest
 
@@ -493,3 +498,27 @@ def test_spherical_odf_solver_rejects_zero_support():
             stacking_energy=0.0,
             rod_diameter=0.05,
         )
+
+
+def test_full_sphere_entropy_reproduction_closes_every_gate():
+    root = Path(__file__).resolve().parents[1]
+    environment = os.environ.copy()
+    environment["PYTHONPATH"] = f"{root / 'src'}:{root}"
+    completed = subprocess.run(
+        [sys.executable, "scripts/check_chapter6_spherical_entropy.py"],
+        cwd=root,
+        env=environment,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert "cell_virial_bridge=1" in completed.stdout
+    assert "nonaxisymmetric_y22=1" in completed.stdout
+    assert "axisymmetric_reduction=1" in completed.stdout
+    assert "odf_stationarity=1" in completed.stdout
+    assert (
+        "check=passed: Chapter 6 full-sphere entropy closed at second virial order"
+        in completed.stdout
+    )
