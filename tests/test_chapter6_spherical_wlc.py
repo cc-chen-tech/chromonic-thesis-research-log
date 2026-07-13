@@ -1,11 +1,16 @@
 import numpy as np
 import pytest
 
+from chromonic.chapter5_wlc import (
+    evaluate_chapter5_wlc_propagator,
+    even_legendre_wlc_basis,
+)
 from chromonic.chapter6_spherical_entropy import (
     chapter6_full_sphere_quadrature,
 )
 from chromonic.chapter6_spherical_wlc import (
     chapter6_real_apolar_wlc_basis,
+    evaluate_chapter6_spherical_wlc_propagator,
 )
 from chromonic.odf import onsager_legendre_eigenvalue
 
@@ -83,3 +88,106 @@ def test_real_apolar_wlc_basis_rejects_invalid_or_underresolved_controls(
     sphere = chapter6_full_sphere_quadrature(polar_points, azimuth_points)
     with pytest.raises((TypeError, ValueError), match=message):
         chapter6_real_apolar_wlc_basis(maximum_degree, sphere)
+
+
+def test_full_sphere_wlc_propagator_reduces_exactly_to_axisymmetric_block():
+    sphere = chapter6_full_sphere_quadrature(20, 48)
+    spherical_basis = chapter6_real_apolar_wlc_basis(4, sphere)
+    axisymmetric_basis = even_legendre_wlc_basis(4, 48)
+    axisymmetric_field = np.array([-0.8, 0.1])
+    spherical_field = np.zeros(len(spherical_basis.mode_degrees) - 1)
+    spherical_field[spherical_basis.axisymmetric_indices[1:] - 1] = (
+        axisymmetric_field
+    )
+    lengths = np.array([1.0, 2.0, 5.0])
+
+    spherical = evaluate_chapter6_spherical_wlc_propagator(
+        spherical_basis,
+        lengths=lengths,
+        field_coefficients=spherical_field,
+        persistence_length=7.0,
+    )
+    axisymmetric = evaluate_chapter5_wlc_propagator(
+        axisymmetric_basis,
+        lengths=lengths,
+        field_coefficients=axisymmetric_field,
+        persistence_length=7.0,
+    )
+    indices = spherical_basis.axisymmetric_indices
+    nonaxisymmetric = spherical_basis.mode_orders != 0
+
+    assert np.max(
+        np.abs(
+            spherical.generator[np.ix_(indices, indices)]
+            - axisymmetric.generator
+        )
+    ) < 3e-13
+    assert np.allclose(
+        spherical.log_partition_factors,
+        axisymmetric.log_partition_factors,
+        rtol=2e-13,
+        atol=2e-13,
+    )
+    assert np.allclose(
+        spherical.segment_harmonic_coefficients[:, indices],
+        axisymmetric.segment_odf_coefficients,
+        rtol=2e-12,
+        atol=2e-13,
+    )
+    assert np.max(
+        np.abs(
+            spherical.segment_harmonic_coefficients[:, nonaxisymmetric]
+        )
+    ) < 2e-13
+
+
+def test_full_sphere_wlc_zero_field_keeps_rotational_diffusion_degeneracy():
+    sphere = chapter6_full_sphere_quadrature(20, 48)
+    basis = chapter6_real_apolar_wlc_basis(4, sphere)
+    persistence = 6.0
+    propagator = evaluate_chapter6_spherical_wlc_propagator(
+        basis,
+        lengths=np.array([1.0]),
+        field_coefficients=np.zeros(len(basis.mode_degrees) - 1),
+        persistence_length=persistence,
+    )
+
+    expected = -basis.mode_degrees * (basis.mode_degrees + 1.0) / (
+        2.0 * persistence
+    )
+    assert np.allclose(
+        np.sort(propagator.eigenvalues),
+        np.sort(expected),
+        rtol=0.0,
+        atol=2e-14,
+    )
+    for degree in (0, 2, 4):
+        value = -degree * (degree + 1.0) / (2.0 * persistence)
+        assert np.count_nonzero(np.isclose(propagator.eigenvalues, value)) == (
+            2 * degree + 1
+        )
+
+
+@pytest.mark.parametrize(
+    ("lengths", "field_size", "persistence", "message"),
+    [
+        (np.array([1.0, 1.0]), 14, 5.0, "strictly increasing"),
+        (np.array([1.0]), 13, 5.0, "field_coefficients"),
+        (np.array([1.0]), 14, 0.0, "persistence_length"),
+    ],
+)
+def test_full_sphere_wlc_propagator_rejects_invalid_controls(
+    lengths,
+    field_size,
+    persistence,
+    message,
+):
+    sphere = chapter6_full_sphere_quadrature(20, 48)
+    basis = chapter6_real_apolar_wlc_basis(4, sphere)
+    with pytest.raises(ValueError, match=message):
+        evaluate_chapter6_spherical_wlc_propagator(
+            basis,
+            lengths=lengths,
+            field_coefficients=np.zeros(field_size),
+            persistence_length=persistence,
+        )

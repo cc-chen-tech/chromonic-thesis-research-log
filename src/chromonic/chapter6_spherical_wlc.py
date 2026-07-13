@@ -30,6 +30,22 @@ class Chapter6SphericalWLCBasis:
     gram_error: float
 
 
+@dataclass(frozen=True)
+class Chapter6SphericalWLCPropagator:
+    """Finite-modal full-sphere WLC transfer spectrum and segment modes."""
+
+    basis: Chapter6SphericalWLCBasis
+    lengths: np.ndarray
+    field_coefficients: np.ndarray
+    persistence_length: float
+    generator: np.ndarray
+    eigenvalues: np.ndarray
+    eigenvectors: np.ndarray
+    log_partition_factors: np.ndarray
+    segment_harmonic_coefficients: np.ndarray
+    dominant_eigenvalue: float
+
+
 def _real_normalized_spherical_harmonic(
     degree: int,
     order: int,
@@ -132,4 +148,119 @@ def chapter6_real_apolar_wlc_basis(
         onsager_eigenvalues=eigenvalues,
         axisymmetric_indices=np.flatnonzero(mode_orders == 0),
         gram_error=gram_error,
+    )
+
+
+def _shifted_divided_difference(
+    eigenvalues: np.ndarray,
+    contour_length: float,
+    dominant: float,
+) -> np.ndarray:
+    shifted = np.exp(contour_length * (eigenvalues - dominant))
+    gaps = eigenvalues[:, None] - eigenvalues[None, :]
+    scale = np.maximum(
+        1.0,
+        np.maximum(
+            np.abs(eigenvalues[:, None]),
+            np.abs(eigenvalues[None, :]),
+        ),
+    )
+    near = np.abs(gaps) <= 1e-11 * scale
+    result = np.empty_like(gaps)
+    numerator = shifted[:, None] - shifted[None, :]
+    np.divide(numerator, gaps, out=result, where=~near)
+    midpoint = 0.5 * (
+        eigenvalues[:, None] + eigenvalues[None, :]
+    )
+    result[near] = contour_length * np.exp(
+        contour_length * (midpoint[near] - dominant)
+    )
+    return result
+
+
+def evaluate_chapter6_spherical_wlc_propagator(
+    basis: Chapter6SphericalWLCBasis,
+    lengths: np.ndarray,
+    field_coefficients: np.ndarray,
+    persistence_length: float,
+) -> Chapter6SphericalWLCPropagator:
+    """Evaluate the real-harmonic WLC transfer matrix and segment modes."""
+
+    contour_lengths = np.asarray(lengths, dtype=float)
+    field = np.asarray(field_coefficients, dtype=float)
+    if contour_lengths.ndim != 1 or len(contour_lengths) == 0:
+        raise ValueError("lengths must be a nonempty one-dimensional array")
+    if np.any(~np.isfinite(contour_lengths)) or np.any(contour_lengths <= 0.0):
+        raise ValueError("lengths must be finite and positive")
+    if np.any(np.diff(contour_lengths) <= 0.0):
+        raise ValueError("lengths must be strictly increasing")
+    expected_fields = len(basis.mode_degrees) - 1
+    if field.shape != (expected_fields,) or np.any(~np.isfinite(field)):
+        raise ValueError(
+            "field_coefficients must contain every finite nonconstant mode"
+        )
+    persistence = float(persistence_length)
+    if not np.isfinite(persistence) or persistence <= 0.0:
+        raise ValueError("persistence_length must be finite and positive")
+
+    diffusion = -basis.mode_degrees * (basis.mode_degrees + 1.0) / (
+        2.0 * persistence
+    )
+    multiplication = np.einsum(
+        "c,cab->ab",
+        field,
+        basis.gaunt_tensors[1:],
+        optimize=True,
+    )
+    generator = np.diag(diffusion) - multiplication
+    generator = 0.5 * (generator + generator.T)
+    eigenvalues, eigenvectors = np.linalg.eigh(generator)
+    initial = np.zeros(len(basis.mode_degrees), dtype=float)
+    initial[0] = 1.0
+    projections = eigenvectors.T @ initial
+    dominant = float(eigenvalues[-1])
+    transformed_perturbations = np.array(
+        [
+            eigenvectors.T @ (-tensor) @ eigenvectors
+            for tensor in basis.gaunt_tensors
+        ]
+    )
+    log_partitions = np.empty(len(contour_lengths), dtype=float)
+    segment_modes = np.empty(
+        (len(contour_lengths), len(basis.mode_degrees)),
+        dtype=float,
+    )
+    for row, contour_length in enumerate(contour_lengths):
+        shifted = np.exp(contour_length * (eigenvalues - dominant))
+        scaled_partition = float(np.dot(projections**2, shifted))
+        if not np.isfinite(scaled_partition) or scaled_partition <= 0.0:
+            raise ValueError("shifted WLC partition factor is not positive")
+        log_partitions[row] = (
+            contour_length * dominant + np.log(scaled_partition)
+        )
+        divided = _shifted_divided_difference(
+            eigenvalues,
+            float(contour_length),
+            dominant,
+        )
+        for mode, perturbation in enumerate(transformed_perturbations):
+            derivative = float(
+                projections @ ((divided * perturbation) @ projections)
+            )
+            segment_modes[row, mode] = (
+                -derivative / (scaled_partition * contour_length)
+            )
+    if np.any(~np.isfinite(segment_modes)):
+        raise ValueError("WLC segment harmonic coefficients are not finite")
+    return Chapter6SphericalWLCPropagator(
+        basis=basis,
+        lengths=contour_lengths.copy(),
+        field_coefficients=field.copy(),
+        persistence_length=persistence,
+        generator=generator,
+        eigenvalues=eigenvalues,
+        eigenvectors=eigenvectors,
+        log_partition_factors=log_partitions,
+        segment_harmonic_coefficients=segment_modes,
+        dominant_eigenvalue=dominant,
     )
