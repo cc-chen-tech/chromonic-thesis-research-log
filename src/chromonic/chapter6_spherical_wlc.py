@@ -63,6 +63,55 @@ class Chapter6SphericalWLCPopulation:
     dominant_ratio: float
 
 
+@dataclass(frozen=True)
+class Chapter6SphericalWLCGeometry:
+    """Quadratic excluded-volume coefficients for one aggregate fluid."""
+
+    aggregate_molecular_coefficient: float
+    aggregate_aggregate_coefficient: float
+    angular_excluded_scale: float
+
+
+@dataclass(frozen=True)
+class Chapter6SphericalWLCPhaseState:
+    """Unified thermodynamic ledger for one full-sphere annealed WLC phase."""
+
+    basis: Chapter6SphericalWLCBasis
+    propagator: Chapter6SphericalWLCPropagator
+    population: Chapter6SphericalWLCPopulation
+    geometry: Chapter6SphericalWLCGeometry
+    beta: float
+    stacking_energy: float
+    maier_saupe_strength: float
+    target_molecular_density: float
+    field_coefficients: np.ndarray
+    lambda_effective: float
+    physical_lambda: float
+    constant_segment_field: float
+    segment_harmonic_coefficients: np.ndarray
+    second_rank_order_norm: float
+    ideal_stacking_free_energy_density: float
+    orientation_independent_hard_free_energy_density: float
+    angular_hard_free_energy_density: float
+    hard_free_energy_density: float
+    maier_saupe_free_energy_density: float
+    free_energy_density: float
+    virial_osmotic_pressure: float
+    legendre_osmotic_pressure: float
+    pressure_identity_error: float
+
+
+@dataclass(frozen=True)
+class Chapter6SphericalWLCPhaseResidual:
+    """Activity and all-mode Euler residuals of one full-sphere WLC phase."""
+
+    state: Chapter6SphericalWLCPhaseState
+    activity_residual: float
+    field_residuals: np.ndarray
+    residual_vector: np.ndarray
+    max_abs_residual: float
+
+
 def _real_normalized_spherical_harmonic(
     degree: int,
     order: int,
@@ -394,4 +443,260 @@ def evaluate_chapter6_spherical_wlc_population(
         mean_length=float(density / aggregate_density),
         tail_exponent=tail_exponent,
         dominant_ratio=float(np.exp(tail_exponent)),
+    )
+
+
+def _validate_geometry(
+    geometry: Chapter6SphericalWLCGeometry,
+) -> Chapter6SphericalWLCGeometry:
+    coefficients = np.array(
+        [
+            geometry.aggregate_molecular_coefficient,
+            geometry.aggregate_aggregate_coefficient,
+            geometry.angular_excluded_scale,
+        ],
+        dtype=float,
+    )
+    if np.any(~np.isfinite(coefficients)) or np.any(coefficients < 0.0):
+        raise ValueError("WLC geometry coefficients must be finite and nonnegative")
+    return Chapter6SphericalWLCGeometry(*coefficients.tolist())
+
+
+def chapter6_spherical_wlc_geometry(
+    rod_diameter: float,
+) -> Chapter6SphericalWLCGeometry:
+    """Return the second-virial coefficients of finite spherocylinders."""
+
+    diameter = float(rod_diameter)
+    if not np.isfinite(diameter) or diameter <= 0.0:
+        raise ValueError("rod_diameter must be finite and positive")
+    return Chapter6SphericalWLCGeometry(
+        aggregate_molecular_coefficient=float(np.pi * diameter**2),
+        aggregate_aggregate_coefficient=float(
+            2.0 * np.pi * diameter**3 / 3.0
+        ),
+        angular_excluded_scale=diameter,
+    )
+
+
+def _validate_phase_controls(
+    molecular_density: float,
+    beta: float,
+    stacking_energy: float,
+    maier_saupe_strength: float,
+) -> tuple[float, float, float, float]:
+    density = float(molecular_density)
+    beta_value = float(beta)
+    stacking = float(stacking_energy)
+    meanfield = float(maier_saupe_strength)
+    if not np.isfinite(density) or density <= 0.0:
+        raise ValueError("molecular_density must be finite and positive")
+    if not np.isfinite(beta_value) or beta_value <= 0.0:
+        raise ValueError("beta must be finite and positive")
+    if not np.isfinite(stacking):
+        raise ValueError("stacking_energy must be finite")
+    if not np.isfinite(meanfield) or meanfield < 0.0:
+        raise ValueError("maier_saupe_strength must be finite and nonnegative")
+    return density, beta_value, stacking, meanfield
+
+
+def evaluate_chapter6_spherical_wlc_phase_residual(
+    basis: Chapter6SphericalWLCBasis,
+    molecular_density: float,
+    field_coefficients: np.ndarray,
+    lambda_effective: float,
+    beta: float,
+    stacking_energy: float,
+    geometry: Chapter6SphericalWLCGeometry,
+    persistence_length: float,
+    maier_saupe_strength: float = 0.0,
+) -> Chapter6SphericalWLCPhaseResidual:
+    """Evaluate the exact-length unified full-sphere WLC Euler equations."""
+
+    density, beta_value, stacking, meanfield = _validate_phase_controls(
+        molecular_density,
+        beta,
+        stacking_energy,
+        maier_saupe_strength,
+    )
+    coefficients = _validate_geometry(geometry)
+    field = np.asarray(field_coefficients, dtype=float)
+    propagator = evaluate_chapter6_spherical_wlc_propagator(
+        basis=basis,
+        lengths=np.array([1.0]),
+        field_coefficients=field,
+        persistence_length=persistence_length,
+    )
+    population = evaluate_chapter6_spherical_wlc_population(
+        propagator=propagator,
+        molecular_density=density,
+        lambda_effective=lambda_effective,
+    )
+    segment_modes = population.segment_harmonic_coefficients
+    aggregate_density = population.aggregate_density
+    activity_residual = float(
+        np.log(population.amplitude)
+        + beta_value * stacking
+        + coefficients.aggregate_molecular_coefficient * density
+        + 2.0
+        * coefficients.aggregate_aggregate_coefficient
+        * aggregate_density
+    )
+    field_residuals = (
+        field
+        - 2.0
+        * coefficients.angular_excluded_scale
+        * density
+        * basis.onsager_eigenvalues[1:]
+        * segment_modes[1:]
+    )
+    degree_two = basis.mode_degrees[1:] == 2
+    field_residuals[degree_two] += (
+        meanfield * density * segment_modes[1:][degree_two] / 5.0
+    )
+    residual_vector = np.concatenate(
+        [field_residuals, np.array([activity_residual])]
+    )
+    if np.any(~np.isfinite(residual_vector)):
+        raise ValueError("full-sphere WLC phase residual is not finite")
+
+    constant_segment_field = float(
+        coefficients.aggregate_molecular_coefficient * aggregate_density
+        + 2.0
+        * coefficients.angular_excluded_scale
+        * density
+        * basis.onsager_eigenvalues[0]
+    )
+    physical_lambda = float(lambda_effective - constant_segment_field)
+    ideal_stacking = float(
+        aggregate_density
+        * (
+            np.log(population.amplitude)
+            - 1.0
+            + beta_value * stacking
+        )
+        - float(lambda_effective) * density
+        - density * np.dot(field, segment_modes[1:])
+    )
+    independent_hard = float(
+        coefficients.aggregate_molecular_coefficient
+        * aggregate_density
+        * density
+        + coefficients.aggregate_aggregate_coefficient * aggregate_density**2
+    )
+    angular_hard = float(
+        coefficients.angular_excluded_scale
+        * density**2
+        * np.dot(basis.onsager_eigenvalues, segment_modes**2)
+    )
+    hard = independent_hard + angular_hard
+    second_rank_squared = float(
+        np.dot(
+            segment_modes[basis.mode_degrees == 2],
+            segment_modes[basis.mode_degrees == 2],
+        )
+    )
+    meanfield_free_energy = float(
+        -0.1 * meanfield * density**2 * second_rank_squared
+    )
+    free_energy = float(
+        ideal_stacking + hard + meanfield_free_energy
+    )
+    virial_pressure = float(
+        aggregate_density + hard + meanfield_free_energy
+    )
+    legendre_pressure = float(-physical_lambda * density - free_energy)
+    state = Chapter6SphericalWLCPhaseState(
+        basis=basis,
+        propagator=propagator,
+        population=population,
+        geometry=coefficients,
+        beta=beta_value,
+        stacking_energy=stacking,
+        maier_saupe_strength=meanfield,
+        target_molecular_density=density,
+        field_coefficients=field.copy(),
+        lambda_effective=float(lambda_effective),
+        physical_lambda=physical_lambda,
+        constant_segment_field=constant_segment_field,
+        segment_harmonic_coefficients=segment_modes,
+        second_rank_order_norm=float(np.sqrt(second_rank_squared / 5.0)),
+        ideal_stacking_free_energy_density=ideal_stacking,
+        orientation_independent_hard_free_energy_density=independent_hard,
+        angular_hard_free_energy_density=angular_hard,
+        hard_free_energy_density=hard,
+        maier_saupe_free_energy_density=meanfield_free_energy,
+        free_energy_density=free_energy,
+        virial_osmotic_pressure=virial_pressure,
+        legendre_osmotic_pressure=legendre_pressure,
+        pressure_identity_error=float(legendre_pressure - virial_pressure),
+    )
+    return Chapter6SphericalWLCPhaseResidual(
+        state=state,
+        activity_residual=activity_residual,
+        field_residuals=field_residuals,
+        residual_vector=residual_vector,
+        max_abs_residual=float(np.max(np.abs(residual_vector))),
+    )
+
+
+def evaluate_chapter6_spherical_wlc_isotropic_state(
+    basis: Chapter6SphericalWLCBasis,
+    molecular_density: float,
+    beta: float,
+    stacking_energy: float,
+    geometry: Chapter6SphericalWLCGeometry,
+    persistence_length: float,
+    maier_saupe_strength: float = 0.0,
+) -> Chapter6SphericalWLCPhaseResidual:
+    """Evaluate the analytic isotropic WLC state for any persistence length."""
+
+    density, beta_value, stacking, meanfield = _validate_phase_controls(
+        molecular_density,
+        beta,
+        stacking_energy,
+        maier_saupe_strength,
+    )
+    coefficients = _validate_geometry(geometry)
+
+    def residual(log_ratio: float) -> float:
+        ratio = float(np.exp(log_ratio))
+        aggregate_density = density * (1.0 - ratio)
+        log_amplitude = (
+            np.log(density)
+            + 2.0 * np.log(-np.expm1(log_ratio))
+            - log_ratio
+        )
+        return float(
+            log_amplitude
+            + beta_value * stacking
+            + coefficients.aggregate_molecular_coefficient * density
+            + 2.0
+            * coefficients.aggregate_aggregate_coefficient
+            * aggregate_density
+        )
+
+    lower = -80.0
+    upper = -1e-14
+    if residual(lower) <= 0.0 or residual(upper) >= 0.0:
+        raise RuntimeError("could not bracket the isotropic WLC ratio")
+    for _ in range(200):
+        midpoint = 0.5 * (lower + upper)
+        if residual(midpoint) > 0.0:
+            lower = midpoint
+        else:
+            upper = midpoint
+        if upper - lower < 2e-14:
+            break
+    log_ratio = 0.5 * (lower + upper)
+    return evaluate_chapter6_spherical_wlc_phase_residual(
+        basis=basis,
+        molecular_density=density,
+        field_coefficients=np.zeros(len(basis.mode_degrees) - 1),
+        lambda_effective=-log_ratio,
+        beta=beta_value,
+        stacking_energy=stacking,
+        geometry=coefficients,
+        persistence_length=persistence_length,
+        maier_saupe_strength=meanfield,
     )

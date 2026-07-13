@@ -5,13 +5,23 @@ from chromonic.chapter5_wlc import (
     evaluate_chapter5_wlc_propagator,
     even_legendre_wlc_basis,
 )
+from chromonic.chapter5_wlc_infinite import (
+    solve_chapter5_wlc_infinite_phase,
+)
+from chromonic.chapter6_spherical_annealed import (
+    evaluate_chapter6_spherical_annealed_isotropic_state,
+)
 from chromonic.chapter6_spherical_entropy import (
     chapter6_full_sphere_quadrature,
 )
 from chromonic.chapter6_spherical_wlc import (
+    Chapter6SphericalWLCGeometry,
     chapter6_real_apolar_wlc_basis,
+    chapter6_spherical_wlc_geometry,
     evaluate_chapter6_spherical_wlc_propagator,
     evaluate_chapter6_spherical_wlc_population,
+    evaluate_chapter6_spherical_wlc_isotropic_state,
+    evaluate_chapter6_spherical_wlc_phase_residual,
 )
 from chromonic.odf import onsager_legendre_eigenvalue
 
@@ -273,3 +283,139 @@ def test_full_sphere_wlc_population_rejects_open_or_unrepresentable_tail():
             molecular_density=0.7,
             lambda_effective=1e-110,
         )
+
+
+@pytest.mark.parametrize("persistence_length", [0.5, 7.0, 1000.0])
+def test_full_sphere_wlc_isotropic_state_matches_rigid_ledger_with_cutoff_error(
+    persistence_length,
+):
+    sphere = chapter6_full_sphere_quadrature(20, 48)
+    basis = chapter6_real_apolar_wlc_basis(4, sphere)
+    geometry = chapter6_spherical_wlc_geometry(rod_diameter=0.2)
+    wlc = evaluate_chapter6_spherical_wlc_isotropic_state(
+        basis=basis,
+        molecular_density=0.6,
+        beta=1.0,
+        stacking_energy=0.4,
+        geometry=geometry,
+        persistence_length=persistence_length,
+        maier_saupe_strength=0.3,
+    )
+    rigid = evaluate_chapter6_spherical_annealed_isotropic_state(
+        quadrature=sphere,
+        molecular_density=0.6,
+        beta=1.0,
+        stacking_energy=0.4,
+        rod_diameter=0.2,
+        maier_saupe_strength=0.3,
+        kernel_block_size=96,
+    )
+    state = wlc.state
+
+    assert wlc.max_abs_residual < 3e-12
+    assert state.population.aggregate_density == pytest.approx(
+        rigid.population.aggregate_density,
+        abs=3e-13,
+    )
+    assert state.population.mean_length == pytest.approx(
+        rigid.population.mean_length,
+        abs=3e-13,
+    )
+    assert state.physical_lambda == pytest.approx(
+        rigid.lambda_multiplier,
+        abs=3e-5,
+    )
+    assert state.angular_hard_free_energy_density == pytest.approx(
+        0.2 * 0.6**2 * np.pi / 4.0,
+        abs=3e-14,
+    )
+    assert state.physical_lambda == pytest.approx(
+        state.lambda_effective
+        - geometry.aggregate_molecular_coefficient
+        * state.population.aggregate_density
+        - 2.0 * geometry.angular_excluded_scale * 0.6 * np.pi / 4.0,
+        abs=3e-14,
+    )
+    assert state.ideal_stacking_free_energy_density == pytest.approx(
+        rigid.stacking_free_energy_density + rigid.ideal_free_energy_density,
+        abs=3e-12,
+    )
+    assert state.hard_free_energy_density == pytest.approx(
+        rigid.hard_free_energy_density,
+        abs=1e-5,
+    )
+    assert state.maier_saupe_free_energy_density == pytest.approx(
+        rigid.maier_saupe_free_energy_density,
+        abs=3e-13,
+    )
+    assert state.free_energy_density == pytest.approx(
+        rigid.free_energy_density,
+        abs=1e-5,
+    )
+    assert state.virial_osmotic_pressure == pytest.approx(
+        rigid.virial_osmotic_pressure,
+        abs=1e-5,
+    )
+    assert abs(state.pressure_identity_error) < 3e-12
+
+
+def test_full_sphere_wlc_zero_endcap_ledger_matches_axisymmetric_wlc_root():
+    sphere = chapter6_full_sphere_quadrature(20, 48)
+    spherical_basis = chapter6_real_apolar_wlc_basis(4, sphere)
+    axisymmetric_basis = even_legendre_wlc_basis(4, 48)
+    axisymmetric = solve_chapter5_wlc_infinite_phase(
+        basis=axisymmetric_basis,
+        molecular_density=2.75,
+        initial_field_coefficients=np.array([-1.2, 0.1]),
+        initial_lambda_effective=2.0,
+        beta=1.0,
+        stacking_energy=0.3,
+        excluded_volume_scale=0.7,
+        persistence_length=10.0,
+        tolerance=1e-11,
+        max_iterations=80,
+        maier_saupe_strength=0.4,
+    )
+    assert axisymmetric.converged
+    full_field = np.zeros(len(spherical_basis.mode_degrees) - 1)
+    full_field[spherical_basis.axisymmetric_indices[1:] - 1] = (
+        axisymmetric.result.state.field_coefficients
+    )
+    geometry = Chapter6SphericalWLCGeometry(
+        aggregate_molecular_coefficient=0.0,
+        aggregate_aggregate_coefficient=0.0,
+        angular_excluded_scale=0.7,
+    )
+    spherical = evaluate_chapter6_spherical_wlc_phase_residual(
+        basis=spherical_basis,
+        molecular_density=2.75,
+        field_coefficients=full_field,
+        lambda_effective=axisymmetric.result.lambda_effective,
+        beta=1.0,
+        stacking_energy=0.3,
+        geometry=geometry,
+        persistence_length=10.0,
+        maier_saupe_strength=0.4,
+    )
+    full_indices = spherical_basis.axisymmetric_indices
+
+    assert spherical.max_abs_residual < 3e-10
+    assert np.allclose(
+        spherical.state.segment_harmonic_coefficients[full_indices],
+        axisymmetric.result.state.total_segment_odf_coefficients,
+        rtol=3e-11,
+        atol=3e-12,
+    )
+    assert spherical.state.physical_lambda == pytest.approx(
+        axisymmetric.result.physical_lambda,
+        abs=3e-11,
+    )
+    assert spherical.state.free_energy_density == pytest.approx(
+        axisymmetric.result.state.free_energy_density,
+        abs=5e-10,
+    )
+    assert spherical.state.virial_osmotic_pressure == pytest.approx(
+        axisymmetric.result.state.osmotic_pressure,
+        abs=5e-10,
+    )
+    assert abs(spherical.state.pressure_identity_error) < 5e-10
