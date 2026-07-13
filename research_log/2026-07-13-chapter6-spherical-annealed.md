@@ -36,8 +36,10 @@ M(u)=a r/(1-r)^2,
 K_2(u)=a r(1+r)/(1-r)^3.
 ```
 
-The physical tail condition is exact and local: `max_u log r(u)<0`. There is
-no `Lmax`, fitted tail correction, or preassigned mixture.
+On the discrete sphere, the tail condition is evaluated nodewise as
+`max_u log r(u)<0`. There is no `Lmax`, fitted tail correction, or preassigned
+mixture. A continuous-`S^2` tail proof still requires angular refinement or an
+inter-node bound.
 
 The code also requires the aggregate, molecular, and second-length geometric
 moments to remain finite in floating point. This separates mathematical
@@ -104,8 +106,9 @@ were `(0.85, 0.75, 0.68, 0.65)`. The pressure residuals were:
 | `12 x 36` | `0.23627, 0.18000, 0.12018, 0.08384` |
 | `14 x 42` | `0.23877, 0.18055, 0.11798, 0.08074` |
 
-The equal-chemical-potential error stayed below `3.76e-13`. All valid tails
-remained normalizable. No adjacent pair brackets zero pressure mismatch.
+The equal-chemical-potential error stayed below `3.76e-13`. All valid discrete
+node tails remained normalizable. No adjacent pair brackets zero pressure
+mismatch.
 
 The defensible result is therefore:
 

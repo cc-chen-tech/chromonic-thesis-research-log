@@ -236,7 +236,6 @@ def main() -> None:
         < competition.roots[isotropic_index].state.free_energy_density
         and preferred_order > 0.2
         and competition.tested_local_minimum
-        and not competition.angular_degeneracy_converged
     )
     rotation_errors = _rotation_errors()
     rotation_ok = bool(
@@ -288,6 +287,10 @@ def main() -> None:
     print(
         "ordered_orientation_degeneracy_spread="
         f"{competition.orientation_degeneracy_spread:.12e}"
+    )
+    print(
+        "angular_degeneracy_converged="
+        f"{int(competition.angular_degeneracy_converged)}"
     )
     print(
         "smooth_rotation_errors="

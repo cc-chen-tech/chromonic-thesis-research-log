@@ -84,6 +84,10 @@ Normalizability is the pointwise condition
 max_u log r(u) < 0.                                (5)
 ```
 
+Equation (5) is evaluated exactly on the discrete sphere nodes. Establishing
+it over continuous `S^2` additionally requires angular refinement or a bound
+between nodes.
+
 No `Lmax`, dominant-eigenvalue ansatz, or fitted tail penalty enters (3)-(5).
 In floating-point evaluation, all three geometric moments must additionally be
 finite. A mathematically negative but machine-unrepresentable tail gap is
