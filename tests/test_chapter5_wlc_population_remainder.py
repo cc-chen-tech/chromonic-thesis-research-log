@@ -1,4 +1,5 @@
 from dataclasses import FrozenInstanceError, fields, replace
+from decimal import Decimal, localcontext
 
 import numpy as np
 import pytest
@@ -14,8 +15,194 @@ from chromonic.chapter5_wlc_infinite import (
 )
 from chromonic.chapter5_wlc_population_remainder import (
     Chapter5WLCPopulationRemainder,
+    chapter5_wlc_population_kernel_r01,
+    chapter5_wlc_population_kernel_r11,
+    evaluate_chapter5_wlc_population_kernel_effective_powers,
     evaluate_chapter5_wlc_population_remainder,
 )
+
+
+def _decimal_population_kernels(tail_gap, top_two_even_spacing):
+    with localcontext() as context:
+        context.prec = 100
+        one = Decimal(1)
+        tau = Decimal(str(tail_gap))
+        spacing = Decimal(str(top_two_even_spacing))
+        one_minus_tail = one - (-tau).exp()
+        one_minus_spacing = one - (-spacing).exp()
+        one_minus_combined = one - (-(tau + spacing)).exp()
+        r01 = (
+            one_minus_tail
+            * one_minus_spacing
+            / (spacing * one_minus_combined)
+        )
+        r11 = (
+            (-spacing).exp()
+            * (one_minus_tail / one_minus_combined) ** 2
+        )
+    return float(r01), float(r11)
+
+
+@pytest.mark.parametrize(
+    ("tail_gap", "top_two_even_spacing"),
+    [
+        (1.0e-16, 3.0e-17),
+        (2.0e-24, 7.0e-25),
+        (1.0e-8, 2.0e-12),
+        (0.7, 0.2),
+    ],
+)
+def test_m1_population_kernels_match_independent_high_precision_oracle(
+    tail_gap,
+    top_two_even_spacing,
+):
+    expected_r01, expected_r11 = _decimal_population_kernels(
+        tail_gap,
+        top_two_even_spacing,
+    )
+
+    assert chapter5_wlc_population_kernel_r01(
+        tail_gap,
+        top_two_even_spacing,
+    ) == pytest.approx(expected_r01, rel=2e-15, abs=0.0)
+    assert chapter5_wlc_population_kernel_r11(
+        tail_gap,
+        top_two_even_spacing,
+    ) == pytest.approx(expected_r11, rel=2e-15, abs=0.0)
+
+
+def test_m1_population_kernels_resolve_joint_small_control_limit():
+    tail_gap = 2.0e-30
+    top_two_even_spacing = 3.0e-30
+
+    assert 1.0 - np.exp(-tail_gap) == 0.0
+    assert 1.0 - np.exp(-top_two_even_spacing) == 0.0
+    assert chapter5_wlc_population_kernel_r01(
+        tail_gap,
+        top_two_even_spacing,
+    ) == pytest.approx(2.0 / 5.0, rel=2e-15)
+    assert chapter5_wlc_population_kernel_r11(
+        tail_gap,
+        top_two_even_spacing,
+    ) == pytest.approx(4.0 / 25.0, rel=2e-15)
+
+
+@pytest.mark.parametrize("invalid", [True, "1", 1.0 + 0.0j, [1.0]])
+@pytest.mark.parametrize(
+    "kernel",
+    [chapter5_wlc_population_kernel_r01, chapter5_wlc_population_kernel_r11],
+)
+def test_m1_population_kernels_reject_nonreal_scalar_controls(kernel, invalid):
+    with pytest.raises(TypeError, match="real scalar"):
+        kernel(invalid, 0.2)
+    with pytest.raises(TypeError, match="real scalar"):
+        kernel(0.1, invalid)
+
+
+@pytest.mark.parametrize("invalid", [0.0, -1.0, np.inf, -np.inf, np.nan])
+@pytest.mark.parametrize(
+    "kernel",
+    [chapter5_wlc_population_kernel_r01, chapter5_wlc_population_kernel_r11],
+)
+def test_m1_population_kernels_reject_nonpositive_or_nonfinite_controls(
+    kernel,
+    invalid,
+):
+    with pytest.raises(ValueError, match="finite and positive"):
+        kernel(invalid, 0.2)
+    with pytest.raises(ValueError, match="finite and positive"):
+        kernel(0.1, invalid)
+
+
+def test_effective_kernel_powers_are_log_slopes_from_actual_endpoint_controls():
+    controls = {
+        "left_persistence_length": 100.0,
+        "right_persistence_length": 10000.0,
+        "left_tail_gap": 0.2,
+        "right_tail_gap": 0.03,
+        "left_top_two_even_spacing": 0.5,
+        "right_top_two_even_spacing": 0.18,
+    }
+    result = evaluate_chapter5_wlc_population_kernel_effective_powers(**controls)
+    left_r01, left_r11 = _decimal_population_kernels(0.2, 0.5)
+    right_r01, right_r11 = _decimal_population_kernels(0.03, 0.18)
+    persistence_log_span = np.log(10000.0 / 100.0)
+
+    assert result.left_r01 == pytest.approx(left_r01, rel=2e-15)
+    assert result.right_r01 == pytest.approx(right_r01, rel=2e-15)
+    assert result.left_r11 == pytest.approx(left_r11, rel=2e-15)
+    assert result.right_r11 == pytest.approx(right_r11, rel=2e-15)
+    assert result.tail_gap_power == pytest.approx(
+        np.log(0.03 / 0.2) / persistence_log_span,
+        rel=2e-15,
+    )
+    assert result.top_two_even_spacing_power == pytest.approx(
+        np.log(0.18 / 0.5) / persistence_log_span,
+        rel=2e-15,
+    )
+    assert result.r01_power == pytest.approx(
+        np.log(right_r01 / left_r01) / persistence_log_span,
+        rel=2e-15,
+    )
+    assert result.r11_power == pytest.approx(
+        np.log(right_r11 / left_r11) / persistence_log_span,
+        rel=2e-15,
+    )
+    assert result.evidence_label == "numerical_evidence_from_actual_endpoints"
+
+
+@pytest.mark.parametrize(
+    "control_name",
+    [
+        "left_persistence_length",
+        "right_persistence_length",
+        "left_tail_gap",
+        "right_tail_gap",
+        "left_top_two_even_spacing",
+        "right_top_two_even_spacing",
+    ],
+)
+@pytest.mark.parametrize(
+    ("invalid", "error", "message"),
+    [
+        (True, TypeError, "real scalar"),
+        ("1", TypeError, "real scalar"),
+        (0.0, ValueError, "finite and positive"),
+        (-1.0, ValueError, "finite and positive"),
+        (np.inf, ValueError, "finite and positive"),
+        (np.nan, ValueError, "finite and positive"),
+    ],
+)
+def test_effective_kernel_powers_validate_every_endpoint_control(
+    control_name,
+    invalid,
+    error,
+    message,
+):
+    controls = {
+        "left_persistence_length": 100.0,
+        "right_persistence_length": 10000.0,
+        "left_tail_gap": 0.2,
+        "right_tail_gap": 0.03,
+        "left_top_two_even_spacing": 0.5,
+        "right_top_two_even_spacing": 0.18,
+    }
+    controls[control_name] = invalid
+
+    with pytest.raises(error, match=message):
+        evaluate_chapter5_wlc_population_kernel_effective_powers(**controls)
+
+
+def test_effective_kernel_powers_require_increasing_persistence_endpoints():
+    with pytest.raises(ValueError, match="strictly increasing"):
+        evaluate_chapter5_wlc_population_kernel_effective_powers(
+            left_persistence_length=100.0,
+            right_persistence_length=100.0,
+            left_tail_gap=0.2,
+            right_tail_gap=0.03,
+            left_top_two_even_spacing=0.5,
+            right_top_two_even_spacing=0.18,
+        )
 
 
 @pytest.fixture(scope="module")

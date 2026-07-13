@@ -13,6 +13,9 @@ from chromonic.chapter5_wlc_infinite import (
     spectral_geometric_divided_difference,
     spectral_geometric_moments,
 )
+from chromonic.chapter5_wlc_rigid_asymptotics import (
+    Chapter5WLCRigidBinodalAsymptote,
+)
 
 
 @dataclass(frozen=True)
@@ -50,6 +53,43 @@ class Chapter5WLCPopulationRemainder:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter5WLCPopulationKernelConditionalLaw:
+    """Scalar kernel law conditional on the two supplied rigid asymptotes."""
+
+    tail_gap_amplitude: float
+    curvature_amplitude: float
+    localization_amplitude: float
+    omega_amplitude: float
+    top_two_even_spacing_amplitude: float
+    r01_power: float
+    r11_power: float
+    r01_amplitude: float
+    r11_amplitude: float
+    claim_label: str
+
+
+@dataclass(frozen=True)
+class Chapter5WLCPopulationKernelEffectivePowers:
+    """Numerical evidence from actual tail-gap and even-spacing endpoints."""
+
+    left_persistence_length: float
+    right_persistence_length: float
+    left_tail_gap: float
+    right_tail_gap: float
+    left_top_two_even_spacing: float
+    right_top_two_even_spacing: float
+    left_r01: float
+    right_r01: float
+    left_r11: float
+    right_r11: float
+    tail_gap_power: float
+    top_two_even_spacing_power: float
+    r01_power: float
+    r11_power: float
+    evidence_label: str
+
+
 def _gap_tolerance(left: float, right: float) -> float:
     return float(
         64.0 * np.finfo(float).eps * max(1.0, abs(float(left)), abs(float(right)))
@@ -65,6 +105,195 @@ def _readonly(values: np.ndarray) -> np.ndarray:
 def _require_finite_derived(name: str, values: object) -> None:
     if not np.all(np.isfinite(values)):
         raise ValueError(f"derived {name} must be finite")
+
+
+def _positive_finite_scalar(value: object, name: str) -> float:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(
+        value,
+        (Real, np.integer, np.floating),
+    ):
+        raise TypeError(f"{name} must be a real scalar")
+    result = float(value)
+    if not np.isfinite(result) or result <= 0.0:
+        raise ValueError(f"{name} must be finite and positive")
+    return result
+
+
+def chapter5_wlc_population_kernel_r01(
+    tail_gap: float,
+    top_two_even_spacing: float,
+) -> float:
+    """Return the stable m=1 dominant-excited population-kernel ratio."""
+
+    tau = _positive_finite_scalar(tail_gap, "tail_gap")
+    spacing = _positive_finite_scalar(
+        top_two_even_spacing,
+        "top_two_even_spacing",
+    )
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        tail_factor = -np.expm1(-tau)
+        spacing_factor = -np.expm1(-spacing)
+        combined_factor = -np.expm1(-(tau + spacing))
+        ratio = (tail_factor / combined_factor) * (spacing_factor / spacing)
+    return float(ratio)
+
+
+def chapter5_wlc_population_kernel_r11(
+    tail_gap: float,
+    top_two_even_spacing: float,
+) -> float:
+    """Return the stable m=1 first-excited diagonal population-kernel ratio."""
+
+    tau = _positive_finite_scalar(tail_gap, "tail_gap")
+    spacing = _positive_finite_scalar(
+        top_two_even_spacing,
+        "top_two_even_spacing",
+    )
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        tail_factor = -np.expm1(-tau)
+        combined_factor = -np.expm1(-(tau + spacing))
+        ratio = np.exp(-spacing) * (tail_factor / combined_factor) ** 2
+    return float(ratio)
+
+
+def _population_kernel_log_ratios(
+    tail_gap: float,
+    spacing: float,
+) -> tuple[float, float]:
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        tail_factor = -np.expm1(-tail_gap)
+        spacing_factor = -np.expm1(-spacing)
+        combined_factor = -np.expm1(-(tail_gap + spacing))
+        log_tail_fraction = np.log(tail_factor) - np.log(combined_factor)
+        log_r01 = (
+            log_tail_fraction + np.log(spacing_factor) - np.log(spacing)
+        )
+        log_r11 = -spacing + 2.0 * log_tail_fraction
+    _require_finite_derived("population-kernel logarithms", (log_r01, log_r11))
+    return float(log_r01), float(log_r11)
+
+
+def derive_chapter5_wlc_population_kernel_conditional_law(
+    asymptote: Chapter5WLCRigidBinodalAsymptote,
+) -> Chapter5WLCPopulationKernelConditionalLaw:
+    """Derive no-fit scalar kernel powers conditional on both rigid input laws."""
+
+    if not isinstance(asymptote, Chapter5WLCRigidBinodalAsymptote):
+        raise TypeError("asymptote must be a Chapter5WLCRigidBinodalAsymptote")
+    tail_amplitude = _positive_finite_scalar(
+        asymptote.tail_gap_amplitude,
+        "asymptote.tail_gap_amplitude",
+    )
+    curvature_amplitude = _positive_finite_scalar(
+        asymptote.curvature_amplitude,
+        "asymptote.curvature_amplitude",
+    )
+    localization_amplitude = _positive_finite_scalar(
+        asymptote.localization_amplitude,
+        "asymptote.localization_amplitude",
+    )
+    omega_amplitude = float(np.sqrt(curvature_amplitude))
+    consistency_tolerance = float(
+        64.0
+        * np.finfo(float).eps
+        * max(1.0, omega_amplitude, localization_amplitude)
+    )
+    if abs(omega_amplitude - localization_amplitude) > consistency_tolerance:
+        raise ValueError(
+            "rigid curvature and localization amplitudes are inconsistent"
+        )
+    top_two_even_spacing_amplitude = 2.0 * omega_amplitude
+    r01_amplitude = tail_amplitude / top_two_even_spacing_amplitude
+    return Chapter5WLCPopulationKernelConditionalLaw(
+        tail_gap_amplitude=tail_amplitude,
+        curvature_amplitude=curvature_amplitude,
+        localization_amplitude=localization_amplitude,
+        omega_amplitude=omega_amplitude,
+        top_two_even_spacing_amplitude=top_two_even_spacing_amplitude,
+        r01_power=-3.0 / 10.0,
+        r11_power=-3.0 / 5.0,
+        r01_amplitude=float(r01_amplitude),
+        r11_amplitude=float(r01_amplitude**2),
+        claim_label="conditional_scalar_kernel_law",
+    )
+
+
+def evaluate_chapter5_wlc_population_kernel_effective_powers(
+    left_persistence_length: float,
+    right_persistence_length: float,
+    left_tail_gap: float,
+    right_tail_gap: float,
+    left_top_two_even_spacing: float,
+    right_top_two_even_spacing: float,
+) -> Chapter5WLCPopulationKernelEffectivePowers:
+    """Return numerical-evidence slopes from actual endpoint tau and spacing."""
+
+    left_persistence = _positive_finite_scalar(
+        left_persistence_length,
+        "left_persistence_length",
+    )
+    right_persistence = _positive_finite_scalar(
+        right_persistence_length,
+        "right_persistence_length",
+    )
+    left_tau = _positive_finite_scalar(left_tail_gap, "left_tail_gap")
+    right_tau = _positive_finite_scalar(right_tail_gap, "right_tail_gap")
+    left_spacing = _positive_finite_scalar(
+        left_top_two_even_spacing,
+        "left_top_two_even_spacing",
+    )
+    right_spacing = _positive_finite_scalar(
+        right_top_two_even_spacing,
+        "right_top_two_even_spacing",
+    )
+    if right_persistence <= left_persistence:
+        raise ValueError("persistence endpoints must be strictly increasing")
+
+    left_r01 = chapter5_wlc_population_kernel_r01(left_tau, left_spacing)
+    right_r01 = chapter5_wlc_population_kernel_r01(right_tau, right_spacing)
+    left_r11 = chapter5_wlc_population_kernel_r11(left_tau, left_spacing)
+    right_r11 = chapter5_wlc_population_kernel_r11(right_tau, right_spacing)
+    left_log_r01, left_log_r11 = _population_kernel_log_ratios(
+        left_tau,
+        left_spacing,
+    )
+    right_log_r01, right_log_r11 = _population_kernel_log_ratios(
+        right_tau,
+        right_spacing,
+    )
+    persistence_log_span = float(
+        np.log(right_persistence) - np.log(left_persistence)
+    )
+
+    def endpoint_power(left_value: float, right_value: float) -> float:
+        return float(
+            (np.log(right_value) - np.log(left_value)) / persistence_log_span
+        )
+
+    powers = (
+        endpoint_power(left_tau, right_tau),
+        endpoint_power(left_spacing, right_spacing),
+        (right_log_r01 - left_log_r01) / persistence_log_span,
+        (right_log_r11 - left_log_r11) / persistence_log_span,
+    )
+    _require_finite_derived("effective population-kernel powers", powers)
+    return Chapter5WLCPopulationKernelEffectivePowers(
+        left_persistence_length=left_persistence,
+        right_persistence_length=right_persistence,
+        left_tail_gap=left_tau,
+        right_tail_gap=right_tau,
+        left_top_two_even_spacing=left_spacing,
+        right_top_two_even_spacing=right_spacing,
+        left_r01=left_r01,
+        right_r01=right_r01,
+        left_r11=left_r11,
+        right_r11=right_r11,
+        tail_gap_power=float(powers[0]),
+        top_two_even_spacing_power=float(powers[1]),
+        r01_power=float(powers[2]),
+        r11_power=float(powers[3]),
+        evidence_label="numerical_evidence_from_actual_endpoints",
+    )
 
 
 def _retained_mode_triangle_bound(

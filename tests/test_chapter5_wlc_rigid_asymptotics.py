@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -10,6 +12,9 @@ from chromonic.chapter5_wlc_rigid_asymptotics import (
     evaluate_chapter5_wlc_harmonic_localization,
     evaluate_chapter5_wlc_rigid_binodal_scaling,
     solve_chapter5_wlc_rigid_binodal_asymptote,
+)
+from chromonic.chapter5_wlc_population_remainder import (
+    derive_chapter5_wlc_population_kernel_conditional_law,
 )
 
 
@@ -136,3 +141,53 @@ def test_rigid_binodal_prediction_has_derived_powers():
     assert high.modal_scale / low.modal_scale == pytest.approx(
         scale ** (2.0 / 5.0)
     )
+
+
+def test_population_kernel_conditional_law_has_baseline_no_fit_constants():
+    asymptote = solve_chapter5_wlc_rigid_binodal_asymptote(
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+    )
+    law = derive_chapter5_wlc_population_kernel_conditional_law(asymptote)
+
+    assert law.tail_gap_amplitude == pytest.approx(1.2651316096, rel=5e-11)
+    assert law.omega_amplitude == pytest.approx(1.3744641205, rel=5e-11)
+    assert law.omega_amplitude == pytest.approx(
+        np.sqrt(asymptote.curvature_amplitude),
+        rel=2e-15,
+    )
+    assert law.omega_amplitude == pytest.approx(
+        asymptote.localization_amplitude,
+        rel=2e-15,
+    )
+    assert law.top_two_even_spacing_amplitude == pytest.approx(
+        2.7489282410,
+        rel=5e-11,
+    )
+    assert law.r01_amplitude == pytest.approx(0.4602272226, rel=2e-10)
+    assert law.r11_amplitude == pytest.approx(0.2118090965, rel=2e-10)
+    assert law.r01_power == -3.0 / 10.0
+    assert law.r11_power == -3.0 / 5.0
+    assert law.claim_label == "conditional_scalar_kernel_law"
+
+
+def test_population_kernel_conditional_amplitudes_follow_input_laws_algebraically():
+    baseline = solve_chapter5_wlc_rigid_binodal_asymptote(
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+    )
+    asymptote = replace(
+        baseline,
+        tail_gap_amplitude=5.0,
+        localization_amplitude=3.0,
+        curvature_amplitude=9.0,
+    )
+
+    law = derive_chapter5_wlc_population_kernel_conditional_law(asymptote)
+
+    assert law.omega_amplitude == 3.0
+    assert law.top_two_even_spacing_amplitude == 6.0
+    assert law.r01_amplitude == pytest.approx(5.0 / 6.0)
+    assert law.r11_amplitude == pytest.approx((5.0 / 6.0) ** 2)
