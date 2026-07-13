@@ -24,12 +24,12 @@ __all__ = [
     "Chapter5WLCModalDegreeScaling",
     "Chapter5WLCModalScheduleComparison",
     "Chapter5WLCModalSchedulePoint",
-    "Chapter5WLCModalTail",
+    "Chapter5WLCModalSquaredL2Fraction",
     "certify_chapter5_wlc_modal_degree",
     "compare_chapter5_wlc_modal_schedule",
     "continuous_chapter5_wlc_modal_degree",
     "evaluate_chapter5_wlc_modal_degree_scaling",
-    "evaluate_chapter5_wlc_modal_tail",
+    "evaluate_chapter5_wlc_modal_squared_l2_fraction",
 ]
 
 _LOG_MIN_SUBNORMAL = math.log(float(np.nextafter(0.0, 1.0)))
@@ -72,8 +72,8 @@ def _positive_integer(value: int, name: str) -> int:
     return normalized
 
 
-def _relative_tolerance(value: float, name: str) -> float:
-    """Require a finite relative tolerance strictly below one."""
+def _squared_l2_fraction_tolerance(value: float, name: str) -> float:
+    """Require a finite omitted squared-L2 fraction tolerance in ``(0, 1)``."""
 
     tolerance = _finite_positive(value, name)
     if tolerance >= 1.0:
@@ -113,43 +113,44 @@ class Chapter5WLCModalBoundaryLayer:
 
 
 @dataclass(frozen=True)
-class Chapter5WLCModalTail:
-    """Log-space positive-term certificate for one even-Legendre truncation tail.
+class Chapter5WLCModalSquaredL2Fraction:
+    """Log-space certificate for one omitted even-Legendre squared-L2 fraction.
 
-    ``remaining_tail_bound`` bounds the whole unaccumulated remainder sum after
-    the finite sums.  Float-space norm values can be zero only because they
-    underflow; their corresponding finite log fields retain the certificate.
-    A false ``converged`` flag means the supplied work bound was exhausted.
+    ``relative_omitted_squared_l2_fraction`` is the omitted squared-L2 weight
+    divided by the total squared-L2 weight.  Its square root bounds the
+    relative L2 error.  ``remaining_squared_l2_weight_bound`` bounds every
+    unaccumulated positive weight after the finite sums.  Float-space weights
+    can underflow to zero while the finite log fields retain the certificate.
     """
 
     persistence_length: float
     localization_parameter: float
     maximum_degree: int
-    total_norm: float
-    omitted_norm: float
-    relative_omitted_norm: float
-    log_total_norm: float
-    log_omitted_norm: float
-    log_relative_omitted_norm: float
-    remaining_tail_bound: float
-    log_remaining_tail_bound: float
+    total_squared_l2_weight: float
+    omitted_squared_l2_weight: float
+    relative_omitted_squared_l2_fraction: float
+    log_total_squared_l2_weight: float
+    log_omitted_squared_l2_weight: float
+    log_relative_omitted_squared_l2_fraction: float
+    remaining_squared_l2_weight_bound: float
+    log_remaining_squared_l2_weight_bound: float
     terms_evaluated: int
     converged: bool
 
 
 @dataclass(frozen=True)
 class Chapter5WLCModalDegreeCertificate:
-    """Exact minimal even cutoff certified by log-space tail bounds."""
+    """Exact minimal even cutoff certified by a squared-L2 fraction bound."""
 
     boundary_layer: Chapter5WLCModalBoundaryLayer
-    relative_tolerance: float
+    squared_l2_fraction_tolerance: float
     continuous_degree: float
     required_degree: int
-    tail: Chapter5WLCModalTail
-    log_certified_relative_omitted_norm: float
-    previous_tail: Chapter5WLCModalTail | None
-    previous_log_relative_omitted_norm: float | None
-    previous_log_certified_relative_omitted_norm: float | None
+    squared_l2_fraction: Chapter5WLCModalSquaredL2Fraction
+    log_certified_relative_omitted_squared_l2_fraction: float
+    previous_squared_l2_fraction: Chapter5WLCModalSquaredL2Fraction | None
+    previous_log_relative_omitted_squared_l2_fraction: float | None
+    previous_log_certified_relative_omitted_squared_l2_fraction: float | None
 
 
 @dataclass(frozen=True)
@@ -197,9 +198,9 @@ class Chapter5WLCModalSchedulePoint:
     required_degree: int
     prescribed_degree: int
     safety_ratio: float
-    achieved_tail: Chapter5WLCModalTail
-    achieved_certified_relative_omitted_norm: float
-    achieved_log_certified_relative_omitted_norm: float
+    achieved_squared_l2_fraction: Chapter5WLCModalSquaredL2Fraction
+    achieved_certified_relative_omitted_squared_l2_fraction: float
+    achieved_log_certified_relative_omitted_squared_l2_fraction: float
     covered: bool
 
     @property
@@ -213,14 +214,14 @@ class Chapter5WLCModalSchedulePoint:
 class Chapter5WLCModalScheduleComparison:
     """Coverage verdict for independently prescribed axisymmetric cutoffs."""
 
-    relative_tolerance: float
+    squared_l2_fraction_tolerance: float
     points: tuple[Chapter5WLCModalSchedulePoint, ...]
 
     @property
     def converged(self) -> bool:
-        """Return whether every achieved prescribed-cutoff tail converged."""
+        """Return whether every prescribed-cutoff squared-L2 sum converged."""
 
-        return all(point.achieved_tail.converged for point in self.points)
+        return all(point.achieved_squared_l2_fraction.converged for point in self.points)
 
     @property
     def covered(self) -> bool:
@@ -250,11 +251,18 @@ def _float_from_log(log_value: float) -> float:
     return math.exp(log_value)
 
 
-def _log_successive_norm_ratio(
+def _log_successive_squared_l2_weight_ratio(
     degree: int,
     localization_parameter: float,
 ) -> float:
-    """Return the log ratio ``log(term_(l+2) / term_l)`` for norm terms."""
+    """Return the log adjacent-even squared-L2 weight ratio.
+
+    With ``w_l=(2l+1) exp[-l(l+1)/(2 alpha)]``,
+    ``log(w_(l+2)/w_l)=log((2l+5)/(2l+1))-(4l+6)/(2 alpha)``.
+    Its continuous derivative is
+    ``2/(2l+5)-2/(2l+1)-2/alpha < 0`` for positive ``alpha``.  The ratio
+    therefore decreases with even ``l``.
+    """
 
     return (
         math.log(float(2 * degree + 5))
@@ -263,20 +271,25 @@ def _log_successive_norm_ratio(
     )
 
 
-def _log_remaining_norm_bound(
+def _log_remaining_squared_l2_weight_bound(
     degree: int,
     log_term: float,
     localization_parameter: float,
 ) -> float:
-    """Bound the log remaining norm after the current term by a geometric sum."""
+    """Bound the unaccumulated squared-L2 weight by a geometric series.
 
-    log_ratio = _log_successive_norm_ratio(degree, localization_parameter)
+    The preceding derivative proof makes every later adjacent-even ratio at
+    most the current ratio.  If that ratio is below one, the remaining weight
+    is bounded by ``w_l r_l / (1-r_l)``.
+    """
+
+    log_ratio = _log_successive_squared_l2_weight_ratio(degree, localization_parameter)
     if log_ratio >= 0.0:
         return math.inf
     return log_term + log_ratio - math.log1p(-math.exp(log_ratio))
 
 
-def _tail_certificate(
+def _squared_l2_fraction_certificate(
     boundary_layer: Chapter5WLCModalBoundaryLayer,
     cutoff: int,
     log_total: float,
@@ -284,108 +297,125 @@ def _tail_certificate(
     log_remainder: float,
     terms_evaluated: int,
     converged: bool,
-) -> Chapter5WLCModalTail:
-    """Project a complete log-space tail certificate into its immutable state."""
+) -> Chapter5WLCModalSquaredL2Fraction:
+    """Project a complete squared-L2 fraction certificate into immutable state."""
 
     log_relative = log_omitted - log_total
-    return Chapter5WLCModalTail(
+    return Chapter5WLCModalSquaredL2Fraction(
         persistence_length=boundary_layer.persistence_length,
         localization_parameter=boundary_layer.localization_parameter,
         maximum_degree=cutoff,
-        total_norm=_float_from_log(log_total),
-        omitted_norm=_float_from_log(log_omitted),
-        relative_omitted_norm=_float_from_log(log_relative),
-        log_total_norm=log_total,
-        log_omitted_norm=log_omitted,
-        log_relative_omitted_norm=log_relative,
-        remaining_tail_bound=_float_from_log(log_remainder),
-        log_remaining_tail_bound=log_remainder,
+        total_squared_l2_weight=_float_from_log(log_total),
+        omitted_squared_l2_weight=_float_from_log(log_omitted),
+        relative_omitted_squared_l2_fraction=_float_from_log(log_relative),
+        log_total_squared_l2_weight=log_total,
+        log_omitted_squared_l2_weight=log_omitted,
+        log_relative_omitted_squared_l2_fraction=log_relative,
+        remaining_squared_l2_weight_bound=_float_from_log(log_remainder),
+        log_remaining_squared_l2_weight_bound=log_remainder,
         terms_evaluated=terms_evaluated,
         converged=converged,
     )
 
 
-def _log_certified_relative_omitted_norm(tail: Chapter5WLCModalTail) -> float:
-    """Return the log upper bound for the complete relative omitted norm."""
+def _log_certified_relative_omitted_squared_l2_fraction(
+    squared_l2_fraction: Chapter5WLCModalSquaredL2Fraction,
+) -> float:
+    """Return the log upper bound for the omitted squared-L2 fraction."""
 
-    if not tail.converged:
-        raise ValueError("a converged modal tail certificate is required")
+    if not squared_l2_fraction.converged:
+        raise ValueError("a converged modal squared_l2_fraction certificate is required")
     return _logaddexp(
-        tail.log_omitted_norm,
-        tail.log_remaining_tail_bound,
-    ) - tail.log_total_norm
+        squared_l2_fraction.log_omitted_squared_l2_weight,
+        squared_l2_fraction.log_remaining_squared_l2_weight_bound,
+    ) - squared_l2_fraction.log_total_squared_l2_weight
 
 
 def continuous_chapter5_wlc_modal_degree(
     localization_parameter: float,
-    relative_tolerance: float,
+    squared_l2_fraction_tolerance: float,
 ) -> float:
-    """Return ``sqrt(2 alpha log(1 / epsilon))`` without cutoff fitting."""
+    """Return ``sqrt(2 alpha log(1 / eta))`` without cutoff fitting.
+
+    Here ``eta`` is an omitted squared-L2 fraction tolerance.  For a desired
+    relative L2 error ``delta``, use ``eta=delta**2``; the formula becomes
+    ``sqrt(4 alpha log(1 / delta))``.
+    """
 
     alpha = _finite_positive(localization_parameter, "localization_parameter")
-    tolerance = _relative_tolerance(relative_tolerance, "relative_tolerance")
+    tolerance = _squared_l2_fraction_tolerance(squared_l2_fraction_tolerance, "squared_l2_fraction_tolerance")
     return float(math.sqrt(-2.0 * alpha * math.log(tolerance)))
 
 
 def certify_chapter5_wlc_modal_degree(
     boundary_layer: Chapter5WLCModalBoundaryLayer,
-    relative_tolerance: float,
-    summation_tolerance: float = 1e-12,
+    squared_l2_fraction_tolerance: float,
+    summation_absolute_tolerance: float = 1e-12,
     maximum_terms: int = 1_000_000,
     maximum_degree: int = 100_000,
 ) -> Chapter5WLCModalDegreeCertificate:
-    """Certify the minimal even cutoff whose complete tail is below tolerance.
+    """Certify the minimal even cutoff below a squared-L2 fraction tolerance.
 
-    The search uses the exact Task 1 positive-term certificate, including its
-    unaccumulated-tail bound.  A work-limit diagnostic is never interpreted as
-    a passing tail.
+    The search uses the exact positive-term certificate, including its
+    unaccumulated squared-L2 weight bound.  A work-limit diagnostic is never
+    interpreted as a passing squared-L2 fraction.
     """
 
     if not isinstance(boundary_layer, Chapter5WLCModalBoundaryLayer):
         raise ValueError("boundary_layer must be a Chapter5WLCModalBoundaryLayer")
-    tolerance = _relative_tolerance(relative_tolerance, "relative_tolerance")
+    tolerance = _squared_l2_fraction_tolerance(squared_l2_fraction_tolerance, "squared_l2_fraction_tolerance")
     degree_limit = _nonnegative_even_degree(maximum_degree, "maximum_degree")
     log_tolerance = math.log(tolerance)
-    evaluated: dict[int, tuple[Chapter5WLCModalTail, float, float]] = {}
+    evaluated: dict[int, tuple[Chapter5WLCModalSquaredL2Fraction, float, float]] = {}
 
-    def tail_at(degree: int) -> tuple[Chapter5WLCModalTail, float, float]:
+    def squared_l2_fraction_at(degree: int) -> tuple[Chapter5WLCModalSquaredL2Fraction, float, float]:
         if degree not in evaluated:
-            tail = evaluate_chapter5_wlc_modal_tail(
+            squared_l2_fraction = evaluate_chapter5_wlc_modal_squared_l2_fraction(
                 boundary_layer,
                 maximum_degree=degree,
-                summation_tolerance=summation_tolerance,
+                summation_absolute_tolerance=summation_absolute_tolerance,
                 maximum_terms=maximum_terms,
             )
             evaluated[degree] = (
-                tail,
-                tail.log_relative_omitted_norm,
-                _log_certified_relative_omitted_norm(tail),
+                squared_l2_fraction,
+                squared_l2_fraction.log_relative_omitted_squared_l2_fraction,
+                _log_certified_relative_omitted_squared_l2_fraction(squared_l2_fraction),
             )
         return evaluated[degree]
 
-    def tail_passes(log_lower_tail: float, log_upper_tail: float) -> bool:
-        if log_upper_tail <= log_tolerance:
+    def squared_l2_fraction_passes(
+        log_lower_squared_l2_fraction: float,
+        log_upper_squared_l2_fraction: float,
+    ) -> bool:
+        if log_upper_squared_l2_fraction <= log_tolerance:
             return True
-        if log_lower_tail > log_tolerance:
+        if log_lower_squared_l2_fraction > log_tolerance:
             return False
-        raise ValueError("modal tail certificate does not resolve the cutoff")
+        raise ValueError("modal squared_l2_fraction certificate does not resolve the cutoff")
 
     continuous_degree = continuous_chapter5_wlc_modal_degree(
         boundary_layer.localization_parameter,
         tolerance,
     )
-    zero_tail, zero_log_lower_tail, zero_log_upper_tail = tail_at(0)
-    if tail_passes(zero_log_lower_tail, zero_log_upper_tail):
+    (
+        zero_squared_l2_fraction,
+        zero_log_lower_squared_l2_fraction,
+        zero_log_upper_squared_l2_fraction,
+    ) = squared_l2_fraction_at(0)
+    if squared_l2_fraction_passes(
+        zero_log_lower_squared_l2_fraction,
+        zero_log_upper_squared_l2_fraction,
+    ):
         return Chapter5WLCModalDegreeCertificate(
             boundary_layer=boundary_layer,
-            relative_tolerance=tolerance,
+            squared_l2_fraction_tolerance=tolerance,
             continuous_degree=continuous_degree,
             required_degree=0,
-            tail=zero_tail,
-            log_certified_relative_omitted_norm=zero_log_upper_tail,
-            previous_tail=None,
-            previous_log_relative_omitted_norm=None,
-            previous_log_certified_relative_omitted_norm=None,
+            squared_l2_fraction=zero_squared_l2_fraction,
+            log_certified_relative_omitted_squared_l2_fraction=zero_log_upper_squared_l2_fraction,
+            previous_squared_l2_fraction=None,
+            previous_log_relative_omitted_squared_l2_fraction=None,
+            previous_log_certified_relative_omitted_squared_l2_fraction=None,
         )
     if degree_limit == 0:
         raise ValueError("maximum_degree does not contain a passing modal cutoff")
@@ -394,10 +424,15 @@ def certify_chapter5_wlc_modal_degree(
     upper_degree = 2
     while True:
         upper_degree = min(upper_degree, degree_limit)
-        _, upper_log_lower_tail, upper_log_upper_tail = tail_at(
-            upper_degree
-        )
-        if tail_passes(upper_log_lower_tail, upper_log_upper_tail):
+        (
+            _,
+            upper_log_lower_squared_l2_fraction,
+            upper_log_upper_squared_l2_fraction,
+        ) = squared_l2_fraction_at(upper_degree)
+        if squared_l2_fraction_passes(
+            upper_log_lower_squared_l2_fraction,
+            upper_log_upper_squared_l2_fraction,
+        ):
             break
         lower_degree = upper_degree
         if upper_degree == degree_limit:
@@ -406,26 +441,35 @@ def certify_chapter5_wlc_modal_degree(
 
     while upper_degree - lower_degree > 2:
         midpoint = 2 * ((upper_degree // 2 + lower_degree // 2) // 2)
-        _, midpoint_log_lower_tail, midpoint_log_upper_tail = tail_at(midpoint)
-        if tail_passes(midpoint_log_lower_tail, midpoint_log_upper_tail):
+        (
+            _,
+            midpoint_log_lower_squared_l2_fraction,
+            midpoint_log_upper_squared_l2_fraction,
+        ) = squared_l2_fraction_at(midpoint)
+        if squared_l2_fraction_passes(
+            midpoint_log_lower_squared_l2_fraction,
+            midpoint_log_upper_squared_l2_fraction,
+        ):
             upper_degree = midpoint
         else:
             lower_degree = midpoint
 
-    tail, _, log_tail = tail_at(upper_degree)
-    previous_tail, previous_log_tail, previous_log_certified_tail = tail_at(
-        lower_degree
-    )
+    squared_l2_fraction, _, log_squared_l2_fraction = squared_l2_fraction_at(upper_degree)
+    (
+        previous_squared_l2_fraction,
+        previous_log_squared_l2_fraction,
+        previous_log_certified_squared_l2_fraction,
+    ) = squared_l2_fraction_at(lower_degree)
     return Chapter5WLCModalDegreeCertificate(
         boundary_layer=boundary_layer,
-        relative_tolerance=tolerance,
+        squared_l2_fraction_tolerance=tolerance,
         continuous_degree=continuous_degree,
         required_degree=upper_degree,
-        tail=tail,
-        log_certified_relative_omitted_norm=log_tail,
-        previous_tail=previous_tail,
-        previous_log_relative_omitted_norm=previous_log_tail,
-        previous_log_certified_relative_omitted_norm=previous_log_certified_tail,
+        squared_l2_fraction=squared_l2_fraction,
+        log_certified_relative_omitted_squared_l2_fraction=log_squared_l2_fraction,
+        previous_squared_l2_fraction=previous_squared_l2_fraction,
+        previous_log_relative_omitted_squared_l2_fraction=previous_log_squared_l2_fraction,
+        previous_log_certified_relative_omitted_squared_l2_fraction=previous_log_certified_squared_l2_fraction,
     )
 
 
@@ -434,15 +478,15 @@ def evaluate_chapter5_wlc_modal_degree_scaling(
     stacking_energy: float,
     excluded_volume_scale: float,
     persistence_length: float,
-    relative_tolerance: float,
-    summation_tolerance: float = 1e-12,
+    squared_l2_fraction_tolerance: float,
+    summation_absolute_tolerance: float = 1e-12,
     maximum_terms: int = 1_000_000,
     maximum_degree: int = 100_000,
 ) -> Chapter5WLCModalDegreeScaling:
     """Compose the rigid asymptote with the exact axisymmetric cutoff search."""
 
     persistence = _finite_positive(persistence_length, "persistence_length")
-    tolerance = _relative_tolerance(relative_tolerance, "relative_tolerance")
+    tolerance = _squared_l2_fraction_tolerance(squared_l2_fraction_tolerance, "squared_l2_fraction_tolerance")
     asymptote = solve_chapter5_wlc_rigid_binodal_asymptote(
         beta=beta,
         stacking_energy=stacking_energy,
@@ -456,8 +500,8 @@ def evaluate_chapter5_wlc_modal_degree_scaling(
     )
     certificate = certify_chapter5_wlc_modal_degree(
         boundary_layer,
-        relative_tolerance=tolerance,
-        summation_tolerance=summation_tolerance,
+        squared_l2_fraction_tolerance=tolerance,
+        summation_absolute_tolerance=summation_absolute_tolerance,
         maximum_terms=maximum_terms,
         maximum_degree=maximum_degree,
     )
@@ -476,8 +520,8 @@ def compare_chapter5_wlc_modal_schedule(
     stacking_energy: float,
     excluded_volume_scale: float,
     schedule: Sequence[tuple[float, int]],
-    relative_tolerance: float,
-    summation_tolerance: float = 1e-12,
+    squared_l2_fraction_tolerance: float,
+    summation_absolute_tolerance: float = 1e-12,
     maximum_terms: int = 1_000_000,
     maximum_degree: int = 100_000,
 ) -> Chapter5WLCModalScheduleComparison:
@@ -486,6 +530,7 @@ def compare_chapter5_wlc_modal_schedule(
     ``schedule`` is a read-only benchmark of exact-infinite continuation
     degrees.  The required degree is evaluated for each persistence length
     before comparison, with no fit or calibration against prescribed values.
+    Its coverage claim is only for ``squared_l2_fraction_tolerance``.
     """
 
     if isinstance(schedule, (str, bytes)):
@@ -516,7 +561,7 @@ def compare_chapter5_wlc_modal_schedule(
         normalized_schedule.append((persistence, degree))
         previous_persistence = persistence
 
-    tolerance = _relative_tolerance(relative_tolerance, "relative_tolerance")
+    tolerance = _squared_l2_fraction_tolerance(squared_l2_fraction_tolerance, "squared_l2_fraction_tolerance")
     log_tolerance = math.log(tolerance)
     points = []
     for persistence, prescribed_degree in normalized_schedule:
@@ -525,32 +570,32 @@ def compare_chapter5_wlc_modal_schedule(
             stacking_energy=stacking_energy,
             excluded_volume_scale=excluded_volume_scale,
             persistence_length=persistence,
-            relative_tolerance=tolerance,
-            summation_tolerance=summation_tolerance,
+            squared_l2_fraction_tolerance=tolerance,
+            summation_absolute_tolerance=summation_absolute_tolerance,
             maximum_terms=maximum_terms,
             maximum_degree=maximum_degree,
         )
-        achieved_tail = evaluate_chapter5_wlc_modal_tail(
+        achieved_squared_l2_fraction = evaluate_chapter5_wlc_modal_squared_l2_fraction(
             scaling.certificate.boundary_layer,
             maximum_degree=prescribed_degree,
-            summation_tolerance=summation_tolerance,
+            summation_absolute_tolerance=summation_absolute_tolerance,
             maximum_terms=maximum_terms,
         )
-        if achieved_tail.converged:
-            achieved_log_tail = _log_certified_relative_omitted_norm(
-                achieved_tail
+        if achieved_squared_l2_fraction.converged:
+            achieved_log_squared_l2_fraction = _log_certified_relative_omitted_squared_l2_fraction(
+                achieved_squared_l2_fraction
             )
         else:
-            achieved_log_tail = math.inf
+            achieved_log_squared_l2_fraction = math.inf
         required_degree = scaling.required_degree
         if required_degree == 0:
             safety_ratio = 1.0 if prescribed_degree == 0 else math.inf
         else:
             safety_ratio = float(prescribed_degree) / float(required_degree)
         covered = bool(
-            achieved_tail.converged
+            achieved_squared_l2_fraction.converged
             and prescribed_degree >= required_degree
-            and achieved_log_tail <= log_tolerance
+            and achieved_log_squared_l2_fraction <= log_tolerance
         )
         points.append(
             Chapter5WLCModalSchedulePoint(
@@ -558,32 +603,33 @@ def compare_chapter5_wlc_modal_schedule(
                 required_degree=required_degree,
                 prescribed_degree=prescribed_degree,
                 safety_ratio=safety_ratio,
-                achieved_tail=achieved_tail,
-                achieved_certified_relative_omitted_norm=_float_from_log(
-                    achieved_log_tail
+                achieved_squared_l2_fraction=achieved_squared_l2_fraction,
+                achieved_certified_relative_omitted_squared_l2_fraction=_float_from_log(
+                    achieved_log_squared_l2_fraction
                 ),
-                achieved_log_certified_relative_omitted_norm=achieved_log_tail,
+                achieved_log_certified_relative_omitted_squared_l2_fraction=achieved_log_squared_l2_fraction,
                 covered=covered,
             )
         )
 
     return Chapter5WLCModalScheduleComparison(
-        relative_tolerance=tolerance,
+        squared_l2_fraction_tolerance=tolerance,
         points=tuple(points),
     )
 
 
-def evaluate_chapter5_wlc_modal_tail(
+def evaluate_chapter5_wlc_modal_squared_l2_fraction(
     boundary_layer: Chapter5WLCModalBoundaryLayer,
     maximum_degree: int,
-    summation_tolerance: float = 1e-12,
+    summation_absolute_tolerance: float = 1e-12,
     maximum_terms: int = 1_000_000,
-) -> Chapter5WLCModalTail:
-    """Accumulate an axisymmetric even-spectrum tail with a log-space bound.
+) -> Chapter5WLCModalSquaredL2Fraction:
+    """Accumulate an axisymmetric omitted squared-L2 fraction with a log bound.
 
     The calculation terminates only once the remaining positive sum is below
-    both an absolute tolerance and that tolerance times the accumulated norm.
-    Float fields are projections of log-space sums, so an underflowed zero is
+    both the absolute summation tolerance and that tolerance times the
+    accumulated squared-L2 weight.  Float fields are projections of log-space
+    sums, so an underflowed zero is
     representational only and cannot trigger convergence. The return value
     records an explicit non-convergence diagnostic when ``maximum_terms`` is
     insufficient for the requested controls.
@@ -592,7 +638,7 @@ def evaluate_chapter5_wlc_modal_tail(
     if not isinstance(boundary_layer, Chapter5WLCModalBoundaryLayer):
         raise ValueError("boundary_layer must be a Chapter5WLCModalBoundaryLayer")
     cutoff = _nonnegative_even_degree(maximum_degree, "maximum_degree")
-    tolerance = _finite_positive(summation_tolerance, "summation_tolerance")
+    tolerance = _finite_positive(summation_absolute_tolerance, "summation_absolute_tolerance")
     term_limit = _positive_integer(maximum_terms, "maximum_terms")
 
     log_tolerance = math.log(tolerance)
@@ -604,7 +650,7 @@ def evaluate_chapter5_wlc_modal_tail(
     terms_evaluated = 1
 
     while terms_evaluated < term_limit:
-        log_term += _log_successive_norm_ratio(
+        log_term += _log_successive_squared_l2_weight_ratio(
             degree,
             boundary_layer.localization_parameter,
         )
@@ -613,7 +659,7 @@ def evaluate_chapter5_wlc_modal_tail(
         if degree > cutoff:
             log_omitted = _logaddexp(log_omitted, log_term)
         terms_evaluated += 1
-        log_remainder = _log_remaining_norm_bound(
+        log_remainder = _log_remaining_squared_l2_weight_bound(
             degree,
             log_term,
             boundary_layer.localization_parameter,
@@ -623,7 +669,7 @@ def evaluate_chapter5_wlc_modal_tail(
             and log_remainder <= log_tolerance
             and log_remainder <= log_tolerance + log_total
         ):
-            return _tail_certificate(
+            return _squared_l2_fraction_certificate(
                 boundary_layer,
                 cutoff,
                 log_total,
@@ -633,7 +679,7 @@ def evaluate_chapter5_wlc_modal_tail(
                 converged=True,
             )
 
-    return _tail_certificate(
+    return _squared_l2_fraction_certificate(
         boundary_layer,
         cutoff,
         log_total,

@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Check axisymmetric WLC heat-kernel coverage of fixed continuation degrees.
+"""Check axisymmetric WLC heat-kernel squared-L2 coverage of fixed degrees.
 
 The prescribed degrees are the final points from the independently generated
-exact-infinite continuation schedule.  This analytic checker does not fit any
-cutoff-law parameter to those degrees and does not claim full-S2 convergence.
+exact-infinite continuation schedule in
+``tests/test_chapter5_wlc_infinite_fractionation.py::infinite_rigid_refinement``.
+This analytic checker does not fit any cutoff-law parameter to those degrees
+and does not claim full-S2 convergence.
 """
 
 from __future__ import annotations
@@ -17,7 +19,7 @@ from chromonic.chapter5_wlc_modal_boundary_layer import (
 )
 
 
-EPSILON = 1e-6
+SQUARED_L2_FRACTION_TOLERANCE = 1e-6
 FINAL_MODAL_SCHEDULE = (
     (10.0, 20),
     (20.0, 24),
@@ -37,15 +39,18 @@ def _arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def _run_smoke(relative_tolerance: float) -> int:
+def _run_smoke(squared_l2_fraction_tolerance: float) -> int:
     scaling = evaluate_chapter5_wlc_modal_degree_scaling(
         beta=1.0,
         stacking_energy=0.0,
         excluded_volume_scale=1.0,
         persistence_length=100.0,
-        relative_tolerance=relative_tolerance,
+        squared_l2_fraction_tolerance=squared_l2_fraction_tolerance,
     )
-    print(f"mode=smoke epsilon={relative_tolerance:.0e}")
+    print(
+        "mode=smoke squared_l2_fraction_tolerance="
+        f"{squared_l2_fraction_tolerance:.0e}"
+    )
     print(f"smoke_required_degree={scaling.required_degree:d}")
     print("full_schedule=SKIPPED/NOT RUN")
     print("check=passed: smoke validation only")
@@ -54,8 +59,8 @@ def _run_smoke(relative_tolerance: float) -> int:
 
 def _run_full(
     schedule: Sequence[tuple[float, int]],
-    relative_tolerance: float,
-    summation_tolerance: float,
+    squared_l2_fraction_tolerance: float,
+    summation_absolute_tolerance: float,
     maximum_terms: int,
     maximum_degree: int,
 ) -> int:
@@ -64,21 +69,28 @@ def _run_full(
         stacking_energy=0.0,
         excluded_volume_scale=1.0,
         schedule=schedule,
-        relative_tolerance=relative_tolerance,
-        summation_tolerance=summation_tolerance,
+        squared_l2_fraction_tolerance=squared_l2_fraction_tolerance,
+        summation_absolute_tolerance=summation_absolute_tolerance,
         maximum_terms=maximum_terms,
         maximum_degree=maximum_degree,
     )
-    print(f"mode=full epsilon={relative_tolerance:.0e}")
-    print("lp required prescribed safety achieved_tail achieved_log_tail status")
+    print(
+        "mode=full squared_l2_fraction_tolerance="
+        f"{squared_l2_fraction_tolerance:.0e}"
+    )
+    print(
+        "lp required_degree prescribed_degree safety_ratio "
+        "achieved_squared_l2_fraction "
+        "achieved_log_squared_l2_fraction status"
+    )
     for point in comparison.points:
         print(
             f"{point.persistence_length:.12g} "
             f"{point.required_degree:d} "
             f"{point.prescribed_degree:d} "
             f"{point.safety_ratio:.12g} "
-            f"{point.achieved_certified_relative_omitted_norm:.12g} "
-            f"{point.achieved_log_certified_relative_omitted_norm:.12g} "
+            f"{point.achieved_certified_relative_omitted_squared_l2_fraction:.12g} "
+            f"{point.achieved_log_certified_relative_omitted_squared_l2_fraction:.12g} "
             f"{point.status}"
         )
     uncovered = [
@@ -89,7 +101,7 @@ def _run_full(
     nonconverged = [
         f"{point.persistence_length:.12g}"
         for point in comparison.points
-        if not point.achieved_tail.converged
+        if not point.achieved_squared_l2_fraction.converged
     ]
     if uncovered or nonconverged:
         details = []
@@ -99,7 +111,7 @@ def _run_full(
             details.append(f"nonconverged={','.join(nonconverged)}")
         print(f"check=failed: {' '.join(details)}")
         return 1
-    print("check=passed: full schedule covered")
+    print("check=passed: full squared_l2_fraction schedule covered")
     return 0
 
 
@@ -107,8 +119,8 @@ def main(
     argv: Sequence[str] | None = None,
     schedule: Sequence[tuple[float, int]] = FINAL_MODAL_SCHEDULE,
     *,
-    relative_tolerance: float = EPSILON,
-    summation_tolerance: float = 1e-12,
+    squared_l2_fraction_tolerance: float = SQUARED_L2_FRACTION_TOLERANCE,
+    summation_absolute_tolerance: float = 1e-12,
     maximum_terms: int = 1_000_000,
     maximum_degree: int = 100_000,
 ) -> int:
@@ -116,11 +128,11 @@ def main(
 
     arguments = _arguments(argv)
     if arguments.mode == "smoke":
-        return _run_smoke(relative_tolerance)
+        return _run_smoke(squared_l2_fraction_tolerance)
     return _run_full(
         schedule,
-        relative_tolerance,
-        summation_tolerance,
+        squared_l2_fraction_tolerance,
+        summation_absolute_tolerance,
         maximum_terms,
         maximum_degree,
     )
