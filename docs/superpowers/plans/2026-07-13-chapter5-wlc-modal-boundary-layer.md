@@ -27,13 +27,13 @@ that prediction with the existing exact-infinite continuation schedule.
 - Create: `src/chromonic/chapter5_wlc_modal_boundary_layer.py`
 - Create: `tests/test_chapter5_wlc_modal_boundary_layer.py`
 
-- [ ] Write failing tests for `S_0`, the `S_2` order-defect expansion, positive
+- [x] Write failing tests for `S_0`, the `S_2` order-defect expansion, positive
   exact tails, and strict tail decrease.
-- [ ] Implement validated boundary-layer state and heat-kernel coefficients.
-- [ ] Implement positive-term total and omitted norm sums with explicit
+- [x] Implement validated boundary-layer state and heat-kernel coefficients.
+- [x] Implement positive-term total and omitted norm sums with explicit
   convergence diagnostics.
-- [ ] Add invalid-control and extreme-alpha tests.
-- [ ] Run focused tests and commit `feat: derive WLC modal boundary layer`.
+- [x] Add invalid-control and extreme-alpha tests.
+- [x] Run focused tests and commit `feat: derive WLC modal boundary layer`.
 
 ### Task 2: Minimal degree and asymptotic law
 
@@ -41,14 +41,14 @@ that prediction with the existing exact-infinite continuation schedule.
 - Modify: `src/chromonic/chapter5_wlc_modal_boundary_layer.py`
 - Modify: `tests/test_chapter5_wlc_modal_boundary_layer.py`
 
-- [ ] Write failing minimal-degree tests requiring an even passing degree and a
+- [x] Write failing minimal-degree tests requiring an even passing degree and a
   failing previous degree.
-- [ ] Implement exact degree search and the continuous leading formula.
-- [ ] Prove numerically that the continuous degree divided by `l_p^(2/5)` is
+- [x] Implement exact degree search and the continuous leading formula.
+- [x] Prove numerically that the continuous degree divided by `l_p^(2/5)` is
   constant at fixed tolerance.
-- [ ] Test strict required-degree growth and the analytic prefactor from the
+- [x] Test strict required-degree growth and the analytic prefactor from the
   existing rigid asymptote.
-- [ ] Commit `feat: certify WLC modal cutoff scaling`.
+- [x] Commit `feat: certify WLC modal cutoff scaling`.
 
 ### Task 3: Existing continuation coverage
 
@@ -57,13 +57,13 @@ that prediction with the existing exact-infinite continuation schedule.
 - Modify: `tests/test_chapter5_wlc_modal_boundary_layer.py`
 - Create: `scripts/check_chapter5_wlc_modal_boundary_layer.py`
 
-- [ ] Write a failing schedule-coverage test for the exact-infinite final modal
+- [x] Write a failing schedule-coverage test for the exact-infinite final modal
   degrees at `l_p=10..300` and `epsilon=1e-6`.
-- [ ] Implement schedule comparison with per-point required degree, safety
+- [x] Implement schedule comparison with per-point required degree, safety
   ratio, achieved tail, and explicit uncovered status.
-- [ ] Add a smoke/full checker whose skipped work is never reported as passed.
-- [ ] Run the full checker and record the analytic/numerical table.
-- [ ] Commit `research: validate WLC modal cutoff law`.
+- [x] Add a smoke/full checker whose skipped work is never reported as passed.
+- [x] Run the full checker and record the analytic/numerical table.
+- [x] Commit `research: validate WLC modal cutoff law`.
 
 ### Task 4: Research record and independent review
 
@@ -71,12 +71,12 @@ that prediction with the existing exact-infinite continuation schedule.
 - Create: `research_log/2026-07-13-chapter5-wlc-modal-boundary-layer.md`
 - Modify: `docs/superpowers/plans/2026-07-13-chapter5-wlc-modal-boundary-layer.md`
 
-- [ ] Document the heat-kernel derivation, exact tail, `2/5` law, schedule
+- [x] Document the heat-kernel derivation, exact tail, `2/5` law, schedule
   comparison, and noncommuting-limit interpretation.
-- [ ] Run `py_compile`, focused tests, adjacent rigid-asymptotic tests, checker,
+- [x] Run `py_compile`, focused tests, adjacent rigid-asymptotic tests, checker,
   and `git diff --check`.
-- [ ] Request independent review of coefficient normalization, tail sum,
+- [x] Request independent review of coefficient normalization, tail sum,
   minimality, scaling exponent, schedule independence, and claim wording.
-- [ ] Fix all critical/important findings.
-- [ ] Mark all checkboxes complete and commit
+- [x] Fix all critical/important findings.
+- [x] Mark all checkboxes complete and commit
   `research: close WLC modal boundary-layer law`.
