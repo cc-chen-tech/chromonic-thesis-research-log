@@ -1,9 +1,11 @@
 from dataclasses import FrozenInstanceError, replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 import chromonic.chapter5_wlc_dominant_shape as dominant_shape_module
+from scripts import check_chapter5_wlc_dominant_shape as shape_checker
 from chromonic.chapter5_wlc import (
     evaluate_chapter5_wlc_propagator,
     even_legendre_wlc_basis,
@@ -12,6 +14,9 @@ from chromonic.chapter5_wlc_dominant_shape import (
     evaluate_chapter5_wlc_dominant_shape_bound,
     evaluate_chapter5_wlc_harmonic_trial,
     evaluate_chapter5_wlc_spectral_angle_bound,
+)
+from chromonic.chapter5_wlc_infinite_rigid import (
+    CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE,
 )
 
 
@@ -468,3 +473,189 @@ def test_dominant_shape_rejects_unconverged_heat_tail(
             real_propagator,
             predicted_localization_parameter=20.0,
         )
+
+
+def _shape_checker_refinement(
+    *,
+    schedule=CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE,
+    roots=True,
+    tails=True,
+    crossings=True,
+    modal=True,
+    source_status="wlc_infinite_rigid_refinement_converged",
+):
+    points = []
+    final_propagators = []
+    for persistence_length, degrees in schedule:
+        for maximum_degree in degrees:
+            propagator = object()
+            if maximum_degree == degrees[-1]:
+                final_propagators.append(propagator)
+            phase = SimpleNamespace(
+                state=SimpleNamespace(propagator=propagator),
+            )
+            points.append(
+                SimpleNamespace(
+                    persistence_length=persistence_length,
+                    maximum_degree=maximum_degree,
+                    root=SimpleNamespace(
+                        result=SimpleNamespace(
+                            nematic=SimpleNamespace(result=phase),
+                        ),
+                    ),
+                )
+            )
+    return (
+        SimpleNamespace(
+            schedule=schedule,
+            points=tuple(points),
+            finite_roots_converged=roots,
+            tails_normalizable=tails,
+            physical_crossings=crossings,
+            modal_cutoff_converged=modal,
+            status=source_status,
+        ),
+        final_propagators,
+    )
+
+
+def _shape_checker_diagnostic(index, *, status="closed", bound=0.12):
+    alpha = 10.0 + index
+    source_degree = CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE[index][1][-1]
+    return SimpleNamespace(
+        source_maximum_degree=source_degree,
+        analysis_maximum_degree=2 * source_degree,
+        trial=SimpleNamespace(
+            localization_parameter=alpha,
+            localization_ratio=0.9,
+            angle=SimpleNamespace(
+                rayleigh_quotient=1.2,
+                residual_norm=0.03,
+                top_two_even_spacing=0.4,
+                residual_sine_bound=0.08,
+                rayleigh_defect_sine_bound=0.05,
+                selected_sine_bound=0.05,
+            ),
+        ),
+        tangent_map_norm=1.1,
+        global_map_norm=2.0,
+        trial_heat_relative_mismatch=0.02,
+        heat_tail_relative_norm_upper=1.0e-7,
+        relative_shape_bound=bound,
+        direct_validation_upper=0.04,
+        bound_validation_allowance=1.0e-12,
+        status=status,
+    )
+
+
+def test_dominant_shape_checker_smoke_truthfully_skips_full_continuation(capsys):
+    status = shape_checker.main(["--mode", "smoke"])
+    output = capsys.readouterr().out
+
+    assert status == 0
+    assert "full_continuation=SKIPPED/NOT RUN" in output
+    assert "status=not_run" in output
+    assert "endpoint evidence" not in output
+
+
+def test_dominant_shape_checker_uses_authoritative_schedule_and_endpoints(capsys):
+    refinement, propagators = _shape_checker_refinement()
+    seen_schedule = []
+    seen_shapes = []
+
+    def refinement_evaluator(schedule):
+        seen_schedule.append(schedule)
+        return refinement
+
+    def shape_evaluator(propagator, predicted_localization_parameter):
+        seen_shapes.append((propagator, predicted_localization_parameter))
+        return _shape_checker_diagnostic(len(seen_shapes) - 1)
+
+    status = shape_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=refinement_evaluator,
+        shape_evaluator=shape_evaluator,
+        asymptote_evaluator=lambda: SimpleNamespace(localization_amplitude=2.0),
+    )
+    capsys.readouterr()
+
+    assert status == 0
+    assert seen_schedule == [CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE]
+    assert seen_schedule[0] is CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE
+    assert [item[0] for item in seen_shapes] == propagators
+    assert [item[1] for item in seen_shapes] == pytest.approx(
+        [2.0 * lp**0.8 for lp, _ in CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE]
+    )
+
+
+def test_dominant_shape_checker_rejects_returned_truncated_schedule(capsys):
+    refinement, _ = _shape_checker_refinement(
+        schedule=CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE[:-1]
+    )
+
+    status = shape_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=lambda schedule: refinement,
+        shape_evaluator=lambda *args, **kwargs: _shape_checker_diagnostic(0),
+        asymptote_evaluator=lambda: SimpleNamespace(localization_amplitude=2.0),
+    )
+    output = capsys.readouterr().out
+
+    assert status == 1
+    assert "check=failed: status=not_converged" in output
+
+
+def test_dominant_shape_checker_prints_nine_rows_and_labeled_powers(capsys):
+    refinement, _ = _shape_checker_refinement()
+    counter = iter(range(9))
+
+    status = shape_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=lambda schedule: refinement,
+        shape_evaluator=lambda *args, **kwargs: _shape_checker_diagnostic(next(counter)),
+        asymptote_evaluator=lambda: SimpleNamespace(localization_amplitude=2.0),
+    )
+    lines = capsys.readouterr().out.splitlines()
+
+    assert status == 0
+    assert lines[0] == "mode=full"
+    assert sum(line[:1].isdigit() for line in lines) == 9
+    assert any(
+        line.startswith("effective_powers=evidence_label:numerical_endpoint_evidence ")
+        for line in lines
+    )
+    assert lines[-1] == "check=passed: full endpoint evidence closed"
+
+
+@pytest.mark.parametrize(
+    ("refinement_kwargs", "local_status", "bound", "expected"),
+    [
+        ({"roots": False}, "closed", 0.12, "not_converged"),
+        ({}, "unresolved", 0.12, "local_not_closed"),
+        ({}, "closed", 0.21, "shape_bound_too_large"),
+    ],
+)
+def test_dominant_shape_checker_fails_closed(
+    capsys,
+    refinement_kwargs,
+    local_status,
+    bound,
+    expected,
+):
+    refinement, _ = _shape_checker_refinement(**refinement_kwargs)
+    counter = iter(range(9))
+
+    status = shape_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=lambda schedule: refinement,
+        shape_evaluator=lambda *args, **kwargs: _shape_checker_diagnostic(
+            next(counter),
+            status=local_status,
+            bound=bound,
+        ),
+        asymptote_evaluator=lambda: SimpleNamespace(localization_amplitude=2.0),
+    )
+    output = capsys.readouterr().out
+
+    assert status == 1
+    assert f"check=failed: status={expected}" in output
