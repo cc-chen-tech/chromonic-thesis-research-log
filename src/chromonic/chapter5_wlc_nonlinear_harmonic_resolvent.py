@@ -19,6 +19,7 @@ from chromonic.chapter5_wlc_population_resolvent import (
 __all__ = [
     "Chapter5WLCNonlinearHarmonicResolventComparison",
     "Chapter5WLCSourceResolventVector",
+    "chapter5_wlc_nonlinear_harmonic_resolvent_evidence_status",
     "compare_chapter5_wlc_nonlinear_harmonic_resolvent",
     "evaluate_chapter5_wlc_source_resolvent_vector",
 ]
@@ -68,6 +69,112 @@ def _readonly(values: np.ndarray) -> np.ndarray:
     result = np.array(values, dtype=float, copy=True)
     result.setflags(write=False)
     return result
+
+
+def chapter5_wlc_nonlinear_harmonic_resolvent_evidence_status(
+    result: Chapter5WLCNonlinearHarmonicResolventComparison,
+) -> str:
+    """Recompute a finite paired source-resolvent certificate fail-closed."""
+
+    if not isinstance(result, Chapter5WLCNonlinearHarmonicResolventComparison):
+        raise TypeError(
+            "result must be a Chapter5WLCNonlinearHarmonicResolventComparison"
+        )
+    scalars = (
+        result.matched_localization_parameter,
+        result.nonlinear_kappa,
+        result.harmonic_kappa,
+        result.vector_gap,
+        result.relative_vector_gap,
+        result.vector_cosine,
+        result.polarization_defect,
+        result.identity_budget,
+    )
+    if any(not np.isfinite(value) for value in scalars):
+        return "nonfinite"
+    count = result.source_state_count
+    arrays = tuple(
+        np.asarray(values, dtype=float)
+        for values in (
+            result.nonlinear_vector,
+            result.harmonic_vector,
+            result.difference_vector,
+        )
+    )
+    if (
+        count < 2
+        or result.maximum_degree != 2 * (count - 1)
+        or result.quadrature_points <= count
+        or result.matched_localization_parameter <= 0.0
+        or any(values.shape != (count,) for values in arrays)
+        or any(np.any(~np.isfinite(values)) for values in arrays)
+    ):
+        return "returned_data_not_closed"
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        nonlinear, harmonic, difference = arrays
+        nonlinear_kappa = float(np.dot(nonlinear, nonlinear))
+        harmonic_kappa = float(np.dot(harmonic, harmonic))
+        reconstructed_difference = nonlinear - harmonic
+        difference_defect = float(np.linalg.norm(difference - reconstructed_difference))
+        vector_gap = float(np.linalg.norm(reconstructed_difference))
+        relative_gap = float(vector_gap / np.sqrt(nonlinear_kappa))
+        cosine = float(
+            np.dot(nonlinear, harmonic)
+            / np.sqrt(nonlinear_kappa * harmonic_kappa)
+        )
+        polarization_defect = float(
+            abs(
+                vector_gap**2
+                - (
+                    nonlinear_kappa
+                    + harmonic_kappa
+                    - 2.0
+                    * np.sqrt(nonlinear_kappa * harmonic_kappa)
+                    * cosine
+                )
+            )
+        )
+    recomputed = (
+        nonlinear_kappa,
+        harmonic_kappa,
+        difference_defect,
+        vector_gap,
+        relative_gap,
+        cosine,
+        polarization_defect,
+    )
+    if any(not np.isfinite(value) for value in recomputed):
+        return "returned_data_not_closed"
+    if nonlinear_kappa <= 0.0 or harmonic_kappa <= 0.0 or not -1.0 <= cosine <= 1.0:
+        return "nonphysical"
+    identity_budget = float(
+        2048.0
+        * np.finfo(float).eps
+        * max(1, count**3)
+        * max(1.0, nonlinear_kappa, harmonic_kappa)
+    )
+    diagnostics = (
+        difference_defect,
+        abs(result.nonlinear_kappa - nonlinear_kappa),
+        abs(result.harmonic_kappa - harmonic_kappa),
+        abs(result.vector_gap - vector_gap),
+        abs(result.relative_vector_gap - relative_gap),
+        abs(result.vector_cosine - cosine),
+        abs(result.polarization_defect - polarization_defect),
+        polarization_defect,
+        abs(result.identity_budget - identity_budget),
+    )
+    if any(not np.isfinite(value) for value in (*diagnostics, identity_budget)):
+        return "returned_data_not_closed"
+    if any(value > identity_budget for value in diagnostics):
+        return "derived_identity_not_closed"
+    if (
+        result.evidence_label != "finite_modal_identity"
+        or result.asymptotic_status != "asymptotic_nonconvergence_open"
+        or result.status != "closed"
+    ):
+        return "source_not_closed"
+    return "closed"
 
 
 def evaluate_chapter5_wlc_source_resolvent_vector(

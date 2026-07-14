@@ -48,16 +48,16 @@
 - Create: `scripts/check_chapter5_wlc_nonlinear_harmonic_resolvent.py`
 - Modify: `tests/test_chapter5_wlc_nonlinear_harmonic_resolvent.py`
 
-- [ ] Write RED injected tests for truthful smoke, exact schedule, each
+- [x] Write RED injected tests for truthful smoke, exact schedule, each
   endpoint's own propagator, exact `alpha_var`, truncated/reordered rows, and
   local certificate failure.
-- [ ] Reuse the authoritative refinement and asymptotic localization amplitude;
+- [x] Reuse the authoritative refinement and asymptotic localization amplitude;
   evaluate the existing variational harmonic trial at every final endpoint.
-- [ ] Print `lp L alpha_var C kappa_WLC kappa_harm vector_gap relative_gap cosine`
+- [x] Print `lp L alpha_var C kappa_WLC kappa_harm vector_gap relative_gap cosine`
   plus source/local statuses.
-- [ ] Gate only exact provenance, finite identities, source closure, and all
+- [x] Gate only exact provenance, finite identities, source closure, and all
   nine paired certificates.
-- [ ] Run real smoke/full checkers and adjacent WLC tests; commit
+- [x] Run real smoke/full checkers and adjacent WLC tests; commit
   `research: validate nonlinear WLC harmonic resolvent gap`.
 
 ### Task 3: Physical theorem record and independent review

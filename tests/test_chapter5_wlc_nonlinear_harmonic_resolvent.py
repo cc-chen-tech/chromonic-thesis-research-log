@@ -1,8 +1,13 @@
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
+from scripts import (
+    check_chapter5_wlc_nonlinear_harmonic_resolvent as comparison_checker,
+)
+import chromonic.chapter5_wlc_nonlinear_harmonic_resolvent as comparison_module
 from chromonic.chapter5_wlc import (
     evaluate_chapter5_wlc_propagator,
     even_legendre_wlc_basis,
@@ -11,6 +16,9 @@ from chromonic.chapter5_wlc_harmonic_galerkin_resolvent import (
     evaluate_chapter5_wlc_harmonic_galerkin_resolvent,
 )
 from chromonic.chapter5_wlc_infinite import evaluate_chapter5_wlc_spectral_population
+from chromonic.chapter5_wlc_infinite_rigid import (
+    CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE,
+)
 from chromonic.chapter5_wlc_nonlinear_harmonic_resolvent import (
     compare_chapter5_wlc_nonlinear_harmonic_resolvent,
     evaluate_chapter5_wlc_source_resolvent_vector,
@@ -27,6 +35,130 @@ def _eigensystem():
     )
     eigenvectors, _ = np.linalg.qr(seed)
     return eigenvalues, eigenvectors
+
+
+def _checker_refinement(
+    *,
+    schedule=CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE,
+    source_status="wlc_infinite_rigid_refinement_converged",
+):
+    points = []
+    final_sources = []
+    for persistence_length, degrees in schedule:
+        for maximum_degree in degrees:
+            propagator = SimpleNamespace(
+                basis=SimpleNamespace(
+                    maximum_degree=maximum_degree,
+                    grid=SimpleNamespace(nodes=np.arange(192)),
+                )
+            )
+            population = object()
+            multiplier = 2.0 + 0.01 * persistence_length + maximum_degree / 1000
+            phase = SimpleNamespace(
+                lambda_effective=multiplier,
+                state=SimpleNamespace(
+                    propagator=propagator,
+                    spectral_population=population,
+                ),
+            )
+            root = SimpleNamespace(
+                converged=True,
+                transition_direction="isotropic_to_nematic",
+                result=SimpleNamespace(
+                    tails_normalizable=True,
+                    nematic=SimpleNamespace(result=phase),
+                ),
+            )
+            points.append(
+                SimpleNamespace(
+                    persistence_length=persistence_length,
+                    maximum_degree=maximum_degree,
+                    root=root,
+                )
+            )
+            if maximum_degree == degrees[-1]:
+                final_sources.append((propagator, population, multiplier))
+    return (
+        SimpleNamespace(
+            schedule=schedule,
+            points=tuple(points),
+            finite_roots_converged=True,
+            tails_normalizable=True,
+            physical_crossings=True,
+            modal_cutoff_converged=True,
+            status=source_status,
+        ),
+        final_sources,
+    )
+
+
+def _checker_dependencies(final_sources):
+    source_indices = {
+        (id(propagator), id(population), multiplier): index
+        for index, (propagator, population, multiplier) in enumerate(final_sources)
+    }
+    seen = SimpleNamespace(
+        trials=[],
+        nonlinear=[],
+        harmonic=[],
+        comparisons=[],
+    )
+
+    def trial_evaluator(propagator, predicted_localization_parameter):
+        index = next(
+            index
+            for index, (source, _, _) in enumerate(final_sources)
+            if source is propagator
+        )
+        seen.trials.append((propagator, predicted_localization_parameter))
+        return SimpleNamespace(
+            localization_parameter=6.5 + index,
+            status="closed",
+        )
+
+    def nonlinear_evaluator(propagator, population, lambda_effective):
+        key = (id(propagator), id(population), lambda_effective)
+        index = source_indices[key]
+        seen.nonlinear.append((propagator, population, lambda_effective))
+        return SimpleNamespace(index=index, reduced_resolvent_constant=2.0 + index / 10)
+
+    def harmonic_evaluator(alpha, maximum_degree, quadrature_points):
+        seen.harmonic.append((alpha, maximum_degree, quadrature_points))
+        return SimpleNamespace(
+            localization_parameter=alpha,
+            maximum_degree=maximum_degree,
+            quadrature_points=quadrature_points,
+            reduced_resolvent_constant=1.4,
+        )
+
+    def comparison_evaluator(
+        propagator,
+        nonlinear,
+        harmonic,
+        *,
+        matched_localization_parameter,
+    ):
+        seen.comparisons.append(
+            (propagator, nonlinear, harmonic, matched_localization_parameter)
+        )
+        return SimpleNamespace(
+            source_state_count=harmonic.maximum_degree // 2 + 1,
+            maximum_degree=harmonic.maximum_degree,
+            quadrature_points=harmonic.quadrature_points,
+            matched_localization_parameter=matched_localization_parameter,
+            nonlinear_kappa=nonlinear.reduced_resolvent_constant,
+            harmonic_kappa=harmonic.reduced_resolvent_constant,
+            vector_gap=0.4,
+            relative_vector_gap=0.3,
+            vector_cosine=0.95,
+            polarization_defect=0.0,
+            identity_budget=1e-10,
+            evidence_label="finite_modal_identity",
+            asymptotic_status="asymptotic_nonconvergence_open",
+            status="closed",
+        )
+
+    return seen, trial_evaluator, nonlinear_evaluator, harmonic_evaluator, comparison_evaluator
 
 
 def test_source_resolvent_vector_matches_direct_eigenpair_sum():
@@ -125,6 +257,18 @@ def test_real_finite_pair_closes_vector_gap_identity():
         rel=2e-15,
     )
     assert result.status == "closed"
+    assert (
+        comparison_module.chapter5_wlc_nonlinear_harmonic_resolvent_evidence_status(
+            result
+        )
+        == "closed"
+    )
+    assert (
+        comparison_module.chapter5_wlc_nonlinear_harmonic_resolvent_evidence_status(
+            replace(result, vector_gap=2.0 * result.vector_gap)
+        )
+        == "derived_identity_not_closed"
+    )
 
 
 def test_source_resolvent_result_is_frozen_and_vector_read_only():
@@ -180,3 +324,192 @@ def test_pair_rejects_relabelled_matched_localization():
             harmonic,
             matched_localization_parameter=11.0,
         )
+
+
+def test_nonlinear_harmonic_checker_smoke_truthfully_skips_full_continuation(
+    capsys,
+):
+    status = comparison_checker.main(["--mode", "smoke"])
+    output = capsys.readouterr().out
+
+    assert status == 0
+    assert "full_continuation=SKIPPED/NOT RUN" in output
+    assert "status=not_run" in output
+    assert "check=passed: smoke validation only" in output
+    assert "asymptotic_nonconvergence=OPEN/NOT PROVED" not in output
+
+
+def test_nonlinear_harmonic_full_checker_uses_authoritative_schedule_and_sources(
+    capsys,
+):
+    refinement, final_sources = _checker_refinement()
+    seen_schedule = []
+    dependencies = _checker_dependencies(final_sources)
+    seen, trial, nonlinear, harmonic, comparison = dependencies
+
+    def refinement_evaluator(schedule):
+        seen_schedule.append(schedule)
+        return refinement
+
+    status = comparison_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=refinement_evaluator,
+        asymptote_evaluator=lambda: SimpleNamespace(localization_amplitude=2.0),
+        trial_evaluator=trial,
+        nonlinear_evaluator=nonlinear,
+        harmonic_evaluator=harmonic,
+        comparison_evaluator=comparison,
+        evidence_status_evaluator=lambda result: result.status,
+    )
+    output = capsys.readouterr().out
+
+    assert status == 0
+    assert seen_schedule == [CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE]
+    assert seen_schedule[0] is CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE
+    assert seen.nonlinear == final_sources
+    assert len(seen.trials) == len(final_sources) == 9
+    assert len(seen.harmonic) == len(final_sources)
+    assert len(seen.comparisons) == len(final_sources)
+    for index, ((persistence_length, degrees), source) in enumerate(
+        zip(CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE, final_sources)
+    ):
+        alpha_var = 6.5 + index
+        assert seen.trials[index] == (
+            source[0],
+            pytest.approx(2.0 * persistence_length**0.8),
+        )
+        assert seen.harmonic[index] == (alpha_var, degrees[-1], 192)
+        assert seen.comparisons[index][0] is source[0]
+        assert seen.comparisons[index][-1] == alpha_var
+    assert sum(line[:1].isdigit() for line in output.splitlines()) == 9
+
+
+@pytest.mark.parametrize(
+    "returned_schedule",
+    [
+        CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE[:-1],
+        tuple(reversed(CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE)),
+    ],
+)
+def test_nonlinear_harmonic_full_checker_rejects_changed_returned_schedule(
+    capsys,
+    returned_schedule,
+):
+    refinement, final_sources = _checker_refinement()
+    refinement.schedule = returned_schedule
+    _, trial, nonlinear, harmonic, comparison = _checker_dependencies(final_sources)
+
+    status = comparison_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=lambda schedule: refinement,
+        asymptote_evaluator=lambda: SimpleNamespace(localization_amplitude=2.0),
+        trial_evaluator=trial,
+        nonlinear_evaluator=nonlinear,
+        harmonic_evaluator=harmonic,
+        comparison_evaluator=comparison,
+        evidence_status_evaluator=lambda result: result.status,
+    )
+    lines = capsys.readouterr().out.splitlines()
+
+    assert status == 1
+    assert lines[-1] == "check=failed: status=not_converged"
+
+
+def test_nonlinear_harmonic_full_checker_rejects_reordered_returned_rows(capsys):
+    refinement, final_sources = _checker_refinement()
+    refinement.points = tuple(reversed(refinement.points))
+    _, trial, nonlinear, harmonic, comparison = _checker_dependencies(final_sources)
+
+    status = comparison_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=lambda schedule: refinement,
+        asymptote_evaluator=lambda: SimpleNamespace(localization_amplitude=2.0),
+        trial_evaluator=trial,
+        nonlinear_evaluator=nonlinear,
+        harmonic_evaluator=harmonic,
+        comparison_evaluator=comparison,
+        evidence_status_evaluator=lambda result: result.status,
+    )
+    lines = capsys.readouterr().out.splitlines()
+
+    assert status == 1
+    assert lines[-1] == "check=failed: status=not_converged"
+
+
+def test_nonlinear_harmonic_full_checker_rechecks_every_local_certificate(capsys):
+    refinement, final_sources = _checker_refinement()
+    _, trial, nonlinear, harmonic, comparison = _checker_dependencies(final_sources)
+    seen = []
+
+    def evidence_status(result):
+        seen.append(result)
+        return "derived_identity_not_closed" if len(seen) == 4 else "closed"
+
+    status = comparison_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=lambda schedule: refinement,
+        asymptote_evaluator=lambda: SimpleNamespace(localization_amplitude=2.0),
+        trial_evaluator=trial,
+        nonlinear_evaluator=nonlinear,
+        harmonic_evaluator=harmonic,
+        comparison_evaluator=comparison,
+        evidence_status_evaluator=evidence_status,
+    )
+    lines = capsys.readouterr().out.splitlines()
+
+    assert status == 1
+    assert len(seen) == 9
+    assert any(" derived_identity_not_closed not_converged" in line for line in lines)
+    assert lines[-1] == "check=failed: status=not_converged"
+
+
+def test_nonlinear_harmonic_full_checker_binds_quadrature_provenance(capsys):
+    refinement, final_sources = _checker_refinement()
+    _, trial, nonlinear, harmonic, comparison = _checker_dependencies(final_sources)
+
+    def relabelled_comparison(*args, **kwargs):
+        result = comparison(*args, **kwargs)
+        result.quadrature_points = 96
+        return result
+
+    status = comparison_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=lambda schedule: refinement,
+        asymptote_evaluator=lambda: SimpleNamespace(localization_amplitude=2.0),
+        trial_evaluator=trial,
+        nonlinear_evaluator=nonlinear,
+        harmonic_evaluator=harmonic,
+        comparison_evaluator=relabelled_comparison,
+        evidence_status_evaluator=lambda result: result.status,
+    )
+    lines = capsys.readouterr().out.splitlines()
+
+    assert status == 1
+    assert lines[-1] == "check=failed: status=not_converged"
+
+
+def test_nonlinear_harmonic_full_checker_prints_finite_claim_boundary(capsys):
+    refinement, final_sources = _checker_refinement()
+    _, trial, nonlinear, harmonic, comparison = _checker_dependencies(final_sources)
+
+    status = comparison_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=lambda schedule: refinement,
+        asymptote_evaluator=lambda: SimpleNamespace(localization_amplitude=2.0),
+        trial_evaluator=trial,
+        nonlinear_evaluator=nonlinear,
+        harmonic_evaluator=harmonic,
+        comparison_evaluator=comparison,
+        evidence_status_evaluator=lambda result: result.status,
+    )
+    lines = capsys.readouterr().out.splitlines()
+
+    assert status == 0
+    assert lines[0] == "mode=full"
+    assert lines[1].startswith(
+        "lp L alpha_var C kappa_WLC kappa_harm vector_gap relative_gap cosine"
+    )
+    assert "asymptotic_nonconvergence=OPEN/NOT PROVED" in lines
+    assert lines[-1] == (
+        "check=passed: nonlinear/harmonic finite endpoint comparison closed"
+    )
