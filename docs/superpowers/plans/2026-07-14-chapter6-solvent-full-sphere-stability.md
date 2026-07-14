@@ -1,5 +1,10 @@
 # Chapter 6 Explicit-Solvent Full-Sphere Stability Implementation Plan
 
+> **Status:** Paused after Task 2 on 2026-07-14.  The public solvent Hessian and
+> analytic Goldstone certificate are committed, but degree-12 refinement and
+> theorem packaging are deferred so the Chapter 5 minimal paper remains the
+> primary research line.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Certify the exact-length finite-spherocylinder WLC-solvent binodal against every retained full-sphere orientation perturbation through harmonic degree 12.
