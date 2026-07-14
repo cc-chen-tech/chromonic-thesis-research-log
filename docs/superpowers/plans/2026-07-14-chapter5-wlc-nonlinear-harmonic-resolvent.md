@@ -29,17 +29,17 @@
 - Produces `evaluate_chapter5_wlc_source_resolvent_vector(eigenvalues, eigenvectors)` and
   `compare_chapter5_wlc_nonlinear_harmonic_resolvent(propagator, harmonic, alpha_var)`.
 
-- [ ] Write RED tests for direct eigenpair construction, `||u||^2=kappa_R`,
+- [x] Write RED tests for direct eigenpair construction, `||u||^2=kappa_R`,
   sign invariance, and scalar-shift invariance.
-- [ ] Implement frozen vector and paired-certificate dataclasses with read-only
+- [x] Implement frozen vector and paired-certificate dataclasses with read-only
   arrays, separate identity/provenance budgets, and evidence labels.
-- [ ] Require finite ascending eigensystems, orthonormal vectors, positive top
+- [x] Require finite ascending eigensystems, orthonormal vectors, positive top
   gap, nonzero dominant source projection, and identical paired dimensions.
-- [ ] Recompute nonlinear `kappa_R` against the existing population-resolvent
+- [x] Recompute nonlinear `kappa_R` against the existing population-resolvent
   evaluator and harmonic `kappa_R` against the harmonic certificate.
-- [ ] Gate the vector-gap polarization identity and cosine bounds.
-- [ ] Add injected nonfinite, malformed, relabeled-alpha, and overflow tests.
-- [ ] Run focused tests, `py_compile`, `git diff --check`, and commit
+- [x] Gate the vector-gap polarization identity and cosine bounds.
+- [x] Add injected nonfinite, malformed, relabeled-alpha, and overflow tests.
+- [x] Run focused tests, `py_compile`, `git diff --check`, and commit
   `feat: compare nonlinear WLC harmonic resolvents`.
 
 ### Task 2: Authoritative nine-endpoint checker
