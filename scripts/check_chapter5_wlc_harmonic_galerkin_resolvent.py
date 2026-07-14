@@ -9,6 +9,7 @@ from collections.abc import Callable, Sequence
 import numpy as np
 
 from chromonic.chapter5_wlc_harmonic_galerkin_resolvent import (
+    chapter5_wlc_harmonic_galerkin_evidence_status,
     chapter5_wlc_continuum_harmonic_resolvent,
     evaluate_chapter5_wlc_harmonic_galerkin_path,
     evaluate_chapter5_wlc_harmonic_galerkin_resolvent,
@@ -40,7 +41,7 @@ def _expected_rows():
     return tuple(rows)
 
 
-def _path_closed(path) -> bool:
+def _path_closed(path, evidence_status_evaluator) -> bool:
     if (
         path.evidence_label != "path_evidence"
         or path.nonlinear_wlc_status != "nonlinear_wlc_comparison_open"
@@ -49,6 +50,7 @@ def _path_closed(path) -> bool:
     ):
         return False
     for row, expected in zip(path.rows, _expected_rows()):
+        comparison = row.comparison
         result = row.comparison.upper
         actual = (
             row.path_label,
@@ -61,9 +63,77 @@ def _path_closed(path) -> bool:
             result.dominant_projection_squared,
             result.reduced_resolvent_constant,
             result.harmonic_resolvent_ratio,
+            comparison.tolerance,
+            comparison.matrix_difference,
+            comparison.spacing_difference,
+            comparison.projection_difference,
+            comparison.reduced_resolvent_difference,
         )
-        if actual != expected or row.status != "closed" or not all(
-            np.isfinite(value) for value in values
+        differences = values[5:]
+        lower = comparison.lower
+        upper = comparison.upper
+        recomputed_differences = (
+            float(
+                np.linalg.norm(
+                    np.asarray(lower.theta_squared_matrix)
+                    - np.asarray(upper.theta_squared_matrix)
+                )
+            ),
+            abs(lower.top_two_spacing - upper.top_two_spacing),
+            abs(
+                lower.dominant_projection_squared
+                - upper.dominant_projection_squared
+            ),
+            abs(
+                lower.reduced_resolvent_constant
+                - upper.reduced_resolvent_constant
+            ),
+        )
+        stored_differences = (
+            comparison.matrix_difference,
+            comparison.spacing_difference,
+            comparison.projection_difference,
+            comparison.reduced_resolvent_difference,
+        )
+        comparison_tolerance = float(
+            1024.0
+            * np.finfo(float).eps
+            * max(1.0, *recomputed_differences, *stored_differences)
+        )
+        expected_lower_order = max(64, 2 * (row.maximum_degree + 1))
+        expected_upper_order = 2 * expected_lower_order
+        if (
+            actual != expected
+            or comparison.localization_parameter != row.localization_parameter
+            or comparison.maximum_degree != row.maximum_degree
+            or comparison.lower_quadrature_points
+            != lower.quadrature_points
+            or comparison.upper_quadrature_points
+            != upper.quadrature_points
+            or comparison.upper_quadrature_points
+            <= comparison.lower_quadrature_points
+            or comparison.lower_quadrature_points != expected_lower_order
+            or comparison.upper_quadrature_points != expected_upper_order
+            or comparison.tolerance != 1.0e-8
+            or lower.localization_parameter != row.localization_parameter
+            or upper.localization_parameter != row.localization_parameter
+            or lower.maximum_degree != row.maximum_degree
+            or upper.maximum_degree != row.maximum_degree
+            or row.status != "closed"
+            or comparison.status != "closed"
+            or not all(np.isfinite(value) for value in values)
+            or not all(np.isfinite(value) for value in recomputed_differences)
+            or comparison.tolerance <= 0.0
+            or any(value > comparison.tolerance for value in differences)
+            or any(
+                abs(stored - recomputed) > comparison_tolerance
+                for stored, recomputed in zip(
+                    stored_differences,
+                    recomputed_differences,
+                )
+            )
+            or evidence_status_evaluator(comparison.lower) != "closed"
+            or evidence_status_evaluator(comparison.upper) != "closed"
         ):
             return False
     return True
@@ -74,6 +144,9 @@ def main(
     *,
     path_evaluator: Callable[..., object] = (
         evaluate_chapter5_wlc_harmonic_galerkin_path
+    ),
+    evidence_status_evaluator: Callable[[object], str] = (
+        chapter5_wlc_harmonic_galerkin_evidence_status
     ),
 ) -> int:
     parser = argparse.ArgumentParser()
@@ -89,6 +162,13 @@ def main(
         )
         print("full_path_scan=SKIPPED/NOT RUN")
         print("status=not_run")
+        if (
+            continuum.status != "closed"
+            or continuum.evidence_label != "continuum_harmonic_theorem"
+            or evidence_status_evaluator(finite) != "closed"
+        ):
+            print("check=failed: smoke validation not closed")
+            return 1
         print("check=passed: smoke validation only")
         return 0
 
@@ -112,7 +192,7 @@ def main(
         )
     print("evidence_label=path_evidence")
     print("nonlinear_wlc_status=nonlinear_wlc_comparison_open")
-    if not _path_closed(path):
+    if not _path_closed(path, evidence_status_evaluator):
         print("check=failed: status=not_closed")
         return 1
     print("check=passed: finite harmonic Galerkin path evidence closed")

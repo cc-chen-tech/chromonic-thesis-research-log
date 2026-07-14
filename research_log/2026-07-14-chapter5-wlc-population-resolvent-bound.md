@@ -294,7 +294,10 @@ The smallest clean next theorem is therefore a harmonic-Galerkin baseline:
 
 This separates angular-cutoff effects from the harder question of whether the
 full rescaled Onsager field is globally harmonic. The current repository has
-not proved either comparison.
+now certified the finite harmonic-Galerkin paths: `C=2` is under-resolved,
+while `C=4,6` give nearly identical terminal results compatible with harmonic
+recovery. A uniform Galerkin theorem and transfer to the nonlinear WLC
+generator remain open.
 
 ## Claim boundary
 

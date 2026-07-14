@@ -229,7 +229,10 @@ The next missing lemma is now precise: a uniform weighted spectral-measure
 tail bound for the normalized constant source. The minimal baseline is to
 determine `kappa_R` for the harmonic generator under the actual Galerkin path
 `L/sqrt(alpha)`, before attempting a resolvent comparison with the full
-self-consistent WLC field.
+self-consistent WLC field. The finite baseline is now computed: `C=2` is
+under-resolved, while `C=4,6` yield nearly identical scaled gaps and terminal
+`kappa_R`. This is path evidence; the uniform harmonic theorem and nonlinear
+transfer remain open.
 
 ## Corollary: universal annealed population end layer
 

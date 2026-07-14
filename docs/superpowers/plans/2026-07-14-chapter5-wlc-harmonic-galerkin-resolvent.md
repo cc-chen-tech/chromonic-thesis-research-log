@@ -136,13 +136,13 @@
 - Consumes the continuum proof, finite certificates, and path table.
 - Produces the next honest lemma for transfer to the nonlinear WLC generator.
 
-- [ ] Document the exact radial proof, spherical Galerkin definition,
+- [x] Document the exact radial proof, spherical Galerkin definition,
   quadrature semantics, full path table, and evidence labels.
-- [ ] State explicitly whether the data support fixed-`C` path dependence and
+- [x] State explicitly whether the data support fixed-`C` path dependence and
   whether `C->infinity` appears necessary, without upgrading evidence to proof.
-- [ ] Request read-only independent review of generator signs and factors,
+- [x] Request read-only independent review of generator signs and factors,
   source normalization, `kappa_R`, quadrature provenance, path schedule, and
   claim boundary.
-- [ ] Fix all Critical and Important findings, rerun affected tests, full path
+- [x] Fix all Critical and Important findings, rerun affected tests, full path
   checker, `py_compile`, and `git diff --check`.
-- [ ] Commit `research: close WLC harmonic Galerkin resolvent baseline`.
+- [x] Commit `research: close WLC harmonic Galerkin resolvent baseline`.

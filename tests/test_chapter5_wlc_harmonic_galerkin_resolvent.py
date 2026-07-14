@@ -202,6 +202,43 @@ def test_harmonic_galerkin_evidence_status_rejects_overflowing_returned_array():
     ) == "returned_data_not_closed"
 
 
+def test_harmonic_galerkin_evidence_status_does_not_scale_kappa_budget_with_generator():
+    result = evaluate_chapter5_wlc_harmonic_galerkin_resolvent(320.0, 108, 512)
+
+    assert chapter5_wlc_harmonic_galerkin_evidence_status(
+        replace(
+            result,
+            reduced_resolvent_constant=result.reduced_resolvent_constant + 0.01,
+        )
+    ) == "derived_identity_not_closed"
+
+
+def test_harmonic_galerkin_evidence_status_requires_actual_residuals_below_budget():
+    result = evaluate_chapter5_wlc_harmonic_galerkin_resolvent(320.0, 108, 512)
+    generator = np.array(result.generator, copy=True)
+    generator[0, 0] += 0.005
+
+    assert chapter5_wlc_harmonic_galerkin_evidence_status(
+        replace(result, generator=generator)
+    ) == "source_not_closed"
+
+
+def test_harmonic_galerkin_evidence_status_recomputes_stored_budgets():
+    result = evaluate_chapter5_wlc_harmonic_galerkin_resolvent(20.0, 16, 64)
+
+    assert chapter5_wlc_harmonic_galerkin_evidence_status(
+        replace(result, matrix_budget=0.0, identity_budget=0.0)
+    ) == "derived_identity_not_closed"
+
+
+def test_harmonic_galerkin_evidence_status_reconstructs_quadrature_projection():
+    low_order = evaluate_chapter5_wlc_harmonic_galerkin_resolvent(10.0, 8, 6)
+
+    assert chapter5_wlc_harmonic_galerkin_evidence_status(
+        replace(low_order, quadrature_points=64)
+    ) == "derived_identity_not_closed"
+
+
 @pytest.mark.parametrize(
     ("alpha", "ratio", "expected"),
     [(10.0, 2.0, 8), (20.0, 3.0, 14), (320.0, 4.0, 72)],
@@ -245,37 +282,79 @@ def _fake_checker_path(*, row_status="closed", evidence_label="path_evidence"):
     rows = []
     for ratio in (2.0, 3.0, 4.0, 6.0):
         for alpha in (10.0, 20.0, 40.0, 80.0, 160.0, 320.0):
-            finite = SimpleNamespace(
+            degree = harmonic_galerkin_path_degree(alpha, ratio)
+            finite_values = dict(
+                localization_parameter=alpha,
+                maximum_degree=degree,
+                theta_squared_matrix=np.zeros((1, 1)),
                 top_two_spacing=2.0 * alpha,
                 dominant_projection_squared=2.0 / alpha,
                 reduced_resolvent_constant=np.pi**2 / 6.0,
                 harmonic_resolvent_ratio=1.0,
             )
+            lower_order = max(64, 2 * (degree + 1))
+            upper_order = 2 * lower_order
+            lower = SimpleNamespace(**finite_values, quadrature_points=lower_order)
+            upper = SimpleNamespace(**finite_values, quadrature_points=upper_order)
             rows.append(
                 SimpleNamespace(
                     path_label=f"fixed_C={ratio:g}",
                     localization_parameter=alpha,
                     cutoff_ratio=ratio,
-                    maximum_degree=harmonic_galerkin_path_degree(alpha, ratio),
-                    comparison=SimpleNamespace(upper=finite),
+                    maximum_degree=degree,
+                    comparison=SimpleNamespace(
+                        localization_parameter=alpha,
+                        maximum_degree=degree,
+                        lower_quadrature_points=lower_order,
+                        upper_quadrature_points=upper_order,
+                        lower=lower,
+                        upper=upper,
+                        tolerance=1.0e-8,
+                        matrix_difference=0.0,
+                        spacing_difference=0.0,
+                        projection_difference=0.0,
+                        reduced_resolvent_difference=0.0,
+                        status=row_status,
+                    ),
                     status=row_status,
                 )
             )
     for alpha in (10.0, 20.0, 40.0, 80.0, 160.0, 320.0):
         ratio = np.sqrt(np.log(alpha))
-        finite = SimpleNamespace(
+        degree = harmonic_galerkin_path_degree(alpha, ratio)
+        finite_values = dict(
+            localization_parameter=alpha,
+            maximum_degree=degree,
+            theta_squared_matrix=np.zeros((1, 1)),
             top_two_spacing=2.0 * alpha,
             dominant_projection_squared=2.0 / alpha,
             reduced_resolvent_constant=np.pi**2 / 6.0,
             harmonic_resolvent_ratio=1.0,
         )
+        lower_order = max(64, 2 * (degree + 1))
+        upper_order = 2 * lower_order
+        lower = SimpleNamespace(**finite_values, quadrature_points=lower_order)
+        upper = SimpleNamespace(**finite_values, quadrature_points=upper_order)
         rows.append(
             SimpleNamespace(
                 path_label="growing_C=sqrt(log(alpha))",
                 localization_parameter=alpha,
                 cutoff_ratio=ratio,
-                maximum_degree=harmonic_galerkin_path_degree(alpha, ratio),
-                comparison=SimpleNamespace(upper=finite),
+                maximum_degree=degree,
+                comparison=SimpleNamespace(
+                    localization_parameter=alpha,
+                    maximum_degree=degree,
+                    lower_quadrature_points=lower_order,
+                    upper_quadrature_points=upper_order,
+                    lower=lower,
+                    upper=upper,
+                    tolerance=1.0e-8,
+                    matrix_difference=0.0,
+                    spacing_difference=0.0,
+                    projection_difference=0.0,
+                    reduced_resolvent_difference=0.0,
+                    status=row_status,
+                ),
                 status=row_status,
             )
         )
@@ -298,7 +377,11 @@ def test_harmonic_galerkin_full_checker_uses_authoritative_grid(capsys):
         seen.append(kwargs)
         return _fake_checker_path()
 
-    status = harmonic_checker.main(["--mode", "full"], path_evaluator=evaluator)
+    status = harmonic_checker.main(
+        ["--mode", "full"],
+        path_evaluator=evaluator,
+        evidence_status_evaluator=lambda result: "closed",
+    )
     lines = capsys.readouterr().out.splitlines()
 
     assert status == 0
@@ -341,6 +424,79 @@ def test_harmonic_galerkin_full_checker_fails_closed_on_injected_path(capsys, pa
     status = harmonic_checker.main(
         ["--mode", "full"],
         path_evaluator=lambda **kwargs: path(),
+        evidence_status_evaluator=lambda result: "closed",
+    )
+    lines = capsys.readouterr().out.splitlines()
+
+    assert status == 1
+    assert lines[-1] == "check=failed: status=not_closed"
+
+
+def test_harmonic_galerkin_full_checker_rechecks_each_finite_certificate(capsys):
+    calls = []
+
+    def evidence_status(result):
+        calls.append(result)
+        return "source_not_closed" if len(calls) == 7 else "closed"
+
+    status = harmonic_checker.main(
+        ["--mode", "full"],
+        path_evaluator=lambda **kwargs: _fake_checker_path(),
+        evidence_status_evaluator=evidence_status,
+    )
+    lines = capsys.readouterr().out.splitlines()
+
+    assert status == 1
+    assert len(calls) >= 7
+    assert lines[-1] == "check=failed: status=not_closed"
+
+
+def test_harmonic_galerkin_full_checker_binds_comparison_to_each_row(capsys):
+    path = _fake_checker_path()
+    reused = path.rows[0].comparison
+    rows = tuple(
+        SimpleNamespace(**{**vars(row), "comparison": reused})
+        for row in path.rows
+    )
+    bad_path = SimpleNamespace(**{**vars(path), "rows": rows})
+
+    status = harmonic_checker.main(
+        ["--mode", "full"],
+        path_evaluator=lambda **kwargs: bad_path,
+        evidence_status_evaluator=lambda result: "closed",
+    )
+    lines = capsys.readouterr().out.splitlines()
+
+    assert status == 1
+    assert lines[-1] == "check=failed: status=not_closed"
+
+
+def test_harmonic_galerkin_full_checker_locks_quadrature_schedule_and_tolerance(capsys):
+    path = _fake_checker_path()
+    first = path.rows[0]
+    comparison = first.comparison
+    lower = SimpleNamespace(**{**vars(comparison.lower), "quadrature_points": 6})
+    upper = SimpleNamespace(**{**vars(comparison.upper), "quadrature_points": 7})
+    bad_comparison = SimpleNamespace(
+        **{
+            **vars(comparison),
+            "lower": lower,
+            "upper": upper,
+            "lower_quadrature_points": 6,
+            "upper_quadrature_points": 7,
+            "tolerance": 1.0e9,
+        }
+    )
+    rows = (
+        SimpleNamespace(**{**vars(first), "comparison": bad_comparison}),
+        *path.rows[1:],
+    )
+    bad_path = SimpleNamespace(**{**vars(path), "rows": rows})
+
+    status = harmonic_checker.main(
+        ["--mode", "full"],
+        path_evaluator=lambda **kwargs: bad_path,
+        evidence_status_evaluator=lambda result: "closed",
     )
     lines = capsys.readouterr().out.splitlines()
 

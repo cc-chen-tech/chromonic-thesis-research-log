@@ -195,6 +195,40 @@ def chapter5_wlc_harmonic_galerkin_evidence_status(
         return "returned_data_not_closed"
 
     theta_squared, generator, eigenvectors = matrices
+    try:
+        quadrature_order = _quadrature_order(
+            result.quadrature_points,
+            state_count,
+        )
+        reconstructed_basis = even_legendre_wlc_basis(
+            result.maximum_degree,
+            quadrature_order,
+        )
+    except (TypeError, ValueError):
+        return "returned_data_not_closed"
+    reconstructed_theta_squared = np.einsum(
+        "ix,jx,x,x->ij",
+        reconstructed_basis.basis_values,
+        reconstructed_basis.basis_values,
+        np.arccos(reconstructed_basis.grid.nodes) ** 2,
+        reconstructed_basis.grid.weights,
+        optimize=True,
+    )
+    quadrature_residual = float(
+        np.linalg.norm(theta_squared - reconstructed_theta_squared)
+    )
+    quadrature_tolerance = float(
+        1024.0
+        * np.finfo(float).eps
+        * max(1, state_count**3)
+        * max(1.0, np.linalg.norm(reconstructed_theta_squared))
+    )
+    if not np.isfinite(quadrature_residual) or not np.isfinite(
+        quadrature_tolerance
+    ):
+        return "returned_data_not_closed"
+    if quadrature_residual > quadrature_tolerance:
+        return "derived_identity_not_closed"
     dominant = result.dominant_index
     gaps = eigenvalues[dominant] - eigenvalues[:dominant]
     projections = eigenvectors[0]
@@ -213,15 +247,39 @@ def chapter5_wlc_harmonic_galerkin_evidence_status(
         * np.arange(0, result.maximum_degree + 1, 2)
         * (np.arange(0, result.maximum_degree + 1, 2) + 1.0)
     ) - 0.5 * result.localization_parameter**2 * theta_squared
-    with np.errstate(over="ignore", invalid="ignore"):
-        tolerance = float(
-            1024.0
-            * np.finfo(float).eps
-            * max(1, state_count**3)
-            * max(1.0, norms[1], eigenvalue_norm)
+    actual_parseval_defect = float(abs(np.sum(projections**2) - 1.0))
+    actual_symmetry_defect = float(
+        np.linalg.norm(generator - generator.T, ord=2)
+    )
+    actual_orthogonality_defect = float(
+        np.linalg.norm(
+            eigenvectors.T @ eigenvectors - np.eye(state_count),
+            ord=2,
         )
-        diagnostics = (
-            abs(result.top_two_spacing - expected_spacing),
+    )
+    actual_eigenpair_residual = float(
+        np.linalg.norm(
+            generator @ eigenvectors - eigenvectors * eigenvalues[None, :],
+            ord=2,
+        )
+    )
+    actual_generator_residual = float(
+        np.linalg.norm(generator - expected_generator)
+    )
+    base_tolerance = float(
+        1024.0 * np.finfo(float).eps * max(1, state_count**3)
+    )
+    spacing_tolerance = base_tolerance * max(1.0, abs(expected_spacing))
+    scalar_tolerance = base_tolerance * max(
+        1.0,
+        abs(expected_projection),
+        abs(expected_kappa),
+        abs(expected_harmonic),
+    )
+    matrix_tolerance = base_tolerance * max(1.0, norms[1], eigenvalue_norm)
+    with np.errstate(over="ignore", invalid="ignore"):
+        spacing_diagnostic = abs(result.top_two_spacing - expected_spacing)
+        scalar_diagnostics = (
             abs(result.dominant_projection_squared - expected_projection),
             abs(result.reduced_resolvent_constant - expected_kappa),
             abs(result.harmonic_resolvent_constant - expected_harmonic),
@@ -229,44 +287,58 @@ def chapter5_wlc_harmonic_galerkin_evidence_status(
                 result.harmonic_resolvent_ratio
                 - expected_kappa / expected_harmonic
             ),
-            abs(result.source_parseval_defect - abs(np.sum(projections**2) - 1.0)),
-            abs(
-                result.generator_symmetry_defect
-                - np.linalg.norm(generator - generator.T, ord=2)
-            ),
+            abs(result.source_parseval_defect - actual_parseval_defect),
             abs(
                 result.eigenvector_orthogonality_defect
-                - np.linalg.norm(
-                    eigenvectors.T @ eigenvectors - np.eye(state_count),
-                    ord=2,
-                )
+                - actual_orthogonality_defect
             ),
-            abs(
-                result.eigenpair_residual
-                - np.linalg.norm(
-                    generator @ eigenvectors
-                    - eigenvectors * eigenvalues[None, :],
-                    ord=2,
-                )
-            ),
-            np.linalg.norm(generator - expected_generator),
         )
-    if not np.isfinite(tolerance) or any(
-        not np.isfinite(value) for value in diagnostics
-    ):
+        matrix_diagnostics = (
+            abs(result.generator_symmetry_defect - actual_symmetry_defect),
+            abs(result.eigenpair_residual - actual_eigenpair_residual),
+            actual_generator_residual,
+        )
+    tolerances = (base_tolerance, spacing_tolerance, scalar_tolerance, matrix_tolerance)
+    diagnostics = (spacing_diagnostic, *scalar_diagnostics, *matrix_diagnostics)
+    if any(not np.isfinite(value) for value in (*tolerances, *diagnostics)):
         return "returned_data_not_closed"
-    if any(value > tolerance for value in diagnostics):
+    if (
+        spacing_diagnostic > spacing_tolerance
+        or any(value > scalar_tolerance for value in scalar_diagnostics)
+        or any(value > matrix_tolerance for value in matrix_diagnostics)
+    ):
         return "derived_identity_not_closed"
     if result.status != "closed" or result.evidence_label != "finite_galerkin_certificate":
         return "source_not_closed"
+    recomputed_matrix_budget = float(
+        256.0
+        * np.finfo(float).eps
+        * max(1, state_count**3)
+        * max(1.0, np.linalg.norm(generator, ord=2))
+    )
+    recomputed_identity_budget = float(
+        256.0 * np.finfo(float).eps * max(1, state_count**3)
+    )
+    budget_tolerance = base_tolerance * max(
+        1.0,
+        recomputed_matrix_budget,
+        recomputed_identity_budget,
+    )
     if (
-        result.source_parseval_defect > result.identity_budget
+        abs(result.matrix_budget - recomputed_matrix_budget) > budget_tolerance
+        or abs(result.identity_budget - recomputed_identity_budget)
+        > budget_tolerance
+    ):
+        return "derived_identity_not_closed"
+    if (
+        actual_parseval_defect > recomputed_identity_budget
         or max(
-            result.generator_symmetry_defect,
-            result.eigenvector_orthogonality_defect,
-            result.eigenpair_residual,
+            actual_symmetry_defect,
+            actual_orthogonality_defect,
+            actual_eigenpair_residual,
+            actual_generator_residual,
         )
-        > result.matrix_budget
+        > recomputed_matrix_budget
     ):
         return "source_not_closed"
     return "closed"
