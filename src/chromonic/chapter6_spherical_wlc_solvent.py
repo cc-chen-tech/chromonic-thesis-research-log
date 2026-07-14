@@ -12,6 +12,7 @@ from chromonic.chapter6_spherical_wlc import (
     Chapter6SphericalWLCPhaseResidual,
     Chapter6SphericalWLCPhaseState,
     _readonly,
+    _readonly_integer,
     _spherical_wlc_degree_norms,
     _spherical_wlc_seed_fields,
     chapter6_spherical_wlc_geometry,
@@ -142,6 +143,32 @@ class Chapter6SphericalWLCSolventReducedHessian:
     eigenvalues: np.ndarray
     symmetry_error: float
     symmetry_tolerance: float
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter6SphericalWLCSolventAxisymmetricStability:
+    """Signed-m solvent stability after analytic rotation projection."""
+
+    reduced_hessian: Chapter6SphericalWLCSolventReducedHessian
+    signed_orders: tuple[int, ...]
+    block_indices: tuple[np.ndarray, ...]
+    block_eigenvalues: tuple[np.ndarray, ...]
+    block_minimum_curvatures: np.ndarray
+    cross_block_max_abs: float
+    paired_block_spectrum_error: float
+    block_union_spectrum_error: float
+    goldstone_curvatures: np.ndarray
+    goldstone_tangents: np.ndarray
+    goldstone_residuals: np.ndarray
+    goldstone_subspace_overlap: float
+    minimum_nongoldstone_curvature: float
+    nonaxisymmetric_field_norm: float
+    axisymmetry_tolerance: float
+    block_tolerance: float
+    goldstone_tolerance: float
+    curvature_tolerance: float
+    locally_stable: bool
     status: str
 
 
@@ -976,6 +1003,172 @@ def evaluate_chapter6_spherical_wlc_solvent_reduced_hessian(
         symmetry_error=symmetry_error,
         symmetry_tolerance=symmetry_tolerance,
         status="spherical_wlc_solvent_reduced_hessian_closed",
+    )
+
+
+def evaluate_chapter6_spherical_wlc_solvent_axisymmetric_stability(
+    residual: Chapter6SphericalWLCSolventPhaseResidual,
+    perturbation_size: float = 2e-4,
+    axisymmetry_tolerance: float = 1e-7,
+    block_tolerance: float = 5e-4,
+    goldstone_tolerance: float = 5e-4,
+    curvature_tolerance: float = 2e-4,
+) -> Chapter6SphericalWLCSolventAxisymmetricStability:
+    """Classify every signed-m curvature block of an ordered solvent root."""
+
+    if not isinstance(residual, Chapter6SphericalWLCSolventPhaseResidual):
+        raise TypeError(
+            "residual must be a Chapter6SphericalWLCSolventPhaseResidual"
+        )
+    tolerances = tuple(
+        float(value)
+        for value in (
+            axisymmetry_tolerance,
+            block_tolerance,
+            goldstone_tolerance,
+            curvature_tolerance,
+        )
+    )
+    if any(not np.isfinite(value) for value in tolerances):
+        raise ValueError("stability tolerances must be finite")
+    if any(value <= 0.0 for value in tolerances[:3]) or tolerances[3] < 0.0:
+        raise ValueError("stability tolerances must be positive or nonnegative")
+    axis_limit, block_limit, goldstone_limit, curvature_limit = tolerances
+    state = residual.state
+    if state.second_rank_order_norm <= 1e-3:
+        raise ValueError("source must be an ordered axisymmetric root")
+    orders = np.asarray(state.basis.mode_orders[1:], dtype=int)
+    degrees = np.asarray(state.basis.mode_degrees[1:], dtype=int)
+    field = np.asarray(state.field_coefficients, dtype=float)
+    nonaxisymmetric_norm = float(np.linalg.norm(field[orders != 0]))
+    if nonaxisymmetric_norm > axis_limit:
+        raise ValueError("source field must be axisymmetric in the current frame")
+
+    certificate = evaluate_chapter6_spherical_wlc_solvent_reduced_hessian(
+        residual,
+        perturbation_size=perturbation_size,
+    )
+    hessian = np.asarray(certificate.reduced_hessian)
+    signed_orders = tuple(int(value) for value in sorted(set(orders.tolist())))
+    if -1 not in signed_orders or 1 not in signed_orders:
+        raise ValueError("axisymmetric basis must resolve both rotational modes")
+    indices = tuple(np.flatnonzero(orders == value) for value in signed_orders)
+    block_spectra = tuple(
+        np.linalg.eigvalsh(hessian[np.ix_(selected, selected)])
+        for selected in indices
+    )
+    different_blocks = orders[:, None] != orders[None, :]
+    cross_block = float(
+        np.max(np.abs(hessian[different_blocks]))
+        if np.any(different_blocks)
+        else 0.0
+    )
+
+    spectrum_by_order = dict(zip(signed_orders, block_spectra))
+    paired_errors = []
+    for order in signed_orders:
+        if order <= 0 or -order not in spectrum_by_order:
+            continue
+        positive = spectrum_by_order[order]
+        negative = spectrum_by_order[-order]
+        if positive.shape != negative.shape:
+            raise ValueError("paired signed-m blocks must have equal dimensions")
+        paired_errors.append(float(np.max(np.abs(positive - negative))))
+    paired_error = max(paired_errors, default=0.0)
+    union = np.sort(np.concatenate(block_spectra))
+    union_error = float(np.max(np.abs(union - certificate.eigenvalues)))
+
+    tangents = np.zeros((2, len(field)), dtype=float)
+    for row, order in enumerate((-1, 1)):
+        for degree in sorted(set(degrees[orders == order].tolist())):
+            axial = np.flatnonzero((degrees == degree) & (orders == 0))
+            rotated = np.flatnonzero((degrees == degree) & (orders == order))
+            if len(axial) != 1 or len(rotated) != 1:
+                raise ValueError("rotational Goldstone sectors are incomplete")
+            tangents[row, rotated[0]] = (
+                np.sqrt(0.5 * degree * (degree + 1.0)) * field[axial[0]]
+            )
+        norm = float(np.linalg.norm(tangents[row]))
+        if norm <= 0.0:
+            raise ValueError("rotational Goldstone tangent must be nonzero")
+        tangents[row] /= norm
+
+    tangent_images = tangents @ hessian
+    goldstone = np.einsum(
+        "ai,ai->a",
+        tangent_images,
+        tangents,
+        optimize=True,
+    )
+    goldstone_residuals = np.linalg.norm(
+        tangent_images - goldstone[:, None] * tangents,
+        axis=1,
+    )
+    _, full_eigenvectors = np.linalg.eigh(hessian)
+    near_zero = full_eigenvectors[
+        :,
+        np.argsort(np.abs(certificate.eigenvalues))[:2],
+    ]
+    overlap = float(
+        np.min(np.linalg.svd(tangents @ near_zero, compute_uv=False))
+    )
+    tangent_basis, _ = np.linalg.qr(tangents.T, mode="complete")
+    physical_basis = tangent_basis[:, 2:]
+    if not physical_basis.shape[1]:
+        raise ValueError("physical curvature sector is incomplete")
+    physical_hessian = physical_basis.T @ hessian @ physical_basis
+    minimum_nongoldstone = float(np.min(np.linalg.eigvalsh(physical_hessian)))
+    block_minima = np.array(
+        [float(np.min(values)) for values in block_spectra],
+        dtype=float,
+    )
+    diagnostics = (
+        cross_block,
+        paired_error,
+        union_error,
+        overlap,
+        minimum_nongoldstone,
+        nonaxisymmetric_norm,
+        *goldstone,
+        *goldstone_residuals,
+        *block_minima,
+    )
+    if any(not np.isfinite(value) for value in diagnostics):
+        raise ValueError("solvent axisymmetric stability diagnostics must be finite")
+    locally_stable = bool(
+        cross_block <= block_limit
+        and paired_error <= block_limit
+        and union_error <= block_limit
+        and np.max(np.abs(goldstone)) <= goldstone_limit
+        and np.max(goldstone_residuals) <= block_limit
+        and overlap >= 1.0 - block_limit
+        and minimum_nongoldstone >= -curvature_limit
+    )
+    return Chapter6SphericalWLCSolventAxisymmetricStability(
+        reduced_hessian=certificate,
+        signed_orders=signed_orders,
+        block_indices=tuple(_readonly_integer(values) for values in indices),
+        block_eigenvalues=tuple(_readonly(values) for values in block_spectra),
+        block_minimum_curvatures=_readonly(block_minima),
+        cross_block_max_abs=cross_block,
+        paired_block_spectrum_error=paired_error,
+        block_union_spectrum_error=union_error,
+        goldstone_curvatures=_readonly(goldstone),
+        goldstone_tangents=_readonly(tangents),
+        goldstone_residuals=_readonly(goldstone_residuals),
+        goldstone_subspace_overlap=overlap,
+        minimum_nongoldstone_curvature=minimum_nongoldstone,
+        nonaxisymmetric_field_norm=nonaxisymmetric_norm,
+        axisymmetry_tolerance=axis_limit,
+        block_tolerance=block_limit,
+        goldstone_tolerance=goldstone_limit,
+        curvature_tolerance=curvature_limit,
+        locally_stable=locally_stable,
+        status=(
+            "spherical_wlc_solvent_axisymmetric_stability_closed"
+            if locally_stable
+            else "spherical_wlc_solvent_axisymmetric_stability_not_closed"
+        ),
     )
 
 

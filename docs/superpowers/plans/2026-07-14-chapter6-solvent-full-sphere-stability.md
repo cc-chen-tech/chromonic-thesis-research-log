@@ -99,14 +99,14 @@ git commit -m "feat: extract solvent WLC reduced Hessian"
 - Produces `Chapter6SphericalWLCSolventAxisymmetricStability`.
 - Produces `evaluate_chapter6_spherical_wlc_solvent_axisymmetric_stability(...)`.
 
-- [ ] **Step 1: Write the RED degree-4 symmetry test.**
+- [x] **Step 1: Write the RED degree-4 symmetry test.**
 
 For the z-aligned ordered solvent root require complete signed orders,
 cross-block, paired-spectrum, and block-union defects below fixed budgets;
 orthonormal analytic tangents; small tangent residuals; near-unit near-zero
 subspace overlap; positive projected curvature; and read-only arrays.
 
-- [ ] **Step 2: Run and verify RED.**
+- [x] **Step 2: Run and verify RED.**
 
 ```bash
 python -m pytest -q \
@@ -116,7 +116,7 @@ python -m pytest -q \
 
 Expected: missing stability API.
 
-- [ ] **Step 3: Implement signed-m decomposition and tangents.**
+- [x] **Step 3: Implement signed-m decomposition and tangents.**
 
 Extract every signed-order block from the public Hessian.  Construct normalized
 `m=-1` and `m=+1` vectors using
@@ -128,20 +128,20 @@ tangent[l, order] = np.sqrt(0.5 * l * (l + 1.0)) * field[l, 0]
 Verify `||Ht-kappa t||`, the minimum singular value of overlap with the two
 smallest-absolute numerical eigendirections, and block/spectrum identities.
 
-- [ ] **Step 4: Project the known tangent span.**
+- [x] **Step 4: Project the known tangent span.**
 
 Use complete QR of the two tangent vectors.  Diagonalize `C.T @ H @ C` and
 define local stability from its minimum plus all analytic-tangent and block
 gates.  Reject isotropic and non-axisymmetric laboratory-frame sources.
 
-- [ ] **Step 5: Add the adversarial soft-mode regression.**
+- [x] **Step 5: Add the adversarial soft-mode regression.**
 
 Monkeypatch a paired `m=+/-1` Hessian with curvature `+1e-3` along the analytic
 rotation tangent and `-1e-4` along its physical orthogonal direction.  With
 `goldstone_tolerance=2e-3`, require projected physical curvature `-1e-4` and
 `locally_stable=False`.
 
-- [ ] **Step 6: Verify and commit Task 2.**
+- [x] **Step 6: Verify and commit Task 2.**
 
 ```bash
 python -m pytest -q \
