@@ -1,0 +1,223 @@
+"""Finite even-Legendre resolvent for the spherical harmonic WLC baseline."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from numbers import Integral, Real
+
+import numpy as np
+
+from chromonic.chapter5_wlc import even_legendre_wlc_basis
+
+__all__ = [
+    "Chapter5WLCContinuumHarmonicResolvent",
+    "Chapter5WLCHarmonicGalerkinResolvent",
+    "chapter5_wlc_continuum_harmonic_resolvent",
+    "evaluate_chapter5_wlc_harmonic_galerkin_resolvent",
+]
+
+
+@dataclass(frozen=True)
+class Chapter5WLCContinuumHarmonicResolvent:
+    """Exact radial harmonic reduced-resolvent reference."""
+
+    reduced_resolvent_constant: float
+    evidence_label: str
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter5WLCHarmonicGalerkinResolvent:
+    """Exact finite-matrix harmonic-Galerkin resolvent certificate."""
+
+    localization_parameter: float
+    maximum_degree: int
+    quadrature_points: int
+    source_state_count: int
+    dominant_index: int
+    theta_squared_matrix: np.ndarray
+    generator: np.ndarray
+    eigenvalues: np.ndarray
+    eigenvectors: np.ndarray
+    top_two_spacing: float
+    dominant_projection_squared: float
+    reduced_resolvent_constant: float
+    harmonic_resolvent_constant: float
+    harmonic_resolvent_ratio: float
+    source_parseval_defect: float
+    generator_symmetry_defect: float
+    eigenvector_orthogonality_defect: float
+    eigenpair_residual: float
+    matrix_budget: float
+    identity_budget: float
+    evidence_label: str
+    status: str
+
+
+def _readonly(values: np.ndarray) -> np.ndarray:
+    result = np.array(values, dtype=float, copy=True)
+    result.setflags(write=False)
+    return result
+
+
+def _positive_real(value: object, name: str) -> float:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(
+        value,
+        (Real, np.integer, np.floating),
+    ):
+        raise TypeError(f"{name} must be a finite positive real scalar")
+    normalized = float(value)
+    if not np.isfinite(normalized) or normalized <= 0.0:
+        raise ValueError(f"{name} must be a finite positive real scalar")
+    return normalized
+
+
+def _even_degree(value: object) -> int:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, Integral):
+        raise TypeError("maximum_degree must be an even integer at least 2")
+    degree = int(value)
+    if degree < 2 or degree % 2:
+        raise ValueError("maximum_degree must be an even integer at least 2")
+    return degree
+
+
+def _quadrature_order(value: object, state_count: int) -> int:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, Integral):
+        raise TypeError("quadrature_points must be an integer above the basis size")
+    order = int(value)
+    if order <= state_count:
+        raise ValueError("quadrature_points must be an integer above the basis size")
+    return order
+
+
+def chapter5_wlc_continuum_harmonic_resolvent(
+) -> Chapter5WLCContinuumHarmonicResolvent:
+    """Return the exact radial harmonic ladder value ``sum n^-2``."""
+
+    return Chapter5WLCContinuumHarmonicResolvent(
+        reduced_resolvent_constant=float(np.pi**2 / 6.0),
+        evidence_label="continuum_harmonic_theorem",
+        status="closed",
+    )
+
+
+def evaluate_chapter5_wlc_harmonic_galerkin_resolvent(
+    localization_parameter: float,
+    maximum_degree: int,
+    quadrature_points: int = 256,
+) -> Chapter5WLCHarmonicGalerkinResolvent:
+    """Evaluate one finite spherical harmonic-Galerkin certificate."""
+
+    alpha = _positive_real(localization_parameter, "localization_parameter")
+    degree = _even_degree(maximum_degree)
+    state_count = degree // 2 + 1
+    order = _quadrature_order(quadrature_points, state_count)
+    basis = even_legendre_wlc_basis(degree, order)
+    theta_squared = np.arccos(basis.grid.nodes) ** 2
+    projected_theta_squared = np.einsum(
+        "ix,jx,x,x->ij",
+        basis.basis_values,
+        basis.basis_values,
+        theta_squared,
+        basis.grid.weights,
+        optimize=True,
+    )
+    diffusion = np.diag(-0.5 * basis.degrees * (basis.degrees + 1.0))
+    generator = diffusion - 0.5 * alpha**2 * projected_theta_squared
+    generator = 0.5 * (generator + generator.T)
+    if any(
+        np.any(~np.isfinite(values))
+        for values in (projected_theta_squared, generator)
+    ):
+        raise ValueError("derived harmonic Galerkin matrices must be finite")
+
+    try:
+        eigenvalues, eigenvectors = np.linalg.eigh(generator)
+    except np.linalg.LinAlgError as error:
+        raise ValueError("harmonic Galerkin eigensystem did not converge") from error
+    if np.any(~np.isfinite(eigenvalues)) or np.any(~np.isfinite(eigenvectors)):
+        raise ValueError("derived harmonic Galerkin eigensystem must be finite")
+    dominant = state_count - 1
+    gaps = eigenvalues[dominant] - eigenvalues[:dominant]
+    spacing = float(gaps[-1])
+    projections = eigenvectors[0]
+    dominant_projection_squared = float(projections[dominant] ** 2)
+    if np.any(gaps <= 0.0) or spacing <= 0.0:
+        raise ValueError("harmonic Galerkin dominant state must be spectrally isolated")
+    if dominant_projection_squared <= 0.0:
+        raise ValueError("harmonic Galerkin dominant source projection must be positive")
+
+    reduced_constant = float(
+        spacing**2
+        * np.sum(projections[:dominant] ** 2 / gaps**2)
+        / dominant_projection_squared
+    )
+    harmonic_constant = float(np.pi**2 / 6.0)
+    source_parseval_defect = float(abs(np.sum(projections**2) - 1.0))
+    generator_symmetry_defect = float(
+        np.linalg.norm(generator - generator.T, ord=2)
+    )
+    eigenvector_orthogonality_defect = float(
+        np.linalg.norm(
+            eigenvectors.T @ eigenvectors - np.eye(state_count),
+            ord=2,
+        )
+    )
+    eigenpair_residual = float(
+        np.linalg.norm(
+            generator @ eigenvectors - eigenvectors * eigenvalues[None, :],
+            ord=2,
+        )
+    )
+    eps = np.finfo(float).eps
+    matrix_budget = float(
+        256.0
+        * eps
+        * max(1, state_count**3)
+        * max(1.0, np.linalg.norm(generator, ord=2))
+    )
+    identity_budget = float(256.0 * eps * max(1, state_count**3))
+    diagnostics = (
+        reduced_constant,
+        source_parseval_defect,
+        generator_symmetry_defect,
+        eigenvector_orthogonality_defect,
+        eigenpair_residual,
+        matrix_budget,
+        identity_budget,
+    )
+    if any(not np.isfinite(value) for value in diagnostics):
+        raise ValueError("derived harmonic Galerkin diagnostics must be finite")
+    if source_parseval_defect > identity_budget:
+        raise ValueError("harmonic Galerkin source Parseval identity did not close")
+    if max(
+        generator_symmetry_defect,
+        eigenvector_orthogonality_defect,
+        eigenpair_residual,
+    ) > matrix_budget:
+        raise ValueError("harmonic Galerkin matrix identities did not close")
+
+    return Chapter5WLCHarmonicGalerkinResolvent(
+        localization_parameter=alpha,
+        maximum_degree=degree,
+        quadrature_points=order,
+        source_state_count=state_count,
+        dominant_index=dominant,
+        theta_squared_matrix=_readonly(projected_theta_squared),
+        generator=_readonly(generator),
+        eigenvalues=_readonly(eigenvalues),
+        eigenvectors=_readonly(eigenvectors),
+        top_two_spacing=spacing,
+        dominant_projection_squared=dominant_projection_squared,
+        reduced_resolvent_constant=reduced_constant,
+        harmonic_resolvent_constant=harmonic_constant,
+        harmonic_resolvent_ratio=float(reduced_constant / harmonic_constant),
+        source_parseval_defect=source_parseval_defect,
+        generator_symmetry_defect=generator_symmetry_defect,
+        eigenvector_orthogonality_defect=eigenvector_orthogonality_defect,
+        eigenpair_residual=eigenpair_residual,
+        matrix_budget=matrix_budget,
+        identity_budget=identity_budget,
+        evidence_label="finite_galerkin_certificate",
+        status="closed",
+    )

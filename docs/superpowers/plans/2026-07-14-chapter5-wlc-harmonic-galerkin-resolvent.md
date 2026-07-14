@@ -37,28 +37,28 @@
   ) -> Chapter5WLCHarmonicGalerkinResolvent
   ```
 
-- [ ] Write RED tests for the exact continuum function returning
+- [x] Write RED tests for the exact continuum function returning
   `np.pi**2/6` with evidence label `continuum_harmonic_theorem`, and for the
   missing finite evaluator.
-- [ ] Write independent tests that project `theta^2` with a separate
+- [x] Write independent tests that project `theta^2` with a separate
   higher-order Gauss-Legendre calculation and compare the complete matrix.
-- [ ] Implement frozen result fields for `alpha`, `L`, source dimensions,
+- [x] Implement frozen result fields for `alpha`, `L`, source dimensions,
   generator, eigensystem, `g`, `p_d^2`, `kappa_R`, harmonic ratio, Parseval
   defect, symmetry defect, eigenpair residual, budgets, and status.
-- [ ] Build `T_L` from the existing basis values and quadrature weights,
+- [x] Build `T_L` from the existing basis values and quadrature weights,
   symmetrize the generator, call `np.linalg.eigh`, and compute
 
   ```text
   kappa_R=(g^2/p_d^2)sum_(i<d)p_i^2/(gamma_d-gamma_i)^2.
   ```
 
-- [ ] Require positive finite `alpha`, nonnegative even `L>=2`, integer
+- [x] Require positive finite `alpha`, nonnegative even `L>=2`, integer
   quadrature order exceeding the basis dimension, positive top gap, nonzero
   dominant source projection, finite arrays, and closed matrix identities.
-- [ ] Test direct summation, source Parseval, eigenvector-sign invariance,
+- [x] Test direct summation, source Parseval, eigenvector-sign invariance,
   read-only arrays, frozen result behavior, and invalid controls.
-- [ ] Run the focused tests, `py_compile`, and `git diff --check`.
-- [ ] Commit `feat: certify WLC harmonic Galerkin resolvent`.
+- [x] Run the focused tests, `py_compile`, and `git diff --check`.
+- [x] Commit `feat: certify WLC harmonic Galerkin resolvent`.
 
 ### Task 2: Quadrature refinement and fail-closed evidence status
 
