@@ -12,11 +12,15 @@ from chromonic.chapter5_wlc import even_legendre_wlc_basis
 __all__ = [
     "Chapter5WLCContinuumHarmonicResolvent",
     "Chapter5WLCHarmonicGalerkinQuadratureComparison",
+    "Chapter5WLCHarmonicGalerkinPath",
+    "Chapter5WLCHarmonicGalerkinPathRow",
     "Chapter5WLCHarmonicGalerkinResolvent",
     "chapter5_wlc_harmonic_galerkin_evidence_status",
     "chapter5_wlc_continuum_harmonic_resolvent",
     "compare_chapter5_wlc_harmonic_galerkin_quadrature",
+    "evaluate_chapter5_wlc_harmonic_galerkin_path",
     "evaluate_chapter5_wlc_harmonic_galerkin_resolvent",
+    "harmonic_galerkin_path_degree",
 ]
 
 
@@ -72,6 +76,28 @@ class Chapter5WLCHarmonicGalerkinQuadratureComparison:
     spacing_difference: float
     projection_difference: float
     reduced_resolvent_difference: float
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter5WLCHarmonicGalerkinPathRow:
+    """One quadrature-certified cutoff-path point."""
+
+    path_label: str
+    localization_parameter: float
+    cutoff_ratio: float
+    maximum_degree: int
+    comparison: Chapter5WLCHarmonicGalerkinQuadratureComparison
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter5WLCHarmonicGalerkinPath:
+    """Ordered finite path evidence, without a limit claim."""
+
+    rows: tuple[Chapter5WLCHarmonicGalerkinPathRow, ...]
+    evidence_label: str
+    nonlinear_wlc_status: str
     status: str
 
 
@@ -302,6 +328,79 @@ def compare_chapter5_wlc_harmonic_galerkin_quadrature(
         spacing_difference=differences[1],
         projection_difference=differences[2],
         reduced_resolvent_difference=differences[3],
+        status=status,
+    )
+
+
+def harmonic_galerkin_path_degree(
+    localization_parameter: float,
+    cutoff_ratio: float,
+) -> int:
+    """Return the smallest even degree at least ``C sqrt(alpha)``."""
+
+    alpha = _positive_real(localization_parameter, "localization_parameter")
+    ratio = _positive_real(cutoff_ratio, "cutoff_ratio")
+    return max(2, 2 * int(np.ceil(ratio * np.sqrt(alpha) / 2.0)))
+
+
+def evaluate_chapter5_wlc_harmonic_galerkin_path(
+    *,
+    localization_parameters: tuple[float, ...],
+    fixed_ratios: tuple[float, ...],
+    include_growing_path: bool,
+    quadrature_tolerance: float,
+) -> Chapter5WLCHarmonicGalerkinPath:
+    """Evaluate deterministic fixed and slowly growing cutoff paths."""
+
+    if not localization_parameters or not fixed_ratios:
+        raise ValueError("path controls must be nonempty")
+    if not isinstance(include_growing_path, (bool, np.bool_)):
+        raise TypeError("include_growing_path must be boolean")
+    alphas = tuple(
+        _positive_real(value, "localization_parameter")
+        for value in localization_parameters
+    )
+    ratios = tuple(_positive_real(value, "cutoff_ratio") for value in fixed_ratios)
+    threshold = _positive_real(quadrature_tolerance, "quadrature_tolerance")
+    rows = []
+
+    def append(label: str, alpha: float, ratio: float) -> None:
+        degree = harmonic_galerkin_path_degree(alpha, ratio)
+        lower_order = max(64, 2 * (degree + 1))
+        comparison = compare_chapter5_wlc_harmonic_galerkin_quadrature(
+            alpha,
+            degree,
+            lower_order,
+            2 * lower_order,
+            threshold,
+        )
+        rows.append(
+            Chapter5WLCHarmonicGalerkinPathRow(
+                path_label=label,
+                localization_parameter=alpha,
+                cutoff_ratio=ratio,
+                maximum_degree=degree,
+                comparison=comparison,
+                status=comparison.status,
+            )
+        )
+
+    for ratio in ratios:
+        for alpha in alphas:
+            append(f"fixed_C={ratio:g}", alpha, ratio)
+    if include_growing_path:
+        for alpha in alphas:
+            ratio = float(np.sqrt(np.log(alpha)))
+            append("growing_C=sqrt(log(alpha))", alpha, ratio)
+    status = (
+        "path_evidence_closed"
+        if all(row.status == "closed" for row in rows)
+        else "path_evidence_unresolved"
+    )
+    return Chapter5WLCHarmonicGalerkinPath(
+        rows=tuple(rows),
+        evidence_label="path_evidence",
+        nonlinear_wlc_status="nonlinear_wlc_comparison_open",
         status=status,
     )
 

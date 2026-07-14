@@ -109,18 +109,18 @@
 
   and immutable rows labeled `finite_galerkin_certificate` or `path_evidence`.
 
-- [ ] Write RED tests for exact even-degree rounding, deterministic row order,
+- [x] Write RED tests for exact even-degree rounding, deterministic row order,
   fixed-`C` and growing-`C` path labels, and truthful smoke output containing
   `full_path_scan=SKIPPED/NOT RUN`.
-- [ ] Implement a modest authoritative grid chosen before seeing results:
+- [x] Implement a modest authoritative grid chosen before seeing results:
   `alpha=(10,20,40,80,160,320)` and fixed `C=(2,3,4,6)`, plus
   `C(alpha)=sqrt(log(alpha))`.
-- [ ] Print `alpha C L g/(2alpha) p_d2 kappa_R harmonic_ratio` and quadrature
+- [x] Print `alpha C L g/(2alpha) p_d2 kappa_R harmonic_ratio` and quadrature
   status. Gate only source identities, quadrature refinement, exact row count,
   and finite certificates.
 - [ ] Add injected tests for truncated grids, reordered rows, failed local
   status, and false continuum-limit labels.
-- [ ] Run real smoke and full scans. Record whether fixed paths separate or
+- [x] Run real smoke and full scans. Record whether fixed paths separate or
   coalesce without fitting an exponent or declaring convergence.
 - [ ] Commit `research: validate harmonic Galerkin resolvent paths`.
 

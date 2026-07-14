@@ -3,11 +3,14 @@ from dataclasses import FrozenInstanceError, replace
 import numpy as np
 import pytest
 
+from scripts import check_chapter5_wlc_harmonic_galerkin_resolvent as harmonic_checker
 from chromonic.chapter5_wlc_harmonic_galerkin_resolvent import (
     chapter5_wlc_harmonic_galerkin_evidence_status,
     chapter5_wlc_continuum_harmonic_resolvent,
     compare_chapter5_wlc_harmonic_galerkin_quadrature,
+    evaluate_chapter5_wlc_harmonic_galerkin_path,
     evaluate_chapter5_wlc_harmonic_galerkin_resolvent,
+    harmonic_galerkin_path_degree,
 )
 
 
@@ -196,3 +199,42 @@ def test_harmonic_galerkin_evidence_status_rejects_overflowing_returned_array():
     assert chapter5_wlc_harmonic_galerkin_evidence_status(
         replace(result, generator=huge)
     ) == "returned_data_not_closed"
+
+
+@pytest.mark.parametrize(
+    ("alpha", "ratio", "expected"),
+    [(10.0, 2.0, 8), (20.0, 3.0, 14), (320.0, 4.0, 72)],
+)
+def test_harmonic_galerkin_path_degree_rounds_up_to_even(alpha, ratio, expected):
+    assert harmonic_galerkin_path_degree(alpha, ratio) == expected
+
+
+def test_harmonic_galerkin_small_path_has_deterministic_labels_and_rows():
+    result = evaluate_chapter5_wlc_harmonic_galerkin_path(
+        localization_parameters=(10.0, 20.0),
+        fixed_ratios=(2.0, 4.0),
+        include_growing_path=True,
+        quadrature_tolerance=1.0e-8,
+    )
+
+    assert len(result.rows) == 6
+    assert [(row.path_label, row.localization_parameter) for row in result.rows] == [
+        ("fixed_C=2", 10.0),
+        ("fixed_C=2", 20.0),
+        ("fixed_C=4", 10.0),
+        ("fixed_C=4", 20.0),
+        ("growing_C=sqrt(log(alpha))", 10.0),
+        ("growing_C=sqrt(log(alpha))", 20.0),
+    ]
+    assert all(row.status == "closed" for row in result.rows)
+    assert result.status == "path_evidence_closed"
+
+
+def test_harmonic_galerkin_checker_smoke_is_truthful(capsys):
+    status = harmonic_checker.main(["--mode", "smoke"])
+    output = capsys.readouterr().out
+
+    assert status == 0
+    assert "full_path_scan=SKIPPED/NOT RUN" in output
+    assert "status=not_run" in output
+    assert "check=passed: smoke validation only" in output
