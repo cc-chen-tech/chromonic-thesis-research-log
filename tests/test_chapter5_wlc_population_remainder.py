@@ -29,13 +29,13 @@ from chromonic.chapter5_wlc_infinite_rigid import (
 
 def _checker_refinement(
     *,
+    schedule=CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE,
     root_converged=True,
     tails_normalizable=True,
     physical_crossings=True,
     modal_cutoff_converged=True,
     source_status="wlc_infinite_rigid_refinement_converged",
 ):
-    schedule = ((10.0, (18, 20)), (20.0, (22, 24)))
     points = []
     propagators = []
     for persistence_length, degrees in schedule:
@@ -83,7 +83,13 @@ def _checker_refinement(
 
 
 def _checker_diagnostics(propagators, *, near_degenerate=False):
-    final = {propagators[1]: (0.2, 0.5), propagators[3]: (0.1, 0.3)}
+    final = {
+        propagators[2 * index + 1]: (
+            0.2 / (index + 1.0),
+            0.5 / (1.0 + 2.0 * index / 3.0),
+        )
+        for index in range(len(propagators) // 2)
+    }
 
     def evaluate(propagator, spectral_population, lambda_effective):
         del spectral_population, lambda_effective
@@ -1373,6 +1379,59 @@ def test_population_remainder_full_checker_uses_authoritative_schedule_object(
     assert seen[0] is CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE
 
 
+def test_population_remainder_full_checker_rejects_returned_truncated_schedule(
+    capsys,
+):
+    truncated = CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE[:-1]
+    refinement, propagators = _checker_refinement(schedule=truncated)
+
+    status = remainder_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=lambda schedule: refinement,
+        remainder_evaluator=_checker_diagnostics(propagators),
+        conditional_law_evaluator=_checker_conditional_law,
+    )
+    lines = capsys.readouterr().out.splitlines()
+
+    assert status == 1
+    assert lines[-1] == "check=failed: status=not_converged"
+
+
+def test_population_remainder_full_checker_uses_each_final_endpoint_lambda(
+    capsys,
+):
+    refinement, propagators = _checker_refinement()
+    final_propagators = propagators[1::2]
+    expected = [
+        (propagator, 2.0 + 0.01 * persistence_length)
+        for propagator, (persistence_length, _) in zip(
+            final_propagators,
+            CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE,
+        )
+    ]
+    base_evaluator = _checker_diagnostics(propagators)
+    seen = []
+
+    def recording_evaluator(propagator, spectral_population, lambda_effective):
+        seen.append((propagator, lambda_effective))
+        return base_evaluator(
+            propagator,
+            spectral_population,
+            lambda_effective,
+        )
+
+    status = remainder_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=lambda schedule: refinement,
+        remainder_evaluator=recording_evaluator,
+        conditional_law_evaluator=_checker_conditional_law,
+    )
+    capsys.readouterr()
+
+    assert status == 0
+    assert seen == expected
+
+
 def test_population_remainder_full_checker_prints_deterministic_rows_and_powers(
     capsys,
 ):
@@ -1398,6 +1457,9 @@ def test_population_remainder_full_checker_prints_deterministic_rows_and_powers(
     assert " true true true true false " in lines[2]
     assert lines[2].endswith("wlc_infinite_rigid_refinement_converged closed")
     assert lines[3].startswith("20 24 0.1 0.3 ")
+    assert sum(line[:1].isdigit() for line in lines) == len(
+        CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE
+    )
     assert any(
         line.startswith(
             "effective_powers=evidence_label:numerical_evidence_from_actual_endpoints "

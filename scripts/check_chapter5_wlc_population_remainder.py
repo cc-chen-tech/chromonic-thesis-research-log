@@ -139,7 +139,13 @@ def _source_closed(refinement: Any) -> bool:
 
 
 def _summary_status(refinement: Any, endpoints: Sequence[_Endpoint]) -> str:
-    if not _source_closed(refinement) or len(endpoints) != len(refinement.schedule):
+    returned_schedule = tuple(refinement.schedule)
+    if (
+        returned_schedule != CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE
+        or not _source_closed(refinement)
+        or len(endpoints)
+        != len(CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE)
+    ):
         return "not_converged"
     if any(
         endpoint.diagnostic.near_degenerate_excited_subspace
@@ -151,7 +157,9 @@ def _summary_status(refinement: Any, endpoints: Sequence[_Endpoint]) -> str:
 
 def _final_modal_points(refinement: Any) -> list[Any]:
     points = []
-    for persistence_length, degrees in refinement.schedule:
+    for persistence_length, degrees in (
+        CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE
+    ):
         matches = [
             point
             for point in refinement.points
