@@ -49,6 +49,10 @@ class Chapter5WLCPopulationResolventBound:
     trace_defect: float
     population_coefficient_reconstruction_defect: float
     remainder_coefficient_reconstruction_defect: float
+    generator_symmetry_defect: float
+    eigenvector_orthogonality_defect: float
+    eigenpair_residual: float
+    source_budget: float
     identity_budget: float
     coefficient_budget: float
     bound_allowance: float
@@ -70,7 +74,17 @@ def _validate_sources(
     propagator: Chapter5WLCPropagatorState,
     spectral_population: Chapter5WLCSpectralPopulation,
     lambda_effective: float,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, int, int]:
+) -> tuple[
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+    int,
+    int,
+    float,
+    float,
+    float,
+    float,
+]:
     if not isinstance(propagator, Chapter5WLCPropagatorState):
         raise TypeError("propagator must be a Chapter5WLCPropagatorState")
     if not isinstance(spectral_population, Chapter5WLCSpectralPopulation):
@@ -85,7 +99,10 @@ def _validate_sources(
     multiplier = float(lambda_effective)
     if not np.isfinite(multiplier):
         raise ValueError("lambda_effective must be a finite real scalar")
-    if spectral_population.minimum_length != 1:
+    if (
+        isinstance(spectral_population.minimum_length, (bool, np.bool_))
+        or spectral_population.minimum_length != 1
+    ):
         raise ValueError("the resolvent theorem requires minimum_length=1")
 
     eigenvalues = np.asarray(propagator.eigenvalues, dtype=float)
@@ -123,7 +140,136 @@ def _validate_sources(
         raise ValueError("spectral population coefficients have the wrong shape")
     if np.any(~np.isfinite(coefficients)):
         raise ValueError("spectral population coefficients must be finite")
-    return exponents, eigenvectors, gaunt, state_count, mode_count
+    eps_machine = np.finfo(float).eps
+    source_budget = float(
+        256.0
+        * eps_machine
+        * max(1, state_count**3)
+        * max(1.0, np.linalg.norm(generator, ord=2))
+    )
+    generator_symmetry_defect = float(
+        np.linalg.norm(generator - generator.T, ord=2)
+    )
+    eigenvector_orthogonality_defect = float(
+        np.linalg.norm(
+            eigenvectors.T @ eigenvectors - np.eye(state_count),
+            ord=2,
+        )
+    )
+    eigenpair_residual = float(
+        np.linalg.norm(
+            generator @ eigenvectors - eigenvectors * eigenvalues[None, :],
+            ord=2,
+        )
+    )
+    for name, value in (
+        ("source budget", source_budget),
+        ("generator symmetry defect", generator_symmetry_defect),
+        ("eigenvector orthogonality defect", eigenvector_orthogonality_defect),
+        ("eigenpair residual", eigenpair_residual),
+    ):
+        if not np.isfinite(value):
+            raise ValueError(f"derived {name} must be finite")
+    if generator_symmetry_defect > source_budget:
+        raise ValueError("propagator generator must be symmetric")
+    if eigenvector_orthogonality_defect > source_budget:
+        raise ValueError("propagator eigenvectors must be orthonormal")
+    if eigenpair_residual > source_budget:
+        raise ValueError("propagator eigenpair residual exceeds source_budget")
+    return (
+        exponents,
+        eigenvectors,
+        gaunt,
+        state_count,
+        mode_count,
+        generator_symmetry_defect,
+        eigenvector_orthogonality_defect,
+        eigenpair_residual,
+        source_budget,
+    )
+
+
+def chapter5_wlc_population_resolvent_evidence_status(
+    result: Chapter5WLCPopulationResolventBound,
+) -> str:
+    """Recheck a resolvent result without trusting its stored status label."""
+
+    if not isinstance(result, Chapter5WLCPopulationResolventBound):
+        raise TypeError("result must be a Chapter5WLCPopulationResolventBound")
+    scalar_fields = (
+        "tail_gap",
+        "top_two_even_spacing",
+        "epsilon",
+        "dominant_projection_squared",
+        "reduced_resolvent_constant",
+        "harmonic_resolvent_ratio",
+        "dominant_normalization_defect",
+        "cross_frobenius_norm",
+        "cross_frobenius_bound",
+        "excited_frobenius_norm",
+        "second_order_frobenius_bound",
+        "total_frobenius_norm",
+        "total_frobenius_bound",
+        "coefficient_remainder_norm",
+        "coefficient_map_norm",
+        "coefficient_remainder_bound",
+        "trace_defect",
+        "population_coefficient_reconstruction_defect",
+        "remainder_coefficient_reconstruction_defect",
+        "generator_symmetry_defect",
+        "eigenvector_orthogonality_defect",
+        "eigenpair_residual",
+        "source_budget",
+        "identity_budget",
+        "coefficient_budget",
+        "bound_allowance",
+    )
+    if any(not np.isfinite(getattr(result, field)) for field in scalar_fields):
+        return "nonfinite"
+    if (
+        result.tail_gap <= 0.0
+        or result.top_two_even_spacing <= 0.0
+        or result.dominant_projection_squared <= 0.0
+        or result.reduced_resolvent_constant < 0.0
+        or min(
+            result.source_budget,
+            result.identity_budget,
+            result.coefficient_budget,
+            result.bound_allowance,
+        )
+        < 0.0
+    ):
+        return "nonphysical"
+    if result.status != "closed":
+        return "source_not_closed"
+    if (
+        result.generator_symmetry_defect > result.source_budget
+        or result.eigenvector_orthogonality_defect > result.source_budget
+        or result.eigenpair_residual > result.source_budget
+    ):
+        return "source_not_closed"
+    if (
+        result.trace_defect > result.identity_budget
+        or result.population_coefficient_reconstruction_defect
+        > result.coefficient_budget
+        or result.remainder_coefficient_reconstruction_defect
+        > result.coefficient_budget
+    ):
+        return "reconstruction_not_closed"
+    if (
+        result.cross_frobenius_norm
+        > result.cross_frobenius_bound + result.bound_allowance
+        or result.excited_frobenius_norm
+        > result.second_order_frobenius_bound + result.bound_allowance
+        or abs(result.dominant_normalization_defect)
+        > result.second_order_frobenius_bound + result.bound_allowance
+        or result.total_frobenius_norm
+        > result.total_frobenius_bound + result.bound_allowance
+        or result.coefficient_remainder_norm
+        > result.coefficient_remainder_bound + result.bound_allowance
+    ):
+        return "bound_not_closed"
+    return "closed"
 
 
 def evaluate_chapter5_wlc_population_resolvent_bound(
@@ -133,11 +279,17 @@ def evaluate_chapter5_wlc_population_resolvent_bound(
 ) -> Chapter5WLCPopulationResolventBound:
     """Return the exact finite-modal population resolvent certificate."""
 
-    exponents, eigenvectors, gaunt, state_count, mode_count = _validate_sources(
-        propagator,
-        spectral_population,
-        lambda_effective,
-    )
+    (
+        exponents,
+        eigenvectors,
+        gaunt,
+        state_count,
+        mode_count,
+        generator_symmetry_defect,
+        eigenvector_orthogonality_defect,
+        eigenpair_residual,
+        source_budget,
+    ) = _validate_sources(propagator, spectral_population, lambda_effective)
     remainder = evaluate_chapter5_wlc_population_remainder(
         propagator,
         spectral_population,
@@ -349,6 +501,10 @@ def evaluate_chapter5_wlc_population_resolvent_bound(
         trace_defect=trace_defect,
         population_coefficient_reconstruction_defect=population_defect,
         remainder_coefficient_reconstruction_defect=remainder_defect,
+        generator_symmetry_defect=generator_symmetry_defect,
+        eigenvector_orthogonality_defect=eigenvector_orthogonality_defect,
+        eigenpair_residual=eigenpair_residual,
+        source_budget=source_budget,
         identity_budget=identity_budget,
         coefficient_budget=coefficient_budget,
         bound_allowance=bound_allowance,
