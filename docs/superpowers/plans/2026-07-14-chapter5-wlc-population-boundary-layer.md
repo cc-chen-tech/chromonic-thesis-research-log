@@ -199,6 +199,7 @@ continuation APIs.
   main(
       argv,
       refinement_evaluator,
+      remainder_evaluator,
       endpoint_evaluator,
       shape_evaluator,
       asymptote_evaluator,

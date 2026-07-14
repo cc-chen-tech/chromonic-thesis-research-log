@@ -1,8 +1,10 @@
 from dataclasses import FrozenInstanceError, replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
+from scripts import check_chapter5_wlc_population_boundary_layer as boundary_checker
 from chromonic.chapter5_wlc_population_boundary_layer import (
     chapter5_wlc_population_boundary_profile,
     derive_chapter5_wlc_population_boundary_law,
@@ -18,6 +20,9 @@ from chromonic.chapter5_wlc_dominant_shape import (
 )
 from chromonic.chapter5_wlc_infinite import (
     evaluate_chapter5_wlc_spectral_population,
+)
+from chromonic.chapter5_wlc_infinite_rigid import (
+    CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE,
 )
 from chromonic.chapter5_wlc_population_remainder import (
     chapter5_wlc_population_kernel_r01,
@@ -408,3 +413,227 @@ def test_boundary_endpoint_rejects_nonfinite_coefficients(real_endpoint_sources)
             shape,
             evaluate_chapter5_wlc_population_boundary_universal(),
         )
+
+
+def _checker_refinement(
+    *,
+    schedule=CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE,
+    roots=True,
+    tails=True,
+    crossings=True,
+    modal=True,
+    source_status="wlc_infinite_rigid_refinement_converged",
+):
+    points = []
+    final_sources = []
+    for persistence_length, degrees in schedule:
+        for maximum_degree in degrees:
+            propagator = object()
+            population = object()
+            lambda_effective = 2.0 + 0.001 * persistence_length
+            if maximum_degree == degrees[-1]:
+                final_sources.append((propagator, population, lambda_effective))
+            phase = SimpleNamespace(
+                lambda_effective=lambda_effective,
+                state=SimpleNamespace(
+                    propagator=propagator,
+                    spectral_population=population,
+                ),
+            )
+            points.append(
+                SimpleNamespace(
+                    persistence_length=persistence_length,
+                    maximum_degree=maximum_degree,
+                    root=SimpleNamespace(
+                        result=SimpleNamespace(
+                            nematic=SimpleNamespace(result=phase),
+                        ),
+                    ),
+                )
+            )
+    return (
+        SimpleNamespace(
+            schedule=schedule,
+            points=tuple(points),
+            finite_roots_converged=roots,
+            tails_normalizable=tails,
+            physical_crossings=crossings,
+            modal_cutoff_converged=modal,
+            status=source_status,
+        ),
+        final_sources,
+    )
+
+
+def _checker_endpoint(index, *, status="closed", cross_ratio=0.97):
+    scale = index + 1.0
+    return SimpleNamespace(
+        localization_parameter=10.0 + index,
+        tail_gap=0.3 / np.sqrt(scale),
+        top_two_even_spacing=0.8 / scale**0.2,
+        epsilon=0.375 / scale**0.3,
+        r01=0.2 / scale**0.25,
+        absolute_l2=0.8 + 0.08 * index,
+        dominant_l2=3.0 + index,
+        relative_dominant_l2=0.30 - 0.02 * index,
+        relative_population_l2=0.36 - 0.02 * index,
+        cross_relative_l2=0.22 - 0.012 * index,
+        diagonal_relative_l2=0.05 / scale,
+        excited_cross_relative_l2=0.02 / scale,
+        hminus_half_norm=0.4 - 0.01 * index,
+        hminus_one_norm=0.2 - 0.012 * index,
+        fixed_remainder_coefficients=np.array(
+            [-0.30 / scale, -0.20 / scale, -0.10 / scale]
+        ),
+        predicted_cross_relative_l2=0.2 - 0.01 * index,
+        cross_profile_ratio=cross_ratio,
+        fixed_p2_profile_ratio=0.9,
+        status=status,
+    )
+
+
+def _checker_asymptote():
+    return solve_chapter5_wlc_rigid_binodal_asymptote(1.0, 0.0, 1.0)
+
+
+def test_boundary_checker_smoke_truthfully_skips_full_continuation(capsys):
+    status = boundary_checker.main(["--mode", "smoke"])
+    output = capsys.readouterr().out
+
+    assert status == 0
+    assert "full_continuation=SKIPPED/NOT RUN" in output
+    assert "status=not_run" in output
+    assert "endpoint evidence" not in output
+
+
+def test_boundary_checker_uses_authoritative_schedule_and_endpoint_sources(capsys):
+    refinement, final_sources = _checker_refinement()
+    schedules = []
+    remainder_calls = []
+    shape_calls = []
+    counter = iter(range(9))
+
+    def refinement_evaluator(schedule):
+        schedules.append(schedule)
+        return refinement
+
+    def remainder_evaluator(propagator, population, lambda_effective):
+        remainder_calls.append((propagator, population, lambda_effective))
+        return SimpleNamespace(status="closed")
+
+    def shape_evaluator(propagator, predicted_localization_parameter):
+        shape_calls.append((propagator, predicted_localization_parameter))
+        return SimpleNamespace(status="closed")
+
+    status = boundary_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=refinement_evaluator,
+        remainder_evaluator=remainder_evaluator,
+        shape_evaluator=shape_evaluator,
+        endpoint_evaluator=lambda *args: _checker_endpoint(next(counter)),
+        asymptote_evaluator=_checker_asymptote,
+    )
+    capsys.readouterr()
+
+    assert status == 0
+    assert schedules == [CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE]
+    assert schedules[0] is CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE
+    assert remainder_calls == final_sources
+    assert [item[0] for item in shape_calls] == [item[0] for item in final_sources]
+    localization_amplitude = _checker_asymptote().localization_amplitude
+    assert [item[1] for item in shape_calls] == pytest.approx(
+        [
+            localization_amplitude * persistence_length**0.8
+            for persistence_length, _ in CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE
+        ]
+    )
+
+
+def test_boundary_checker_rejects_truncated_returned_schedule(capsys):
+    refinement, _ = _checker_refinement(
+        schedule=CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE[:-1]
+    )
+    counter = iter(range(8))
+
+    status = boundary_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=lambda schedule: refinement,
+        remainder_evaluator=lambda *args: SimpleNamespace(status="closed"),
+        shape_evaluator=lambda *args, **kwargs: SimpleNamespace(status="closed"),
+        endpoint_evaluator=lambda *args: _checker_endpoint(next(counter)),
+        asymptote_evaluator=_checker_asymptote,
+    )
+    output = capsys.readouterr().out
+
+    assert status == 1
+    assert "check=failed: status=not_converged" in output
+
+
+def test_boundary_checker_prints_nine_rows_and_separates_analytic_powers(capsys):
+    refinement, _ = _checker_refinement()
+    counter = iter(range(9))
+
+    status = boundary_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=lambda schedule: refinement,
+        remainder_evaluator=lambda *args: SimpleNamespace(status="closed"),
+        shape_evaluator=lambda *args, **kwargs: SimpleNamespace(status="closed"),
+        endpoint_evaluator=lambda *args: _checker_endpoint(next(counter)),
+        asymptote_evaluator=_checker_asymptote,
+    )
+    lines = capsys.readouterr().out.splitlines()
+
+    assert status == 0
+    assert lines[0] == "mode=full"
+    assert sum(line[:1].isdigit() for line in lines) == 9
+    assert any(
+        line.startswith("analytic_powers=claim_label:conditional_harmonic")
+        for line in lines
+    )
+    assert any(
+        line.startswith("effective_powers=evidence_label:numerical_endpoint_evidence")
+        for line in lines
+    )
+    assert lines[-1] == "check=passed: population boundary-layer split closed"
+
+
+@pytest.mark.parametrize(
+    ("refinement_kwargs", "local_status", "cross_ratio", "expected"),
+    [
+        ({"roots": False}, "closed", 0.97, "not_converged"),
+        (
+            {"source_status": "wlc_infinite_rigid_root_not_converged"},
+            "closed",
+            0.97,
+            "not_converged",
+        ),
+        ({}, "unresolved", 0.97, "local_not_closed"),
+        ({}, "closed", 1.2, "profile_not_converged"),
+    ],
+)
+def test_boundary_checker_fails_closed(
+    capsys,
+    refinement_kwargs,
+    local_status,
+    cross_ratio,
+    expected,
+):
+    refinement, _ = _checker_refinement(**refinement_kwargs)
+    counter = iter(range(9))
+
+    status = boundary_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=lambda schedule: refinement,
+        remainder_evaluator=lambda *args: SimpleNamespace(status="closed"),
+        shape_evaluator=lambda *args, **kwargs: SimpleNamespace(status="closed"),
+        endpoint_evaluator=lambda *args: _checker_endpoint(
+            next(counter),
+            status=local_status,
+            cross_ratio=cross_ratio,
+        ),
+        asymptote_evaluator=_checker_asymptote,
+    )
+    output = capsys.readouterr().out
+
+    assert status == 1
+    assert f"check=failed: status={expected}" in output
