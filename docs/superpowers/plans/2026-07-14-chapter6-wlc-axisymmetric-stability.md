@@ -139,16 +139,19 @@ max_m ||spec(H_m)-spec(H_-m)||_infinity,
 ||sort(union_m spec(H_m))-spec(H)||_infinity.
 ```
 
-Take the smallest-absolute eigenvalue from each `m=+/-1` block as the two
-Goldstone curvatures. Remove only those two values when calculating the
-minimum non-Goldstone curvature.
+Construct the two analytic rotation tangents from
+`sqrt(l(l+1)/2) h_(l0)` in the `m=+/-1` sectors. Verify their Hessian residuals
+and overlap with the numerical near-zero eigenspace. Project their known span
+from the Hessian and calculate the minimum physical curvature on its
+orthogonal complement; do not classify Goldstone modes by eigenvalue order.
 
 - [x] **Step 4: Gate closure and immutability.**
 
 Return `spherical_wlc_axisymmetric_stability_closed` only when stationarity,
-axisymmetry, block, paired-spectrum, union-spectrum, Goldstone, and physical
-curvature gates all close. Store all arrays read-only. Reject isotropic and
-rotated laboratory-frame roots rather than silently aligning them.
+axisymmetry, block, paired-spectrum, union-spectrum, analytic-tangent,
+Goldstone, and projected physical-curvature gates all close. Store all arrays
+read-only. Reject isotropic and rotated laboratory-frame roots rather than
+silently aligning them.
 
 - [x] **Step 5: Add step-refinement and instability tests.**
 
@@ -241,13 +244,13 @@ git commit -m "feat: refine full-sphere WLC stability"
 - Modify: `research_log/2026-07-14-chapter5-wlc-main-theorem-package.md`
 - Modify: this plan.
 
-- [ ] **Step 1: Write the theorem record.**
+- [x] **Step 1: Write the theorem record.**
 
-Include equations (1)-(4), the signed-`m` block table, two Goldstone
+Include equations (1)-(5), the signed-`m` block table, two Goldstone
 curvatures, minimum non-Goldstone curvature, degree refinement, exact-length
 tail/fractionation signs, and the local/global boundary.
 
-- [ ] **Step 2: Update the Chapter 5-6 narrative.**
+- [x] **Step 2: Update the Chapter 5-6 narrative.**
 
 State that arbitrary-orientation entropy and the unified homogeneous
 Onsager/Maier-Saupe functional are closed through second virial order, and that
@@ -255,13 +258,13 @@ the axisymmetric exact-length binodal is locally stable against every retained
 full-sphere perturbation through degree 12 if and only if the production gate
 passes. Keep finite-diameter and continuum claims open.
 
-- [ ] **Step 3: Request independent review.**
+- [x] **Step 3: Request independent review.**
 
 Review equation (1), activity elimination, signed-`m` indexing, Goldstone
 removal, block tolerances, step refinement, coexistence provenance, and claim
 boundary. Fix every Critical or Important finding.
 
-- [ ] **Step 4: Run final verification.**
+- [x] **Step 4: Run final verification.**
 
 ```bash
 PYTHONPATH=src:. pytest -q \
@@ -274,7 +277,7 @@ PYTHONPATH=src:. python \
 git diff --check
 ```
 
-- [ ] **Step 5: Commit Task 4.**
+- [x] **Step 5: Commit Task 4.**
 
 ```bash
 git add research_log/2026-07-14-chapter6-wlc-axisymmetric-stability.md \

@@ -269,6 +269,26 @@ than the net finite-endpoint difference, while the top-two gap and dominant
 source overlap partially cancel it. This is the finite mechanism theorem. A
 uniform bound on the deformation integral as `L,l_p -> infinity` remains open.
 
+## Chapter 6 full-sphere bridge
+
+The Chapter 6 arbitrary-orientation question is now closed at the homogeneous
+finite-modal level needed to test the Chapter 5 branch. The tracked full-sphere
+functional contains ideal translation/orientation entropy, finite-
+spherocylinder exclusion exact through second virial order, and a rotationally
+invariant Maier-Saupe term. Its WLC extension sums every aggregate length
+spectrally.
+
+On the same zero-endcap parameter line, the exact-length axisymmetric binodal
+has been embedded in the complete real-harmonic space and tested at degrees 4,
+8, and 12. After constructing and projecting the two analytic `m=+/-1`
+rotational tangent directions, every remaining full-sphere curvature is
+positive. The minimum physical curvature
+decreases from `0.19586` to `0.02709` to `0.01316`; therefore the result is a
+finite-modal local-stability theorem, not a uniform `L -> infinity` theorem.
+
+This bridge does not close the finite-diameter spherocylinder binodal or rule
+out disconnected biaxial and spatially modulated phases.
+
 ## Corollary: universal annealed population end layer
 
 Let `g` be the dominant-to-first-excited even WLC spacing and
@@ -319,6 +339,7 @@ conditional consequence if both iterated limits exist.
 | Population resolvent | exact block inequalities controlled by `kappa_R` | exact infinite length sum | complete finite-modal generator basis | `check_chapter5_wlc_population_resolvent.py --mode full`; 9/9 closed | finite-modal theorem; uniform `kappa_R` open |
 | Nonlinear/harmonic source resolvent | exact vector norm and polarization identities | consumes exact population endpoints | matched `alpha_var`, degree, and quadrature | asymptote plus three source certificates in `check_chapter5_wlc_nonlinear_harmonic_resolvent.py --mode full`; 9/9 closed | finite-branch separation; asymptotic status open |
 | Source-resolvent homotopy | exact differential and three-channel integral identities | consumes exact population endpoints | same matched endpoints; 24/48 Gauss path refinement | `check_chapter5_wlc_source_resolvent_homotopy.py --mode full`; 9/9 closed | finite mechanism theorem; uniform path control open |
+| Chapter 6 full-sphere stability | reduced Hessian, signed-`m` blocks, and analytic rotational-tangent projection | exact spectral aggregate-length sum | complete real harmonics through degree 12 | `check_chapter6_spherical_wlc_axisymmetric_stability.py --mode full`; 3/3 closed | finite-modal local stability; continuum/global phase selection open |
 | Annealed end layer | closed `R(x)`, moments, `C_BL`, topology split | exact population decomposition | terminal profile ratio `0.97715` | `check_chapter5_wlc_population_boundary_layer.py --mode full` | conditional harmonic law plus validation |
 
 The table separates four different meanings of “solved”: analytic identity,
@@ -367,6 +388,9 @@ This package may claim:
   the excited source resolvent;
 - an exact finite-modal homotopy theorem identifying excited-resolvent
   deformation as the finite separation mechanism;
+- finite-modal local stability of the zero-endcap exact-length binodal against
+  every retained arbitrary-orientation Chapter 6 perturbation through degree
+  12;
 - a universal conditional population end-layer law and weak/relative
   convergence mechanism.
 
@@ -379,7 +403,7 @@ It may not claim:
 - asymptotic nonconvergence or divergence of the nonlinear source resolvent;
 - uniform boundedness of the source-resolvent deformation integral;
 - that the first-order binodal is a continuous continuation of the spinodal;
-- full three-dimensional arbitrary-orientation Chapter 6 closure;
+- a continuum or finite-diameter arbitrary-orientation Chapter 6 binodal;
 - Maier-Saupe, salt, solvent, counterion, or crowding physics in the central
   result;
 - a quantitative fit to a specific chromonic material.

@@ -174,3 +174,29 @@ The defensible result is:
 
 It is not yet defensible to claim a modal-converged Chapter 6 finite-cylinder
 binodal.
+
+## Full-sphere stability refinement
+
+The axisymmetric zero-endcap coexistence root has now been tested against the
+complete retained full-sphere Hessian at degrees 4, 8, and 12. Axial symmetry
+separates the Hessian into signed-`m` blocks. After constructing the two
+analytic infinitesimal-rotation tangents in `m=+1` and `m=-1` and projecting
+their span from the Hessian, the minimum physical curvatures are
+
+```text
+L=4:  0.19586250,
+L=8:  0.02708677,
+L=12: 0.01316137.
+```
+
+Every retained arbitrary-orientation mode is therefore locally stable at all
+three cutoffs. The two Goldstone curvatures remain near `1.3e-7`, their
+Hessian-vector residuals stay below `3.4e-7`, cross-block leakage stays below
+`7.9e-8`, and halving the finite-difference step changes the combined
+diagnostic by less than `2.5e-7`.
+
+The degree-8 to degree-12 binodal drift is much smaller than the degree-4 to
+degree-8 drift, but the softest physical curvature also decreases and occurs
+in the terminal `|m|=L` block. Thus this closes finite-modal local stability,
+not a uniform continuum stability gap. See
+`2026-07-14-chapter6-wlc-axisymmetric-stability.md`.
