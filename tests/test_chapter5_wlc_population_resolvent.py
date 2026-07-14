@@ -1,8 +1,10 @@
 from dataclasses import FrozenInstanceError, replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
+from scripts import check_chapter5_wlc_population_resolvent as resolvent_checker
 import chromonic.chapter5_wlc_population_resolvent as resolvent_module
 from chromonic.chapter5_wlc import (
     evaluate_chapter5_wlc_propagator,
@@ -12,6 +14,9 @@ from chromonic.chapter5_wlc_infinite import (
     evaluate_chapter5_wlc_spectral_population,
     spectral_geometric_divided_difference,
     spectral_geometric_moments,
+)
+from chromonic.chapter5_wlc_infinite_rigid import (
+    CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE,
 )
 from chromonic.chapter5_wlc_population_resolvent import (
     evaluate_chapter5_wlc_population_resolvent_bound,
@@ -51,6 +56,109 @@ def _direct_density_matrix(propagator, lambda_effective):
         * divided
         / normalization
     )
+
+
+def _checker_refinement(
+    *,
+    schedule=CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE,
+    root_converged=True,
+    tails_normalizable=True,
+    physical_crossings=True,
+    modal_cutoff_converged=True,
+    source_status="wlc_infinite_rigid_refinement_converged",
+):
+    points = []
+    final_sources = []
+    for persistence_length, degrees in schedule:
+        for maximum_degree in degrees:
+            propagator = object()
+            population = object()
+            multiplier = 2.0 + 0.01 * persistence_length + maximum_degree / 1000
+            phase = SimpleNamespace(
+                lambda_effective=multiplier,
+                state=SimpleNamespace(
+                    propagator=propagator,
+                    spectral_population=population,
+                ),
+            )
+            root = SimpleNamespace(
+                converged=root_converged,
+                transition_direction=(
+                    "isotropic_to_nematic"
+                    if physical_crossings
+                    else "nematic_to_isotropic"
+                ),
+                result=SimpleNamespace(
+                    tails_normalizable=tails_normalizable,
+                    nematic=SimpleNamespace(result=phase),
+                ),
+            )
+            points.append(
+                SimpleNamespace(
+                    persistence_length=persistence_length,
+                    maximum_degree=maximum_degree,
+                    root=root,
+                )
+            )
+            if maximum_degree == degrees[-1]:
+                final_sources.append((propagator, population, multiplier))
+    refinement = SimpleNamespace(
+        schedule=schedule,
+        points=tuple(points),
+        finite_roots_converged=root_converged,
+        tails_normalizable=tails_normalizable,
+        physical_crossings=physical_crossings,
+        modal_cutoff_converged=modal_cutoff_converged,
+        status=source_status,
+    )
+    return refinement, final_sources
+
+
+def _checker_diagnostic(maximum_degree, index, *, status="closed"):
+    epsilon = 0.1 / (index + 1)
+    kappa = 1.9 + 0.15 * index
+    cross_bound = np.sqrt(2.0) * epsilon * np.sqrt(kappa)
+    second_bound = np.exp(0.2 / (index + 1)) * epsilon**2 * kappa
+    total_bound = np.sqrt(cross_bound**2 + 2.0 * second_bound**2)
+    return SimpleNamespace(
+        source_state_count=maximum_degree // 2 + 1,
+        source_mode_count=maximum_degree // 2 + 1,
+        tail_gap=0.2 / (index + 1),
+        top_two_even_spacing=2.0,
+        epsilon=epsilon,
+        dominant_projection_squared=0.7,
+        reduced_resolvent_constant=kappa,
+        harmonic_resolvent_constant=np.pi**2 / 6.0,
+        harmonic_resolvent_ratio=kappa / (np.pi**2 / 6.0),
+        cross_frobenius_norm=0.8 * cross_bound,
+        cross_frobenius_bound=cross_bound,
+        excited_frobenius_norm=0.7 * second_bound,
+        second_order_frobenius_bound=second_bound,
+        dominant_normalization_defect=-0.6 * second_bound,
+        total_frobenius_norm=0.8 * total_bound,
+        total_frobenius_bound=total_bound,
+        coefficient_remainder_norm=0.03 / (index + 1),
+        coefficient_remainder_bound=0.04 / (index + 1),
+        trace_defect=1.0e-15,
+        population_coefficient_reconstruction_defect=2.0e-15,
+        remainder_coefficient_reconstruction_defect=3.0e-15,
+        status=status,
+    )
+
+
+def _checker_evaluator(schedule, final_sources, *, local_status="closed"):
+    source_to_diagnostic = {}
+    for index, ((_, degrees), sources) in enumerate(zip(schedule, final_sources)):
+        source_to_diagnostic[sources] = _checker_diagnostic(
+            degrees[-1],
+            index,
+            status=local_status,
+        )
+
+    def evaluate(propagator, population, lambda_effective):
+        return source_to_diagnostic[(propagator, population, lambda_effective)]
+
+    return evaluate
 
 
 @pytest.mark.parametrize(
@@ -444,3 +552,165 @@ def test_resolvent_evidence_status_fails_closed(
         resolvent_module.chapter5_wlc_population_resolvent_evidence_status(bad)
         == expected
     )
+
+
+def test_population_resolvent_smoke_checker_truthfully_skips_full_continuation(
+    capsys,
+):
+    status = resolvent_checker.main(["--mode", "smoke"])
+    output = capsys.readouterr().out
+
+    assert status == 0
+    assert "full_continuation=SKIPPED/NOT RUN" in output
+    assert "status=not_run" in output
+    assert "check=passed: smoke validation only" in output
+    assert "endpoint evidence" not in output
+
+
+def test_population_resolvent_full_checker_uses_authoritative_schedule_object(
+    capsys,
+):
+    refinement, final_sources = _checker_refinement()
+    seen = []
+
+    def refinement_evaluator(schedule):
+        seen.append(schedule)
+        return refinement
+
+    status = resolvent_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=refinement_evaluator,
+        resolvent_evaluator=_checker_evaluator(
+            CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE,
+            final_sources,
+        ),
+        evidence_status_evaluator=lambda result: result.status,
+    )
+    output = capsys.readouterr().out
+
+    assert status == 0
+    assert seen == [CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE]
+    assert seen[0] is CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE
+    assert sum(line[:1].isdigit() for line in output.splitlines()) == 9
+
+
+def test_population_resolvent_full_checker_uses_each_endpoint_sources(capsys):
+    refinement, final_sources = _checker_refinement()
+    base = _checker_evaluator(
+        CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE,
+        final_sources,
+    )
+    seen = []
+
+    def recording_evaluator(propagator, population, lambda_effective):
+        seen.append((propagator, population, lambda_effective))
+        return base(propagator, population, lambda_effective)
+
+    status = resolvent_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=lambda schedule: refinement,
+        resolvent_evaluator=recording_evaluator,
+        evidence_status_evaluator=lambda result: result.status,
+    )
+    capsys.readouterr()
+
+    assert status == 0
+    assert seen == final_sources
+
+
+def test_population_resolvent_full_checker_rejects_truncated_schedule(capsys):
+    truncated = CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE[:-1]
+    refinement, final_sources = _checker_refinement(schedule=truncated)
+
+    status = resolvent_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=lambda schedule: refinement,
+        resolvent_evaluator=_checker_evaluator(truncated, final_sources),
+        evidence_status_evaluator=lambda result: result.status,
+    )
+    lines = capsys.readouterr().out.splitlines()
+
+    assert status == 1
+    assert lines[-1] == "check=failed: status=not_converged"
+
+
+def test_population_resolvent_source_failure_precedes_local_failure(capsys):
+    source_status = "wlc_infinite_rigid_tail_non_normalizable"
+    refinement, final_sources = _checker_refinement(
+        tails_normalizable=False,
+        source_status=source_status,
+    )
+
+    status = resolvent_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=lambda schedule: refinement,
+        resolvent_evaluator=_checker_evaluator(
+            CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE,
+            final_sources,
+            local_status="bound_not_closed",
+        ),
+        evidence_status_evaluator=lambda result: result.status,
+    )
+    lines = capsys.readouterr().out.splitlines()
+
+    assert status == 1
+    assert any(
+        line.endswith(
+            f" {source_status} bound_not_closed bound_not_closed not_converged"
+        )
+        for line in lines
+    )
+    assert lines[-2] == f"source_status={source_status}"
+    assert lines[-1] == "check=failed: status=not_converged"
+
+
+def test_population_resolvent_full_checker_rechecks_local_evidence(capsys):
+    refinement, final_sources = _checker_refinement()
+    evaluator = _checker_evaluator(
+        CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE,
+        final_sources,
+    )
+    seen = []
+
+    def evidence_status(result):
+        seen.append(result)
+        if len(seen) == 4:
+            return "reconstruction_not_closed"
+        return "closed"
+
+    status = resolvent_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=lambda schedule: refinement,
+        resolvent_evaluator=evaluator,
+        evidence_status_evaluator=evidence_status,
+    )
+    lines = capsys.readouterr().out.splitlines()
+
+    assert status == 1
+    assert len(seen) == 9
+    assert any(" reconstruction_not_closed not_converged" in line for line in lines)
+    assert lines[-1] == "check=failed: status=not_converged"
+
+
+def test_population_resolvent_full_checker_prints_certificate_not_limit_claim(
+    capsys,
+):
+    refinement, final_sources = _checker_refinement()
+    status = resolvent_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=lambda schedule: refinement,
+        resolvent_evaluator=_checker_evaluator(
+            CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE,
+            final_sources,
+        ),
+        evidence_status_evaluator=lambda result: result.status,
+    )
+    lines = capsys.readouterr().out.splitlines()
+
+    assert status == 0
+    assert lines[0] == "mode=full"
+    assert lines[1].startswith("lp L tau g epsilon p_d2 kappa_R harmonic_ratio")
+    assert any(line.startswith("harmonic_constant=1.644934") for line in lines)
+    assert any(line.startswith("kappa_endpoint_range=1.9 3.1") for line in lines)
+    assert "uniform_kappa_control=OPEN/NOT PROVED" in lines
+    assert lines[-1] == "check=passed: population resolvent bound closed"
