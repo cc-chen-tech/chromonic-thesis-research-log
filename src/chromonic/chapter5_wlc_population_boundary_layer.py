@@ -11,12 +11,21 @@ import numpy as np
 from chromonic.chapter5_wlc_rigid_asymptotics import (
     Chapter5WLCRigidBinodalAsymptote,
 )
+from chromonic.chapter5_wlc_dominant_shape import (
+    Chapter5WLCDominantShapeBound,
+)
+from chromonic.chapter5_wlc_population_remainder import (
+    Chapter5WLCPopulationRemainder,
+    chapter5_wlc_population_kernel_r01,
+)
 
 __all__ = [
     "Chapter5WLCPopulationBoundaryLaw",
+    "Chapter5WLCPopulationBoundaryEndpoint",
     "Chapter5WLCPopulationBoundaryUniversal",
     "chapter5_wlc_population_boundary_profile",
     "derive_chapter5_wlc_population_boundary_law",
+    "evaluate_chapter5_wlc_population_boundary_endpoint",
     "evaluate_chapter5_wlc_population_boundary_universal",
 ]
 
@@ -84,8 +93,49 @@ class Chapter5WLCPopulationBoundaryLaw:
         return float(0.1 - 0.4 * normalized)
 
 
+@dataclass(frozen=True)
+class Chapter5WLCPopulationBoundaryEndpoint:
+    """Exact endpoint norms and no-fit harmonic-profile comparisons."""
+
+    source_state_count: int
+    source_mode_count: int
+    source_maximum_degree: int
+    degrees: np.ndarray
+    fixed_degrees: np.ndarray
+    localization_parameter: float
+    tail_gap: float
+    top_two_even_spacing: float
+    epsilon: float
+    r01: float
+    absolute_l2: float
+    dominant_l2: float
+    population_l2: float
+    relative_dominant_l2: float
+    relative_population_l2: float
+    cross_relative_l2: float
+    diagonal_relative_l2: float
+    excited_cross_relative_l2: float
+    hminus_half_norm: float
+    hminus_one_norm: float
+    fixed_remainder_coefficients: np.ndarray
+    fixed_cross_coefficients: np.ndarray
+    predicted_cross_relative_l2: float
+    cross_profile_ratio: float
+    predicted_cross_p2: float
+    fixed_p2_profile_ratio: float
+    norm_budget: float
+    ratio_budget: float
+    status: str
+
+
 def _readonly(values: np.ndarray) -> np.ndarray:
     result = np.array(values, dtype=float, copy=True)
+    result.setflags(write=False)
+    return result
+
+
+def _readonly_int(values: np.ndarray) -> np.ndarray:
+    result = np.array(values, dtype=int, copy=True)
     result.setflags(write=False)
     return result
 
@@ -261,5 +311,176 @@ def derive_chapter5_wlc_population_boundary_law(
         fixed_mode_power=-1.1,
         sobolev_threshold=0.25,
         claim_label="conditional_harmonic_population_boundary_law",
+        status="closed",
+    )
+
+
+def evaluate_chapter5_wlc_population_boundary_endpoint(
+    remainder: Chapter5WLCPopulationRemainder,
+    dominant_shape: Chapter5WLCDominantShapeBound,
+    universal: Chapter5WLCPopulationBoundaryUniversal,
+) -> Chapter5WLCPopulationBoundaryEndpoint:
+    """Measure the strong/relative/weak population split at one WLC endpoint."""
+
+    if not isinstance(remainder, Chapter5WLCPopulationRemainder):
+        raise TypeError("remainder must be a Chapter5WLCPopulationRemainder")
+    if not isinstance(dominant_shape, Chapter5WLCDominantShapeBound):
+        raise TypeError("dominant_shape must be a Chapter5WLCDominantShapeBound")
+    if not isinstance(universal, Chapter5WLCPopulationBoundaryUniversal):
+        raise TypeError("universal must be a Chapter5WLCPopulationBoundaryUniversal")
+    if remainder.status != "closed":
+        raise ValueError("the population remainder source must be closed")
+    if dominant_shape.status != "closed":
+        raise ValueError("the dominant shape source must be closed")
+    if universal.status != "closed":
+        raise ValueError("the universal population profile must be closed")
+
+    state_count = int(remainder.source_state_count)
+    mode_count = int(remainder.source_mode_count)
+    expected_degree = 2 * (mode_count - 1)
+    if (
+        state_count != mode_count
+        or dominant_shape.source_state_count != state_count
+        or dominant_shape.source_maximum_degree != expected_degree
+    ):
+        raise ValueError("the population and shape source dimensions do not match")
+    if mode_count < 4:
+        raise ValueError("the endpoint must retain P2, P4, and P6")
+
+    coefficient_arrays = (
+        np.asarray(remainder.remainder_coefficients, dtype=float),
+        np.asarray(remainder.dominant_coefficients, dtype=float),
+        np.asarray(remainder.population_coefficients, dtype=float),
+        np.asarray(remainder.dominant_excited_cross, dtype=float),
+        np.asarray(remainder.excited_diagonal, dtype=float),
+        np.asarray(remainder.excited_excited_cross, dtype=float),
+    )
+    if any(values.shape != (mode_count,) for values in coefficient_arrays):
+        raise ValueError("the endpoint coefficient dimensions do not match")
+    if any(np.any(~np.isfinite(values)) for values in coefficient_arrays):
+        raise ValueError("the endpoint coefficients must be finite")
+    (
+        remainder_coefficients,
+        dominant_coefficients,
+        population_coefficients,
+        cross_coefficients,
+        diagonal_coefficients,
+        excited_cross_coefficients,
+    ) = coefficient_arrays
+
+    tail_gap = float(remainder.tail_gap)
+    spacing = float(remainder.top_two_even_spacing)
+    alpha = float(dominant_shape.trial.localization_parameter)
+    if not np.isfinite(tail_gap) or tail_gap <= 0.0:
+        raise ValueError("the endpoint tail gap must be finite and positive")
+    if not np.isfinite(spacing) or spacing <= 0.0:
+        raise ValueError("the endpoint top-two spacing must be finite and positive")
+    if not np.isfinite(alpha) or alpha <= 0.0:
+        raise ValueError("the endpoint localization parameter must be positive")
+
+    degrees = np.arange(0, 2 * mode_count, 2, dtype=int)
+    degree_values = degrees.astype(float)
+    absolute = float(np.linalg.norm(remainder_coefficients))
+    dominant_norm = float(np.linalg.norm(dominant_coefficients))
+    population_norm = float(np.linalg.norm(population_coefficients))
+    cross_norm = float(np.linalg.norm(cross_coefficients))
+    diagonal_norm = float(np.linalg.norm(diagonal_coefficients))
+    excited_cross_norm = float(np.linalg.norm(excited_cross_coefficients))
+    hminus_half = float(
+        np.sqrt(
+            np.sum(
+                remainder_coefficients**2
+                / np.sqrt(1.0 + degree_values * (degree_values + 1.0))
+            )
+        )
+    )
+    hminus_one = float(
+        np.sqrt(
+            np.sum(
+                remainder_coefficients**2
+                / (1.0 + degree_values * (degree_values + 1.0))
+            )
+        )
+    )
+    norm_values = np.array(
+        [
+            absolute,
+            dominant_norm,
+            population_norm,
+            cross_norm,
+            diagonal_norm,
+            excited_cross_norm,
+            hminus_half,
+            hminus_one,
+        ],
+        dtype=float,
+    )
+    if np.any(~np.isfinite(norm_values)):
+        raise ValueError("the endpoint norms must be finite")
+    norm_scale = max(1.0, *np.abs(norm_values))
+    norm_budget = float(
+        256.0 * np.finfo(float).eps * max(1, mode_count**2) * norm_scale
+    )
+    if dominant_norm <= norm_budget or population_norm <= norm_budget:
+        raise ValueError("an endpoint L2 normalization is unresolved")
+    if abs(float(remainder_coefficients[0])) > (
+        remainder.coefficient_budget + norm_budget
+    ):
+        raise ValueError("the endpoint population remainder violates P0 closure")
+
+    epsilon = float(tail_gap / spacing)
+    r01 = float(chapter5_wlc_population_kernel_r01(tail_gap, spacing))
+    predicted_cross_relative = float(universal.relative_l2_amplitude * r01)
+    predicted_cross_p2 = float(-3.0 * np.sqrt(5.0) * r01 / alpha)
+    ratios = np.array(
+        [
+            absolute / dominant_norm,
+            absolute / population_norm,
+            cross_norm / dominant_norm,
+            diagonal_norm / dominant_norm,
+            excited_cross_norm / dominant_norm,
+            (cross_norm / dominant_norm) / predicted_cross_relative,
+            cross_coefficients[1] / predicted_cross_p2,
+        ],
+        dtype=float,
+    )
+    if np.any(~np.isfinite(ratios)):
+        raise ValueError("the endpoint profile ratios must be finite")
+    ratio_budget = float(
+        256.0
+        * np.finfo(float).eps
+        * max(1, mode_count**2)
+        * max(1.0, *np.abs(ratios))
+    )
+
+    return Chapter5WLCPopulationBoundaryEndpoint(
+        source_state_count=state_count,
+        source_mode_count=mode_count,
+        source_maximum_degree=expected_degree,
+        degrees=_readonly_int(degrees),
+        fixed_degrees=_readonly_int(degrees[1:4]),
+        localization_parameter=alpha,
+        tail_gap=tail_gap,
+        top_two_even_spacing=spacing,
+        epsilon=epsilon,
+        r01=r01,
+        absolute_l2=absolute,
+        dominant_l2=dominant_norm,
+        population_l2=population_norm,
+        relative_dominant_l2=float(ratios[0]),
+        relative_population_l2=float(ratios[1]),
+        cross_relative_l2=float(ratios[2]),
+        diagonal_relative_l2=float(ratios[3]),
+        excited_cross_relative_l2=float(ratios[4]),
+        hminus_half_norm=hminus_half,
+        hminus_one_norm=hminus_one,
+        fixed_remainder_coefficients=_readonly(remainder_coefficients[1:4]),
+        fixed_cross_coefficients=_readonly(cross_coefficients[1:4]),
+        predicted_cross_relative_l2=predicted_cross_relative,
+        cross_profile_ratio=float(ratios[5]),
+        predicted_cross_p2=predicted_cross_p2,
+        fixed_p2_profile_ratio=float(ratios[6]),
+        norm_budget=norm_budget,
+        ratio_budget=ratio_budget,
         status="closed",
     )
