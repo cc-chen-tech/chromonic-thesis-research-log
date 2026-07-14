@@ -31,13 +31,13 @@
 - Produces `evaluate_chapter6_spherical_wlc_solvent_reduced_hessian(residual, perturbation_size=2e-4)`.
 - Existing `classify_chapter6_spherical_wlc_solvent_roots(...)` consumes the evaluator.
 
-- [ ] **Step 1: Write the RED extraction test.**
+- [x] **Step 1: Write the RED extraction test.**
 
 Use the tracked degree-4 ordered competition fixture and require the public
 certificate Hessian and spectrum to reproduce the classifier arrays within
 `2e-10`.
 
-- [ ] **Step 2: Run the focused test and verify RED.**
+- [x] **Step 2: Run the focused test and verify RED.**
 
 ```bash
 python -m pytest -q \
@@ -46,7 +46,7 @@ python -m pytest -q \
 
 Expected: import failure for the missing public certificate.
 
-- [ ] **Step 3: Implement the nested-elimination Hessian.**
+- [x] **Step 3: Implement the nested-elimination Hessian.**
 
 Validate source stationarity, semi-grand pressure identity, negative tail, and
 positive finite perturbation.  At `h+/-delta e_j`, call
@@ -63,20 +63,20 @@ hessian = 0.5 * (raw + raw.T)
 Store read-only response matrices, raw/symmetric Hessians, eigenvalues,
 symmetry error/tolerance, perturbation size, source residual, and status.
 
-- [ ] **Step 4: Refactor the existing classifier.**
+- [x] **Step 4: Refactor the existing classifier.**
 
 Replace its inline Hessian loop with the public evaluator while preserving
 `reduced_hessians`, `reduced_hessian_eigenvalues`, symmetry errors, preferred
 root selection, and curvature tolerance semantics.
 
-- [ ] **Step 5: Add rejection and direct-curvature tests.**
+- [x] **Step 5: Add rejection and direct-curvature tests.**
 
 Require rejection of nonstationary roots, nonnegative tails, malformed steps,
 and pressure-identity failures.  Compare one normalized direction with a
 direct centered second difference of semi-grand free energy within the
 existing `3e-3` budget.
 
-- [ ] **Step 6: Verify and commit Task 1.**
+- [x] **Step 6: Verify and commit Task 1.**
 
 ```bash
 python -m pytest -q \

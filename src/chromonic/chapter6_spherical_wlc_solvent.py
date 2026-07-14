@@ -11,6 +11,7 @@ from chromonic.chapter6_spherical_wlc import (
     Chapter6SphericalWLCBasis,
     Chapter6SphericalWLCPhaseResidual,
     Chapter6SphericalWLCPhaseState,
+    _readonly,
     _spherical_wlc_degree_norms,
     _spherical_wlc_seed_fields,
     chapter6_spherical_wlc_geometry,
@@ -125,6 +126,22 @@ class Chapter6SphericalWLCSolventPhaseRoot:
     step_norm_history: tuple[float, ...]
     iterations: int
     stationary: bool
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter6SphericalWLCSolventReducedHessian:
+    """Fixed-density semi-grand Hessian after both scalar eliminations."""
+
+    source: Chapter6SphericalWLCSolventPhaseResidual
+    perturbation_size: float
+    segment_response: np.ndarray
+    residual_jacobian: np.ndarray
+    raw_hessian: np.ndarray
+    reduced_hessian: np.ndarray
+    eigenvalues: np.ndarray
+    symmetry_error: float
+    symmetry_tolerance: float
     status: str
 
 
@@ -858,6 +875,110 @@ def _spherical_wlc_solvent_branch_signature(
     return coefficients[1:].copy()
 
 
+def evaluate_chapter6_spherical_wlc_solvent_reduced_hessian(
+    residual: Chapter6SphericalWLCSolventPhaseResidual,
+    perturbation_size: float = 2e-4,
+) -> Chapter6SphericalWLCSolventReducedHessian:
+    """Evaluate the solvent-eliminated reduced Hessian at a stationary state."""
+
+    if not isinstance(residual, Chapter6SphericalWLCSolventPhaseResidual):
+        raise TypeError(
+            "residual must be a Chapter6SphericalWLCSolventPhaseResidual"
+        )
+    perturbation = _positive(perturbation_size, "perturbation_size")
+    if residual.max_abs_residual > 1e-7:
+        raise ValueError("source must be stationary")
+    state = residual.state
+    if abs(state.pressure_identity_error) > 1e-7:
+        raise ValueError("source pressure identity must be closed")
+    if state.population.tail_exponent >= 0.0:
+        raise ValueError("source aggregate tail must be normalizable")
+
+    field = np.asarray(state.field_coefficients, dtype=float)
+    field_count = len(field)
+    segment_response = np.empty((field_count, field_count))
+    residual_jacobian = np.empty((field_count, field_count))
+    arguments = dict(
+        basis=state.basis,
+        molecular_density=state.target_molecular_density,
+        beta=state.base_state.beta,
+        stacking_energy=state.base_state.stacking_energy,
+        geometry=state.geometry,
+        persistence_length=state.propagator.persistence_length,
+        solvent_reservoir_chemical_potential=(
+            state.solvent_reservoir_chemical_potential
+        ),
+        maier_saupe_strength=state.base_state.maier_saupe_strength,
+        scalar_tolerance=1e-11,
+    )
+    for column in range(field_count):
+        direction = np.zeros(field_count)
+        direction[column] = perturbation
+        plus = evaluate_chapter6_spherical_wlc_solvent_reduced_state(
+            field_coefficients=field + direction,
+            **arguments,
+        )
+        minus = evaluate_chapter6_spherical_wlc_solvent_reduced_state(
+            field_coefficients=field - direction,
+            **arguments,
+        )
+        if not plus.scalar_closed or not minus.scalar_closed:
+            raise ValueError("perturbed solvent and activity roots did not close")
+        if (
+            not plus.scalar_root_scan_certified
+            or not minus.scalar_root_scan_certified
+        ):
+            raise ValueError("perturbed scalar activity root is not certified")
+        segment_response[:, column] = (
+            plus.result.state.segment_harmonic_coefficients[1:]
+            - minus.result.state.segment_harmonic_coefficients[1:]
+        ) / (2.0 * perturbation)
+        residual_jacobian[:, column] = (
+            plus.result.field_residuals - minus.result.field_residuals
+        ) / (2.0 * perturbation)
+
+    raw_hessian = (
+        -state.target_molecular_density
+        * segment_response.T
+        @ residual_jacobian
+    )
+    symmetry_error = float(np.max(np.abs(raw_hessian - raw_hessian.T)))
+    reduced_hessian = 0.5 * (raw_hessian + raw_hessian.T)
+    eigenvalues = np.linalg.eigvalsh(reduced_hessian)
+    symmetry_tolerance = float(
+        max(
+            2e-4,
+            4096.0
+            * np.finfo(float).eps
+            * max(1, field_count**3)
+            * max(1.0, float(np.linalg.norm(reduced_hessian, ord=2))),
+        )
+    )
+    arrays = (
+        segment_response,
+        residual_jacobian,
+        raw_hessian,
+        reduced_hessian,
+        eigenvalues,
+    )
+    if any(np.any(~np.isfinite(values)) for values in arrays):
+        raise ValueError("reduced solvent Hessian diagnostics must be finite")
+    if symmetry_error > symmetry_tolerance:
+        raise ValueError("reduced solvent Hessian symmetry did not close")
+    return Chapter6SphericalWLCSolventReducedHessian(
+        source=residual,
+        perturbation_size=perturbation,
+        segment_response=_readonly(segment_response),
+        residual_jacobian=_readonly(residual_jacobian),
+        raw_hessian=_readonly(raw_hessian),
+        reduced_hessian=_readonly(reduced_hessian),
+        eigenvalues=_readonly(eigenvalues),
+        symmetry_error=symmetry_error,
+        symmetry_tolerance=symmetry_tolerance,
+        status="spherical_wlc_solvent_reduced_hessian_closed",
+    )
+
+
 def classify_chapter6_spherical_wlc_solvent_roots(
     basis: Chapter6SphericalWLCBasis,
     molecular_density: float,
@@ -909,7 +1030,11 @@ def classify_chapter6_spherical_wlc_solvent_roots(
         for seed in seeds
     )
     stationary_indices = tuple(
-        index for index, root in enumerate(roots) if root.stationary
+        index
+        for index, root in enumerate(roots)
+        if root.stationary
+        and abs(root.result.state.pressure_identity_error) <= 1e-7
+        and root.result.state.population.tail_exponent < 0.0
     )
     if not stationary_indices:
         raise ValueError("no stationary full-sphere WLC solvent root was found")
@@ -966,38 +1091,15 @@ def classify_chapter6_spherical_wlc_solvent_roots(
     symmetry_errors = np.full(len(roots), np.nan)
     curvatures = np.full(len(roots), np.nan)
 
-    def reduced(field: np.ndarray):
-        return evaluate_chapter6_spherical_wlc_solvent_reduced_state(
-            field_coefficients=field,
-            scalar_tolerance=min(1e-11, 0.05 * phase_tolerance),
-            **common,
-        ).result
-
     for index in stationary_indices:
-        field = roots[index].result.state.field_coefficients
-        response = np.empty((field_count, field_count))
-        residual_jacobian = np.empty((field_count, field_count))
-        for column in range(field_count):
-            direction = np.zeros(field_count)
-            direction[column] = perturbation
-            plus = reduced(field + direction)
-            minus = reduced(field - direction)
-            response[:, column] = (
-                plus.state.segment_harmonic_coefficients[1:]
-                - minus.state.segment_harmonic_coefficients[1:]
-            ) / (2.0 * perturbation)
-            residual_jacobian[:, column] = (
-                plus.field_residuals - minus.field_residuals
-            ) / (2.0 * perturbation)
-        raw = -float(molecular_density) * response.T @ residual_jacobian
-        symmetry_errors[index] = float(np.max(np.abs(raw - raw.T)))
-        hessian = 0.5 * (raw + raw.T)
-        spectrum = np.linalg.eigvalsh(hessian)
-        if np.any(~np.isfinite(spectrum)):
-            raise ValueError("reduced solvent Hessian spectrum is not finite")
-        hessians[index] = hessian
-        spectra[index] = spectrum
-        curvatures[index] = float(spectrum[0])
+        certificate = evaluate_chapter6_spherical_wlc_solvent_reduced_hessian(
+            roots[index].result,
+            perturbation_size=perturbation,
+        )
+        symmetry_errors[index] = certificate.symmetry_error
+        hessians[index] = certificate.reduced_hessian
+        spectra[index] = certificate.eigenvalues
+        curvatures[index] = float(certificate.eigenvalues[0])
 
     preferred_index = min(
         stationary_indices,
