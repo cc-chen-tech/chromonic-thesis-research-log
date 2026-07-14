@@ -90,7 +90,13 @@ class Chapter5WLCPopulationBoundaryLaw:
         normalized = float(order)
         if not np.isfinite(normalized) or normalized < 0.0:
             raise ValueError("Sobolev order must be finite and nonnegative")
-        return float(0.1 - 0.4 * normalized)
+        if normalized < 3.0:
+            return float(0.1 - 0.4 * normalized)
+        return self.fixed_mode_power
+
+    def sobolev_log_correction(self, order: float) -> float:
+        self.sobolev_power(order)
+        return 0.5 if float(order) == 3.0 else 0.0
 
 
 @dataclass(frozen=True)
@@ -162,9 +168,11 @@ def _profile_power_series(x: np.ndarray) -> np.ndarray:
     for degree in range(1, 512):
         term *= z * degree / (degree + 1.0) ** 2
         series += term
-        scaled_term = 4.0 * np.exp(-x) * np.abs(term)
-        scaled_sum = 4.0 * np.exp(-x) * np.abs(series)
-        converged |= scaled_term <= 8.0 * eps * np.maximum(1.0, scaled_sum)
+        term_index = degree + 1
+        past_peak = term_index >= np.ceil(z)
+        converged |= past_peak & (
+            np.abs(term) <= 8.0 * eps * np.maximum(1.0, np.abs(series))
+        )
         if np.all(converged):
             break
     if not np.all(converged):

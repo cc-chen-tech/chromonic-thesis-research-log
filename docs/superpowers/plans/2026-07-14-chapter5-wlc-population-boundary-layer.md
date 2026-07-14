@@ -58,10 +58,10 @@ continuation APIs.
   ) -> Chapter5WLCPopulationBoundaryLaw
   ```
 
-- [ ] Write failing tests for `R(0)=-4 log(2)`, finite nonnegative vector
+- [x] Write failing tests for `R(0)=-4 log(2)`, finite nonnegative vector
   inputs, read-only outputs, and rejection of negative/nonfinite inputs.
-- [ ] Run the missing-module test and record RED.
-- [ ] Implement the scaled profile without SciPy. For `z=x/2<=40`, sum
+- [x] Run the missing-module test and record RED.
+- [x] Implement the scaled profile without SciPy. For `z=x/2<=40`, sum
 
   ```text
   R(x)=4 exp(-x)[-log(2)+sum_(k>=1) z^k/(k k!)].
@@ -83,13 +83,13 @@ continuation APIs.
 
   truncated before its least term, and retain the exponentially small
   `-exp(-x)(EulerGamma+log x)` contribution. Reject unresolved evaluation.
-- [ ] Write failing tests comparing the closed profile at `x=(0,0.1,1,4,12)`
+- [x] Write failing tests comparing the closed profile at `x=(0,0.1,1,4,12)`
   with independent 400-term Laguerre sums using the three-term Laguerre
   recurrence.
-- [ ] Implement frozen `Chapter5WLCPopulationBoundaryUniversal` with
+- [x] Implement frozen `Chapter5WLCPopulationBoundaryUniversal` with
   `profile_l2_integral`, `relative_l2_amplitude`, `mass_moment`,
   `second_moment`, quadrature controls, budgets, and status.
-- [ ] Write failing tests for deterministic Gauss-Legendre quadrature on
+- [x] Write failing tests for deterministic Gauss-Legendre quadrature on
   `[0,80]`:
 
   ```text
@@ -101,7 +101,7 @@ continuation APIs.
 
   Compare against an independent split quadrature on `[0,8]`, `[8,32]`, and
   `[32,80]`; use separate identity and amplitude budgets.
-- [ ] Implement frozen `Chapter5WLCPopulationBoundaryLaw`. From the supplied
+- [x] Implement frozen `Chapter5WLCPopulationBoundaryLaw`. From the supplied
   rigid asymptote compute
 
   ```text
@@ -112,13 +112,14 @@ continuation APIs.
    =-sqrt(2ell+1)ell(ell+1)epsilon_amplitude/(2A_loc).
   ```
 
-  Store powers `1/10`, `-3/10`, `-11/10`, and
-  `1/10-(2/5)s`; label them conditional harmonic laws.
-- [ ] Test the baseline amplitudes independently from
+  Store powers `1/10`, `-3/10`, `-11/10`, and the piecewise Sobolev law
+  `1/10-(2/5)s` for `s<3`, `-11/10` with a square-root logarithm at `s=3`,
+  and `-11/10` for `s>3`; label them conditional harmonic laws.
+- [x] Test the baseline amplitudes independently from
   `solve_chapter5_wlc_rigid_binodal_asymptote(1,0,1)`, including P2, and reject
   malformed asymptotes or invalid Sobolev orders/degrees.
-- [ ] Run focused tests, `py_compile`, and `git diff --check`.
-- [ ] Commit `feat: derive WLC population boundary profile`.
+- [x] Run focused tests, `py_compile`, and `git diff --check`.
+- [x] Commit `feat: derive WLC population boundary profile`.
 
 ### Task 2: Exact endpoint topology diagnostic
 
@@ -140,10 +141,10 @@ continuation APIs.
   ) -> Chapter5WLCPopulationBoundaryEndpoint
   ```
 
-- [ ] Write failing tests on one real finite WLC source requiring identical
+- [x] Write failing tests on one real finite WLC source requiring identical
   source degree/state counts, closed source statuses, and a positive resolved
   `tail_gap/top_two_even_spacing`.
-- [ ] Implement direct endpoint quantities:
+- [x] Implement direct endpoint quantities:
 
   ```text
   epsilon=tau/g,
@@ -156,7 +157,7 @@ continuation APIs.
   ```
 
   Report relative norms of all three exact blocks separately.
-- [ ] Write failing independent tests for coefficient-space
+- [x] Write failing independent tests for coefficient-space
 
   ```text
   ||r||_(H^-s)
@@ -164,7 +165,7 @@ continuation APIs.
   ```
 
   at `s=1/2` and `s=1`, plus exact P2/P4/P6 remainder coefficients.
-- [ ] Implement and test the no-fit profile comparisons
+- [x] Implement and test the no-fit profile comparisons
 
   ```text
   predicted_cross_relative=C_BL R01,
@@ -177,14 +178,14 @@ continuation APIs.
   ```
 
   These are validation ratios, not fit controls.
-- [ ] Add binary64 budgets for direct norms and ratios, read-only degree and
+- [x] Add binary64 budgets for direct norms and ratios, read-only degree and
   fixed-mode arrays, and fail-closed tests for dimension/status/nonfinite/zero-
   denominator cases.
-- [ ] Verify sign flips of eigensystem source states do not change endpoint
+- [x] Verify sign flips of eigensystem source states do not change endpoint
   observables by rebuilding the exact remainder from the flipped source.
-- [ ] Run focused tests plus `tests/test_chapter5_wlc_population_remainder.py`
+- [x] Run focused tests plus `tests/test_chapter5_wlc_population_remainder.py`
   and `tests/test_chapter5_wlc_dominant_shape.py`.
-- [ ] Commit `feat: diagnose WLC population norm split`.
+- [x] Commit `feat: diagnose WLC population norm split`.
 
 ### Task 3: Authoritative nine-endpoint checker
 
@@ -207,16 +208,16 @@ continuation APIs.
   ) -> int
   ```
 
-- [ ] Write failing injected tests for truthful smoke output, identity use of
+- [x] Write failing injected tests for truthful smoke output, identity use of
   `CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE`, exact nine-row full output,
   truncated returned schedule, each endpoint's own propagator/population,
   source-status precedence, local status failures, and nonzero exits.
-- [ ] Implement smoke mode with one small real propagator/population and print
+- [x] Implement smoke mode with one small real propagator/population and print
   `full_continuation=SKIPPED/NOT RUN`, `status=not_run`, and no endpoint claim.
-- [ ] Implement full mode by reusing the same finite seed and exact-infinite
+- [x] Implement full mode by reusing the same finite seed and exact-infinite
   continuation controls as the existing rigid/population checkers. Import the
   schedule constant; do not copy it.
-- [ ] For every final endpoint print:
+- [x] For every final endpoint print:
 
   ```text
   lp L alpha tau g epsilon R01 absolute_l2 dominant_l2
@@ -227,19 +228,19 @@ continuation APIs.
   source_status population_status shape_status local_status status
   ```
 
-- [ ] Require exact schedule, nine endpoints, all source/local statuses, finite
+- [x] Require exact schedule, nine endpoints, all source/local statuses, finite
   diagnostics, final absolute L2 larger than initial, final relative/Hm1/P2/P4/
   P6 magnitudes smaller than initial, and final
   `abs(cross_profile_ratio-1)<0.10`. Do not require rowwise monotonicity or fit
   any correction.
-- [ ] Print endpoint powers for absolute, relative, cross-relative, `H^-1`, and
+- [x] Print endpoint powers for absolute, relative, cross-relative, `H^-1`, and
   fixed P2 only as `numerical_endpoint_evidence`; print analytic powers
   separately from the conditional law.
-- [ ] Run injected tests, real smoke, and real full checker. Record the complete
+- [x] Run injected tests, real smoke, and real full checker. Record the complete
   table and all controlled failure outputs.
-- [ ] Run focused tests plus adjacent rigid, population, dominant-shape, and
+- [x] Run focused tests plus adjacent rigid, population, dominant-shape, and
   infinite-fractionation tests.
-- [ ] Commit `research: validate WLC population norm split`.
+- [x] Commit `research: validate WLC population norm split`.
 
 ### Task 4: Main theorem record, review, and final verification
 
@@ -252,12 +253,12 @@ continuation APIs.
 - Produces the reviewer-facing theorem statement and updated Chapter 5 claim
   boundary.
 
-- [ ] Document the radial harmonic eigenbasis, resolvent expansion, closed
+- [x] Document the radial harmonic eigenbasis, resolvent expansion, closed
   profile, moment identities, universal L2 amplitude, topology threshold, and
-  noncommuting limit statement.
-- [ ] Record the full nine-endpoint table and separate analytic powers from
+  absolute-L2 cutoff-path nonuniformity statement.
+- [x] Record the full nine-endpoint table and separate analytic powers from
   numerical effective powers.
-- [ ] Integrate the result into the Chapter 5 line:
+- [x] Integrate the result into the Chapter 5 line:
 
   ```text
   threshold -> enrichment -> finite-l_p normalizability
@@ -265,15 +266,15 @@ continuation APIs.
   -> annealed population weak/relative convergence but absolute-L2 singularity.
   ```
 
-- [ ] State explicitly that the result is conditional on harmonic spectral/
+- [x] State explicitly that the result is conditional on harmonic spectral/
   profile convergence and dominated ladder remainders. It does not close a
   uniform nonlinear-binodal error theorem or Chapter 6.
-- [ ] Run `py_compile`, all new tests, population-remainder tests, dominant-
+- [x] Run `py_compile`, all new tests, population-remainder tests, dominant-
   shape tests, modal-boundary tests, rigid-asymptotic tests, infinite-rigid and
   fractionation tests, smoke/full checker, and `git diff --check`.
-- [ ] Request independent review of the Laguerre normalization, resolvent
+- [x] Request independent review of the Laguerre normalization, resolvent
   ratios, factor two in `R(x)`, moment signs, `C_BL`, L2 and Sobolev powers,
-  noncommuting-limit wording, checker provenance, and claim boundary.
-- [ ] Fix every Critical and Important finding and rerun affected tests.
-- [ ] Mark checkboxes complete only after evidence exists.
-- [ ] Commit `research: close WLC population boundary-layer split`.
+  cutoff-path wording, checker provenance, and claim boundary.
+- [x] Fix every Critical and Important finding and rerun affected tests.
+- [x] Mark checkboxes complete only after evidence exists.
+- [x] Commit `research: close WLC population boundary-layer split`.

@@ -226,19 +226,25 @@ For the coefficient-space `H^{-s}` norm with weight
 [1+ell(ell+1)]^(-s),
 ```
 
-boundary-layer scaling gives
+boundary-layer scaling, including the fixed low modes outside the active
+`ell~sqrt(alpha)` band, gives the piecewise law
 
 ```text
 ||delta f||_(H^-s)
- =O(epsilon alpha^((1-s)/2))
- =O(l_p^(1/10-(2/5)s)).
+ = O(epsilon alpha^((1-s)/2)),        0<=s<3,
+ = O(epsilon alpha^(-1)sqrt(log alpha)), s=3,
+ = O(epsilon alpha^(-1)),            s>3.
+
+l_p power = 1/10-(2/5)s,             0<=s<3,
+          = -11/10 with sqrt(log alpha), s=3,
+          = -11/10,                  s>3.
 ```
 
 Thus the correction converges for every `s>1/4`, while unweighted absolute L2
 need not converge. This topology threshold is a conditional harmonic
 boundary-layer result, not an endpoint-fitted exponent.
 
-## Noncommuting modal/rigid limits
+## Absolute-L2 cutoff-path nonuniformity
 
 Let `P_L` project onto fixed even Legendre degrees through `L`. The fixed-mode
 law gives
@@ -255,10 +261,12 @@ Along a boundary-layer-resolving path `L~sqrt(alpha)`, however,
 ||P_L delta f||_2~l_p^(1/10).
 ```
 
-Hence fixed-mode and boundary-layer-resolving limits do not commute in
-absolute L2. Relative L2 and `H^{-s}`, `s>1/4`, retain convergence. The theorem
-does not say the physical ODF diverges; it says absolute L2 is singular for a
-shrinking normalized peak.
+Hence fixed-cutoff and boundary-layer-resolving paths are nonuniform and
+path-dependent in absolute L2. This result alone does not prove that both full
+iterated limits exist and differ; noncommutation follows only conditionally if
+those iterated limits exist. Relative L2 and `H^{-s}`, `s>1/4`, retain
+convergence. The theorem does not say the physical ODF diverges; it says
+absolute L2 is singular for a shrinking normalized peak.
 
 ## Software components
 
@@ -296,7 +304,8 @@ Tests independently verify:
 - Laguerre sums against the closed profile;
 - `P0` and second-moment identities;
 - the universal L2 amplitude against a separate quadrature;
-- the `1/10`, `-3/10`, `-11/10`, and `H^{-s}` powers;
+- the `1/10`, `-3/10`, `-11/10`, and piecewise `H^{-s}` powers, including the
+  `s=3` logarithmic correction;
 - endpoint norms against direct NumPy calculations;
 - sign-invariance and source/dimension failure paths;
 - injected smoke/full checker provenance and nonzero failure exits.
@@ -332,8 +341,10 @@ This stage may claim:
 - conditional norm and fixed-observable powers under the stated harmonic and
   dominated-remainder assumptions;
 - numerical validation on the authoritative exact-infinite-length continuation;
-- noncommutation of fixed-modal and boundary-layer-resolving limits in absolute
-  L2 within that asymptotic theory.
+- absolute-L2 cutoff-path nonuniformity between fixed-modal and
+  boundary-layer-resolving paths within that asymptotic theory; full
+  noncommutation is only a conditional consequence if both iterated limits
+  exist.
 
 It may not claim:
 

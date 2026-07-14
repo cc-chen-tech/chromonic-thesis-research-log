@@ -52,6 +52,18 @@ def _laguerre_profile(x, terms=4000):
     return 4.0 * np.exp(-x) * cesaro_endpoint
 
 
+def _independent_entire_profile(x):
+    x = float(x)
+    z = 0.5 * x
+    series = -np.log(2.0)
+    term = z
+    series += term
+    for degree in range(1, 512):
+        term *= z * degree / (degree + 1.0) ** 2
+        series += term
+    return 4.0 * np.exp(-x) * series
+
+
 def _split_profile_integrals(points=400):
     nodes, weights = np.polynomial.legendre.leggauss(points)
     totals = np.zeros(3)
@@ -91,6 +103,21 @@ def test_closed_profile_matches_independent_laguerre_sum(x):
     expected = _laguerre_profile(x)
 
     assert actual == pytest.approx(expected, abs=2.0e-6)
+
+
+@pytest.mark.parametrize("x", [40.0, 80.0, 80.0001, 100.0, 200.0])
+def test_profile_does_not_stop_before_the_entire_series_peak(x):
+    actual = float(chapter5_wlc_population_boundary_profile(x))
+    expected = _independent_entire_profile(x)
+
+    assert actual == pytest.approx(expected, rel=2.0e-13, abs=1.0e-300)
+
+
+def test_profile_is_continuous_across_the_scaled_asymptotic_switch():
+    left = float(chapter5_wlc_population_boundary_profile(80.0))
+    right = float(chapter5_wlc_population_boundary_profile(80.00000001))
+
+    assert left == pytest.approx(right, rel=1.0e-7)
 
 
 def test_universal_quadrature_closes_moments_and_l2_amplitude():
@@ -168,6 +195,12 @@ def test_conditional_boundary_law_has_no_fit_powers_and_amplitudes():
     assert result.sobolev_power(0.25) == pytest.approx(0.0)
     assert result.sobolev_power(0.5) == pytest.approx(-0.1)
     assert result.sobolev_power(1.0) == pytest.approx(-0.3)
+    assert result.sobolev_power(2.5) == pytest.approx(-0.9)
+    assert result.sobolev_power(3.0) == pytest.approx(-1.1)
+    assert result.sobolev_power(4.0) == pytest.approx(-1.1)
+    assert result.sobolev_log_correction(2.5) == 0.0
+    assert result.sobolev_log_correction(3.0) == 0.5
+    assert result.sobolev_log_correction(4.0) == 0.0
     assert result.fixed_mode_amplitude(2) == pytest.approx(
         -3.0 * np.sqrt(5.0) * expected_epsilon
         / asymptote.localization_amplitude,
