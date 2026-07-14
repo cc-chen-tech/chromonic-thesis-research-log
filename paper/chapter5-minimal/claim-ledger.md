@@ -1,0 +1,39 @@
+# Chapter 5 Minimal Paper Claim Ledger
+
+This ledger fixes the scope of every central statement in
+[manuscript.md](manuscript.md). "Exact-in-length" means that aggregate length
+is summed over every `n >= 1`; it does not mean continuum-exact in the angular
+basis.
+
+| ID | Statement | Claim level | Analytic source | Numerical gate | Established scope | Forbidden stronger interpretation |
+|---|---|---|---|---|---|---|
+| A1 | `chi_n(a)=2/a-2[1-exp(-an)]/(a^2 n)` is the isotropic WLC `P2` susceptibility. | Exact analytic | WLC tangent propagator and isotropic `P2` projection | `check_chapter5_wlc_bifurcation.py` | All chain lengths and finite `l_p` in the fixed axisymmetric second-virial model | A nonlinear binodal formula |
+| A2 | `(d pi/16) sum_n n rho_n chi_n(3/l_p)=1` is the isotropic `P2` spinodal. | Exact local stability | Diagonal even-Legendre spectrum | Leading-mode, residual, cutoff, rigid-equation, and Jacobian gates | Isotropic state on the fixed model line | Equality with first-order coexistence densities |
+| A3 | Long-WLC response saturates at `2 l_p/3`. | Controlled analytic limit | Expansion of `chi_n` for `n/l_p -> infinity` | Eight endpoint all-length table | Single-chain linear response | Uniform saturation of nonlinear nematic order |
+| B1 | `L_n=log[sum_i a_i exp(n t_i)]-n t_I`. | Exact finite-modal, exact-in-length identity | Spectral WLC population at a stationary endpoint | Fractionation reconstruction and spectral residual gates | Every `n>=1` at each validated finite angular basis | Continuum angular theorem |
+| B2 | Normalizable tails and `Delta t>0` imply eventual nematic enrichment. | Exact implication | Dominant spectral exponent in B1 | Positive relative tail at 9/9 endpoints | Sufficiently long chains, not every chain length | Universal short-chain enrichment |
+| B3 | The mean-length ratio grows from `1.42952` to `6.22599` on the checked branch. | Numerical branch evidence | None beyond B1 | Physical roots, pressure direction, and paired-modal errors | The nine endpoints `l_p=10,...,300` | Monotonicity for all parameters or materials |
+| C1 | `tau>0` implies a normalizable all-length nematic population and finite mean length. | Exact finite-modal implication | Spectral radius below one | Positive tail gap at 9/9 endpoints | Every validated finite-persistence endpoint | Existence for every finite `l_p` |
+| C2 | `rho_N~l_p^(1/5)`, `<n>_N~l_p^(1/2)`, `tau~l_p^(-1/2)`, `1-S_N~l_p^(-4/5)`. | Conditional controlled asymptotic | Harmonic polar boundary layer, pressure equality, annealed balance | Predetermined high-window exponent intervals and paired-modal continuation | Leading powers if the tracked branch enters the derived high-rigidity regime | Converged prefactors or uniform nonlinear remainder |
+| C3 | Finite flexibility regularizes pointwise, while the rigid limit is singular. | Exact endpoint fact plus conditional asymptotic | C1 and C2 | Positive finite gaps and closing high-window trend | Tracked axisymmetric branch | Uniform regularization as `l_p->infinity` |
+| S1 | The axisymmetric endpoint is locally stable to retained full-sphere modes through degree 12. | Finite-modal local theorem | Reduced Hessian with analytic rotational tangent projection | `check_chapter6_spherical_wlc_axisymmetric_stability.py --mode full` | Zero-endcap, homogeneous endpoint, retained real harmonics | Continuum or global Chapter 6 phase selection |
+
+## Evidence Files
+
+- Proposition A data: [data/spinodal.csv](data/spinodal.csv)
+- Proposition B data: [data/fractionation.csv](data/fractionation.csv)
+- Proposition C data: [data/rigid-scaling.csv](data/rigid-scaling.csv)
+- Full derivation record: [main theorem package](../../research_log/2026-07-14-chapter5-wlc-main-theorem-package.md)
+- Exact all-length closure: [infinite-length record](../../research_log/2026-07-14-chapter5-wlc-infinite-length.md)
+- Rigid-limit derivation: [rigid-limit record](../../research_log/2026-07-14-chapter5-wlc-infinite-rigid-limit.md)
+
+## Fixed Prohibitions
+
+The paper does not establish a **uniform nonlinear binodal theorem**,
+**uniqueness for every persistence length**, **converged rigid-limit
+prefactors**, a **continuum full-sphere theorem**, a **specific chromonic
+material prediction**, or **solvent/salt/counterion/crowding physics**.
+
+The paper also does not identify the spinodal with the binodal, prove global
+phase selection, prove uniform angular convergence as `l_p->infinity`, or fit
+any experimental chromonic data.

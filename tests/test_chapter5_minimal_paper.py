@@ -1,0 +1,178 @@
+from pathlib import Path
+import re
+
+import pytest
+
+from scripts.build_chapter5_minimal_paper import (
+    parse_bifurcation_output,
+    parse_fractionation_output,
+    parse_rigid_output,
+    render_paper_artifacts,
+)
+
+
+BIFURCATION_OUTPUT = """\
+lp rho_spinodal ratio mean_length chi_bar p2_gain rho_high_stiffness relative_asymptotic_error leading_degree
+3 2.4 0.4 1.7 1.2 1 2.3 -0.04 2
+10 2.0 0.5 2.0 1.5 1 1.95 -0.025 2
+lp Lmax rho_spinodal relative_to_infinite
+leading_p2=true
+spinodal_residuals_closed=true
+length_cutoff_closed=true
+rigid_equation_closed=true
+check=passed
+"""
+
+
+FRACTIONATION_OUTPUT = """\
+lp degree rho_I rho_N mean_I mean_N mean_ratio tail_I tail_N relative_tail sampled_crossover spectral_crossover predicted_crossover sampled_over_mean spectral_over_mean modal_error fractionation_modal_error crossing reconstruction
+10 20 1.9 2.4 2.0 2.8 1.4 -0.5 -0.3 0.2 4 3.8 4.1 1.4 1.35 1e-5 2e-5 isotropic_to_nematic 1e-12
+30 28 1.8 2.5 2.1 4.0 1.9 -0.4 -0.2 0.2 5 4.5 4.8 1.25 1.125 2e-5 3e-5 isotropic_to_nematic 2e-12
+window=100_to_300 mean_ratio_power=0.5 power_error=0 left_tail_error=0.1 right_tail_error=0.05 status=closed
+finite_roots=true
+tails_normalizable=true
+physical_crossings=true
+modal_cutoff_converged=true
+fractionation_modal_converged=true
+reconstruction_closed=true
+relative_enrichment=true
+crossover_scale_separation=true
+mean_ratio_exponent=true
+exponent_improvement=true
+relative_tail_approach=true
+prefactors_converged=false
+check=passed: mean-ratio exponent converged; crossover scale separation verified
+"""
+
+
+RIGID_OUTPUT = """\
+lp degree rho_I rho_N mean_N S_N delta modal_error rho_scaled mean_scaled delta_scaled defect_scaled delta_mean crossing
+10 18 1.9 2.3 2.7 0.60 0.31 2e-4 1.45 0.85 0.98 1.1 0.84 isotropic_to_nematic
+10 20 1.9 2.4 2.8 0.61 0.30 1e-5 1.51 0.89 0.95 1.0 0.84 isotropic_to_nematic
+30 26 1.8 2.6 3.8 0.72 0.22 2e-4 1.32 0.69 1.20 0.9 0.84 isotropic_to_nematic
+30 28 1.8 2.7 4.0 0.73 0.20 2e-5 1.37 0.73 1.10 0.85 0.80 isotropic_to_nematic
+window=100_to_300 density_power=0.2 mean_power=0.5 delta_power=-0.5 defect_power=-0.8 status=closed
+finite_roots=true
+tails_normalizable=true
+physical_crossings=true
+modal_cutoff_converged=true
+high_window_exponents=true
+exponent_improvement=true
+pointwise_regularization=true
+prescribed_angular_schedule_grows=true
+prefactors_converged=false
+check=passed: exponents converged; prefactors remain preasymptotic
+"""
+
+
+def test_parse_authoritative_chapter5_outputs():
+    spinodal = parse_bifurcation_output(BIFURCATION_OUTPUT)
+    fractionation = parse_fractionation_output(FRACTIONATION_OUTPUT)
+    rigid = parse_rigid_output(RIGID_OUTPUT)
+
+    assert [row.persistence_length for row in spinodal] == [3.0, 10.0]
+    assert all(row.leading_degree == 2 for row in spinodal)
+    assert [row.mean_length_ratio for row in fractionation] == [1.4, 1.9]
+    assert all(row.relative_tail_exponent > 0.0 for row in fractionation)
+    assert [(row.persistence_length, row.maximum_degree) for row in rigid] == [
+        (10.0, 20),
+        (30.0, 28),
+    ]
+    assert all(row.tail_gap > 0.0 for row in rigid)
+
+
+@pytest.mark.parametrize(
+    ("parser", "text", "message"),
+    [
+        (
+            parse_bifurcation_output,
+            BIFURCATION_OUTPUT.replace("check=passed", "check=failed"),
+            "pass gate",
+        ),
+        (
+            parse_fractionation_output,
+            FRACTIONATION_OUTPUT.replace(" 0.2 4 ", " 0 4 ", 1),
+            "tail enrichment",
+        ),
+        (
+            parse_rigid_output,
+            RIGID_OUTPUT.replace(" 0.30 1e-5 ", " 0 1e-5 ", 1),
+            "tail gap",
+        ),
+    ],
+)
+def test_parse_authoritative_outputs_fails_closed(parser, text, message):
+    with pytest.raises(ValueError, match=message):
+        parser(text)
+
+
+def test_rendered_paper_artifacts_are_deterministic(tmp_path):
+    spinodal = parse_bifurcation_output(BIFURCATION_OUTPUT)
+    fractionation = parse_fractionation_output(FRACTIONATION_OUTPUT)
+    rigid = parse_rigid_output(RIGID_OUTPUT)
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+
+    render_paper_artifacts(spinodal, fractionation, rigid, first)
+    render_paper_artifacts(spinodal, fractionation, rigid, second)
+
+    expected = (
+        Path("data/spinodal.csv"),
+        Path("data/fractionation.csv"),
+        Path("data/rigid-scaling.csv"),
+        Path("figures/figure1-spinodal.svg"),
+        Path("figures/figure2-fractionation.svg"),
+        Path("figures/figure3-rigid-scaling.svg"),
+    )
+    for relative in expected:
+        left = (first / relative).read_bytes()
+        right = (second / relative).read_bytes()
+        assert left == right
+        assert b"nan" not in left.lower()
+        assert b"inf" not in left.lower()
+        if relative.suffix == ".svg":
+            assert left.startswith(b'<svg xmlns="http://www.w3.org/2000/svg"')
+            assert b"Computed endpoints" in left
+
+
+def test_minimal_manuscript_contract_and_local_links():
+    root = Path(__file__).resolve().parents[1]
+    paper = root / "paper/chapter5-minimal"
+    manuscript = (paper / "manuscript.md").read_text(encoding="utf-8")
+    ledger = (paper / "claim-ledger.md").read_text(encoding="utf-8")
+    readme = (paper / "README.md").read_text(encoding="utf-8")
+
+    central_sentence = (
+        "Nematic ordering in an equilibrium-polymerizing semiflexible chain fluid "
+        "produces calculable long-chain enrichment; finite persistence cuts off the "
+        "rigid-chain orientational amplification at every finite persistence length, "
+        "while the rigid limit recovers singular growth."
+    )
+    assert central_sentence in manuscript
+    assert manuscript.count("## Proposition ") == 3
+    assert "## Proposition A: Flexibility-Renormalized Ordering Threshold" in manuscript
+    assert "## Proposition B: Exact-in-Length Fractionation Law" in manuscript
+    assert "## Proposition C: Pointwise Regularization and Singular Rigid Limit" in manuscript
+    assert "beta=1, J=0, d=1, U=0" in manuscript
+    assert "The spinodal is not the binodal" in manuscript
+    assert "Chapter 6" in manuscript
+
+    forbidden = (
+        "uniform nonlinear binodal theorem",
+        "uniqueness for every persistence length",
+        "converged rigid-limit prefactors",
+        "continuum full-sphere theorem",
+        "specific chromonic material prediction",
+        "solvent/salt/counterion/crowding physics",
+    )
+    normalized_manuscript = re.sub(r"\s+", " ", manuscript)
+    normalized_ledger = re.sub(r"\s+", " ", ledger)
+    for phrase in forbidden:
+        assert phrase in normalized_manuscript
+        assert phrase in normalized_ledger
+
+    links = re.findall(r"\[[^]]+\]\(([^)]+)\)", manuscript + "\n" + readme)
+    local_links = [link.split("#", 1)[0] for link in links if "://" not in link]
+    assert local_links
+    for link in local_links:
+        assert (paper / link).resolve().is_file(), link
