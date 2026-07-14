@@ -1,8 +1,12 @@
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
+from scripts import (
+    check_chapter6_spherical_wlc_axisymmetric_stability as stability_checker,
+)
 from chromonic.chapter6_spherical_entropy import (
     chapter6_full_sphere_quadrature,
 )
@@ -164,3 +168,74 @@ def test_axisymmetric_stability_rejects_isotropic_and_rotated_roots(
         evaluate_chapter6_spherical_wlc_axisymmetric_stability(isotropic.result)
     with pytest.raises(ValueError, match="axisymmetric"):
         evaluate_chapter6_spherical_wlc_axisymmetric_stability(rotated.result)
+
+
+def _fake_refinement_row(config):
+    return SimpleNamespace(
+        maximum_degree=config.maximum_degree,
+        isotropic_density=config.reference_isotropic_density,
+        nematic_density=config.reference_nematic_density,
+        order_parameter=0.7,
+        tail_enrichment_exponent=0.2,
+        pressure_residual=1e-10,
+        multiplier_residual=1e-12,
+        full_sphere_residual=1e-11,
+        cross_block_max_abs=2e-8,
+        paired_block_spectrum_error=1e-9,
+        block_union_spectrum_error=3e-9,
+        goldstone_max_abs=2e-7,
+        minimum_nongoldstone_curvature=0.2,
+        step_difference=1e-7,
+        signed_orders=tuple(range(-config.maximum_degree, config.maximum_degree + 1)),
+        block_minimum_curvatures=np.full(
+            2 * config.maximum_degree + 1,
+            0.2,
+        ),
+        status="closed",
+    )
+
+
+def test_axisymmetric_stability_checker_binds_authoritative_refinement(capsys):
+    calls = []
+
+    def evaluator(config):
+        calls.append(config)
+        return _fake_refinement_row(config)
+
+    status = stability_checker.main(
+        ["--mode", "full"],
+        row_evaluator=evaluator,
+    )
+    output = capsys.readouterr().out
+
+    assert status == 0
+    assert tuple(
+        (call.maximum_degree, call.polar_points, call.azimuth_points)
+        for call in calls
+    ) == ((4, 20, 48), (8, 24, 64), (12, 32, 96))
+    assert sum(line.startswith("row ") for line in output.splitlines()) == 3
+    assert "continuum_full_sphere_stability=OPEN/NOT PROVED" in output
+    assert output.splitlines()[-1] == (
+        "check=passed: finite-modal full-sphere WLC stability closed"
+    )
+
+
+def test_axisymmetric_stability_checker_smoke_is_truthful(capsys):
+    calls = []
+
+    def evaluator(config):
+        calls.append(config)
+        return _fake_refinement_row(config)
+
+    status = stability_checker.main(
+        ["--mode", "smoke"],
+        row_evaluator=evaluator,
+    )
+    output = capsys.readouterr().out
+
+    assert status == 0
+    assert len(calls) == 1
+    assert calls[0].maximum_degree == 4
+    assert "authoritative_refinement=SKIPPED/NOT RUN" in output
+    assert "continuum_full_sphere_stability=OPEN/NOT PROVED" not in output
+    assert output.splitlines()[-1] == "check=passed: smoke validation only"

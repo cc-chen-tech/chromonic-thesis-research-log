@@ -179,14 +179,14 @@ git commit -m "feat: certify WLC axisymmetric orientation stability"
 - Embeds each nematic field in the corresponding full-sphere basis.
 - Produces one row per degree and a fail-closed summary.
 
-- [ ] **Step 1: Write a RED injected-checker test.**
+- [x] **Step 1: Write a RED injected-checker test.**
 
 Inject three source roots and stability certificates. Require the checker to
 bind exact degrees `(4,8,12)`, exact sphere grids, the source nematic density,
 `m=0` field embedding, full-sphere pressure/multiplier residuals, both
 perturbation steps, tail normalizability, and positive enrichment exponent.
 
-- [ ] **Step 2: Implement truthful smoke/full modes.**
+- [x] **Step 2: Implement truthful smoke/full modes.**
 
 Smoke evaluates a deterministic degree-4 stationary point and prints
 `authoritative_refinement=SKIPPED/NOT RUN`. Full mode solves degrees 4, 8, 12
@@ -198,7 +198,7 @@ cross_block paired_spectrum goldstone_max min_nongoldstone
 step_difference status
 ```
 
-- [ ] **Step 3: Add modal gates.**
+- [x] **Step 3: Add modal gates.**
 
 Require all three rows closed and
 
@@ -210,7 +210,7 @@ abs(M_I_12-M_I_8) < abs(M_I_8-M_I_4)
 Do not fit an infinite-degree extrapolation. Print
 `continuum_full_sphere_stability=OPEN/NOT PROVED`.
 
-- [ ] **Step 4: Run real smoke/full.**
+- [x] **Step 4: Run real smoke/full.**
 
 ```bash
 PYTHONPATH=src:. python \
@@ -221,7 +221,7 @@ PYTHONPATH=src:. python \
 
 Record every degree/order curvature row and both perturbation-step results.
 
-- [ ] **Step 5: Verify and commit Task 3.**
+- [x] **Step 5: Verify and commit Task 3.**
 
 ```bash
 PYTHONPATH=src:. pytest -q \
