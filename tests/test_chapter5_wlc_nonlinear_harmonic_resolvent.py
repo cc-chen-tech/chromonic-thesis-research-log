@@ -359,6 +359,8 @@ def test_nonlinear_harmonic_full_checker_uses_authoritative_schedule_and_sources
         nonlinear_evaluator=nonlinear,
         harmonic_evaluator=harmonic,
         comparison_evaluator=comparison,
+        population_status_evaluator=lambda result: "closed",
+        harmonic_status_evaluator=lambda result: "closed",
         evidence_status_evaluator=lambda result: result.status,
     )
     output = capsys.readouterr().out
@@ -407,6 +409,8 @@ def test_nonlinear_harmonic_full_checker_rejects_changed_returned_schedule(
         nonlinear_evaluator=nonlinear,
         harmonic_evaluator=harmonic,
         comparison_evaluator=comparison,
+        population_status_evaluator=lambda result: "closed",
+        harmonic_status_evaluator=lambda result: "closed",
         evidence_status_evaluator=lambda result: result.status,
     )
     lines = capsys.readouterr().out.splitlines()
@@ -428,6 +432,8 @@ def test_nonlinear_harmonic_full_checker_rejects_reordered_returned_rows(capsys)
         nonlinear_evaluator=nonlinear,
         harmonic_evaluator=harmonic,
         comparison_evaluator=comparison,
+        population_status_evaluator=lambda result: "closed",
+        harmonic_status_evaluator=lambda result: "closed",
         evidence_status_evaluator=lambda result: result.status,
     )
     lines = capsys.readouterr().out.splitlines()
@@ -453,6 +459,8 @@ def test_nonlinear_harmonic_full_checker_rechecks_every_local_certificate(capsys
         nonlinear_evaluator=nonlinear,
         harmonic_evaluator=harmonic,
         comparison_evaluator=comparison,
+        population_status_evaluator=lambda result: "closed",
+        harmonic_status_evaluator=lambda result: "closed",
         evidence_status_evaluator=evidence_status,
     )
     lines = capsys.readouterr().out.splitlines()
@@ -460,6 +468,35 @@ def test_nonlinear_harmonic_full_checker_rechecks_every_local_certificate(capsys
     assert status == 1
     assert len(seen) == 9
     assert any(" derived_identity_not_closed not_converged" in line for line in lines)
+    assert lines[-1] == "check=failed: status=not_converged"
+
+
+def test_nonlinear_harmonic_full_checker_rechecks_population_source(capsys):
+    refinement, final_sources = _checker_refinement()
+    _, trial, nonlinear, harmonic, comparison = _checker_dependencies(final_sources)
+    seen = []
+
+    def population_status(result):
+        seen.append(result)
+        return "derived_identity_not_closed" if len(seen) == 3 else "closed"
+
+    status = comparison_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=lambda schedule: refinement,
+        asymptote_evaluator=lambda: SimpleNamespace(localization_amplitude=2.0),
+        trial_evaluator=trial,
+        nonlinear_evaluator=nonlinear,
+        harmonic_evaluator=harmonic,
+        comparison_evaluator=comparison,
+        population_status_evaluator=population_status,
+        harmonic_status_evaluator=lambda result: "closed",
+        evidence_status_evaluator=lambda result: result.status,
+    )
+    lines = capsys.readouterr().out.splitlines()
+
+    assert status == 1
+    assert len(seen) == 9
+    assert any(" derived_identity_not_closed closed closed not_converged" in line for line in lines)
     assert lines[-1] == "check=failed: status=not_converged"
 
 
@@ -480,6 +517,8 @@ def test_nonlinear_harmonic_full_checker_binds_quadrature_provenance(capsys):
         nonlinear_evaluator=nonlinear,
         harmonic_evaluator=harmonic,
         comparison_evaluator=relabelled_comparison,
+        population_status_evaluator=lambda result: "closed",
+        harmonic_status_evaluator=lambda result: "closed",
         evidence_status_evaluator=lambda result: result.status,
     )
     lines = capsys.readouterr().out.splitlines()
@@ -500,6 +539,8 @@ def test_nonlinear_harmonic_full_checker_prints_finite_claim_boundary(capsys):
         nonlinear_evaluator=nonlinear,
         harmonic_evaluator=harmonic,
         comparison_evaluator=comparison,
+        population_status_evaluator=lambda result: "closed",
+        harmonic_status_evaluator=lambda result: "closed",
         evidence_status_evaluator=lambda result: result.status,
     )
     lines = capsys.readouterr().out.splitlines()

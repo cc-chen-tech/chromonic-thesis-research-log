@@ -15,6 +15,7 @@ from chromonic.chapter5_wlc import (
     even_legendre_wlc_basis,
 )
 from chromonic.chapter5_wlc_harmonic_galerkin_resolvent import (
+    chapter5_wlc_harmonic_galerkin_evidence_status,
     evaluate_chapter5_wlc_harmonic_galerkin_resolvent,
 )
 from chromonic.chapter5_wlc_dominant_shape import (
@@ -29,6 +30,7 @@ from chromonic.chapter5_wlc_nonlinear_harmonic_resolvent import (
     compare_chapter5_wlc_nonlinear_harmonic_resolvent,
 )
 from chromonic.chapter5_wlc_population_resolvent import (
+    chapter5_wlc_population_resolvent_evidence_status,
     evaluate_chapter5_wlc_population_resolvent_bound,
 )
 from scripts.check_chapter5_wlc_dominant_shape import _evaluate_asymptote
@@ -48,7 +50,9 @@ class _Endpoint:
     predicted_localization_parameter: float
     trial: Any
     comparison: Any
-    local_status: str
+    population_status: str
+    harmonic_status: str
+    comparison_status: str
     root_converged: bool
     tail_normalizable: bool
     physical_crossing: bool
@@ -139,6 +143,8 @@ def _evaluate_endpoints(
     nonlinear_evaluator: Callable[..., Any],
     harmonic_evaluator: Callable[..., Any],
     comparison_evaluator: Callable[..., Any],
+    population_status_evaluator: Callable[[Any], str],
+    harmonic_status_evaluator: Callable[[Any], str],
     evidence_status_evaluator: Callable[[Any], str],
 ) -> list[_Endpoint]:
     endpoints = []
@@ -172,7 +178,9 @@ def _evaluate_endpoints(
                 predicted_localization_parameter=predicted,
                 trial=trial,
                 comparison=comparison,
-                local_status=evidence_status_evaluator(comparison),
+                population_status=population_status_evaluator(nonlinear),
+                harmonic_status=harmonic_status_evaluator(harmonic),
+                comparison_status=evidence_status_evaluator(comparison),
                 root_converged=bool(point.root.converged),
                 tail_normalizable=bool(point.root.result.tails_normalizable),
                 physical_crossing=(
@@ -241,7 +249,9 @@ def _summary_status(refinement: Any, endpoints: Sequence[_Endpoint]) -> str:
         if (
             not finite
             or not provenance
-            or endpoint.local_status != "closed"
+            or endpoint.population_status != "closed"
+            or endpoint.harmonic_status != "closed"
+            or endpoint.comparison_status != "closed"
             or not all(
                 (
                     endpoint.root_converged,
@@ -261,6 +271,8 @@ def _run_full(
     nonlinear_evaluator: Callable[..., Any],
     harmonic_evaluator: Callable[..., Any],
     comparison_evaluator: Callable[..., Any],
+    population_status_evaluator: Callable[[Any], str],
+    harmonic_status_evaluator: Callable[[Any], str],
     evidence_status_evaluator: Callable[[Any], str],
 ) -> int:
     refinement = refinement_evaluator(
@@ -274,6 +286,8 @@ def _run_full(
         nonlinear_evaluator,
         harmonic_evaluator,
         comparison_evaluator,
+        population_status_evaluator,
+        harmonic_status_evaluator,
         evidence_status_evaluator,
     )
     status = _summary_status(refinement, endpoints)
@@ -282,7 +296,7 @@ def _run_full(
     print(
         "lp L alpha_var C kappa_WLC kappa_harm vector_gap relative_gap cosine "
         "root_converged tail_normalizable physical_crossing source_status "
-        "local_status status"
+        "population_status harmonic_status comparison_status status"
     )
     for endpoint in endpoints:
         result = endpoint.comparison
@@ -299,7 +313,10 @@ def _run_full(
         )
         row_status = (
             "closed"
-            if status == "closed" and endpoint.local_status == "closed"
+            if status == "closed"
+            and endpoint.population_status == "closed"
+            and endpoint.harmonic_status == "closed"
+            and endpoint.comparison_status == "closed"
             else "not_converged"
         )
         print(
@@ -308,7 +325,8 @@ def _run_full(
             f"{result.nonlinear_kappa:.12g} {result.harmonic_kappa:.12g} "
             f"{result.vector_gap:.12g} {result.relative_vector_gap:.12g} "
             f"{result.vector_cosine:.12g} {booleans} {refinement.status} "
-            f"{endpoint.local_status} {row_status}"
+            f"{endpoint.population_status} {endpoint.harmonic_status} "
+            f"{endpoint.comparison_status} {row_status}"
         )
     print("asymptotic_nonconvergence=OPEN/NOT PROVED")
     print(f"source_status={refinement.status}")
@@ -334,6 +352,12 @@ def main(
     comparison_evaluator: Callable[..., Any] = (
         compare_chapter5_wlc_nonlinear_harmonic_resolvent
     ),
+    population_status_evaluator: Callable[[Any], str] = (
+        chapter5_wlc_population_resolvent_evidence_status
+    ),
+    harmonic_status_evaluator: Callable[[Any], str] = (
+        chapter5_wlc_harmonic_galerkin_evidence_status
+    ),
     evidence_status_evaluator: Callable[[Any], str] = (
         chapter5_wlc_nonlinear_harmonic_resolvent_evidence_status
     ),
@@ -350,6 +374,8 @@ def main(
         nonlinear_evaluator,
         harmonic_evaluator,
         comparison_evaluator,
+        population_status_evaluator,
+        harmonic_status_evaluator,
         evidence_status_evaluator,
     )
 
