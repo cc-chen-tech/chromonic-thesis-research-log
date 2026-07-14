@@ -88,6 +88,34 @@ levels and constant-source weights. Physically, a Gaussian description can
 capture the leading nematic cone while missing how annealed length fluctuations
 couple to non-Gaussian angular excitations.
 
+## Mechanism of the finite separation
+
+The follow-up affine-homotopy theorem now resolves this finite-endpoint
+mechanism. Along
+
+```text
+A_s=H+s(l_p A_WLC-H),
+```
+
+the exact derivative of the source vector separates into top-two gap,
+dominant-source overlap, and excited-resolvent deformation channels. At all
+nine endpoints the signed deformation projection is greater than one, while
+the gap and overlap projections are negative:
+
+```text
+l_p:                 10        -> 300
+gap projection:      -0.2680   -> -0.0772
+overlap projection:  -0.0365   -> -0.0177
+deformation:          1.3046   ->  1.0949.
+```
+
+Thus the nonlinear excited-resolvent deformation supplies the finite branch
+difference and the other two channels partially cancel it. This conclusion is
+exact in each finite basis and quadrature-certified; uniform rigid-limit
+control remains open. See
+`2026-07-14-chapter5-wlc-source-resolvent-homotopy.md` for the derivation and
+full table.
+
 ## What remains open
 
 The finite data do not establish any of the following:
@@ -100,12 +128,11 @@ The finite data do not establish any of the following:
 The next analytic target is no longer generic dominant-shape convergence. It is
 a source-weighted nonlinear spectral-measure theorem:
 
-1. derive the first nonquadratic term in the rescaled self-consistent WLC
-   generator;
-2. control its action on `Q_d e_0` through a resolvent identity;
-3. prove a uniform excited-tail bound on a specified Galerkin path;
-4. determine whether the resulting correction has a finite limit or produces
-   the observed growth of `kappa_R`.
+1. bound the exact deformation integral on a specified growing Galerkin path;
+2. control its action on `Q_d e_0` through the differentiated resolvent;
+3. prove a uniform source-weighted excited-tail bound;
+4. determine whether the correction has a finite limit or produces the
+   observed growth of `kappa_R`.
 
 ## Reproduction
 

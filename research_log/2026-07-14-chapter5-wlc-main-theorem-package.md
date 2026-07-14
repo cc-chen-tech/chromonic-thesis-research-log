@@ -251,6 +251,24 @@ identify the excited source resolvent on the validated branch. This isolates the
 remaining obstruction in the nonlinear excited spectral measure; it does not
 prove asymptotic nonconvergence or divergence.
 
+The exact finite-modal homotopy now identifies that obstruction. Along the
+parameter-free path from the matched harmonic generator to `l_p A_WLC`, the
+source-resolvent derivative splits exactly into gap normalization,
+dominant-source overlap, and excited-resolvent deformation. All nine endpoint
+integrals close at Gauss orders 24/48, with
+
+```text
+l_p:                    10        -> 300
+gap projection:         -0.2680   -> -0.0772
+overlap projection:     -0.0365   -> -0.0177
+deformation projection:  1.3046   ->  1.0949.
+```
+
+Thus deformation of the nonlinear excited reduced resolvent supplies more
+than the net finite-endpoint difference, while the top-two gap and dominant
+source overlap partially cancel it. This is the finite mechanism theorem. A
+uniform bound on the deformation integral as `L,l_p -> infinity` remains open.
+
 ## Corollary: universal annealed population end layer
 
 Let `g` be the dominant-to-first-excited even WLC spacing and
@@ -300,6 +318,7 @@ conditional consequence if both iterated limits exist.
 | Dominant angular shape | Rayleigh/tangent-map enclosure | consumes exact population endpoint | fail-closed binary64 matrix budgets plus directed Decimal heat tail | nine endpoint shape bounds closed | finite-modal theorem |
 | Population resolvent | exact block inequalities controlled by `kappa_R` | exact infinite length sum | complete finite-modal generator basis | `check_chapter5_wlc_population_resolvent.py --mode full`; 9/9 closed | finite-modal theorem; uniform `kappa_R` open |
 | Nonlinear/harmonic source resolvent | exact vector norm and polarization identities | consumes exact population endpoints | matched `alpha_var`, degree, and quadrature | asymptote plus three source certificates in `check_chapter5_wlc_nonlinear_harmonic_resolvent.py --mode full`; 9/9 closed | finite-branch separation; asymptotic status open |
+| Source-resolvent homotopy | exact differential and three-channel integral identities | consumes exact population endpoints | same matched endpoints; 24/48 Gauss path refinement | `check_chapter5_wlc_source_resolvent_homotopy.py --mode full`; 9/9 closed | finite mechanism theorem; uniform path control open |
 | Annealed end layer | closed `R(x)`, moments, `C_BL`, topology split | exact population decomposition | terminal profile ratio `0.97715` | `check_chapter5_wlc_population_boundary_layer.py --mode full` | conditional harmonic law plus validation |
 
 The table separates four different meanings of “solved”: analytic identity,
@@ -319,7 +338,9 @@ The shortest manuscript argument is:
 4. Derive the rigid powers and the universal annealed end-layer profile.
 5. Show that one-parameter dominant localization does not close the excited
    source resolvent, fixing the boundary of the harmonic approximation.
-6. Validate only the quantities needed by those claims with the nine-point
+6. Use the exact homotopy to identify nonlinear excited-resolvent deformation
+   as the finite separation mechanism.
+7. Validate only the quantities needed by those claims with the nine-point
    exact-in-length, paired-modal continuation.
 
 The central physical loop is then
@@ -344,6 +365,8 @@ This package may claim:
   `kappa_R` certificate;
 - a finite-branch theorem that matched dominant localization does not determine
   the excited source resolvent;
+- an exact finite-modal homotopy theorem identifying excited-resolvent
+  deformation as the finite separation mechanism;
 - a universal conditional population end-layer law and weak/relative
   convergence mechanism.
 
@@ -354,6 +377,7 @@ It may not claim:
 - a uniform angular or nonlinear error theorem as `l_p -> infinity`;
 - uniform boundedness or harmonic-limit convergence of `kappa_R`;
 - asymptotic nonconvergence or divergence of the nonlinear source resolvent;
+- uniform boundedness of the source-resolvent deformation integral;
 - that the first-order binodal is a continuous continuation of the spinodal;
 - full three-dimensional arbitrary-orientation Chapter 6 closure;
 - Maier-Saupe, salt, solvent, counterion, or crowding physics in the central

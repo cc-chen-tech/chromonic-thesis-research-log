@@ -111,6 +111,13 @@ def _readonly(values: np.ndarray) -> np.ndarray:
     return result
 
 
+def _trace_center(matrix: np.ndarray) -> tuple[np.ndarray, float]:
+    """Remove the scalar gauge that cannot affect a source resolvent."""
+
+    shift = float(np.trace(matrix) / len(matrix))
+    return matrix - shift * np.eye(len(matrix)), shift
+
+
 def chapter5_wlc_source_resolvent_response_evidence_status(
     result: Chapter5WLCSourceResolventResponse,
 ) -> str:
@@ -226,10 +233,12 @@ def evaluate_chapter5_wlc_source_resolvent_response(
         raise ValueError("direction must have the generator shape")
     if np.any(~np.isfinite(matrix)) or np.any(~np.isfinite(perturbation)):
         raise ValueError("generator and direction must be finite")
+    centered_matrix, matrix_shift = _trace_center(matrix)
+    centered_perturbation, perturbation_shift = _trace_center(perturbation)
     matrix_scale = max(
         1.0,
-        float(np.linalg.norm(matrix, ord=2)),
-        float(np.linalg.norm(perturbation, ord=2)),
+        float(np.linalg.norm(centered_matrix, ord=2)),
+        float(np.linalg.norm(centered_perturbation, ord=2)),
     )
     spectral_budget = float(
         2048.0 * np.finfo(float).eps * max(1, count**3) * matrix_scale
@@ -243,7 +252,8 @@ def evaluate_chapter5_wlc_source_resolvent_response(
     if max(generator_symmetry_defect, direction_symmetry_defect) > spectral_budget:
         raise ValueError("generator and direction must be symmetric")
 
-    eigenvalues, eigenvectors = np.linalg.eigh(matrix)
+    centered_eigenvalues, eigenvectors = np.linalg.eigh(centered_matrix)
+    eigenvalues = centered_eigenvalues + matrix_shift
     dominant_index = count - 1
     dominant = np.array(eigenvectors[:, dominant_index], copy=True)
     source_projection = float(dominant[0])
@@ -251,8 +261,10 @@ def evaluate_chapter5_wlc_source_resolvent_response(
         dominant = -dominant
         eigenvectors[:, dominant_index] *= -1.0
         source_projection = -source_projection
-    dominant_gap = float(eigenvalues[-1] - eigenvalues[-2])
-    subdominant_spacing = float(eigenvalues[-2] - eigenvalues[-3])
+    dominant_gap = float(centered_eigenvalues[-1] - centered_eigenvalues[-2])
+    subdominant_spacing = float(
+        centered_eigenvalues[-2] - centered_eigenvalues[-3]
+    )
     if (
         dominant_gap <= spectral_budget
         or subdominant_spacing <= spectral_budget
@@ -260,22 +272,32 @@ def evaluate_chapter5_wlc_source_resolvent_response(
     ):
         raise ValueError("dominant spectrum and source projection must be resolved")
 
-    gaps = eigenvalues[-1] - eigenvalues[:-1]
+    gaps = centered_eigenvalues[-1] - centered_eigenvalues[:-1]
     reduced_resolvent = (
         eigenvectors[:, :-1] / gaps[None, :]
     ) @ eigenvectors[:, :-1].T
     reduced_vector = reduced_resolvent[:, 0]
     subdominant = eigenvectors[:, -2]
-    lambda_derivative = float(dominant @ perturbation @ dominant)
-    dominant_vector_derivative = reduced_resolvent @ (perturbation @ dominant)
+    centered_lambda_derivative = float(
+        dominant @ centered_perturbation @ dominant
+    )
+    lambda_derivative = centered_lambda_derivative + perturbation_shift
+    dominant_vector_derivative = reduced_resolvent @ (
+        centered_perturbation @ dominant
+    )
     projection_derivative = float(dominant_vector_derivative[0])
     gap_derivative = float(
-        lambda_derivative - subdominant @ perturbation @ subdominant
+        centered_lambda_derivative
+        - subdominant @ centered_perturbation @ subdominant
     )
     reduced_vector_derivative = (
         reduced_resolvent
         @ (
-            (perturbation - lambda_derivative * np.eye(count)) @ reduced_vector
+            (
+                centered_perturbation
+                - centered_lambda_derivative * np.eye(count)
+            )
+            @ reduced_vector
             - source_projection * dominant_vector_derivative
         )
         - dominant
@@ -296,11 +318,12 @@ def evaluate_chapter5_wlc_source_resolvent_response(
     )
     eigenpair_residual = float(
         np.linalg.norm(
-            matrix @ eigenvectors - eigenvectors * eigenvalues[None, :],
+            centered_matrix @ eigenvectors
+            - eigenvectors * centered_eigenvalues[None, :],
             ord=2,
         )
     )
-    shifted = eigenvalues[-1] * np.eye(count) - matrix
+    shifted = centered_eigenvalues[-1] * np.eye(count) - centered_matrix
     source = np.zeros(count)
     source[0] = 1.0
     reduced_rhs = source - source_projection * dominant
@@ -310,7 +333,11 @@ def evaluate_chapter5_wlc_source_resolvent_response(
     reduced_orthogonality_defect = float(abs(dominant @ reduced_vector))
     dominant_tangent_defect = float(abs(dominant @ dominant_vector_derivative))
     derivative_rhs = (
-        (perturbation - lambda_derivative * np.eye(count)) @ reduced_vector
+        (
+            centered_perturbation
+            - centered_lambda_derivative * np.eye(count)
+        )
+        @ reduced_vector
         - projection_derivative * dominant
         - source_projection * dominant_vector_derivative
     )
@@ -332,7 +359,7 @@ def evaluate_chapter5_wlc_source_resolvent_response(
         )
     )
     direct = evaluate_chapter5_wlc_source_resolvent_vector(
-        eigenvalues,
+        centered_eigenvalues,
         eigenvectors,
     )
     source_vector_reconstruction_defect = float(
@@ -517,13 +544,16 @@ def integrate_chapter5_wlc_source_resolvent_homotopy(
     if lower >= upper:
         raise ValueError("lower_order must be smaller than upper_order")
     direction = nonlinear - harmonic
+    centered_harmonic, _ = _trace_center(harmonic)
+    centered_nonlinear, _ = _trace_center(nonlinear)
+    centered_direction = centered_nonlinear - centered_harmonic
     harmonic_response = evaluate_chapter5_wlc_source_resolvent_response(
-        harmonic,
-        direction,
+        centered_harmonic,
+        centered_direction,
     )
     nonlinear_response = evaluate_chapter5_wlc_source_resolvent_response(
-        nonlinear,
-        direction,
+        centered_nonlinear,
+        centered_direction,
     )
     harmonic_vector = np.asarray(harmonic_response.source_vector)
     nonlinear_vector = np.asarray(nonlinear_response.source_vector)
@@ -533,10 +563,18 @@ def integrate_chapter5_wlc_source_resolvent_homotopy(
         raise ValueError("homotopy endpoint source vectors must be distinct")
 
     lower_values, lower_gap, lower_subdominant, lower_projection = (
-        _integrate_response_components(harmonic, direction, lower)
+        _integrate_response_components(
+            centered_harmonic,
+            centered_direction,
+            lower,
+        )
     )
     upper_values, upper_gap, upper_subdominant, upper_projection = (
-        _integrate_response_components(harmonic, direction, upper)
+        _integrate_response_components(
+            centered_harmonic,
+            centered_direction,
+            upper,
+        )
     )
     gap_integral, overlap_integral, deformation_integral = upper_values
     reconstructed = gap_integral + overlap_integral + deformation_integral
@@ -561,9 +599,24 @@ def integrate_chapter5_wlc_source_resolvent_homotopy(
     reconstruction_tolerance = float(
         relative_tolerance * max(1.0, endpoint_gap)
     )
-    minimum_gap = min(lower_gap, upper_gap)
-    minimum_subdominant = min(lower_subdominant, upper_subdominant)
-    minimum_projection = min(lower_projection, upper_projection)
+    minimum_gap = min(
+        lower_gap,
+        upper_gap,
+        harmonic_response.dominant_gap,
+        nonlinear_response.dominant_gap,
+    )
+    minimum_subdominant = min(
+        lower_subdominant,
+        upper_subdominant,
+        harmonic_response.subdominant_spacing,
+        nonlinear_response.subdominant_spacing,
+    )
+    minimum_projection = min(
+        lower_projection,
+        upper_projection,
+        harmonic_response.source_projection**2,
+        nonlinear_response.source_projection**2,
+    )
     diagnostics = (
         endpoint_gap,
         reconstruction_defect,
@@ -684,13 +737,16 @@ def chapter5_wlc_source_resolvent_homotopy_evidence_status(
         return "source_not_closed"
     if result.source_state_count != expected.source_state_count:
         return "returned_data_not_closed"
+    derived_norms = tuple(
+        float(np.linalg.norm(values)) for values in arrays[3:]
+    )
     comparison_tolerance = float(
         max(
             expected.reconstruction_tolerance,
             4096.0
             * np.finfo(float).eps
             * max(1, result.source_state_count**3)
-            * max(1.0, *norms),
+            * max(1.0, *derived_norms),
         )
     )
     scalar_defects = tuple(

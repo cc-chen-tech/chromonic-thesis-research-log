@@ -215,7 +215,7 @@ git commit -m "feat: integrate WLC source resolvent homotopy"
   nonlinear/harmonic checker.
 - Calls the homotopy with `H` and `l_p * propagator.generator` at each endpoint.
 
-- [ ] **Step 1: Write RED injected checker tests.**
+- [x] **Step 1: Write RED injected checker tests.**
 
 Cover truthful smoke, authoritative schedule object identity, exact returned row
 order, every endpoint's own propagator, rigid-asymptote seed, trial
@@ -223,7 +223,7 @@ order, every endpoint's own propagator, rigid-asymptote seed, trial
 scaling of the nonlinear generator, local homotopy evidence recheck, truncated
 or reordered rows, and claim-boundary output.
 
-- [ ] **Step 2: Implement the smoke/full checker.**
+- [x] **Step 2: Implement the smoke/full checker.**
 
 Print exactly
 
@@ -237,13 +237,13 @@ plus asymptote, source, population, harmonic, pair, homotopy, and row statuses.
 Print `uniform_homotopy_control=OPEN/NOT PROVED`. Do not gate monotonicity or an
 endpoint exponent.
 
-- [ ] **Step 3: Run real smoke/full and adjacent suites.**
+- [x] **Step 3: Run real smoke/full and adjacent suites.**
 
 Run the checker in both modes, the new tests, and the existing nonlinear,
 population-resolvent, harmonic-Galerkin, dominant-shape, and infinite-rigid
 adjacent suites. Record all nine rows.
 
-- [ ] **Step 4: Write the theorem record and update the main package.**
+- [x] **Step 4: Write the theorem record and update the main package.**
 
 State equations (1)-(7), the rejected Taylor route, the endpoint response table,
 the finite physical conclusion, and the open uniform limit. If the certified
@@ -251,14 +251,14 @@ endpoint signs match the exploratory values, record that excited-resolvent
 deformation supplies more than the net endpoint difference while gap and
 overlap normalization oppose it.
 
-- [ ] **Step 5: Request independent review and fix findings.**
+- [x] **Step 5: Request independent review and fix findings.**
 
 Review the derivative signs, constrained `z_dot` equation, affine invariance,
 quadrature refinement, endpoint provenance, and finite/asymptotic claim
 boundary. Fix every Critical or Important finding and rerun all focused,
 adjacent, and full gates.
 
-- [ ] **Step 6: Commit Task 3.**
+- [x] **Step 6: Commit Task 3.**
 
 ```bash
 git add scripts/check_chapter5_wlc_source_resolvent_homotopy.py \
