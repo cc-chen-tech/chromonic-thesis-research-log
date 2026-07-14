@@ -108,7 +108,7 @@ git commit -m "feat: extract full-sphere WLC reduced Hessian"
 - Produces `Chapter6SphericalWLCAxisymmetricStability`.
 - Produces `evaluate_chapter6_spherical_wlc_axisymmetric_stability(...)`.
 
-- [ ] **Step 1: Write a RED degree-4 symmetry test.**
+- [x] **Step 1: Write a RED degree-4 symmetry test.**
 
 For the `z`-aligned ordered root require:
 
@@ -123,11 +123,11 @@ assert result.minimum_nongoldstone_curvature > 0.1
 assert result.locally_stable
 ```
 
-- [ ] **Step 2: Run and verify RED.**
+- [x] **Step 2: Run and verify RED.**
 
 Expected: missing axisymmetric stability API.
 
-- [ ] **Step 3: Implement signed-m decomposition.**
+- [x] **Step 3: Implement signed-m decomposition.**
 
 Require the source field's `m != 0` norm below `axisymmetry_tolerance`. For
 each signed order, extract `H[np.ix_(indices,indices)]` and its spectrum.
@@ -143,21 +143,21 @@ Take the smallest-absolute eigenvalue from each `m=+/-1` block as the two
 Goldstone curvatures. Remove only those two values when calculating the
 minimum non-Goldstone curvature.
 
-- [ ] **Step 4: Gate closure and immutability.**
+- [x] **Step 4: Gate closure and immutability.**
 
 Return `spherical_wlc_axisymmetric_stability_closed` only when stationarity,
 axisymmetry, block, paired-spectrum, union-spectrum, Goldstone, and physical
 curvature gates all close. Store all arrays read-only. Reject isotropic and
 rotated laboratory-frame roots rather than silently aligning them.
 
-- [ ] **Step 5: Add step-refinement and instability tests.**
+- [x] **Step 5: Add step-refinement and instability tests.**
 
 Compare `delta=2e-4` and `1e-4`; require the non-Goldstone minimum and every
 block minimum to agree within a fixed finite-difference budget. Use the
 existing unstable isotropic root to verify the ordered/Goldstone contract
 rejects it.
 
-- [ ] **Step 6: Verify and commit Task 2.**
+- [x] **Step 6: Verify and commit Task 2.**
 
 ```bash
 PYTHONPATH=src:. pytest -q \
