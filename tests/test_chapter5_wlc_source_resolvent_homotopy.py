@@ -9,6 +9,7 @@ from chromonic.chapter5_wlc_nonlinear_harmonic_resolvent import (
 )
 from chromonic.chapter5_wlc_source_resolvent_homotopy import (
     evaluate_chapter5_wlc_source_resolvent_response,
+    integrate_chapter5_wlc_source_resolvent_homotopy,
 )
 
 
@@ -138,3 +139,76 @@ def test_source_resolvent_response_rejects_malformed_matrices():
             generator[:2, :2],
             direction[:2, :2],
         )
+
+
+def test_source_resolvent_homotopy_reconstructs_endpoint_difference():
+    harmonic, direction = _matrix_pair()
+    nonlinear = harmonic + 0.8 * direction
+    result = integrate_chapter5_wlc_source_resolvent_homotopy(
+        harmonic,
+        nonlinear,
+    )
+    endpoint_difference = result.nonlinear_vector - result.harmonic_vector
+    reconstructed = (
+        result.gap_integral
+        + result.overlap_integral
+        + result.deformation_integral
+    )
+
+    assert np.linalg.norm(endpoint_difference - reconstructed) <= (
+        result.reconstruction_tolerance
+    )
+    assert (
+        result.gap_projection
+        + result.overlap_projection
+        + result.deformation_projection
+    ) == pytest.approx(1.0, abs=result.reconstruction_tolerance)
+    assert result.lower_order == 24
+    assert result.upper_order == 48
+    assert result.status == "closed"
+
+
+def test_source_resolvent_homotopy_is_affine_scale_invariant():
+    harmonic, direction = _matrix_pair()
+    nonlinear = harmonic + 0.8 * direction
+    baseline = integrate_chapter5_wlc_source_resolvent_homotopy(
+        harmonic,
+        nonlinear,
+    )
+    transformed = integrate_chapter5_wlc_source_resolvent_homotopy(
+        5.0 * harmonic + 9.0 * np.eye(len(harmonic)),
+        5.0 * nonlinear + 9.0 * np.eye(len(harmonic)),
+    )
+
+    for field in (
+        "endpoint_difference",
+        "gap_integral",
+        "overlap_integral",
+        "deformation_integral",
+    ):
+        assert np.allclose(getattr(transformed, field), getattr(baseline, field), atol=3e-12)
+
+
+def test_source_resolvent_homotopy_evidence_recomputes_path():
+    harmonic, direction = _matrix_pair()
+    result = integrate_chapter5_wlc_source_resolvent_homotopy(
+        harmonic,
+        harmonic + 0.8 * direction,
+    )
+
+    assert not result.deformation_integral.flags.writeable
+    assert (
+        homotopy_module.chapter5_wlc_source_resolvent_homotopy_evidence_status(
+            result
+        )
+        == "closed"
+    )
+    assert (
+        homotopy_module.chapter5_wlc_source_resolvent_homotopy_evidence_status(
+            replace(
+                result,
+                deformation_projection=0.5 * result.deformation_projection,
+            )
+        )
+        == "derived_identity_not_closed"
+    )

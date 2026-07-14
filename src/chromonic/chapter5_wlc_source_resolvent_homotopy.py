@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from numbers import Integral
 
 import numpy as np
 
@@ -11,9 +12,12 @@ from chromonic.chapter5_wlc_nonlinear_harmonic_resolvent import (
 )
 
 __all__ = [
+    "Chapter5WLCSourceResolventHomotopy",
     "Chapter5WLCSourceResolventResponse",
+    "chapter5_wlc_source_resolvent_homotopy_evidence_status",
     "chapter5_wlc_source_resolvent_response_evidence_status",
     "evaluate_chapter5_wlc_source_resolvent_response",
+    "integrate_chapter5_wlc_source_resolvent_homotopy",
 ]
 
 
@@ -57,6 +61,46 @@ class Chapter5WLCSourceResolventResponse:
     source_vector_reconstruction_defect: float
     spectral_budget: float
     identity_budget: float
+    evidence_label: str
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter5WLCSourceResolventHomotopy:
+    """Refined integral of the exact source-resolvent differential response."""
+
+    source_state_count: int
+    lower_order: int
+    upper_order: int
+    harmonic_generator: np.ndarray
+    nonlinear_generator: np.ndarray
+    direction: np.ndarray
+    harmonic_vector: np.ndarray
+    nonlinear_vector: np.ndarray
+    endpoint_difference: np.ndarray
+    endpoint_vector_gap: float
+    lower_gap_integral: np.ndarray
+    lower_overlap_integral: np.ndarray
+    lower_deformation_integral: np.ndarray
+    gap_integral: np.ndarray
+    overlap_integral: np.ndarray
+    deformation_integral: np.ndarray
+    reconstructed_difference: np.ndarray
+    gap_projection: float
+    overlap_projection: float
+    deformation_projection: float
+    gap_relative_norm: float
+    overlap_relative_norm: float
+    deformation_relative_norm: float
+    reconstruction_absolute_defect: float
+    reconstruction_relative_defect: float
+    quadrature_absolute_difference: float
+    quadrature_relative_difference: float
+    minimum_dominant_gap: float
+    minimum_subdominant_spacing: float
+    minimum_source_projection_squared: float
+    reconstruction_tolerance: float
+    relative_tolerance: float
     evidence_label: str
     status: str
 
@@ -393,3 +437,288 @@ def evaluate_chapter5_wlc_source_resolvent_response(
         evidence_label="finite_modal_differential_identity",
         status="closed",
     )
+
+
+def _quadrature_order(value: object, name: str) -> int:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, Integral):
+        raise TypeError(f"{name} must be an integer at least 4")
+    order = int(value)
+    if order < 4:
+        raise ValueError(f"{name} must be an integer at least 4")
+    return order
+
+
+def _integrate_response_components(
+    harmonic: np.ndarray,
+    direction: np.ndarray,
+    order: int,
+) -> tuple[tuple[np.ndarray, np.ndarray, np.ndarray], float, float, float]:
+    nodes, weights = np.polynomial.legendre.leggauss(order)
+    parameters = 0.5 * (nodes + 1.0)
+    mapped_weights = 0.5 * weights
+    count = len(harmonic)
+    integrals = [np.zeros(count), np.zeros(count), np.zeros(count)]
+    minimum_gap = float("inf")
+    minimum_subdominant = float("inf")
+    minimum_projection_squared = float("inf")
+    for parameter, weight in zip(parameters, mapped_weights):
+        response = evaluate_chapter5_wlc_source_resolvent_response(
+            harmonic + parameter * direction,
+            direction,
+        )
+        for target, values in zip(
+            integrals,
+            (
+                response.gap_component,
+                response.overlap_component,
+                response.deformation_component,
+            ),
+        ):
+            target += weight * values
+        minimum_gap = min(minimum_gap, response.dominant_gap)
+        minimum_subdominant = min(
+            minimum_subdominant,
+            response.subdominant_spacing,
+        )
+        minimum_projection_squared = min(
+            minimum_projection_squared,
+            response.source_projection**2,
+        )
+    return (
+        (integrals[0], integrals[1], integrals[2]),
+        float(minimum_gap),
+        float(minimum_subdominant),
+        float(minimum_projection_squared),
+    )
+
+
+def integrate_chapter5_wlc_source_resolvent_homotopy(
+    harmonic_generator: np.ndarray,
+    nonlinear_generator: np.ndarray,
+    lower_order: int = 24,
+    upper_order: int = 48,
+) -> Chapter5WLCSourceResolventHomotopy:
+    """Integrate the exact response along the affine endpoint homotopy."""
+
+    harmonic = np.asarray(harmonic_generator, dtype=float)
+    nonlinear = np.asarray(nonlinear_generator, dtype=float)
+    if (
+        harmonic.ndim != 2
+        or harmonic.shape[0] != harmonic.shape[1]
+        or harmonic.shape[0] < 3
+    ):
+        raise ValueError("harmonic_generator must be square with at least three states")
+    if nonlinear.shape != harmonic.shape:
+        raise ValueError("nonlinear_generator must have the harmonic shape")
+    if np.any(~np.isfinite(harmonic)) or np.any(~np.isfinite(nonlinear)):
+        raise ValueError("homotopy endpoint generators must be finite")
+    lower = _quadrature_order(lower_order, "lower_order")
+    upper = _quadrature_order(upper_order, "upper_order")
+    if lower >= upper:
+        raise ValueError("lower_order must be smaller than upper_order")
+    direction = nonlinear - harmonic
+    harmonic_response = evaluate_chapter5_wlc_source_resolvent_response(
+        harmonic,
+        direction,
+    )
+    nonlinear_response = evaluate_chapter5_wlc_source_resolvent_response(
+        nonlinear,
+        direction,
+    )
+    harmonic_vector = np.asarray(harmonic_response.source_vector)
+    nonlinear_vector = np.asarray(nonlinear_response.source_vector)
+    endpoint_difference = nonlinear_vector - harmonic_vector
+    endpoint_gap = float(np.linalg.norm(endpoint_difference))
+    if not np.isfinite(endpoint_gap) or endpoint_gap <= 0.0:
+        raise ValueError("homotopy endpoint source vectors must be distinct")
+
+    lower_values, lower_gap, lower_subdominant, lower_projection = (
+        _integrate_response_components(harmonic, direction, lower)
+    )
+    upper_values, upper_gap, upper_subdominant, upper_projection = (
+        _integrate_response_components(harmonic, direction, upper)
+    )
+    gap_integral, overlap_integral, deformation_integral = upper_values
+    reconstructed = gap_integral + overlap_integral + deformation_integral
+    reconstruction_defect = float(
+        np.linalg.norm(endpoint_difference - reconstructed)
+    )
+    component_differences = tuple(
+        float(np.linalg.norm(upper_value - lower_value))
+        for upper_value, lower_value in zip(upper_values, lower_values)
+    )
+    quadrature_difference = max(component_differences)
+    reconstruction_relative = float(reconstruction_defect / endpoint_gap)
+    quadrature_relative = float(quadrature_difference / endpoint_gap)
+    projections = tuple(
+        float(values @ endpoint_difference / endpoint_gap**2)
+        for values in upper_values
+    )
+    relative_norms = tuple(
+        float(np.linalg.norm(values) / endpoint_gap) for values in upper_values
+    )
+    relative_tolerance = 1.0e-10
+    reconstruction_tolerance = float(
+        relative_tolerance * max(1.0, endpoint_gap)
+    )
+    minimum_gap = min(lower_gap, upper_gap)
+    minimum_subdominant = min(lower_subdominant, upper_subdominant)
+    minimum_projection = min(lower_projection, upper_projection)
+    diagnostics = (
+        endpoint_gap,
+        reconstruction_defect,
+        reconstruction_relative,
+        quadrature_difference,
+        quadrature_relative,
+        *projections,
+        *relative_norms,
+        minimum_gap,
+        minimum_subdominant,
+        minimum_projection,
+        reconstruction_tolerance,
+        relative_tolerance,
+    )
+    if any(not np.isfinite(value) for value in diagnostics):
+        raise ValueError("homotopy diagnostics must be finite")
+    if (
+        reconstruction_relative > relative_tolerance
+        or quadrature_relative > relative_tolerance
+    ):
+        raise ValueError("source-resolvent homotopy quadrature did not close")
+    return Chapter5WLCSourceResolventHomotopy(
+        source_state_count=len(harmonic),
+        lower_order=lower,
+        upper_order=upper,
+        harmonic_generator=_readonly(harmonic),
+        nonlinear_generator=_readonly(nonlinear),
+        direction=_readonly(direction),
+        harmonic_vector=_readonly(harmonic_vector),
+        nonlinear_vector=_readonly(nonlinear_vector),
+        endpoint_difference=_readonly(endpoint_difference),
+        endpoint_vector_gap=endpoint_gap,
+        lower_gap_integral=_readonly(lower_values[0]),
+        lower_overlap_integral=_readonly(lower_values[1]),
+        lower_deformation_integral=_readonly(lower_values[2]),
+        gap_integral=_readonly(gap_integral),
+        overlap_integral=_readonly(overlap_integral),
+        deformation_integral=_readonly(deformation_integral),
+        reconstructed_difference=_readonly(reconstructed),
+        gap_projection=projections[0],
+        overlap_projection=projections[1],
+        deformation_projection=projections[2],
+        gap_relative_norm=relative_norms[0],
+        overlap_relative_norm=relative_norms[1],
+        deformation_relative_norm=relative_norms[2],
+        reconstruction_absolute_defect=reconstruction_defect,
+        reconstruction_relative_defect=reconstruction_relative,
+        quadrature_absolute_difference=quadrature_difference,
+        quadrature_relative_difference=quadrature_relative,
+        minimum_dominant_gap=minimum_gap,
+        minimum_subdominant_spacing=minimum_subdominant,
+        minimum_source_projection_squared=minimum_projection,
+        reconstruction_tolerance=reconstruction_tolerance,
+        relative_tolerance=relative_tolerance,
+        evidence_label="finite_modal_homotopy_integral",
+        status="closed",
+    )
+
+
+def chapter5_wlc_source_resolvent_homotopy_evidence_status(
+    result: Chapter5WLCSourceResolventHomotopy,
+) -> str:
+    """Recompute an integrated source-resolvent homotopy fail-closed."""
+
+    if not isinstance(result, Chapter5WLCSourceResolventHomotopy):
+        raise TypeError("result must be a Chapter5WLCSourceResolventHomotopy")
+    scalar_fields = (
+        "endpoint_vector_gap",
+        "gap_projection",
+        "overlap_projection",
+        "deformation_projection",
+        "gap_relative_norm",
+        "overlap_relative_norm",
+        "deformation_relative_norm",
+        "reconstruction_absolute_defect",
+        "reconstruction_relative_defect",
+        "quadrature_absolute_difference",
+        "quadrature_relative_difference",
+        "minimum_dominant_gap",
+        "minimum_subdominant_spacing",
+        "minimum_source_projection_squared",
+        "reconstruction_tolerance",
+        "relative_tolerance",
+    )
+    array_fields = (
+        "harmonic_generator",
+        "nonlinear_generator",
+        "direction",
+        "harmonic_vector",
+        "nonlinear_vector",
+        "endpoint_difference",
+        "lower_gap_integral",
+        "lower_overlap_integral",
+        "lower_deformation_integral",
+        "gap_integral",
+        "overlap_integral",
+        "deformation_integral",
+        "reconstructed_difference",
+    )
+    scalars = tuple(float(getattr(result, name)) for name in scalar_fields)
+    arrays = tuple(np.asarray(getattr(result, name), dtype=float) for name in array_fields)
+    if any(not np.isfinite(value) for value in scalars):
+        return "nonfinite"
+    if any(np.any(~np.isfinite(values)) for values in arrays):
+        return "returned_data_not_closed"
+    with np.errstate(over="ignore", invalid="ignore"):
+        norms = tuple(float(np.linalg.norm(values)) for values in arrays)
+    if any(not np.isfinite(value) for value in norms):
+        return "returned_data_not_closed"
+    try:
+        expected = integrate_chapter5_wlc_source_resolvent_homotopy(
+            result.harmonic_generator,
+            result.nonlinear_generator,
+            lower_order=result.lower_order,
+            upper_order=result.upper_order,
+        )
+    except (TypeError, ValueError, np.linalg.LinAlgError):
+        return "source_not_closed"
+    if result.source_state_count != expected.source_state_count:
+        return "returned_data_not_closed"
+    comparison_tolerance = float(
+        max(
+            expected.reconstruction_tolerance,
+            4096.0
+            * np.finfo(float).eps
+            * max(1, result.source_state_count**3)
+            * max(1.0, *norms),
+        )
+    )
+    scalar_defects = tuple(
+        abs(float(getattr(result, name)) - float(getattr(expected, name)))
+        for name in scalar_fields
+    )
+    array_defects = tuple(
+        float(
+            np.linalg.norm(
+                np.asarray(getattr(result, name), dtype=float)
+                - np.asarray(getattr(expected, name), dtype=float)
+            )
+        )
+        for name in array_fields
+    )
+    if any(
+        not np.isfinite(value)
+        for value in (*scalar_defects, *array_defects, comparison_tolerance)
+    ):
+        return "returned_data_not_closed"
+    if any(
+        value > comparison_tolerance
+        for value in (*scalar_defects, *array_defects)
+    ):
+        return "derived_identity_not_closed"
+    if (
+        result.evidence_label != "finite_modal_homotopy_integral"
+        or result.status != "closed"
+    ):
+        return "source_not_closed"
+    return "closed"

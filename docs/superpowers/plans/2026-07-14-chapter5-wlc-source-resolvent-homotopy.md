@@ -137,7 +137,7 @@ git commit -m "feat: derive WLC source resolvent response"
 - Produces `integrate_chapter5_wlc_source_resolvent_homotopy(harmonic_generator, nonlinear_generator, lower_order=24, upper_order=48)`.
 - Produces frozen `Chapter5WLCSourceResolventHomotopy` and `chapter5_wlc_source_resolvent_homotopy_evidence_status(result)`.
 
-- [ ] **Step 1: Write RED path-reconstruction tests.**
+- [x] **Step 1: Write RED path-reconstruction tests.**
 
 For deterministic symmetric endpoint generators, require
 
@@ -154,11 +154,11 @@ assert np.linalg.norm(delta - reconstructed) <= result.reconstruction_tolerance
 and require the three projection fractions to sum to one within the same
 relative tolerance.
 
-- [ ] **Step 2: Run the path tests and verify RED.**
+- [x] **Step 2: Run the path tests and verify RED.**
 
 Run the path subset and confirm failure because the integration API is absent.
 
-- [ ] **Step 3: Implement fixed-order Gauss-Legendre integration.**
+- [x] **Step 3: Implement fixed-order Gauss-Legendre integration.**
 
 Map `leggauss(order)` nodes and weights from `[-1,1]` to `[0,1]`. At each node,
 evaluate Task 1 and accumulate each component. Store the lower- and upper-order
@@ -175,14 +175,14 @@ Require both below the fixed `1e-10` tolerance. Record minimum dominant gap,
 minimum subdominant spacing, and minimum source projection squared over both
 quadrature grids.
 
-- [ ] **Step 4: Add path provenance and tampering tests.**
+- [x] **Step 4: Add path provenance and tampering tests.**
 
 Require symmetric same-shape endpoint matrices, exact stored generators,
 `lower_order=24`, `upper_order=48`, and positive endpoint vector gap. Recompute
 the path in the evidence-status function and reject reordered orders, relabeled
 generators, changed component integrals, changed projections, and overflow.
 
-- [ ] **Step 5: Run focused and adjacent tests, then commit Task 2.**
+- [x] **Step 5: Run focused and adjacent tests, then commit Task 2.**
 
 Run:
 
