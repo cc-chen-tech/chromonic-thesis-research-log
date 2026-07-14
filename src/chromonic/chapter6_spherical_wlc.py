@@ -137,6 +137,22 @@ class Chapter6SphericalWLCReducedState:
 
 
 @dataclass(frozen=True)
+class Chapter6SphericalWLCReducedHessian:
+    """Fixed-density reduced-free-energy Hessian at one stationary root."""
+
+    source: Chapter6SphericalWLCPhaseResidual
+    perturbation_size: float
+    segment_response: np.ndarray
+    residual_jacobian: np.ndarray
+    raw_hessian: np.ndarray
+    reduced_hessian: np.ndarray
+    eigenvalues: np.ndarray
+    symmetry_error: float
+    symmetry_tolerance: float
+    status: str
+
+
+@dataclass(frozen=True)
 class Chapter6SphericalWLCCompetition:
     """Sampled stationary roots and reduced-free-energy stability diagnostics."""
 
@@ -244,6 +260,12 @@ class Chapter6SphericalWLCLeverRule:
     nematic_volume_fraction: float
     reconstructed_parent_molecular_density: float
     reconstruction_error: float
+
+
+def _readonly(values: np.ndarray) -> np.ndarray:
+    result = np.array(values, dtype=float, copy=True)
+    result.setflags(write=False)
+    return result
 
 
 def _real_normalized_spherical_harmonic(
@@ -1067,6 +1089,103 @@ def evaluate_chapter6_spherical_wlc_reduced_state(
     )
 
 
+def evaluate_chapter6_spherical_wlc_reduced_hessian(
+    residual: Chapter6SphericalWLCPhaseResidual,
+    perturbation_size: float = 2e-4,
+) -> Chapter6SphericalWLCReducedHessian:
+    """Evaluate the complete fixed-density Hessian after activity elimination."""
+
+    if not isinstance(residual, Chapter6SphericalWLCPhaseResidual):
+        raise TypeError("residual must be a Chapter6SphericalWLCPhaseResidual")
+    perturbation = float(perturbation_size)
+    if not np.isfinite(perturbation) or perturbation <= 0.0:
+        raise ValueError("perturbation_size must be finite and positive")
+    state = residual.state
+    if residual.max_abs_residual > 1e-7:
+        raise ValueError("source residual must be stationary")
+    if abs(state.pressure_identity_error) > 1e-7:
+        raise ValueError("source pressure identity must be closed")
+    if state.population.tail_exponent >= 0.0:
+        raise ValueError("source aggregate tail must be normalizable")
+
+    field = np.asarray(state.field_coefficients, dtype=float)
+    field_count = len(field)
+    segment_response = np.empty((field_count, field_count))
+    residual_jacobian = np.empty((field_count, field_count))
+    arguments = dict(
+        basis=state.basis,
+        molecular_density=state.target_molecular_density,
+        beta=state.beta,
+        stacking_energy=state.stacking_energy,
+        geometry=state.geometry,
+        persistence_length=state.propagator.persistence_length,
+        maier_saupe_strength=state.maier_saupe_strength,
+    )
+    for column in range(field_count):
+        direction = np.zeros(field_count)
+        direction[column] = 1.0
+        plus = evaluate_chapter6_spherical_wlc_reduced_state(
+            field_coefficients=field + perturbation * direction,
+            **arguments,
+        )
+        minus = evaluate_chapter6_spherical_wlc_reduced_state(
+            field_coefficients=field - perturbation * direction,
+            **arguments,
+        )
+        if not plus.activity_closed or not minus.activity_closed:
+            raise ValueError("perturbed aggregate activity did not close")
+        segment_response[:, column] = (
+            plus.result.state.segment_harmonic_coefficients[1:]
+            - minus.result.state.segment_harmonic_coefficients[1:]
+        ) / (2.0 * perturbation)
+        residual_jacobian[:, column] = (
+            plus.result.field_residuals - minus.result.field_residuals
+        ) / (2.0 * perturbation)
+
+    raw_hessian = (
+        -state.target_molecular_density
+        * segment_response.T
+        @ residual_jacobian
+    )
+    symmetry_error = float(
+        np.max(np.abs(raw_hessian - raw_hessian.T))
+    )
+    reduced_hessian = 0.5 * (raw_hessian + raw_hessian.T)
+    eigenvalues = np.linalg.eigvalsh(reduced_hessian)
+    symmetry_tolerance = float(
+        max(
+            1e-6,
+            4096.0
+            * np.finfo(float).eps
+            * max(1, field_count**3)
+            * max(1.0, float(np.linalg.norm(reduced_hessian, ord=2))),
+        )
+    )
+    arrays = (
+        segment_response,
+        residual_jacobian,
+        raw_hessian,
+        reduced_hessian,
+        eigenvalues,
+    )
+    if any(np.any(~np.isfinite(values)) for values in arrays):
+        raise ValueError("reduced WLC Hessian diagnostics must be finite")
+    if symmetry_error > symmetry_tolerance:
+        raise ValueError("reduced WLC Hessian symmetry did not close")
+    return Chapter6SphericalWLCReducedHessian(
+        source=residual,
+        perturbation_size=perturbation,
+        segment_response=_readonly(segment_response),
+        residual_jacobian=_readonly(residual_jacobian),
+        raw_hessian=_readonly(raw_hessian),
+        reduced_hessian=_readonly(reduced_hessian),
+        eigenvalues=_readonly(eigenvalues),
+        symmetry_error=symmetry_error,
+        symmetry_tolerance=symmetry_tolerance,
+        status="spherical_wlc_reduced_hessian_closed",
+    )
+
+
 def _project_spherical_wlc_seed(
     basis: Chapter6SphericalWLCBasis,
     values: np.ndarray,
@@ -1251,58 +1370,14 @@ def classify_chapter6_spherical_wlc_competing_roots(
     hessian_symmetry_errors = np.full(len(roots), np.nan)
     curvatures = np.full(len(roots), np.nan)
     for index in stationary_indices:
-        field = roots[index].result.state.field_coefficients
-        segment_response = np.empty((field_count, field_count))
-        residual_jacobian = np.empty((field_count, field_count))
-        for column in range(field_count):
-            direction = np.zeros(field_count)
-            direction[column] = 1.0
-            plus = evaluate_chapter6_spherical_wlc_reduced_state(
-                basis=basis,
-                molecular_density=molecular_density,
-                field_coefficients=field + perturbation * direction,
-                beta=beta,
-                stacking_energy=stacking_energy,
-                geometry=geometry,
-                persistence_length=persistence_length,
-                maier_saupe_strength=maier_saupe_strength,
-            ).result
-            minus = evaluate_chapter6_spherical_wlc_reduced_state(
-                basis=basis,
-                molecular_density=molecular_density,
-                field_coefficients=field - perturbation * direction,
-                beta=beta,
-                stacking_energy=stacking_energy,
-                geometry=geometry,
-                persistence_length=persistence_length,
-                maier_saupe_strength=maier_saupe_strength,
-            ).result
-            segment_response[:, column] = (
-                plus.state.segment_harmonic_coefficients[1:]
-                - minus.state.segment_harmonic_coefficients[1:]
-            ) / (2.0 * perturbation)
-            residual_jacobian[:, column] = (
-                plus.field_residuals - minus.field_residuals
-            ) / (2.0 * perturbation)
-
-        # At a stationary point, grad(F_red)=-M (dm/dh)^T R_h. Hence the
-        # reduced Hessian is the following congruence to first order in R_h.
-        raw_hessian = (
-            -float(molecular_density)
-            * segment_response.T
-            @ residual_jacobian
+        certificate = evaluate_chapter6_spherical_wlc_reduced_hessian(
+            roots[index].result,
+            perturbation_size=perturbation,
         )
-        symmetry_error = float(
-            np.max(np.abs(raw_hessian - raw_hessian.T))
-        )
-        reduced_hessian = 0.5 * (raw_hessian + raw_hessian.T)
-        spectrum = np.linalg.eigvalsh(reduced_hessian)
-        if np.any(~np.isfinite(spectrum)):
-            raise ValueError("reduced WLC Hessian spectrum is not finite")
-        reduced_hessians[index] = reduced_hessian
-        hessian_eigenvalues[index] = spectrum
-        hessian_symmetry_errors[index] = symmetry_error
-        curvatures[index] = float(spectrum[0])
+        reduced_hessians[index] = certificate.reduced_hessian
+        hessian_eigenvalues[index] = certificate.eigenvalues
+        hessian_symmetry_errors[index] = certificate.symmetry_error
+        curvatures[index] = float(certificate.eigenvalues[0])
 
     preferred_index = min(
         stationary_indices,

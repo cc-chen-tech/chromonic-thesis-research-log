@@ -30,7 +30,7 @@
 - Produces `evaluate_chapter6_spherical_wlc_reduced_hessian(residual, perturbation_size=2e-4)`.
 - Existing `classify_chapter6_spherical_wlc_competing_roots(...)` consumes the new evaluator.
 
-- [ ] **Step 1: Write a RED extraction test.**
+- [x] **Step 1: Write a RED extraction test.**
 
 Construct the degree-4 competition already used by
 `test_full_sphere_wlc_competition_rejects_unstable_isotropic_root`, select its
@@ -49,7 +49,7 @@ assert np.allclose(
 assert certificate.status == "spherical_wlc_reduced_hessian_closed"
 ```
 
-- [ ] **Step 2: Run the focused test and verify RED.**
+- [x] **Step 2: Run the focused test and verify RED.**
 
 ```bash
 PYTHONPATH=src:. pytest -q \
@@ -59,7 +59,7 @@ PYTHONPATH=src:. pytest -q \
 
 Expected: import failure because the public certificate does not exist.
 
-- [ ] **Step 3: Implement equation (1).**
+- [x] **Step 3: Implement equation (1).**
 
 Validate stationarity, pressure identity, a negative spectral tail, and a
 positive finite perturbation. Re-solve activity at `h+/-delta e_j`, construct
@@ -74,18 +74,18 @@ hessian = 0.5 * (raw + raw.T)
 Store read-only source field, both response matrices, raw/symmetric Hessians,
 full eigenvalues, symmetry defect, perturbation size, and a closed status.
 
-- [ ] **Step 4: Refactor the competing-root classifier.**
+- [x] **Step 4: Refactor the competing-root classifier.**
 
 Replace its inline Hessian loop with the shared evaluator. Preserve all public
 competition arrays and existing tolerances exactly.
 
-- [ ] **Step 5: Add rejection and direct-curvature tests.**
+- [x] **Step 5: Add rejection and direct-curvature tests.**
 
 Require rejection of nonstationary residuals, positive tails, malformed
 perturbations, and pressure-identity failures. Recheck one normalized direction
 against the direct second difference of reduced free energy within `2e-6`.
 
-- [ ] **Step 6: Verify and commit Task 1.**
+- [x] **Step 6: Verify and commit Task 1.**
 
 ```bash
 PYTHONPATH=src:. pytest -q \
