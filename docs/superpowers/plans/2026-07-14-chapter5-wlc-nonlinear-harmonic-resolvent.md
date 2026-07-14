@@ -68,11 +68,11 @@
 - Modify: `research_log/2026-07-14-chapter5-wlc-harmonic-galerkin-resolvent.md`
 - Modify: this plan.
 
-- [ ] Record all nine rows and the exact vector identity.
-- [ ] State the finite logical conclusion: dominant-shape matching is
+- [x] Record all nine rows and the exact vector identity.
+- [x] State the finite logical conclusion: dominant-shape matching is
   insufficient for excited-resolvent transfer on the validated branch.
-- [ ] Keep asymptotic nonconvergence and divergence claims open.
-- [ ] Request independent review of vector normalization, sign invariance,
+- [x] Keep asymptotic nonconvergence and divergence claims open.
+- [x] Request independent review of vector normalization, sign invariance,
   matched-alpha provenance, checker closure, and claim boundary.
-- [ ] Fix all Critical/Important findings and rerun focused/adjacent/full gates.
-- [ ] Commit `research: close nonlinear WLC harmonic resolvent comparison`.
+- [x] Fix all Critical/Important findings and rerun focused/adjacent/full gates.
+- [x] Commit `research: close nonlinear WLC harmonic resolvent comparison`.

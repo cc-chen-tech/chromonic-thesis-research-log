@@ -232,7 +232,24 @@ determine `kappa_R` for the harmonic generator under the actual Galerkin path
 self-consistent WLC field. The finite baseline is now computed: `C=2` is
 under-resolved, while `C=4,6` yield nearly identical scaled gaps and terminal
 `kappa_R`. This is path evidence; the uniform harmonic theorem and nonlinear
-transfer remain open.
+transfer remain open asymptotically.
+
+The finite nonlinear transfer question is now resolved negatively. Using each
+WLC endpoint's variational `alpha_var` and exactly the same degree and
+quadrature, the paired source-resolvent vectors give
+
+```text
+l_p:                 10       -> 300
+kappa_WLC:           1.9253   -> 3.3818
+kappa_harm:          1.1921   -> 1.6001
+relative vector gap: 0.3011   -> 0.4667
+cosine:              0.9713   -> 0.9125.
+```
+
+Therefore matching the dominant angular localization is insufficient to
+identify the excited source resolvent on the validated branch. This isolates the
+remaining obstruction in the nonlinear excited spectral measure; it does not
+prove asymptotic nonconvergence or divergence.
 
 ## Corollary: universal annealed population end layer
 
@@ -282,6 +299,7 @@ conditional consequence if both iterated limits exist.
 | Rigid singularity | `rho_N,<n>_N,tau,S_N` exponent balance | exact length | growing modal schedule | high-window powers pass predetermined bounds | conditional asymptotics plus numerical evidence |
 | Dominant angular shape | Rayleigh/tangent-map enclosure | consumes exact population endpoint | fail-closed binary64 matrix budgets plus directed Decimal heat tail | nine endpoint shape bounds closed | finite-modal theorem |
 | Population resolvent | exact block inequalities controlled by `kappa_R` | exact infinite length sum | complete finite-modal generator basis | `check_chapter5_wlc_population_resolvent.py --mode full`; 9/9 closed | finite-modal theorem; uniform `kappa_R` open |
+| Nonlinear/harmonic source resolvent | exact vector norm and polarization identities | consumes exact population endpoints | matched `alpha_var`, degree, and quadrature | asymptote plus three source certificates in `check_chapter5_wlc_nonlinear_harmonic_resolvent.py --mode full`; 9/9 closed | finite-branch separation; asymptotic status open |
 | Annealed end layer | closed `R(x)`, moments, `C_BL`, topology split | exact population decomposition | terminal profile ratio `0.97715` | `check_chapter5_wlc_population_boundary_layer.py --mode full` | conditional harmonic law plus validation |
 
 The table separates four different meanings of “solved”: analytic identity,
@@ -299,7 +317,9 @@ The shortest manuscript argument is:
 3. Use the positive tail gap to distinguish finite-persistence
    normalizability from rigid-limit divergence.
 4. Derive the rigid powers and the universal annealed end-layer profile.
-5. Validate only the quantities needed by those claims with the nine-point
+5. Show that one-parameter dominant localization does not close the excited
+   source resolvent, fixing the boundary of the harmonic approximation.
+6. Validate only the quantities needed by those claims with the nine-point
    exact-in-length, paired-modal continuation.
 
 The central physical loop is then
@@ -322,6 +342,8 @@ This package may claim:
 - controlled high-rigidity exponents with paired-modal numerical evidence;
 - an exact finite-modal population resolvent theorem controlled by one
   `kappa_R` certificate;
+- a finite-branch theorem that matched dominant localization does not determine
+  the excited source resolvent;
 - a universal conditional population end-layer law and weak/relative
   convergence mechanism.
 
@@ -331,6 +353,7 @@ It may not claim:
   finite `l_p`;
 - a uniform angular or nonlinear error theorem as `l_p -> infinity`;
 - uniform boundedness or harmonic-limit convergence of `kappa_R`;
+- asymptotic nonconvergence or divergence of the nonlinear source resolvent;
 - that the first-order binodal is a continuous continuation of the spinodal;
 - full three-dimensional arbitrary-orientation Chapter 6 closure;
 - Maier-Saupe, salt, solvent, counterion, or crowding physics in the central
@@ -345,11 +368,13 @@ PYTHONPATH=src:. python scripts/check_chapter5_wlc_infinite_rigid_limit.py
 PYTHONPATH=src:. python scripts/check_chapter5_wlc_infinite_fractionation.py
 PYTHONPATH=src:. python scripts/check_chapter5_wlc_dominant_shape.py --mode full
 PYTHONPATH=src:. python scripts/check_chapter5_wlc_population_resolvent.py --mode full
+PYTHONPATH=src:. python scripts/check_chapter5_wlc_nonlinear_harmonic_resolvent.py --mode full
 PYTHONPATH=src:. python scripts/check_chapter5_wlc_population_boundary_layer.py --mode full
 ```
 
-The first three commands establish the minimum contribution. The last three
-support the stronger rigid-limit operator, shape, and topology statements.
+The first three commands establish the minimum contribution. The remaining
+commands support the stronger rigid-limit operator, source-resolvent, shape, and
+topology statements.
 
 ## Fresh package verification
 
@@ -380,12 +405,22 @@ fractionation checker:
   mean_ratio_exponent=true
   prefactors_converged=false
   check=passed: mean-ratio exponent converged
+
+nonlinear/harmonic source-resolvent checker:
+  authoritative_rows=9/9
+  asymptote_status=closed
+  population_status=9/9 closed
+  harmonic_status=9/9 closed
+  comparison_status=9/9 closed
+  asymptotic_nonconvergence=OPEN/NOT PROVED
+  check=passed
 ```
 
 The strengthened bifurcation gate has `25 passed`. Earlier in the same closure
 run, the adjacent population/shape/rigid/fractionation suite had `310 passed`,
 and the population-boundary full checker closed all nine source endpoints with
-terminal cross/profile ratio `0.977154478210`.
+terminal cross/profile ratio `0.977154478210`. The new nonlinear/harmonic
+focused and adjacent suite has `111 passed`.
 
 Independent review first found three Important evidence-level defects: an
 overbroad opening enrichment claim, incorrect directed-rounding language for

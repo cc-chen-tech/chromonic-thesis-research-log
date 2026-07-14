@@ -6,8 +6,9 @@ The reduced-resolvent obstruction has now been separated into two problems:
 
 1. the harmonic angular-cutoff problem, which is finite-matrix computable and
    shows strong cutoff-path dependence when under-resolved;
-2. transfer from the harmonic operator to the self-consistent WLC generator,
-   which remains open.
+2. transfer from the harmonic operator to the self-consistent WLC generator.
+   Direct source-resolvent comparison now fails at all nine validated finite
+   endpoints, while its asymptotic status remains open.
 
 The exact radial harmonic reference has
 
@@ -119,15 +120,32 @@ It does not show that the real WLC increase is entirely numerical. The real
 self-consistent field may have a non-harmonic rescaled limit and different
 excited spectral measure.
 
+The matched comparison has now isolated that distinction. At each authoritative
+endpoint, the harmonic generator uses the WLC variational `alpha_var`, the same
+degree, and the same quadrature. Nevertheless,
+
+```text
+l_p:                 10       -> 300
+kappa_WLC:           1.9253   -> 3.3818
+kappa_harm:          1.1921   -> 1.6001
+relative vector gap: 0.3011   -> 0.4667
+cosine:              0.9713   -> 0.9125.
+```
+
+Thus dominant-state matching is insufficient for excited source-resolvent
+transfer on the finite validated branch. This does not prove a nonzero limiting
+gap.
+
 ## Next missing theorem
 
-The remaining analytic step is a two-part comparison:
+The remaining analytic step is a source-weighted nonlinear comparison:
 
 1. prove a uniform harmonic-Galerkin spectral-measure tail bound for a
    sufficiently resolved path, not just finite endpoint closure;
-2. prove that the rescaled nonlinear WLC quadratic form and normalized constant
-   source converge strongly enough to transfer the inverse-square spectral
-   moment.
+2. derive the first nonquadratic term of the rescaled self-consistent WLC
+   generator and control its resolvent action on the projected constant source;
+3. determine whether that correction has a finite source-resolvent limit or
+   accounts for the observed growth of `kappa_R`.
 
 Ordinary strong-resolvent convergence is not sufficient by itself because the
 normalized source has growing unweighted norm as `p_d^2 -> 0`.
@@ -137,6 +155,7 @@ normalized source has growing unweighted norm as `p_d^2 -> 0`.
 ```bash
 PYTHONPATH=src:. python scripts/check_chapter5_wlc_harmonic_galerkin_resolvent.py --mode smoke
 PYTHONPATH=src:. python scripts/check_chapter5_wlc_harmonic_galerkin_resolvent.py --mode full
+PYTHONPATH=src:. python scripts/check_chapter5_wlc_nonlinear_harmonic_resolvent.py --mode full
 PYTHONPATH=src:. PYTHONDONTWRITEBYTECODE=1 python -m pytest -q \
   tests/test_chapter5_wlc_harmonic_galerkin_resolvent.py \
   tests/test_chapter5_wlc_population_resolvent.py
@@ -148,7 +167,7 @@ Recorded verification:
 focused and adjacent tests: 90 passed
 authoritative finite path rows: 30/30 closed
 evidence_label=path_evidence
-nonlinear_wlc_status=nonlinear_wlc_comparison_open
+nonlinear_wlc_status=finite_comparison_separated_asymptotic_status_open
 ```
 
 ## Independent review
@@ -180,7 +199,7 @@ May claim:
 May not claim:
 
 - a proved fixed-`C` or `C->infinity` Galerkin limit;
-- transfer to the nonlinear self-consistent WLC generator;
+- asymptotic transfer to the nonlinear self-consistent WLC generator;
 - that the real-WLC `kappa_R` growth is purely numerical;
 - a uniform nonlinear-binodal error theorem;
 - Chapter 6 or material-specific closure.

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from typing import Any
 
 import numpy as np
@@ -32,6 +32,10 @@ from chromonic.chapter5_wlc_nonlinear_harmonic_resolvent import (
 from chromonic.chapter5_wlc_population_resolvent import (
     chapter5_wlc_population_resolvent_evidence_status,
     evaluate_chapter5_wlc_population_resolvent_bound,
+)
+from chromonic.chapter5_wlc_rigid_asymptotics import (
+    Chapter5WLCRigidBinodalAsymptote,
+    solve_chapter5_wlc_rigid_binodal_asymptote,
 )
 from scripts.check_chapter5_wlc_dominant_shape import _evaluate_asymptote
 from scripts.check_chapter5_wlc_population_remainder import (
@@ -120,6 +124,26 @@ def _source_closed(refinement: Any) -> bool:
     )
 
 
+def _asymptote_evidence_status(result: Any) -> str:
+    if not isinstance(result, Chapter5WLCRigidBinodalAsymptote):
+        return "returned_data_not_closed"
+    reference = solve_chapter5_wlc_rigid_binodal_asymptote(1.0, 0.0, 1.0)
+    actual = tuple(float(getattr(result, field.name)) for field in fields(reference))
+    expected = tuple(
+        float(getattr(reference, field.name)) for field in fields(reference)
+    )
+    if any(not np.isfinite(value) for value in (*actual, *expected)):
+        return "nonfinite"
+    tolerance = float(
+        4096.0
+        * np.finfo(float).eps
+        * max(1.0, *(abs(value) for value in expected))
+    )
+    if any(abs(left - right) > tolerance for left, right in zip(actual, expected)):
+        return "derived_identity_not_closed"
+    return "closed"
+
+
 def _final_modal_points(refinement: Any) -> list[Any]:
     points = []
     for persistence_length, degrees in (
@@ -191,7 +215,11 @@ def _evaluate_endpoints(
     return endpoints
 
 
-def _summary_status(refinement: Any, endpoints: Sequence[_Endpoint]) -> str:
+def _summary_status(
+    refinement: Any,
+    endpoints: Sequence[_Endpoint],
+    asymptote_status: str,
+) -> str:
     expected_rows = tuple(
         (float(persistence_length), int(maximum_degree))
         for persistence_length, degrees in (
@@ -209,6 +237,7 @@ def _summary_status(refinement: Any, endpoints: Sequence[_Endpoint]) -> str:
     if (
         tuple(refinement.schedule)
         != CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE
+        or asymptote_status != "closed"
         or returned_rows != expected_rows
         or not _source_closed(refinement)
         or len(endpoints)
@@ -219,10 +248,23 @@ def _summary_status(refinement: Any, endpoints: Sequence[_Endpoint]) -> str:
         result = endpoint.comparison
         expected_states = endpoint.maximum_degree // 2 + 1
         try:
+            trial_tolerance = float(
+                1024.0
+                * np.finfo(float).eps
+                * max(1, expected_states**3)
+                * max(
+                    1.0,
+                    endpoint.predicted_localization_parameter,
+                    endpoint.trial.localization_parameter,
+                )
+            )
             finite = all(
                 np.isfinite(value)
                 for value in (
+                    endpoint.predicted_localization_parameter,
+                    endpoint.trial.predicted_localization_parameter,
                     endpoint.trial.localization_parameter,
+                    endpoint.trial.localization_ratio,
                     result.nonlinear_kappa,
                     result.harmonic_kappa,
                     result.vector_gap,
@@ -235,6 +277,19 @@ def _summary_status(refinement: Any, endpoints: Sequence[_Endpoint]) -> str:
             provenance = all(
                 (
                     endpoint.trial.status == "closed",
+                    endpoint.trial.source_state_count == expected_states,
+                    endpoint.trial.variational_interior,
+                    abs(
+                        endpoint.trial.predicted_localization_parameter
+                        - endpoint.predicted_localization_parameter
+                    )
+                    <= trial_tolerance,
+                    abs(
+                        endpoint.trial.localization_ratio
+                        - endpoint.trial.localization_parameter
+                        / endpoint.predicted_localization_parameter
+                    )
+                    <= trial_tolerance,
                     result.source_state_count == expected_states,
                     result.maximum_degree == endpoint.maximum_degree,
                     result.quadrature_points == endpoint.quadrature_points,
@@ -267,6 +322,7 @@ def _summary_status(refinement: Any, endpoints: Sequence[_Endpoint]) -> str:
 def _run_full(
     refinement_evaluator: Callable[[Any], Any],
     asymptote_evaluator: Callable[[], Any],
+    asymptote_status_evaluator: Callable[[Any], str],
     trial_evaluator: Callable[..., Any],
     nonlinear_evaluator: Callable[..., Any],
     harmonic_evaluator: Callable[..., Any],
@@ -279,6 +335,7 @@ def _run_full(
         CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE
     )
     asymptote = asymptote_evaluator()
+    asymptote_status = asymptote_status_evaluator(asymptote)
     endpoints = _evaluate_endpoints(
         refinement,
         float(asymptote.localization_amplitude),
@@ -290,7 +347,7 @@ def _run_full(
         harmonic_status_evaluator,
         evidence_status_evaluator,
     )
-    status = _summary_status(refinement, endpoints)
+    status = _summary_status(refinement, endpoints, asymptote_status)
 
     print("mode=full")
     print(
@@ -329,6 +386,7 @@ def _run_full(
             f"{endpoint.comparison_status} {row_status}"
         )
     print("asymptotic_nonconvergence=OPEN/NOT PROVED")
+    print(f"asymptote_status={asymptote_status}")
     print(f"source_status={refinement.status}")
     if status != "closed":
         print(f"check=failed: status={status}")
@@ -342,6 +400,7 @@ def main(
     *,
     refinement_evaluator: Callable[[Any], Any] = _evaluate_authoritative_refinement,
     asymptote_evaluator: Callable[[], Any] = _evaluate_asymptote,
+    asymptote_status_evaluator: Callable[[Any], str] = _asymptote_evidence_status,
     trial_evaluator: Callable[..., Any] = evaluate_chapter5_wlc_harmonic_trial,
     nonlinear_evaluator: Callable[..., Any] = (
         evaluate_chapter5_wlc_population_resolvent_bound
@@ -370,6 +429,7 @@ def main(
     return _run_full(
         refinement_evaluator,
         asymptote_evaluator,
+        asymptote_status_evaluator,
         trial_evaluator,
         nonlinear_evaluator,
         harmonic_evaluator,

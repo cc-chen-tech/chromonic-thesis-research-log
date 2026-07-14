@@ -111,8 +111,15 @@ def _checker_dependencies(final_sources):
             if source is propagator
         )
         seen.trials.append((propagator, predicted_localization_parameter))
+        localization_parameter = 6.5 + index
         return SimpleNamespace(
-            localization_parameter=6.5 + index,
+            source_state_count=propagator.basis.maximum_degree // 2 + 1,
+            predicted_localization_parameter=predicted_localization_parameter,
+            localization_parameter=localization_parameter,
+            localization_ratio=(
+                localization_parameter / predicted_localization_parameter
+            ),
+            variational_interior=True,
             status="closed",
         )
 
@@ -204,7 +211,7 @@ def test_source_resolvent_vector_is_sign_and_scalar_shift_invariant():
     )
 
 
-def test_real_finite_pair_closes_vector_gap_identity():
+def _real_finite_pair():
     basis = even_legendre_wlc_basis(12, 160)
     propagator = evaluate_chapter5_wlc_propagator(
         basis=basis,
@@ -235,6 +242,11 @@ def test_real_finite_pair_closes_vector_gap_identity():
         harmonic,
         matched_localization_parameter=18.0,
     )
+    return result, nonlinear, harmonic
+
+
+def test_real_finite_pair_closes_vector_gap_identity():
+    result, nonlinear, harmonic = _real_finite_pair()
 
     expected_gap_squared = (
         result.nonlinear_kappa
@@ -268,6 +280,53 @@ def test_real_finite_pair_closes_vector_gap_identity():
             replace(result, vector_gap=2.0 * result.vector_gap)
         )
         == "derived_identity_not_closed"
+    )
+
+
+@pytest.mark.parametrize(
+    ("mutation", "expected_status"),
+    [
+        (
+            lambda result: replace(
+                result,
+                difference_vector=np.zeros_like(result.difference_vector),
+            ),
+            "derived_identity_not_closed",
+        ),
+        (
+            lambda result: replace(
+                result,
+                relative_vector_gap=0.5 * result.relative_vector_gap,
+            ),
+            "derived_identity_not_closed",
+        ),
+        (
+            lambda result: replace(result, evidence_label="relabeled"),
+            "source_not_closed",
+        ),
+        (
+            lambda result: replace(
+                result,
+                nonlinear_vector=np.full_like(
+                    result.nonlinear_vector,
+                    np.finfo(float).max / 4.0,
+                ),
+            ),
+            "returned_data_not_closed",
+        ),
+    ],
+)
+def test_comparison_evidence_status_rejects_stored_diagnostic_tampering(
+    mutation,
+    expected_status,
+):
+    result, _, _ = _real_finite_pair()
+
+    assert (
+        comparison_module.chapter5_wlc_nonlinear_harmonic_resolvent_evidence_status(
+            mutation(result)
+        )
+        == expected_status
     )
 
 
@@ -355,6 +414,7 @@ def test_nonlinear_harmonic_full_checker_uses_authoritative_schedule_and_sources
         ["--mode", "full"],
         refinement_evaluator=refinement_evaluator,
         asymptote_evaluator=lambda: SimpleNamespace(localization_amplitude=2.0),
+        asymptote_status_evaluator=lambda result: "closed",
         trial_evaluator=trial,
         nonlinear_evaluator=nonlinear,
         harmonic_evaluator=harmonic,
@@ -405,6 +465,7 @@ def test_nonlinear_harmonic_full_checker_rejects_changed_returned_schedule(
         ["--mode", "full"],
         refinement_evaluator=lambda schedule: refinement,
         asymptote_evaluator=lambda: SimpleNamespace(localization_amplitude=2.0),
+        asymptote_status_evaluator=lambda result: "closed",
         trial_evaluator=trial,
         nonlinear_evaluator=nonlinear,
         harmonic_evaluator=harmonic,
@@ -428,6 +489,7 @@ def test_nonlinear_harmonic_full_checker_rejects_reordered_returned_rows(capsys)
         ["--mode", "full"],
         refinement_evaluator=lambda schedule: refinement,
         asymptote_evaluator=lambda: SimpleNamespace(localization_amplitude=2.0),
+        asymptote_status_evaluator=lambda result: "closed",
         trial_evaluator=trial,
         nonlinear_evaluator=nonlinear,
         harmonic_evaluator=harmonic,
@@ -455,6 +517,7 @@ def test_nonlinear_harmonic_full_checker_rechecks_every_local_certificate(capsys
         ["--mode", "full"],
         refinement_evaluator=lambda schedule: refinement,
         asymptote_evaluator=lambda: SimpleNamespace(localization_amplitude=2.0),
+        asymptote_status_evaluator=lambda result: "closed",
         trial_evaluator=trial,
         nonlinear_evaluator=nonlinear,
         harmonic_evaluator=harmonic,
@@ -484,6 +547,7 @@ def test_nonlinear_harmonic_full_checker_rechecks_population_source(capsys):
         ["--mode", "full"],
         refinement_evaluator=lambda schedule: refinement,
         asymptote_evaluator=lambda: SimpleNamespace(localization_amplitude=2.0),
+        asymptote_status_evaluator=lambda result: "closed",
         trial_evaluator=trial,
         nonlinear_evaluator=nonlinear,
         harmonic_evaluator=harmonic,
@@ -500,6 +564,57 @@ def test_nonlinear_harmonic_full_checker_rechecks_population_source(capsys):
     assert lines[-1] == "check=failed: status=not_converged"
 
 
+def test_nonlinear_harmonic_full_checker_binds_trial_seed_provenance(capsys):
+    refinement, final_sources = _checker_refinement()
+    _, trial, nonlinear, harmonic, comparison = _checker_dependencies(final_sources)
+
+    def relabelled_trial(propagator, predicted_localization_parameter):
+        result = trial(propagator, predicted_localization_parameter)
+        result.predicted_localization_parameter = 2.0 * predicted_localization_parameter
+        return result
+
+    status = comparison_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=lambda schedule: refinement,
+        asymptote_evaluator=lambda: SimpleNamespace(localization_amplitude=2.0),
+        asymptote_status_evaluator=lambda result: "closed",
+        trial_evaluator=relabelled_trial,
+        nonlinear_evaluator=nonlinear,
+        harmonic_evaluator=harmonic,
+        comparison_evaluator=comparison,
+        population_status_evaluator=lambda result: "closed",
+        harmonic_status_evaluator=lambda result: "closed",
+        evidence_status_evaluator=lambda result: result.status,
+    )
+    lines = capsys.readouterr().out.splitlines()
+
+    assert status == 1
+    assert lines[-1] == "check=failed: status=not_converged"
+
+
+def test_nonlinear_harmonic_full_checker_rejects_unproven_asymptote_seed(capsys):
+    refinement, final_sources = _checker_refinement()
+    _, trial, nonlinear, harmonic, comparison = _checker_dependencies(final_sources)
+
+    status = comparison_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=lambda schedule: refinement,
+        asymptote_evaluator=lambda: SimpleNamespace(localization_amplitude=2.0),
+        trial_evaluator=trial,
+        nonlinear_evaluator=nonlinear,
+        harmonic_evaluator=harmonic,
+        comparison_evaluator=comparison,
+        population_status_evaluator=lambda result: "closed",
+        harmonic_status_evaluator=lambda result: "closed",
+        evidence_status_evaluator=lambda result: result.status,
+    )
+    lines = capsys.readouterr().out.splitlines()
+
+    assert status == 1
+    assert "asymptote_status=returned_data_not_closed" in lines
+    assert lines[-1] == "check=failed: status=not_converged"
+
+
 def test_nonlinear_harmonic_full_checker_binds_quadrature_provenance(capsys):
     refinement, final_sources = _checker_refinement()
     _, trial, nonlinear, harmonic, comparison = _checker_dependencies(final_sources)
@@ -513,6 +628,7 @@ def test_nonlinear_harmonic_full_checker_binds_quadrature_provenance(capsys):
         ["--mode", "full"],
         refinement_evaluator=lambda schedule: refinement,
         asymptote_evaluator=lambda: SimpleNamespace(localization_amplitude=2.0),
+        asymptote_status_evaluator=lambda result: "closed",
         trial_evaluator=trial,
         nonlinear_evaluator=nonlinear,
         harmonic_evaluator=harmonic,
@@ -535,6 +651,7 @@ def test_nonlinear_harmonic_full_checker_prints_finite_claim_boundary(capsys):
         ["--mode", "full"],
         refinement_evaluator=lambda schedule: refinement,
         asymptote_evaluator=lambda: SimpleNamespace(localization_amplitude=2.0),
+        asymptote_status_evaluator=lambda result: "closed",
         trial_evaluator=trial,
         nonlinear_evaluator=nonlinear,
         harmonic_evaluator=harmonic,
