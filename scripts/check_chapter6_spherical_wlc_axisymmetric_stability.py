@@ -50,6 +50,8 @@ class Chapter6WLCStabilityRefinementRow:
     paired_block_spectrum_error: float
     block_union_spectrum_error: float
     goldstone_max_abs: float
+    goldstone_residual_max: float
+    goldstone_subspace_overlap: float
     minimum_nongoldstone_curvature: float
     step_difference: float
     signed_orders: tuple[int, ...]
@@ -100,6 +102,15 @@ def _step_difference(
                 np.abs(
                     coarse.goldstone_curvatures - fine.goldstone_curvatures
                 )
+            ),
+            np.max(
+                np.abs(
+                    coarse.goldstone_residuals - fine.goldstone_residuals
+                )
+            ),
+            abs(
+                coarse.goldstone_subspace_overlap
+                - fine.goldstone_subspace_overlap
             ),
         )
     )
@@ -228,6 +239,8 @@ def _evaluate_authoritative_row(
         goldstone_max_abs=float(
             np.max(np.abs(coarse.goldstone_curvatures))
         ),
+        goldstone_residual_max=float(np.max(coarse.goldstone_residuals)),
+        goldstone_subspace_overlap=coarse.goldstone_subspace_overlap,
         minimum_nongoldstone_curvature=(
             coarse.minimum_nongoldstone_curvature
         ),
@@ -252,6 +265,8 @@ def _print_row(row: Chapter6WLCStabilityRefinementRow) -> None:
         f"{row.paired_block_spectrum_error:.12g} "
         f"{row.block_union_spectrum_error:.12g} "
         f"{row.goldstone_max_abs:.12g} "
+        f"{row.goldstone_residual_max:.12g} "
+        f"{row.goldstone_subspace_overlap:.12g} "
         f"{row.minimum_nongoldstone_curvature:.12g} "
         f"{row.step_difference:.12g} {row.status}"
     )
@@ -284,7 +299,8 @@ def main(
     print(
         "columns L M_I M_N S2 tail_delta pressure_residual multiplier_residual "
         "full_residual cross_block paired_spectrum block_union goldstone_max "
-        "min_nongoldstone step_difference status"
+        "goldstone_residual goldstone_overlap min_nongoldstone "
+        "step_difference status"
     )
     for row in rows:
         _print_row(row)

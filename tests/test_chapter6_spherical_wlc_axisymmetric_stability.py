@@ -10,6 +10,7 @@ from scripts import (
 from chromonic.chapter6_spherical_entropy import (
     chapter6_full_sphere_quadrature,
 )
+from chromonic import chapter6_spherical_wlc as spherical_wlc
 from chromonic.chapter6_spherical_wlc import (
     Chapter6SphericalWLCGeometry,
     chapter6_real_apolar_wlc_basis,
@@ -111,10 +112,19 @@ def test_axisymmetric_stability_separates_goldstone_and_physical_modes(
     assert result.paired_block_spectrum_error < 5e-7
     assert result.block_union_spectrum_error < 5e-7
     assert np.max(np.abs(result.goldstone_curvatures)) < 5e-6
+    assert np.max(result.goldstone_residuals) < 5e-7
+    assert result.goldstone_subspace_overlap > 1.0 - 5e-7
+    assert result.goldstone_tangents.shape == (2, 14)
+    assert np.allclose(
+        result.goldstone_tangents @ result.goldstone_tangents.T,
+        np.eye(2),
+        atol=2e-14,
+    )
     assert result.minimum_nongoldstone_curvature > 0.1
     assert result.locally_stable
     assert result.status == "spherical_wlc_axisymmetric_stability_closed"
     assert not result.goldstone_curvatures.flags.writeable
+    assert not result.goldstone_tangents.flags.writeable
     assert all(not values.flags.writeable for values in result.block_eigenvalues)
 
 
@@ -139,6 +149,61 @@ def test_axisymmetric_stability_is_centered_step_stable(
     assert np.max(
         np.abs(coarse.block_minimum_curvatures - fine.block_minimum_curvatures)
     ) < 2e-6
+
+
+def test_axisymmetric_stability_does_not_discard_accidental_soft_modes(
+    degree_four_competition,
+    monkeypatch,
+):
+    index = _aligned_ordered_index(degree_four_competition)
+    source = degree_four_competition.roots[index].result
+    certificate = evaluate_chapter6_spherical_wlc_reduced_hessian(
+        source,
+        perturbation_size=2e-4,
+    )
+    degrees = source.state.basis.mode_degrees[1:]
+    orders = source.state.basis.mode_orders[1:]
+    field = source.state.field_coefficients
+    hessian = np.eye(len(field))
+
+    for order in (-1, 1):
+        selected = np.flatnonzero(orders == order)
+        tangent = np.array(
+            [
+                np.sqrt(0.5 * degree * (degree + 1.0))
+                * field[np.flatnonzero((degrees == degree) & (orders == 0))[0]]
+                for degree in degrees[selected]
+            ]
+        )
+        tangent /= np.linalg.norm(tangent)
+        physical = np.array([-tangent[1], tangent[0]])
+        block = (
+            1e-3 * np.outer(tangent, tangent)
+            - 1e-4 * np.outer(physical, physical)
+        )
+        hessian[np.ix_(selected, selected)] = block
+
+    fake = replace(
+        certificate,
+        reduced_hessian=hessian,
+        eigenvalues=np.linalg.eigvalsh(hessian),
+    )
+    monkeypatch.setattr(
+        spherical_wlc,
+        "evaluate_chapter6_spherical_wlc_reduced_hessian",
+        lambda residual, perturbation_size: fake,
+    )
+
+    result = evaluate_chapter6_spherical_wlc_axisymmetric_stability(
+        source,
+        perturbation_size=2e-4,
+        goldstone_tolerance=2e-3,
+        curvature_tolerance=0.0,
+    )
+
+    assert np.max(np.abs(result.goldstone_curvatures - 1e-3)) < 1e-14
+    assert result.minimum_nongoldstone_curvature == pytest.approx(-1e-4)
+    assert not result.locally_stable
 
 
 def test_axisymmetric_stability_rejects_isotropic_and_rotated_roots(
@@ -184,6 +249,8 @@ def _fake_refinement_row(config):
         paired_block_spectrum_error=1e-9,
         block_union_spectrum_error=3e-9,
         goldstone_max_abs=2e-7,
+        goldstone_residual_max=3e-8,
+        goldstone_subspace_overlap=1.0 - 2e-9,
         minimum_nongoldstone_curvature=0.2,
         step_difference=1e-7,
         signed_orders=tuple(range(-config.maximum_degree, config.maximum_degree + 1)),
@@ -214,6 +281,7 @@ def test_axisymmetric_stability_checker_binds_authoritative_refinement(capsys):
         for call in calls
     ) == ((4, 20, 48), (8, 24, 64), (12, 32, 96))
     assert sum(line.startswith("row ") for line in output.splitlines()) == 3
+    assert "goldstone_residual goldstone_overlap" in output
     assert "continuum_full_sphere_stability=OPEN/NOT PROVED" in output
     assert output.splitlines()[-1] == (
         "check=passed: finite-modal full-sphere WLC stability closed"

@@ -165,6 +165,9 @@ class Chapter6SphericalWLCAxisymmetricStability:
     paired_block_spectrum_error: float
     block_union_spectrum_error: float
     goldstone_curvatures: np.ndarray
+    goldstone_tangents: np.ndarray
+    goldstone_residuals: np.ndarray
+    goldstone_subspace_overlap: float
     minimum_nongoldstone_curvature: float
     nonaxisymmetric_field_norm: float
     axisymmetry_tolerance: float
@@ -1284,20 +1287,48 @@ def evaluate_chapter6_spherical_wlc_axisymmetric_stability(
     union = np.sort(np.concatenate(block_spectra))
     union_error = float(np.max(np.abs(union - certificate.eigenvalues)))
 
-    goldstone_values = []
-    nongoldstone_values = []
-    for order, spectrum in zip(signed_orders, block_spectra):
-        if order in (-1, 1):
-            goldstone_index = int(np.argmin(np.abs(spectrum)))
-            goldstone_values.append(float(spectrum[goldstone_index]))
-            nongoldstone_values.extend(np.delete(spectrum, goldstone_index))
-        else:
-            nongoldstone_values.extend(spectrum)
-    goldstone = np.array(goldstone_values, dtype=float)
-    nongoldstone = np.asarray(nongoldstone_values, dtype=float)
-    if len(goldstone) != 2 or not len(nongoldstone):
-        raise ValueError("Goldstone and physical curvature sectors are incomplete")
-    minimum_nongoldstone = float(np.min(nongoldstone))
+    degrees = np.asarray(state.basis.mode_degrees[1:], dtype=int)
+    goldstone_tangents = np.zeros((2, len(field)), dtype=float)
+    for row, order in enumerate((-1, 1)):
+        for degree in sorted(set(degrees[orders == order].tolist())):
+            axial = np.flatnonzero((degrees == degree) & (orders == 0))
+            rotated = np.flatnonzero((degrees == degree) & (orders == order))
+            if len(axial) != 1 or len(rotated) != 1:
+                raise ValueError("rotational Goldstone sectors are incomplete")
+            goldstone_tangents[row, rotated[0]] = (
+                math.sqrt(0.5 * degree * (degree + 1.0)) * field[axial[0]]
+            )
+        norm = float(np.linalg.norm(goldstone_tangents[row]))
+        if norm <= 0.0:
+            raise ValueError("rotational Goldstone tangent must be nonzero")
+        goldstone_tangents[row] /= norm
+
+    tangent_images = goldstone_tangents @ hessian
+    goldstone = np.einsum(
+        "ai,ai->a",
+        tangent_images,
+        goldstone_tangents,
+        optimize=True,
+    )
+    goldstone_residuals = np.linalg.norm(
+        tangent_images - goldstone[:, None] * goldstone_tangents,
+        axis=1,
+    )
+    _, full_eigenvectors = np.linalg.eigh(hessian)
+    near_zero = full_eigenvectors[
+        :,
+        np.argsort(np.abs(certificate.eigenvalues))[:2],
+    ]
+    goldstone_subspace_overlap = float(
+        np.min(np.linalg.svd(goldstone_tangents @ near_zero, compute_uv=False))
+    )
+
+    tangent_basis, _ = np.linalg.qr(goldstone_tangents.T, mode="complete")
+    physical_basis = tangent_basis[:, 2:]
+    if not physical_basis.shape[1]:
+        raise ValueError("physical curvature sector is incomplete")
+    physical_hessian = physical_basis.T @ hessian @ physical_basis
+    minimum_nongoldstone = float(np.min(np.linalg.eigvalsh(physical_hessian)))
     block_minima = np.array(
         [float(np.min(values)) for values in block_spectra],
         dtype=float,
@@ -1308,7 +1339,9 @@ def evaluate_chapter6_spherical_wlc_axisymmetric_stability(
         union_error,
         minimum_nongoldstone,
         nonaxisymmetric_norm,
+        goldstone_subspace_overlap,
         *goldstone,
+        *goldstone_residuals,
         *block_minima,
     )
     if any(not np.isfinite(value) for value in diagnostics):
@@ -1318,6 +1351,8 @@ def evaluate_chapter6_spherical_wlc_axisymmetric_stability(
         and paired_error <= block_limit
         and union_error <= block_limit
         and np.max(np.abs(goldstone)) <= goldstone_limit
+        and np.max(goldstone_residuals) <= block_limit
+        and goldstone_subspace_overlap >= 1.0 - block_limit
         and minimum_nongoldstone >= -curvature_limit
     )
     return Chapter6SphericalWLCAxisymmetricStability(
@@ -1330,6 +1365,9 @@ def evaluate_chapter6_spherical_wlc_axisymmetric_stability(
         paired_block_spectrum_error=paired_error,
         block_union_spectrum_error=union_error,
         goldstone_curvatures=_readonly(goldstone),
+        goldstone_tangents=_readonly(goldstone_tangents),
+        goldstone_residuals=_readonly(goldstone_residuals),
+        goldstone_subspace_overlap=goldstone_subspace_overlap,
         minimum_nongoldstone_curvature=minimum_nongoldstone,
         nonaxisymmetric_field_norm=nonaxisymmetric_norm,
         axisymmetry_tolerance=axis_limit,
