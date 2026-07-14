@@ -30,7 +30,7 @@
 - Produces frozen `Chapter5WLCSourceResolventResponse` with read-only vectors and separate identity/spectral budgets.
 - Produces `chapter5_wlc_source_resolvent_response_evidence_status(result)`.
 
-- [ ] **Step 1: Write RED direct-response tests.**
+- [x] **Step 1: Write RED direct-response tests.**
 
 Construct deterministic symmetric `4x4` matrices with a simple top spectrum.
 Assert that the returned `source_vector` equals
@@ -51,7 +51,7 @@ assert np.allclose(
 )
 ```
 
-- [ ] **Step 2: Run the direct tests and verify RED.**
+- [x] **Step 2: Run the direct tests and verify RED.**
 
 Run:
 
@@ -63,7 +63,7 @@ PYTHONPATH=src:. pytest -q \
 
 Expected: collection or attribute failure because the module/API is absent.
 
-- [ ] **Step 3: Implement the exact response.**
+- [x] **Step 3: Implement the exact response.**
 
 For ascending eigenpairs of `A`, orient the dominant vector to positive source
 projection and compute
@@ -90,7 +90,7 @@ Gate symmetry, finite inputs, three-state minimum, strict eigenvalue ordering,
 dominant and subdominant gaps, source projection, orthogonality, eigenpair
 residual, constrained equations for `z` and `z_dot`, and exact component sum.
 
-- [ ] **Step 4: Write and pass centered finite-difference tests.**
+- [x] **Step 4: Write and pass centered finite-difference tests.**
 
 For steps `h=(1e-3,5e-4,2.5e-4)`, compare the analytic derivative with
 
@@ -101,14 +101,14 @@ For steps `h=(1e-3,5e-4,2.5e-4)`, compare the analytic derivative with
 and require second-order error reduction before roundoff. Add positive scaling,
 scalar-shift, and eigenvector-sign invariance tests.
 
-- [ ] **Step 5: Add fail-closed evidence tests.**
+- [x] **Step 5: Add fail-closed evidence tests.**
 
 Use `dataclasses.replace` to tamper with `z_dot`, each response component,
 stored residuals, budgets, nonfinite arrays, finite arrays whose norms overflow,
 and status labels. Require the evidence-status function to recompute and reject
 each mutation.
 
-- [ ] **Step 6: Verify and commit Task 1.**
+- [x] **Step 6: Verify and commit Task 1.**
 
 Run:
 
