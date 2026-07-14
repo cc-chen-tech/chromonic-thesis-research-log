@@ -1,0 +1,344 @@
+# Chapter 5 annealed WLC-Onsager main theorem package
+
+## One-sentence claim
+
+In an axisymmetric second-virial fluid of annealed semiflexible aggregates, the
+exact spectral law shows that nematic ordering produces long-chain enrichment
+along the validated binodal branch where `Delta t>0`; finite bending response
+cuts off the rigid-chain orientational amplification whenever the
+self-consistent annealed tail gap stays positive, while the rigid limit is
+singular with `<n>_N~l_p^(1/2)` and a universal vanishing-relative-weight
+angular end layer.
+
+This is the shortest defensible Chapter 5 claim. It is not a statement about a
+complete chromonic material model.
+
+## Model held fixed
+
+The core package uses one parameter-free comparison line:
+
+```text
+beta=1, stacking energy J=0, excluded-volume scale d=1,
+Maier-Saupe strength U=0.
+```
+
+The degrees of freedom are annealed aggregate populations and a homogeneous,
+apolar, axisymmetric WLC orientational field. Aggregate length is summed to
+infinity by the finite-modal spectral resolvent. The only interaction is the
+Onsager second virial. No salt, counterion, solvent, crowding, fitted osmotic
+offset, phase-dependent tail penalty, or material parameter fit enters.
+
+## Why this is a theorem package, not one theorem
+
+The isotropic threshold is a local spinodal statement. The coexistence and
+fractionation results lie on a finite-amplitude first-order binodal. Therefore
+the logical chain must not imply that the computed nematic binodal emerges
+continuously from the spinodal.
+
+The defensible structure is three linked propositions in the same model:
+
+```text
+Proposition A: exact isotropic P2 instability criterion
+        |
+        | identifies the first ordering channel and flexible susceptibility
+        v
+Proposition B: exact-in-length finite-amplitude fractionation identity
+        |
+        | proves eventual long-chain enrichment when Delta t>0
+        v
+Proposition C: finite-tail-gap regularization and singular rigid asymptotics
+```
+
+The arrows indicate a shared physical mechanism and parameter line, not a
+continuous mathematical branch between the spinodal and binodal.
+
+## Proposition A: flexibility renormalizes the ordering threshold
+
+For the isotropic annealed population `rho_n`, the exact `P2` spinodal is
+
+```text
+(d pi/16) sum_(n>=1) n rho_n chi_n(3/l_p)=1,
+
+chi_n(a)=2/a-2[1-exp(-a n)]/(a^2 n).
+```
+
+The single-chain susceptibility has the controlled limits
+
+```text
+a n << 1: chi_n=n-a n^2/3+O(a^2 n^3),
+n >> l_p: chi_n -> 2 l_p/3.
+```
+
+Thus a rigid aggregate gains orientational response proportional to its full
+length, whereas a sufficiently long WLC saturates at its tangent-correlation
+scale. This is the first analytic regularization mechanism.
+
+For the baseline above, the infinite-support rigid spinodal is
+
+```text
+rho_spinodal(infinity)=1.78505624826.
+```
+
+The finite-persistence threshold approaches it with the derived first
+high-stiffness correction and an `O(l_p^-2)` remainder. `P2` is the leading
+even mode in every reproduction case.
+
+**Status:** exact analytic infinite-length criterion plus direct nonlinear
+residual and cutoff checks. It is a spinodal, not a coexistence theorem.
+
+## Proposition B: ordering produces long-chain enrichment
+
+At a finite-modal nematic binodal endpoint, let `gamma_i` be the WLC generator
+eigenvalues, `a_i` the squared isotropic-boundary projection weights, and
+
+```text
+t_i=gamma_i-lambda_eff,N<0,
+t_N=max_i t_i,
+t_I=log r_I<0.
+```
+
+The complete aggregate populations are
+
+```text
+rho_n^N=exp(-beta J) sum_i a_i exp(n t_i),
+rho_n^I=exp(-beta J) r_I^n.
+```
+
+Hence the exact length-resolved fractionation identity is
+
+```text
+L_n=log(rho_n^N/rho_n^I)
+   =log[sum_i a_i exp(n t_i)]-n log r_I.       (1)
+```
+
+The common stacking factor cancels. Equation (1) contains no fitted
+phase-selective length term. If both tails are normalizable and
+
+```text
+Delta t=t_N-t_I>0,
+```
+
+then
+
+```text
+L_n=log A_0+n Delta t+o(1),
+```
+
+so sufficiently long aggregates are necessarily enriched in the nematic
+phase. Short aggregates can remain depleted because they pay the density-gap
+excluded-volume cost before gaining enough orientational partition advantage.
+
+The checked exact-in-length coexistence branch has `t_I<0`, `t_N<0`, and
+`Delta t>0` at all nine endpoints `l_p=10,...,300`. The mean-length ratio grows
+from `1.42952` to `6.22599`; the first enriched integer length stays near four
+or five while the nematic mean grows to `10.53688`.
+
+**Status:** equation (1) and the implication `Delta t>0 =>` eventual enrichment
+are exact within each finite angular basis. Existence and modal convergence
+are numerically verified endpoint by endpoint, not proved uniformly over all
+parameters.
+
+## Proposition C: finite flexibility regularizes pointwise but not uniformly
+
+Define the positive distance from the annealed population pole,
+
+```text
+tau=lambda_eff,N-gamma_max=-t_N.
+```
+
+For every validated finite-persistence endpoint, `tau>0`, so the complete
+infinite aggregate-length distribution is normalizable and `<n>_N` is finite.
+No aggregate-length cutoff appears in this statement.
+
+The harmonic polar boundary layer and thermodynamic balance give the
+high-rigidity powers
+
+```text
+rho_N       ~ l_p^(1/5),
+<n>_N       ~ l_p^(1/2),
+tau         ~ l_p^(-1/2),
+1-S_N       ~ l_p^(-4/5),
+alpha       ~ l_p^(4/5),
+modal scale ~ l_p^(2/5).
+```
+
+Consequently finite flexibility is a pointwise regularizer, but the
+regularization is nonuniform:
+
+```text
+l_p -> infinity: tau -> 0, <n>_N -> infinity, S_N -> 1.
+```
+
+The exact-in-length continuation through `l_p=300` gives high-window effective
+powers
+
+| quantity | derived power | `100 -> 300` |
+|---|---:|---:|
+| `rho_N` | `0.2` | `0.16580` |
+| `<n>_N` | `0.5` | `0.47647` |
+| `tau` | `-0.5` | `-0.49772` |
+| `1-S_N` | `-0.8` | `-0.89965` |
+
+The mean-length fractionation ratio independently gives power `0.50757` over
+the same high window, against the no-fit prediction `1/2`.
+
+**Status:** the exponent balance is a controlled harmonic-boundary-layer
+derivation. The table is numerical confirmation over a finite window; the
+prefactors and a uniform nonlinear-binodal error theorem remain open.
+
+## Corollary: universal annealed population end layer
+
+Let `g` be the dominant-to-first-excited even WLC spacing and
+`epsilon=tau/g`. Along the same rigid binodal,
+
+```text
+alpha~l_p^(4/5), g~l_p^(-1/5), epsilon~l_p^(-3/10).
+```
+
+The leading population correction to the dominant heat-kernel shape is
+
+```text
+delta f(theta)=alpha epsilon R(alpha theta^2),
+R(x)=4 exp(-x)[Ei(x/2)-EulerGamma-log x].
+```
+
+It has zero mass, second radial moment `2`, and universal relative-L2 amplitude
+
+```text
+C_BL=[(1/2) integral_0^infinity R(x)^2 dx]^(1/2)
+    =1.055958637204... .
+```
+
+Therefore
+
+```text
+absolute L2 correction ~ l_p^( 1/10),
+relative L2 correction ~ l_p^(-3/10),
+fixed smooth modes      ~ l_p^(-11/10).
+```
+
+This resolves the apparent contradiction that the annealed population
+remainder grows in an unweighted strong norm while physical low modes and its
+relative weight vanish. Fixed-cutoff and boundary-layer-resolving paths are
+nonuniform in absolute L2. Full iterated-limit noncommutation is only a
+conditional consequence if both iterated limits exist.
+
+## Validation matrix
+
+| Link in the argument | Analytic content | Length control | Angular control | Fresh or recorded gate | Claim level |
+|---|---|---|---|---|---|
+| Ordering threshold | exact `P2` susceptibility and spinodal sum | analytic infinite geometric support | diagonal even-Legendre spectrum; full residual check | fail-closed `P2`, residual, final-cutoff, rigid-equation, Jacobian, and asymptotic-remainder gates | exact local stability |
+| Finite-amplitude coexistence | pressure and physical multiplier equality | exact spectral resolvent | independently solved modal pairs | `check_chapter5_wlc_infinite_rigid_limit.py` | numerical branch existence |
+| Long-chain enrichment | exact equation (1), `Delta t>0` criterion | no length cutoff | fractionation-specific paired errors `<5e-4` | `check_chapter5_wlc_infinite_fractionation.py` | exact identity plus verified sign |
+| Finite-flexibility regularization | `tau>0` implies normalizability | all lengths summed exactly | paired endpoint gates through `l_p=300` | all nine tails negative | verified endpoints, not all `l_p` |
+| Rigid singularity | `rho_N,<n>_N,tau,S_N` exponent balance | exact length | growing modal schedule | high-window powers pass predetermined bounds | conditional asymptotics plus numerical evidence |
+| Dominant angular shape | Rayleigh/tangent-map enclosure | consumes exact population endpoint | fail-closed binary64 matrix budgets plus directed Decimal heat tail | nine endpoint shape bounds closed | finite-modal theorem |
+| Annealed end layer | closed `R(x)`, moments, `C_BL`, topology split | exact population decomposition | terminal profile ratio `0.97715` | `check_chapter5_wlc_population_boundary_layer.py --mode full` | conditional harmonic law plus validation |
+
+The table separates four different meanings of “solved”: analytic identity,
+finite-modal theorem, numerical branch existence, and conditional asymptotic
+law. They must not be merged into one stronger label.
+
+## Minimal paper logic
+
+The shortest manuscript argument is:
+
+1. Derive `chi_n` and show that flexibility saturates long-chain response at
+   the isotropic threshold.
+2. Derive the exact spectral population and fractionation identity at the
+   finite-amplitude binodal.
+3. Use the positive tail gap to distinguish finite-persistence
+   normalizability from rigid-limit divergence.
+4. Derive the rigid powers and the universal annealed end-layer profile.
+5. Validate only the quantities needed by those claims with the nine-point
+   exact-in-length, paired-modal continuation.
+
+The central physical loop is then
+
+```text
+alignment makes long chains thermodynamically preferable in N
+ -> N develops a slower but still decaying annealed tail
+ -> longer N chains amplify alignment up to the persistence-controlled scale
+ -> finite l_p keeps the tail pole at positive distance
+ -> the distance closes as l_p^(-1/2) in the rigid limit.
+```
+
+## Fixed claim boundary
+
+This package may claim:
+
+- an analytic annealed-WLC isotropic instability criterion;
+- an exact-in-length spectral fractionation identity;
+- normalizable long-chain enrichment at every validated coexistence endpoint;
+- controlled high-rigidity exponents with paired-modal numerical evidence;
+- a universal conditional population end-layer law and weak/relative
+  convergence mechanism.
+
+It may not claim:
+
+- a proof of existence and uniqueness of the nonlinear binodal for every
+  finite `l_p`;
+- a uniform angular or nonlinear error theorem as `l_p -> infinity`;
+- that the first-order binodal is a continuous continuation of the spinodal;
+- full three-dimensional arbitrary-orientation Chapter 6 closure;
+- Maier-Saupe, salt, solvent, counterion, or crowding physics in the central
+  result;
+- a quantitative fit to a specific chromonic material.
+
+## Reproduction set
+
+```bash
+PYTHONPATH=src:. python scripts/check_chapter5_wlc_bifurcation.py
+PYTHONPATH=src:. python scripts/check_chapter5_wlc_infinite_rigid_limit.py
+PYTHONPATH=src:. python scripts/check_chapter5_wlc_infinite_fractionation.py
+PYTHONPATH=src:. python scripts/check_chapter5_wlc_dominant_shape.py --mode full
+PYTHONPATH=src:. python scripts/check_chapter5_wlc_population_boundary_layer.py --mode full
+```
+
+The first three commands establish the minimum contribution. The last two
+support the stronger rigid-limit shape and topology statements.
+
+## Fresh package verification
+
+The minimum reproduction set was rerun after this package was written:
+
+```text
+bifurcation checker:
+  leading_p2=true
+  spinodal_residuals_closed=true
+  length_cutoff_closed=true
+  rigid_equation_closed=true
+  check=passed
+
+rigid-limit checker:
+  finite_roots=true
+  tails_normalizable=true
+  physical_crossings=true
+  modal_cutoff_converged=true
+  high_window_exponents=true
+  prefactors_converged=false
+  check=passed: exponents converged; prefactors remain preasymptotic
+
+fractionation checker:
+  fractionation_modal_converged=true
+  reconstruction_closed=true
+  relative_enrichment=true
+  crossover_scale_separation=true
+  mean_ratio_exponent=true
+  prefactors_converged=false
+  check=passed: mean-ratio exponent converged
+```
+
+The strengthened bifurcation gate has `25 passed`. Earlier in the same closure
+run, the adjacent population/shape/rigid/fractionation suite had `310 passed`,
+and the population-boundary full checker closed all nine source endpoints with
+terminal cross/profile ratio `0.977154478210`.
+
+Independent review first found three Important evidence-level defects: an
+overbroad opening enrichment claim, incorrect directed-rounding language for
+the matrix shape bounds, and a bifurcation checker that printed but did not
+gate all Proposition A evidence. The opening and evidence wording were
+corrected, and the checker received fail-closed `P2`, spinodal-residual,
+length-cutoff, and rigid-equation gates with injected failure tests. A second
+read-only review reported no Critical or Important findings and verdict
+`Approved`.

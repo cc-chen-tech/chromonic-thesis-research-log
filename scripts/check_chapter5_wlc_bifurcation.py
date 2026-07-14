@@ -19,6 +19,49 @@ from chromonic.chapter5_wlc_bifurcation import (
 )
 
 
+def _bifurcation_gate_has_failure(
+    *,
+    leading_degrees: tuple[int, ...],
+    spinodal_residuals: tuple[float, ...],
+    final_cutoff_errors: tuple[float, ...],
+    rigid_equation_error: float,
+    diagonal_error: float,
+    off_diagonal_error: float,
+    mass_derivative: float,
+    scaled_remainders: tuple[float, ...],
+) -> bool:
+    residuals = np.asarray(spinodal_residuals, dtype=float)
+    cutoff_errors = np.asarray(final_cutoff_errors, dtype=float)
+    remainders = np.asarray(scaled_remainders, dtype=float)
+    scalar_checks = np.asarray(
+        [
+            rigid_equation_error,
+            diagonal_error,
+            off_diagonal_error,
+            mass_derivative,
+        ],
+        dtype=float,
+    )
+    return bool(
+        not leading_degrees
+        or any(degree != 2 for degree in leading_degrees)
+        or residuals.size == 0
+        or cutoff_errors.size == 0
+        or remainders.size == 0
+        or not np.all(np.isfinite(residuals))
+        or not np.all(np.isfinite(cutoff_errors))
+        or not np.all(np.isfinite(remainders))
+        or not np.all(np.isfinite(scalar_checks))
+        or np.max(np.abs(residuals)) > 5e-11
+        or np.max(np.abs(cutoff_errors)) > 1e-10
+        or abs(rigid_equation_error) > 5e-12
+        or diagonal_error > 5e-8
+        or off_diagonal_error > 5e-8
+        or mass_derivative > 5e-8
+        or np.max(remainders) - np.min(remainders) > 5e-3
+    )
+
+
 def _jacobian_check() -> tuple[float, float, float]:
     basis = even_legendre_wlc_basis(8, 160)
     spinodal = solve_chapter5_wlc_finite_spinodal(
@@ -97,6 +140,8 @@ def main() -> None:
         stacking_energy=0.0,
         excluded_volume_scale=1.0,
     )
+    leading_degrees = []
+    spinodal_residuals = []
     print(
         "lp rho_spinodal ratio mean_length chi_bar p2_gain "
         "rho_high_stiffness relative_asymptotic_error leading_degree"
@@ -123,6 +168,8 @@ def main() -> None:
             persistence_length=persistence_length,
             angular_degrees=(2, 4, 6, 8),
         )
+        leading_degrees.append(spectrum.leading_degree)
+        spinodal_residuals.append(spinodal.spinodal_residual)
         relative_error = (
             high_stiffness - spinodal.molecular_density
         ) / spinodal.molecular_density
@@ -138,6 +185,7 @@ def main() -> None:
             f"{spectrum.leading_degree:d}"
         )
 
+    final_cutoff_errors = []
     print("lp Lmax rho_spinodal relative_to_infinite")
     for persistence_length in (3.0, 10.0, 100.0):
         infinite = solve_chapter5_wlc_infinite_spinodal(
@@ -157,6 +205,8 @@ def main() -> None:
             relative = (
                 finite.molecular_density - infinite.molecular_density
             ) / infinite.molecular_density
+            if length_cutoff == 160:
+                final_cutoff_errors.append(relative)
             print(
                 f"{persistence_length:.12g} {length_cutoff:d} "
                 f"{finite.molecular_density:.12g} {relative:.12g}"
@@ -186,6 +236,13 @@ def main() -> None:
         excluded_volume_scale=1.0,
         persistence_length=10.0,
     )
+    rigid_equation_error = float(
+        np.pi
+        * rigid.molecular_density
+        * np.sqrt(1.0 + 4.0 * rigid.molecular_density)
+        / 16.0
+        - 1.0
+    )
     print(
         f"rigid_rho={rigid.molecular_density:.12g} "
         f"rigid_mean={rigid.mean_length:.12g}"
@@ -198,12 +255,32 @@ def main() -> None:
     print(f"jacobian_diagonal_error={diagonal_error:.12g}")
     print(f"jacobian_off_diagonal_error={off_diagonal_error:.12g}")
     print(f"mass_field_derivative={mass_derivative:.12g}")
+    print(
+        "leading_p2="
+        f"{str(all(degree == 2 for degree in leading_degrees)).lower()}"
+    )
+    print(
+        "spinodal_residuals_closed="
+        f"{str(max(abs(value) for value in spinodal_residuals) <= 5e-11).lower()}"
+    )
+    print(
+        "length_cutoff_closed="
+        f"{str(max(abs(value) for value in final_cutoff_errors) <= 1e-10).lower()}"
+    )
+    print(
+        "rigid_equation_closed="
+        f"{str(abs(rigid_equation_error) <= 5e-12).lower()}"
+    )
 
-    failures = (
-        diagonal_error > 5e-8
-        or off_diagonal_error > 5e-8
-        or mass_derivative > 5e-8
-        or max(scaled_remainders) - min(scaled_remainders) > 5e-3
+    failures = _bifurcation_gate_has_failure(
+        leading_degrees=tuple(leading_degrees),
+        spinodal_residuals=tuple(spinodal_residuals),
+        final_cutoff_errors=tuple(final_cutoff_errors),
+        rigid_equation_error=rigid_equation_error,
+        diagonal_error=diagonal_error,
+        off_diagonal_error=off_diagonal_error,
+        mass_derivative=mass_derivative,
+        scaled_remainders=tuple(scaled_remainders),
     )
     if failures:
         raise SystemExit("check=failed")

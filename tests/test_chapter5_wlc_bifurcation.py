@@ -1,4 +1,6 @@
+import importlib.util
 import numpy as np
+from pathlib import Path
 import pytest
 
 from chromonic.chapter5_wlc import (
@@ -16,6 +18,19 @@ from chromonic.chapter5_wlc_bifurcation import (
     solve_chapter5_wlc_infinite_spinodal,
     wlc_single_chain_susceptibility,
 )
+
+
+_CHECKER_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "scripts/check_chapter5_wlc_bifurcation.py"
+)
+_CHECKER_SPEC = importlib.util.spec_from_file_location(
+    "chapter5_wlc_bifurcation_checker", _CHECKER_PATH
+)
+assert _CHECKER_SPEC is not None and _CHECKER_SPEC.loader is not None
+_CHECKER_MODULE = importlib.util.module_from_spec(_CHECKER_SPEC)
+_CHECKER_SPEC.loader.exec_module(_CHECKER_MODULE)
+_bifurcation_gate_has_failure = _CHECKER_MODULE._bifurcation_gate_has_failure
 
 
 def test_single_chain_susceptibility_has_controlled_limits():
@@ -290,3 +305,41 @@ def test_long_chain_flexible_limit_saturates_tangent_response():
     assert limiting_density == pytest.approx(
         24.0 / (np.pi * persistence_length)
     )
+
+
+def _closed_bifurcation_gate_controls():
+    return dict(
+        leading_degrees=(2, 2, 2),
+        spinodal_residuals=(1.0e-14, -2.0e-14, 0.0),
+        final_cutoff_errors=(2.0e-15, -3.0e-15, 4.0e-15),
+        rigid_equation_error=1.0e-14,
+        diagonal_error=1.0e-12,
+        off_diagonal_error=1.0e-12,
+        mass_derivative=1.0e-11,
+        scaled_remainders=(1.9570, 1.9579, 1.9584),
+    )
+
+
+def test_bifurcation_checker_gate_accepts_complete_closed_evidence():
+    assert not _bifurcation_gate_has_failure(
+        **_closed_bifurcation_gate_controls()
+    )
+
+
+@pytest.mark.parametrize(
+    ("control", "bad_value"),
+    [
+        ("leading_degrees", (2, 4, 2)),
+        ("spinodal_residuals", (0.0, 3.0e-10, 0.0)),
+        ("final_cutoff_errors", (0.0, 2.0e-9, 0.0)),
+        ("rigid_equation_error", 3.0e-10),
+    ],
+)
+def test_bifurcation_checker_gate_rejects_missing_threshold_evidence(
+    control,
+    bad_value,
+):
+    controls = _closed_bifurcation_gate_controls()
+    controls[control] = bad_value
+
+    assert _bifurcation_gate_has_failure(**controls)
