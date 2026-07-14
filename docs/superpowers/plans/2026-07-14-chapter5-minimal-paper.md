@@ -207,7 +207,7 @@ git add paper/chapter5-minimal \
 git commit -m "research: close Chapter 5 minimal paper package"
 ```
 
-- [ ] **Step 4: Push the current feature branch.**
+- [x] **Step 4: Push the current feature branch.**
 
 ```bash
 git push -u origin feat/chapter5-annealed-coexistence
