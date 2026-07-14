@@ -36,6 +36,7 @@ class SpinodalRow:
     effective_susceptibility: float
     p2_gain: float
     high_stiffness_density: float
+    rigid_limit_density: float
     relative_asymptotic_error: float
     leading_degree: int
 
@@ -110,6 +111,21 @@ def _finite(values: Sequence[float], label: str) -> None:
         raise ValueError(f"{label} contains nonfinite values")
 
 
+def _metadata_float(text: str, key: str) -> float:
+    prefix = key + "="
+    matches = [
+        token[len(prefix) :]
+        for line in text.splitlines()
+        for token in line.split()
+        if token.startswith(prefix)
+    ]
+    if len(matches) != 1:
+        raise ValueError(f"authoritative metadata must contain one {key}")
+    value = float(matches[0])
+    _finite([value], key)
+    return value
+
+
 def parse_bifurcation_output(text: str) -> tuple[SpinodalRow, ...]:
     _require_markers(
         text,
@@ -126,14 +142,36 @@ def parse_bifurcation_output(text: str) -> tuple[SpinodalRow, ...]:
         "rho_high_stiffness relative_asymptotic_error leading_degree"
     )
     tokens = _table_lines(text, header, lambda line: line.startswith("lp Lmax "))
+    rigid_limit_density = _metadata_float(text, "rigid_rho")
+    if rigid_limit_density <= 0.0:
+        raise ValueError("rigid-limit spinodal density must be positive")
     rows = []
     for values in tokens:
         if len(values) != 9:
             raise ValueError("spinodal row must contain 9 columns")
         numeric = [float(value) for value in values[:8]]
         _finite(numeric, "spinodal row")
-        row = SpinodalRow(*numeric, int(values[8]))
-        if row.persistence_length <= 0.0 or row.leading_degree != 2:
+        row = SpinodalRow(
+            persistence_length=numeric[0],
+            molecular_density=numeric[1],
+            geometric_ratio=numeric[2],
+            mean_length=numeric[3],
+            effective_susceptibility=numeric[4],
+            p2_gain=numeric[5],
+            high_stiffness_density=numeric[6],
+            rigid_limit_density=rigid_limit_density,
+            relative_asymptotic_error=numeric[7],
+            leading_degree=int(values[8]),
+        )
+        if (
+            row.persistence_length <= 0.0
+            or row.molecular_density <= 0.0
+            or not 0.0 < row.geometric_ratio < 1.0
+            or row.mean_length <= 0.0
+            or row.effective_susceptibility <= 0.0
+            or row.high_stiffness_density <= 0.0
+            or row.leading_degree != 2
+        ):
             raise ValueError("spinodal row violates the leading-P2 contract")
         rows.append(row)
     return tuple(rows)
@@ -152,6 +190,9 @@ def parse_fractionation_output(text: str) -> tuple[FractionationRow, ...]:
             "relative_enrichment=true",
             "crossover_scale_separation=true",
             "mean_ratio_exponent=true",
+            "exponent_improvement=true",
+            "relative_tail_approach=true",
+            "prefactors_converged=false",
             "check=passed: mean-ratio exponent converged; crossover scale separation verified",
         ),
     )
@@ -196,6 +237,25 @@ def parse_fractionation_output(text: str) -> tuple[FractionationRow, ...]:
             raise ValueError("fractionation tail enrichment must be positive")
         if row.isotropic_tail_exponent >= 0.0 or row.nematic_tail_exponent >= 0.0:
             raise ValueError("fractionation phase tails must be normalizable")
+        if row.transition_direction != "isotropic_to_nematic":
+            raise ValueError("fractionation transition direction is nonphysical")
+        if (
+            row.persistence_length <= 0.0
+            or row.maximum_degree <= 0
+            or row.maximum_degree % 2 != 0
+            or row.isotropic_density <= 0.0
+            or row.nematic_density <= 0.0
+            or row.isotropic_mean_length <= 0.0
+            or row.nematic_mean_length <= 0.0
+            or row.mean_length_ratio <= 0.0
+            or row.first_enriched_length < 1
+            or row.spectral_crossover_length <= 0.0
+            or row.predicted_crossover_length <= 0.0
+            or row.modal_error < 0.0
+            or row.fractionation_modal_error < 0.0
+            or row.reconstruction_error < 0.0
+        ):
+            raise ValueError("fractionation row violates physical semantics")
         rows.append(row)
     return tuple(rows)
 
@@ -211,6 +271,8 @@ def parse_rigid_output(text: str) -> tuple[RigidScalingRow, ...]:
             "high_window_exponents=true",
             "exponent_improvement=true",
             "pointwise_regularization=true",
+            "prescribed_angular_schedule_grows=true",
+            "prefactors_converged=false",
             "check=passed: exponents converged; prefactors remain preasymptotic",
         ),
     )
@@ -243,6 +305,24 @@ def parse_rigid_output(text: str) -> tuple[RigidScalingRow, ...]:
         )
         if row.tail_gap <= 0.0:
             raise ValueError("rigid tail gap must be positive")
+        if row.transition_direction != "isotropic_to_nematic":
+            raise ValueError("rigid transition direction is nonphysical")
+        if (
+            row.persistence_length <= 0.0
+            or row.maximum_degree <= 0
+            or row.maximum_degree % 2 != 0
+            or row.isotropic_density <= 0.0
+            or row.nematic_density <= 0.0
+            or row.nematic_mean_length <= 0.0
+            or not 0.0 < row.order_parameter < 1.0
+            or row.modal_error < 0.0
+            or row.scaled_density <= 0.0
+            or row.scaled_mean_length <= 0.0
+            or row.scaled_tail_gap <= 0.0
+            or row.scaled_order_defect <= 0.0
+            or row.tail_gap_times_mean <= 0.0
+        ):
+            raise ValueError("rigid row violates physical semantics")
         previous = selected.get(row.persistence_length)
         if previous is None or row.maximum_degree > previous.maximum_degree:
             selected[row.persistence_length] = row
@@ -377,6 +457,7 @@ def render_paper_artifacts(
             (
                 ("exact all-length sum", [row.molecular_density for row in spinodal], "#006d77"),
                 ("high-stiffness law", [row.high_stiffness_density for row in spinodal], "#c44536"),
+                ("rigid limit", [row.rigid_limit_density for row in spinodal], "#3b4a5a"),
             ),
             (35, 28, 890, 520),
             "Flexibility-renormalized isotropic P2 threshold",

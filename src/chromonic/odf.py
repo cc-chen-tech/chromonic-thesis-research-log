@@ -65,6 +65,36 @@ def legendre_p2(mu: np.ndarray) -> np.ndarray:
     return 0.5 * (3.0 * mu * mu - 1.0)
 
 
+def onsager_legendre_eigenvalue(degree: int) -> float:
+    """Half-range eigenvalue of the apolar Onsager kernel on P_degree.
+
+    The normalized axisymmetric operator used here is
+
+        Kbar[f](mu) = integral_0^1 <|sin gamma|>_phi f(nu) dnu.
+
+    Its even Legendre eigenvalues are one half of
+    integral_{-1}^1 sqrt(1 - x^2) P_l(x) dx; odd modes vanish.
+    """
+
+    if not isinstance(degree, (int, np.integer)):
+        raise TypeError("degree must be an integer")
+    if degree < 0:
+        raise ValueError("degree must be nonnegative")
+    if degree % 2 == 1:
+        return 0.0
+
+    polynomial = np.polynomial.legendre.Legendre.basis(int(degree)).convert(
+        kind=np.polynomial.Polynomial
+    )
+    coefficients = polynomial.coef
+    moments = np.zeros_like(coefficients, dtype=float)
+    if len(moments) > 0:
+        moments[0] = np.pi / 2.0
+    for power in range(2, len(moments), 2):
+        moments[power] = moments[power - 2] * (power - 1.0) / (power + 2.0)
+    return 0.5 * float(np.dot(coefficients, moments))
+
+
 def normalize_odf(grid: AngularGrid, values: np.ndarray) -> np.ndarray:
     """Normalize nonnegative ODF values so integral f(mu) dmu = 1."""
 
@@ -106,7 +136,9 @@ def orientational_entropy(grid: AngularGrid, distribution: np.ndarray) -> float:
 
     normalized = normalize_odf(grid, distribution)
     positive = normalized > 0
-    return integrate(grid, np.where(positive, normalized * np.log(normalized), 0.0))
+    values = np.zeros_like(normalized)
+    values[positive] = normalized[positive] * np.log(normalized[positive])
+    return integrate(grid, values)
 
 
 def onsager_kernel_matrix(grid: AngularGrid, azimuth_points: int = 192) -> np.ndarray:

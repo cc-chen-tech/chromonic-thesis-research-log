@@ -1,4 +1,5 @@
 from pathlib import Path
+import importlib
 import re
 
 import pytest
@@ -16,6 +17,7 @@ lp rho_spinodal ratio mean_length chi_bar p2_gain rho_high_stiffness relative_as
 3 2.4 0.4 1.7 1.2 1 2.3 -0.04 2
 10 2.0 0.5 2.0 1.5 1 1.95 -0.025 2
 lp Lmax rho_spinodal relative_to_infinite
+rigid_rho=1.78505624826 rigid_mean=1.92756059684
 leading_p2=true
 spinodal_residuals_closed=true
 length_cutoff_closed=true
@@ -72,6 +74,7 @@ def test_parse_authoritative_chapter5_outputs():
 
     assert [row.persistence_length for row in spinodal] == [3.0, 10.0]
     assert all(row.leading_degree == 2 for row in spinodal)
+    assert all(row.rigid_limit_density == pytest.approx(1.78505624826) for row in spinodal)
     assert [row.mean_length_ratio for row in fractionation] == [1.4, 1.9]
     assert all(row.relative_tail_exponent > 0.0 for row in fractionation)
     assert [(row.persistence_length, row.maximum_degree) for row in rigid] == [
@@ -106,6 +109,71 @@ def test_parse_authoritative_outputs_fails_closed(parser, text, message):
         parser(text)
 
 
+@pytest.mark.parametrize(
+    ("parser", "text", "marker"),
+    [
+        (
+            parse_fractionation_output,
+            FRACTIONATION_OUTPUT,
+            "exponent_improvement=true",
+        ),
+        (
+            parse_fractionation_output,
+            FRACTIONATION_OUTPUT,
+            "relative_tail_approach=true",
+        ),
+        (
+            parse_fractionation_output,
+            FRACTIONATION_OUTPUT,
+            "prefactors_converged=false",
+        ),
+        (
+            parse_rigid_output,
+            RIGID_OUTPUT,
+            "prescribed_angular_schedule_grows=true",
+        ),
+        (
+            parse_rigid_output,
+            RIGID_OUTPUT,
+            "prefactors_converged=false",
+        ),
+    ],
+)
+def test_parse_authoritative_outputs_require_every_gate(parser, text, marker):
+    with pytest.raises(ValueError, match="pass gate"):
+        parser(text.replace(marker + "\n", ""))
+
+
+@pytest.mark.parametrize(
+    ("parser", "text"),
+    [
+        (
+            parse_fractionation_output,
+            FRACTIONATION_OUTPUT.replace("isotropic_to_nematic", "garbage"),
+        ),
+        (
+            parse_rigid_output,
+            RIGID_OUTPUT.replace("isotropic_to_nematic", "garbage"),
+        ),
+    ],
+)
+def test_parse_authoritative_outputs_reject_nonphysical_crossing(parser, text):
+    with pytest.raises(ValueError, match="transition direction"):
+        parser(text)
+
+
+@pytest.mark.parametrize(
+    "module",
+    (
+        "scripts.check_chapter5_wlc_bifurcation",
+        "scripts.check_chapter5_wlc_infinite_fractionation",
+        "scripts.check_chapter5_wlc_infinite_rigid_limit",
+    ),
+)
+def test_authoritative_checker_dependencies_import_from_tracked_package(module):
+    importlib.import_module(module)
+
+
 def test_rendered_paper_artifacts_are_deterministic(tmp_path):
     spinodal = parse_bifurcation_output(BIFURCATION_OUTPUT)
     fractionation = parse_fractionation_output(FRACTIONATION_OUTPUT)
@@ -133,6 +201,12 @@ def test_rendered_paper_artifacts_are_deterministic(tmp_path):
         if relative.suffix == ".svg":
             assert left.startswith(b'<svg xmlns="http://www.w3.org/2000/svg"')
             assert b"Computed endpoints" in left
+    assert b"rigid limit" in (
+        first / "figures/figure1-spinodal.svg"
+    ).read_bytes()
+    assert "rigid_limit_density" in (
+        first / "data/spinodal.csv"
+    ).read_text(encoding="ascii").splitlines()[0]
 
 
 def test_minimal_manuscript_contract_and_local_links():
@@ -143,10 +217,11 @@ def test_minimal_manuscript_contract_and_local_links():
     readme = (paper / "README.md").read_text(encoding="utf-8")
 
     central_sentence = (
-        "Nematic ordering in an equilibrium-polymerizing semiflexible chain fluid "
-        "produces calculable long-chain enrichment; finite persistence cuts off the "
-        "rigid-chain orientational amplification at every finite persistence length, "
-        "while the rigid limit recovers singular growth."
+        "Along the validated binodal where `Delta t>0`, nematic ordering in an "
+        "equilibrium-polymerizing semiflexible chain fluid produces calculable "
+        "long-chain enrichment; whenever a finite-persistence endpoint has a positive "
+        "tail gap, flexibility cuts off rigid-chain orientational amplification, while "
+        "the controlled rigid-limit balance recovers singular growth."
     )
     assert central_sentence in manuscript
     assert manuscript.count("## Proposition ") == 3

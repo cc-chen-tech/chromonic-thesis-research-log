@@ -5,10 +5,11 @@
 Turn the tracked annealed-WLC Chapter 5 results into the shortest defensible
 paper package.  The central statement is:
 
-> Nematic ordering in an equilibrium-polymerizing semiflexible chain fluid
-> produces calculable long-chain enrichment; finite persistence cuts off the
-> rigid-chain orientational amplification at every finite persistence length,
-> while the rigid limit recovers singular growth.
+> Along the validated binodal where `Delta t>0`, nematic ordering in an
+> equilibrium-polymerizing semiflexible chain fluid produces calculable
+> long-chain enrichment; whenever a finite-persistence endpoint has a positive
+> tail gap, flexibility cuts off rigid-chain orientational amplification, while
+> the controlled rigid-limit balance recovers singular growth.
 
 The package must be readable without following the chronological research
 log, reproducible from tracked code, and explicit about analytic theorems,

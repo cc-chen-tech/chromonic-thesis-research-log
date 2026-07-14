@@ -19,7 +19,7 @@ calculations at 8 spinodal and 9 coexistence endpoints support the analytic
 structure. The result is a mechanism theorem package for the stated model,
 not a quantitative chromonic material fit.
 
-> Nematic ordering in an equilibrium-polymerizing semiflexible chain fluid produces calculable long-chain enrichment; finite persistence cuts off the rigid-chain orientational amplification at every finite persistence length, while the rigid limit recovers singular growth.
+> Along the validated binodal where `Delta t>0`, nematic ordering in an equilibrium-polymerizing semiflexible chain fluid produces calculable long-chain enrichment; whenever a finite-persistence endpoint has a positive tail gap, flexibility cuts off rigid-chain orientational amplification, while the controlled rigid-limit balance recovers singular growth.
 
 ## 1. Problem and Relation to Recent Work
 
@@ -30,7 +30,7 @@ length dependent [Wensink (2019)](https://doi.org/10.1021/acs.macromol.9b01421).
 Recent density-functional and simulation work on *quenched* semiflexible
 polymer blends found strong composition fractionation and isotropic-nematic or
 nematic-nematic coexistence [Milchev et al. (2020)](https://doi.org/10.1021/acsmacrolett.0c00668)
-and [Egorov et al. (2021)](https://pubmed.ncbi.nlm.nih.gov/34301028/). WLC field
+and [Milchev et al. (2021)](https://doi.org/10.3390/polym13142270). WLC field
 theory in a spherical-harmonic basis also makes clear that persistence length,
 rather than total contour length, controls several long-chain orientational
 responses [MacPherson (2022)](https://arxiv.org/abs/2207.07188). For ordinary
@@ -183,8 +183,41 @@ For any finite endpoint with `tau>0`, every spectral ratio is strictly below
 one. The infinite aggregate-length population is then normalizable and its
 mean length is finite. This implication has no maximum-chain-length cutoff.
 
-In the high-rigidity regime, a harmonic polar boundary layer combined with
-pressure equality and annealed population balance gives
+The exponent chain can be kept explicit. Let `k` be the curvature of the
+self-consistent polar field and `alpha` the harmonic localization parameter.
+The narrow angular kernel gives
+
+```text
+k = d rho_N sqrt(pi alpha),
+alpha = sqrt(k l_p),
+```
+
+and hence
+
+```text
+alpha = (d rho_N sqrt(pi))^(2/3) l_p^(2/3).         (4)
+```
+
+For the dominant annealed spectral tail, with `q=exp(-beta J)` and
+`m_N=1/(1-exp(-tau))`, geometric mass balance is
+
+```text
+rho_N = q (2/alpha) m_N(m_N-1).                    (5)
+```
+
+The narrow-nematic pressure is
+
+```text
+Pi_N = rho_N/m_N + d rho_N^2 sqrt(pi/(2 alpha)).   (6)
+```
+
+Assume the continued branch enters this one-pole harmonic regime and its
+coexisting isotropic pressure tends to a finite nonzero limit. If
+`rho_N ~ l_p^p`, equations (4) and (6) make the excluded pressure scale as
+`l_p^((5p-1)/3)`. Pressure equality therefore requires `p=1/5`. Equation (4)
+then gives `alpha~l_p^(4/5)`; equation (5) gives
+`m_N~(rho_N alpha)^(1/2)~l_p^(1/2)`; and
+`tau~m_N^(-1)`, while the harmonic WLC has `1-S_N~alpha^(-1)`. Thus
 
 ```text
 rho_N  ~ l_p^(1/5),
@@ -193,8 +226,8 @@ tau    ~ l_p^(-1/2),
 1-S_N  ~ l_p^(-4/5).
 ```
 
-Therefore finite flexibility regularizes the all-length distribution
-pointwise, but not uniformly:
+Under this conditional high-rigidity balance, finite flexibility regularizes
+the all-length distribution pointwise, but not uniformly:
 
 ```text
 l_p -> infinity: tau -> 0, <n>_N -> infinity, S_N -> 1.
@@ -247,9 +280,10 @@ partition advantage to long chains, so the nematic tail decays more slowly
 than the isotropic tail. Those longer chains strengthen alignment, but only up
 to the persistence-controlled tangent-correlation scale. At every validated
 finite persistence length the self-consistent population pole remains at a
-positive distance `tau`, so the enriched tail still decays. As rigidity grows,
-that distance closes as `l_p^(-1/2)` and the mean nematic length diverges as
-`l_p^(1/2)`. Flexibility is therefore a real regularizer, but a singular one.
+positive distance `tau`, so the enriched tail still decays. The controlled
+rigid-limit balance predicts that this distance closes as `l_p^(-1/2)` and the
+mean nematic length diverges as `l_p^(1/2)`. Flexibility is therefore a
+pointwise regularizer with a singular limiting balance.
 
 This mechanism also distinguishes annealed fractionation from quenched blend
 demixing. Here no species composition is imposed externally: association,
@@ -293,9 +327,10 @@ separate extensions, not assumptions hidden in the present result.
    "Entropic Unmixing in Nematic Blends of Semiflexible Polymers," *ACS Macro
    Letters* 9, 1779-1784 (2020),
    [doi:10.1021/acsmacrolett.0c00668](https://doi.org/10.1021/acsmacrolett.0c00668).
-3. S. A. Egorov, A. Milchev, J. Midya, K. Binder, and A. Nikoubashman,
+3. A. Milchev, S. A. Egorov, J. Midya, K. Binder, and A. Nikoubashman,
    "Blends of Semiflexible Polymers: Interplay of Nematic Order and Phase
-   Separation" (2021), [PubMed 34301028](https://pubmed.ncbi.nlm.nih.gov/34301028/).
+   Separation," *Polymers* 13, 2270 (2021),
+   [doi:10.3390/polym13142270](https://doi.org/10.3390/polym13142270).
 4. Q. MacPherson, "Frank Elastic Constants of Semiflexible Polymer Solutions"
    (2022), [arXiv:2207.07188](https://arxiv.org/abs/2207.07188).
 5. A. E. Berger, "Conditions under which a natural iterative method for
