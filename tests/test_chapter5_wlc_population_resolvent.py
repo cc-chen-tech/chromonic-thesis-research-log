@@ -170,7 +170,9 @@ def test_dominant_cross_scalar_inequality(tau, spacing):
     mass = lambda value: np.exp(value) / np.expm1(value) ** 2
     divided = (count(tau) - count(tau + spacing)) / spacing
 
-    assert divided / mass(tau) <= tau / spacing * (1.0 + 2e-12)
+    ratio = divided / mass(tau)
+    assert ratio <= np.expm1(-tau) / (-spacing) * (1.0 + 2e-12)
+    assert ratio <= tau / spacing * (1.0 + 2e-12)
 
 
 @pytest.mark.parametrize(
@@ -554,6 +556,100 @@ def test_resolvent_evidence_status_fails_closed(
     )
 
 
+@pytest.mark.parametrize(
+    ("field", "replacement"),
+    [
+        ("epsilon", lambda result: 1.1 * result.epsilon),
+        (
+            "harmonic_resolvent_constant",
+            lambda result: 1.1 * result.harmonic_resolvent_constant,
+        ),
+        (
+            "harmonic_resolvent_ratio",
+            lambda result: 1.1 * result.harmonic_resolvent_ratio,
+        ),
+        (
+            "cross_frobenius_bound",
+            lambda result: 1.1 * result.cross_frobenius_bound,
+        ),
+        (
+            "second_order_frobenius_bound",
+            lambda result: 1.1 * result.second_order_frobenius_bound,
+        ),
+        (
+            "total_frobenius_bound",
+            lambda result: 1.1 * result.total_frobenius_bound,
+        ),
+        (
+            "coefficient_remainder_bound",
+            lambda result: 1.1 * result.coefficient_remainder_bound,
+        ),
+    ],
+)
+def test_resolvent_evidence_status_recomputes_derived_bound_identities(
+    field,
+    replacement,
+):
+    propagator, population, lambda_effective = _source()
+    result = evaluate_chapter5_wlc_population_resolvent_bound(
+        propagator,
+        population,
+        lambda_effective,
+    )
+
+    assert resolvent_module.chapter5_wlc_population_resolvent_evidence_status(
+        replace(result, **{field: replacement(result)})
+    ) == "derived_identity_not_closed"
+
+
+@pytest.mark.parametrize(
+    ("field", "replacement"),
+    [
+        (
+            "population_density_matrix",
+            lambda result: np.zeros_like(result.population_density_matrix),
+        ),
+        ("cross_block", lambda result: np.zeros_like(result.cross_block)),
+        ("excited_block", lambda result: np.zeros_like(result.excited_block)),
+        (
+            "coefficient_remainder",
+            lambda result: np.zeros_like(result.coefficient_remainder),
+        ),
+    ],
+)
+def test_resolvent_evidence_status_recomputes_returned_array_diagnostics(
+    field,
+    replacement,
+):
+    propagator, population, lambda_effective = _source()
+    result = evaluate_chapter5_wlc_population_resolvent_bound(
+        propagator,
+        population,
+        lambda_effective,
+    )
+
+    assert resolvent_module.chapter5_wlc_population_resolvent_evidence_status(
+        replace(result, **{field: replacement(result)})
+    ) == "returned_data_not_closed"
+
+
+def test_resolvent_evidence_status_rejects_finite_arrays_with_overflowing_norm():
+    propagator, population, lambda_effective = _source()
+    result = evaluate_chapter5_wlc_population_resolvent_bound(
+        propagator,
+        population,
+        lambda_effective,
+    )
+    huge = np.full_like(
+        result.population_density_matrix,
+        np.finfo(float).max / 4.0,
+    )
+
+    assert resolvent_module.chapter5_wlc_population_resolvent_evidence_status(
+        replace(result, population_density_matrix=huge)
+    ) == "returned_data_not_closed"
+
+
 def test_population_resolvent_smoke_checker_truthfully_skips_full_continuation(
     capsys,
 ):
@@ -661,6 +757,61 @@ def test_population_resolvent_source_failure_precedes_local_failure(capsys):
         for line in lines
     )
     assert lines[-2] == f"source_status={source_status}"
+    assert lines[-1] == "check=failed: status=not_converged"
+
+
+def test_population_resolvent_full_checker_requires_closed_source_status(capsys):
+    source_status = "wlc_infinite_rigid_root_not_converged"
+    refinement, final_sources = _checker_refinement(source_status=source_status)
+
+    status = resolvent_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=lambda schedule: refinement,
+        resolvent_evaluator=_checker_evaluator(
+            CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE,
+            final_sources,
+        ),
+        evidence_status_evaluator=lambda result: result.status,
+    )
+    lines = capsys.readouterr().out.splitlines()
+
+    assert status == 1
+    assert lines[-2] == f"source_status={source_status}"
+    assert lines[-1] == "check=failed: status=not_converged"
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        lambda root: setattr(root, "converged", False),
+        lambda root: setattr(root.result, "tails_normalizable", False),
+        lambda root: setattr(
+            root,
+            "transition_direction",
+            "nematic_to_isotropic",
+        ),
+    ],
+)
+def test_population_resolvent_full_checker_requires_each_endpoint_source_flag(
+    capsys,
+    mutation,
+):
+    refinement, final_sources = _checker_refinement()
+    mutation(refinement.points[1].root)
+
+    status = resolvent_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=lambda schedule: refinement,
+        resolvent_evaluator=_checker_evaluator(
+            CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE,
+            final_sources,
+        ),
+        evidence_status_evaluator=lambda result: result.status,
+    )
+    lines = capsys.readouterr().out.splitlines()
+
+    assert status == 1
+    assert any(line.startswith("10 20 ") and line.endswith(" not_converged") for line in lines)
     assert lines[-1] == "check=failed: status=not_converged"
 
 

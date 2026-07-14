@@ -202,6 +202,7 @@ def chapter5_wlc_population_resolvent_evidence_status(
         "epsilon",
         "dominant_projection_squared",
         "reduced_resolvent_constant",
+        "harmonic_resolvent_constant",
         "harmonic_resolvent_ratio",
         "dominant_normalization_defect",
         "cross_frobenius_norm",
@@ -240,6 +241,129 @@ def chapter5_wlc_population_resolvent_evidence_status(
         < 0.0
     ):
         return "nonphysical"
+    state_count = result.source_state_count
+    mode_count = result.source_mode_count
+    density = np.asarray(result.population_density_matrix, dtype=float)
+    cross = np.asarray(result.cross_block, dtype=float)
+    excited = np.asarray(result.excited_block, dtype=float)
+    coefficient_remainder = np.asarray(result.coefficient_remainder, dtype=float)
+    if (
+        state_count < 2
+        or mode_count < 1
+        or not 0 <= result.dominant_index < state_count
+        or density.shape != (state_count, state_count)
+        or cross.shape != density.shape
+        or excited.shape != density.shape
+        or coefficient_remainder.shape != (mode_count,)
+        or any(
+            np.any(~np.isfinite(values))
+            for values in (density, cross, excited, coefficient_remainder)
+        )
+    ):
+        return "returned_data_not_closed"
+
+    expected_epsilon = result.tail_gap / result.top_two_even_spacing
+    expected_harmonic = float(np.pi**2 / 6.0)
+    expected_harmonic_ratio = (
+        result.reduced_resolvent_constant / expected_harmonic
+    )
+    expected_cross_bound = float(
+        np.sqrt(2.0)
+        * expected_epsilon
+        * np.sqrt(result.reduced_resolvent_constant)
+    )
+    with np.errstate(over="ignore", invalid="ignore"):
+        expected_second_bound = float(
+            np.exp(result.tail_gap)
+            * expected_epsilon**2
+            * result.reduced_resolvent_constant
+        )
+        expected_total_bound = float(
+            np.sqrt(expected_cross_bound**2 + 2.0 * expected_second_bound**2)
+        )
+        expected_coefficient_bound = float(
+            result.coefficient_map_norm * expected_total_bound
+        )
+    expected_derived = (
+        expected_epsilon,
+        expected_harmonic,
+        expected_harmonic_ratio,
+        expected_cross_bound,
+        expected_second_bound,
+        expected_total_bound,
+        expected_coefficient_bound,
+    )
+    actual_derived = (
+        result.epsilon,
+        result.harmonic_resolvent_constant,
+        result.harmonic_resolvent_ratio,
+        result.cross_frobenius_bound,
+        result.second_order_frobenius_bound,
+        result.total_frobenius_bound,
+        result.coefficient_remainder_bound,
+    )
+    derived_scale = max(1.0, *(abs(value) for value in expected_derived))
+    derived_tolerance = float(
+        1024.0
+        * np.finfo(float).eps
+        * max(1, mode_count * state_count**2)
+        * derived_scale
+    )
+    if any(not np.isfinite(value) for value in expected_derived) or any(
+        abs(actual - expected) > derived_tolerance
+        for actual, expected in zip(actual_derived, expected_derived)
+    ):
+        return "derived_identity_not_closed"
+
+    dominant = result.dominant_index
+    projector = np.zeros_like(density)
+    projector[dominant, dominant] = 1.0
+    expected_cross = np.zeros_like(density)
+    expected_cross[dominant, :dominant] = density[dominant, :dominant]
+    expected_cross[:dominant, dominant] = density[:dominant, dominant]
+    expected_excited = np.zeros_like(density)
+    expected_excited[:dominant, :dominant] = density[:dominant, :dominant]
+    with np.errstate(over="ignore", invalid="ignore"):
+        returned_norms = (
+            float(np.linalg.norm(density)),
+            float(np.linalg.norm(cross)),
+            float(np.linalg.norm(excited)),
+            float(np.linalg.norm(coefficient_remainder)),
+        )
+    if any(not np.isfinite(value) for value in returned_norms):
+        return "returned_data_not_closed"
+    returned_scale = max(1.0, *returned_norms)
+    returned_tolerance = float(
+        1024.0
+        * np.finfo(float).eps
+        * max(1, mode_count * state_count**2)
+        * returned_scale
+    )
+    with np.errstate(over="ignore", invalid="ignore"):
+        returned_diagnostics = (
+            float(np.linalg.norm(cross - expected_cross)),
+            float(np.linalg.norm(excited - expected_excited)),
+            abs(returned_norms[1] - result.cross_frobenius_norm),
+            abs(returned_norms[2] - result.excited_frobenius_norm),
+            abs(
+                density[dominant, dominant]
+                - 1.0
+                - result.dominant_normalization_defect
+            ),
+            abs(
+                np.linalg.norm(density - projector)
+                - result.total_frobenius_norm
+            ),
+            abs(
+                returned_norms[3]
+                - result.coefficient_remainder_norm
+            ),
+            abs(abs(np.trace(density) - 1.0) - result.trace_defect),
+        )
+    if not np.isfinite(returned_tolerance) or any(
+        not np.isfinite(value) for value in returned_diagnostics
+    ):
+        return "returned_data_not_closed"
     if result.status != "closed":
         return "source_not_closed"
     if (
@@ -269,6 +393,8 @@ def chapter5_wlc_population_resolvent_evidence_status(
         > result.coefficient_remainder_bound + result.bound_allowance
     ):
         return "bound_not_closed"
+    if any(value > returned_tolerance for value in returned_diagnostics):
+        return "returned_data_not_closed"
     return "closed"
 
 

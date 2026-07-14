@@ -64,9 +64,11 @@ The result applies to the Chapter 5 model with:
 - an even-Legendre cutoff that resolves the shrinking angular layer.
 
 The closed profile and norm powers are conditional on harmonic spectral/profile
-convergence and a dominated summable excited-ladder remainder. The endpoint
-calculations validate these assumptions numerically but do not constitute a
-uniform nonlinear-binodal error proof.
+convergence and uniform control of the reduced-resolvent constant `kappa_R`.
+The exact finite-modal resolvent theorem now replaces termwise
+excited-ladder summability at every checked endpoint. The endpoint certificates
+do not prove uniform `kappa_R` control or a uniform nonlinear-binodal error
+theorem as `l_p -> infinity`.
 
 No salt, counterion, solvent, crowding, arbitrary three-dimensional
 orientation, finite-packing correction, or material fit enters this result.
@@ -159,10 +161,11 @@ M(tau+n g)/M(tau)
  =epsilon^2/n^2+o(epsilon^2).
 ```
 
-Because `sum n^-2` converges, the full molecular normalization differs from
-the dominant normalization only at `O(epsilon^2)`. The dominant/excited block
-is first order, while diagonal and excited/excited terms enter at second order
-under the dominated-ladder assumption.
+The finite-modal reduced-resolvent theorem proves that the dominant/excited
+block is first order and the normalization and excited/excited blocks are
+second order whenever `kappa_R` is bounded. In the ideal harmonic ladder,
+`kappa_R=sum n^-2=pi^2/6`; uniform convergence to that ladder remains an open
+singular-limit step.
 
 ## Closed universal profile
 

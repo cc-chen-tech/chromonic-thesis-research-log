@@ -224,7 +224,7 @@ This stage may claim:
 - an exact finite-modal reduced-resolvent population theorem;
 - replacement of an infinite termwise summability assumption by the single
   condition `sup kappa_R<infinity`;
-- endpoint-by-endpoint certification of that condition on the tested branch;
+- endpoint-by-endpoint finite `kappa_R` certificates on the tested branch;
 - exact first-order cross and second-order non-cross operator bounds.
 
 It may not claim:

@@ -186,6 +186,51 @@ the same high window, against the no-fit prediction `1/2`.
 derivation. The table is numerical confirmation over a finite window; the
 prefactors and a uniform nonlinear-binodal error theorem remain open.
 
+## Finite-modal population resolvent theorem
+
+The exact infinite-length spectral population can be written as a normalized
+density matrix `W` in the WLC generator eigenbasis. Let `P_d` project onto the
+dominant generator state, `tau` be the annealed tail gap, `g` the top-two even
+spacing, and `epsilon=tau/g`. Define
+
+```text
+kappa_R
+ =(g^2/p_d^2) sum_(i<d) p_i^2/(gamma_d-gamma_i)^2.
+```
+
+Then the complete finite-modal excited population satisfies
+
+```text
+||W-P_d||_F
+ <=sqrt[2 epsilon^2 kappa_R
+         +2 exp(2tau)epsilon^4 kappa_R^2].
+```
+
+The dominant-excited block is first order in `epsilon`; the excited-excited
+block and dominant normalization defect are second order. Applying the
+transformed Gaunt coefficient map gives a separate exact finite-modal bound on
+the observable coefficient remainder.
+
+All nine authoritative endpoints close this certificate, with
+
+```text
+kappa_R=1.92532243042 -> 3.38183221578.
+```
+
+This replaces the earlier termwise dominated-ladder assumption at every finite
+endpoint. It does not prove `sup kappa_R<infinity` on a growing angular basis as
+`l_p -> infinity`; the tested values also do not approach the ideal harmonic
+constant `pi^2/6` over the current window.
+
+**Status:** exact finite-modal theorem plus nine endpoint certificates. Uniform
+rigid-limit control of `kappa_R` remains open.
+
+The next missing lemma is now precise: a uniform weighted spectral-measure
+tail bound for the normalized constant source. The minimal baseline is to
+determine `kappa_R` for the harmonic generator under the actual Galerkin path
+`L/sqrt(alpha)`, before attempting a resolvent comparison with the full
+self-consistent WLC field.
+
 ## Corollary: universal annealed population end layer
 
 Let `g` be the dominant-to-first-excited even WLC spacing and
@@ -233,6 +278,7 @@ conditional consequence if both iterated limits exist.
 | Finite-flexibility regularization | `tau>0` implies normalizability | all lengths summed exactly | paired endpoint gates through `l_p=300` | all nine tails negative | verified endpoints, not all `l_p` |
 | Rigid singularity | `rho_N,<n>_N,tau,S_N` exponent balance | exact length | growing modal schedule | high-window powers pass predetermined bounds | conditional asymptotics plus numerical evidence |
 | Dominant angular shape | Rayleigh/tangent-map enclosure | consumes exact population endpoint | fail-closed binary64 matrix budgets plus directed Decimal heat tail | nine endpoint shape bounds closed | finite-modal theorem |
+| Population resolvent | exact block inequalities controlled by `kappa_R` | exact infinite length sum | complete finite-modal generator basis | `check_chapter5_wlc_population_resolvent.py --mode full`; 9/9 closed | finite-modal theorem; uniform `kappa_R` open |
 | Annealed end layer | closed `R(x)`, moments, `C_BL`, topology split | exact population decomposition | terminal profile ratio `0.97715` | `check_chapter5_wlc_population_boundary_layer.py --mode full` | conditional harmonic law plus validation |
 
 The table separates four different meanings of “solved”: analytic identity,
@@ -271,6 +317,8 @@ This package may claim:
 - an exact-in-length spectral fractionation identity;
 - normalizable long-chain enrichment at every validated coexistence endpoint;
 - controlled high-rigidity exponents with paired-modal numerical evidence;
+- an exact finite-modal population resolvent theorem controlled by one
+  `kappa_R` certificate;
 - a universal conditional population end-layer law and weak/relative
   convergence mechanism.
 
@@ -279,6 +327,7 @@ It may not claim:
 - a proof of existence and uniqueness of the nonlinear binodal for every
   finite `l_p`;
 - a uniform angular or nonlinear error theorem as `l_p -> infinity`;
+- uniform boundedness or harmonic-limit convergence of `kappa_R`;
 - that the first-order binodal is a continuous continuation of the spinodal;
 - full three-dimensional arbitrary-orientation Chapter 6 closure;
 - Maier-Saupe, salt, solvent, counterion, or crowding physics in the central
@@ -292,11 +341,12 @@ PYTHONPATH=src:. python scripts/check_chapter5_wlc_bifurcation.py
 PYTHONPATH=src:. python scripts/check_chapter5_wlc_infinite_rigid_limit.py
 PYTHONPATH=src:. python scripts/check_chapter5_wlc_infinite_fractionation.py
 PYTHONPATH=src:. python scripts/check_chapter5_wlc_dominant_shape.py --mode full
+PYTHONPATH=src:. python scripts/check_chapter5_wlc_population_resolvent.py --mode full
 PYTHONPATH=src:. python scripts/check_chapter5_wlc_population_boundary_layer.py --mode full
 ```
 
-The first three commands establish the minimum contribution. The last two
-support the stronger rigid-limit shape and topology statements.
+The first three commands establish the minimum contribution. The last three
+support the stronger rigid-limit operator, shape, and topology statements.
 
 ## Fresh package verification
 

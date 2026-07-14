@@ -62,6 +62,7 @@ _FINITE_FIELDS = (
     "population_coefficient_reconstruction_defect",
     "remainder_coefficient_reconstruction_defect",
 )
+_CLOSED_SOURCE_STATUS = "wlc_infinite_rigid_refinement_converged"
 
 
 def _arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -112,6 +113,7 @@ def _source_closed(refinement: Any) -> bool:
             refinement.tails_normalizable,
             refinement.physical_crossings,
             refinement.modal_cutoff_converged,
+            refinement.status == _CLOSED_SOURCE_STATUS,
         )
     )
 
@@ -191,6 +193,14 @@ def _summary_status(refinement: Any, endpoints: Sequence[_Endpoint]) -> str:
     if any(
         not _endpoint_finite_and_dimensionally_closed(endpoint)
         or endpoint.local_status != "closed"
+        or not all(
+            (
+                endpoint.root_converged,
+                endpoint.tail_normalizable,
+                endpoint.physical_crossing,
+                endpoint.modal_converged,
+            )
+        )
         for endpoint in endpoints
     ):
         return "not_converged"

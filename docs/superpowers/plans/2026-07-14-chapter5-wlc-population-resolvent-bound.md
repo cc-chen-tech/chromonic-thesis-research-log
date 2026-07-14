@@ -42,7 +42,7 @@
   `Chapter5WLCPopulationResolventBound` is the frozen result object whose exact
   fields are enumerated in the first implementation checklist item below.
 
-- [ ] Write failing tests for the scalar inequalities on a geometric grid:
+- [x] Write failing tests for the scalar inequalities on a geometric grid:
 
   ```text
   D(tau,tau+Delta)/M(tau) <= tau/Delta,
@@ -52,14 +52,14 @@
 
   Use independent direct formulas in the tests, including equal and unequal
   arguments and values from `1e-6` through `20`.
-- [ ] Run the missing-module test and record RED.
-- [ ] Implement frozen result fields for source dimensions, `tau`, `g`,
+- [x] Run the missing-module test and record RED.
+- [x] Implement frozen result fields for source dimensions, `tau`, `g`,
   `epsilon`, `p_d^2`, `kappa_R`, the harmonic constant, exact and bounded
   block norms, total matrix norm/bound, coefficient norm/bound, budgets, and
   status.
-- [ ] Validate type, shape, finite-value, eigenvalue-order, normalizability,
+- [x] Validate type, shape, finite-value, eigenvalue-order, normalizability,
   dominant-gap, and nonzero-dominant-projection preconditions.
-- [ ] Construct
+- [x] Construct
 
   ```python
   W = projections[:, None] * projections[None, :] * divided / normalization
@@ -68,7 +68,7 @@
   ```
 
   and split `W-P` into cross, excited, and dominant-normalization blocks.
-- [ ] Compute
+- [x] Compute
 
   ```text
   kappa_R=(g^2/p_d^2)sum_(i<d)p_i^2/Delta_i^2,
@@ -77,16 +77,16 @@
   total_bound=sqrt(cross_bound^2+2 second_bound^2).
   ```
 
-- [ ] Form the transformed Gaunt coefficient map, its `Frobenius -> l2`
+- [x] Form the transformed Gaunt coefficient map, its `Frobenius -> l2`
   spectral norm, direct coefficient remainder, and propagated coefficient
   bound.
-- [ ] Add independent direct-matrix tests on one real finite propagator. Require
+- [x] Add independent direct-matrix tests on one real finite propagator. Require
   all three block inequalities, Frobenius orthogonality, trace closure, total
   bound, coefficient-map bound, read-only arrays, and frozen dataclass behavior.
-- [ ] Verify eigensystem sign flips leave every returned scalar and coefficient
+- [x] Verify eigensystem sign flips leave every returned scalar and coefficient
   observable invariant.
-- [ ] Run focused tests, `py_compile`, and `git diff --check`.
-- [ ] Commit `feat: bound WLC population reduced resolvent`.
+- [x] Run focused tests, `py_compile`, and `git diff --check`.
+- [x] Commit `feat: bound WLC population reduced resolvent`.
 
 ### Task 2: Provenance and exact-reconstruction hardening
 
@@ -98,22 +98,22 @@
 - Consumes the Task 1 evaluator and existing exact population remainder.
 - Produces fail-closed source and reconstruction status used by the checker.
 
-- [ ] Write failing tests for mismatched eigensystem dimensions, non-ascending
+- [x] Write failing tests for mismatched eigensystem dimensions, non-ascending
   eigenvalues, nonfinite Gaunt tensors, nonnegative shifted exponent, unresolved
   top gap, zero dominant projection, malformed spectral coefficient dimensions,
   and nonfinite population values.
-- [ ] Require the existing population remainder evaluator to return `closed`.
+- [x] Require the existing population remainder evaluator to return `closed`.
   Reconstruct every population coefficient from `W` and require agreement with
   both the spectral population and exact remainder decomposition.
-- [ ] Use separate binary64 allowances for trace, matrix reconstruction,
+- [x] Use separate binary64 allowances for trace, matrix reconstruction,
   coefficient reconstruction, and analytic inequality comparisons. No bound may
   loosen an unrelated identity gate.
-- [ ] Add injected tests that perturb each direct block norm above its analytic
+- [x] Add injected tests that perturb each direct block norm above its analytic
   bound and prove the status fails closed.
-- [ ] Run the focused tests plus
+- [x] Run the focused tests plus
   `tests/test_chapter5_wlc_population_remainder.py` and
   `tests/test_chapter5_wlc_population_boundary_layer.py`.
-- [ ] Commit `fix: harden WLC population resolvent provenance`.
+- [x] Commit `fix: harden WLC population resolvent provenance`.
 
 ### Task 3: Authoritative nine-endpoint checker
 
@@ -126,16 +126,16 @@
   authoritative refinement evaluator from the population-remainder checker.
 - Produces truthful smoke/full CLI evidence.
 
-- [ ] Write failing injected checker tests for:
+- [x] Write failing injected checker tests for:
   - smoke output containing `full_continuation=SKIPPED/NOT RUN`;
   - exact schedule identity and nine final endpoints;
   - each endpoint's own propagator, population, and multiplier;
   - source-status precedence;
   - local inequality/reconstruction failure;
   - nonzero exit on truncated schedule or any failed endpoint.
-- [ ] Implement smoke mode with one small real propagator and no continuation
+- [x] Implement smoke mode with one small real propagator and no continuation
   claim.
-- [ ] Implement full mode using the imported schedule constant. Print:
+- [x] Implement full mode using the imported schedule constant. Print:
 
   ```text
   lp L tau g epsilon p_d2 kappa_R harmonic_ratio
@@ -146,13 +146,13 @@
   source_status remainder_status local_status status
   ```
 
-- [ ] Require exact schedule/count, closed source and local status, finite
+- [x] Require exact schedule/count, closed source and local status, finite
   diagnostics, and every direct norm/reconstruction gate. Do not require
   monotonic `kappa_R`, proximity to `pi^2/6`, or an endpoint exponent.
-- [ ] Run injected tests, real smoke, and real full checker. Record the complete
+- [x] Run injected tests, real smoke, and real full checker. Record the complete
   nine-row table.
-- [ ] Run focused and adjacent population/shape/rigid tests.
-- [ ] Commit `research: validate WLC population resolvent bound`.
+- [x] Run focused and adjacent population/shape/rigid tests.
+- [x] Commit `research: validate WLC population resolvent bound`.
 
 ### Task 4: Theorem record, independent review, and claim audit
 
@@ -165,20 +165,20 @@
 - Consumes the exact proof and full checker evidence.
 - Produces the reviewer-facing theorem and the next honest Chapter 5 gap.
 
-- [ ] Document the exact `W` operator, reduced resolvent, scalar inequalities,
+- [x] Document the exact `W` operator, reduced resolvent, scalar inequalities,
   block proof, observable propagation, and harmonic value `pi^2/6`.
-- [ ] Record all nine endpoint certificates. State explicitly that
+- [x] Record all nine endpoint certificates. State explicitly that
   `kappa_R=1.9253 -> 3.3818` does not prove the harmonic limit or uniform
   boundedness.
-- [ ] Update the main theorem package: the population summability step is now an
+- [x] Update the main theorem package: the population summability step is now an
   exact conditional resolvent theorem; uniform `l_p -> infinity` control of
   `kappa_R` remains open.
-- [ ] Request independent review of inequalities (1)-(3), all factor-two and
+- [x] Request independent review of inequalities (1)-(3), all factor-two and
   normalization factors, Frobenius orthogonality, `kappa_R`, harmonic constant,
   coefficient-map propagation, checker provenance, and claim boundary.
-- [ ] Fix every Critical and Important finding and rerun affected tests.
-- [ ] Run `py_compile`, focused tests, population remainder/boundary tests,
+- [x] Fix every Critical and Important finding and rerun affected tests.
+- [x] Run `py_compile`, focused tests, population remainder/boundary tests,
   dominant-shape tests, infinite rigid/fractionation tests, smoke/full checker,
   and `git diff --check`.
-- [ ] Mark checkboxes complete only after evidence exists.
-- [ ] Commit `research: close WLC population resolvent theorem`.
+- [x] Mark checkboxes complete only after evidence exists.
+- [x] Commit `research: close WLC population resolvent theorem`.
