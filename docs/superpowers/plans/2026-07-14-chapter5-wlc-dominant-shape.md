@@ -87,8 +87,10 @@ rigid asymptote, modal-tail certificate, and exact-infinite continuation APIs.
   sin(theta)^2 <= (lambda_d-r)/(lambda_d-lambda_1).
   ```
 
-  Include one fixture where the residual bound is sharper and one where the
-  Rayleigh-defect bound is sharper.
+  Include a two-state fixture where the defect bound is exact and a multistate
+  fixture where it is strict. Verify the Temple ordering
+  `defect_bound<=residual_bound`; do not search for a residual-sharper case,
+  which is impossible under `r>lambda_1` when `lambda_d` is known.
 - [ ] Implement independent binary64 budgets:
 
   ```text
@@ -101,9 +103,10 @@ rigid asymptote, modal-tail certificate, and exact-infinite continuation APIs.
   ```
 
   Inflate residual and Rayleigh-defect numerators, deflate positive spectral
-  denominators, and select the smaller valid angle upper bound. Reject an
-  unresolved gap, `r<=lambda_1` after allowance, or an angle upper bound not
-  below one.
+  denominators, use the Rayleigh-defect bound for ODF propagation, and retain
+  the residual bound as an independent audit. Reject an unresolved gap,
+  `r<=lambda_1` after allowance, a Temple-ordering inconsistency beyond the
+  budget, or a defect angle upper bound not below one.
 - [ ] On a real WLC propagator, verify the actual sign-invariant principal
   angle is below both reported bounds but is not used to select `alpha`.
 - [ ] Run focused tests and `py_compile`.

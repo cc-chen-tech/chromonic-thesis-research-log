@@ -159,10 +159,20 @@ lambda_d-r
  >=Delta sin(theta)^2.
 ```
 
-The diagnostic uses the smaller valid upper bound after applying independent
-binary64 allowances. It reports both. The actual eigenvector overlap may be
-reported as a validation measurement, but it never determines the bound or
-the variational width.
+When the exact dominant eigenvalue is available and `r>lambda_1`, the
+Rayleigh-defect bound is at least as sharp. Indeed the Temple variance
+identity implies
+
+```text
+epsilon^2 >= (lambda_d-r)(r-lambda_1),
+```
+
+so equation (1) cannot improve equation (2) in exact arithmetic. The
+diagnostic therefore uses equation (2) for ODF propagation and reports
+equation (1) as an independent residual audit. After binary64 allowances it
+also requires the two bounds to respect this ordering up to their numerical
+budget. The actual eigenvector overlap may be reported as a validation
+measurement, but it never determines the bound or the variational width.
 
 ## ODF propagation through the tangent map
 
