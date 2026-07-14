@@ -4,6 +4,8 @@ import numpy as np
 import pytest
 
 import chromonic.chapter5_wlc_infinite_fractionation as infinite_fractionation_module
+from scripts import check_chapter5_wlc_infinite_rigid_limit as rigid_checker
+from scripts import check_chapter5_wlc_population_remainder as remainder_checker
 
 from chromonic.chapter5_wlc import (
     even_legendre_wlc_basis,
@@ -21,6 +23,18 @@ from chromonic.chapter5_wlc_infinite_rigid import (
     CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE,
     continue_chapter5_wlc_infinite_rigid_refinement,
 )
+
+
+def test_rigid_checkers_share_the_authoritative_schedule_object():
+    assert not hasattr(rigid_checker, "SCHEDULE")
+    assert (
+        rigid_checker.CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE
+        is CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE
+    )
+    assert (
+        remainder_checker.CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE
+        is CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE
+    )
 
 
 @pytest.fixture(scope="module")

@@ -1,9 +1,11 @@
 from dataclasses import FrozenInstanceError, fields, replace
 from decimal import Decimal, localcontext
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
+from scripts import check_chapter5_wlc_population_remainder as remainder_checker
 from chromonic.chapter5_wlc import (
     evaluate_chapter5_wlc_propagator,
     even_legendre_wlc_basis,
@@ -20,6 +22,93 @@ from chromonic.chapter5_wlc_population_remainder import (
     evaluate_chapter5_wlc_population_kernel_effective_powers,
     evaluate_chapter5_wlc_population_remainder,
 )
+from chromonic.chapter5_wlc_infinite_rigid import (
+    CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE,
+)
+
+
+def _checker_refinement(
+    *,
+    root_converged=True,
+    tails_normalizable=True,
+    physical_crossings=True,
+    modal_cutoff_converged=True,
+    source_status="wlc_infinite_rigid_refinement_converged",
+):
+    schedule = ((10.0, (18, 20)), (20.0, (22, 24)))
+    points = []
+    propagators = []
+    for persistence_length, degrees in schedule:
+        for maximum_degree in degrees:
+            propagator = object()
+            propagators.append(propagator)
+            phase = SimpleNamespace(
+                lambda_effective=2.0 + 0.01 * persistence_length,
+                state=SimpleNamespace(
+                    propagator=propagator,
+                    spectral_population=object(),
+                ),
+            )
+            root = SimpleNamespace(
+                converged=root_converged,
+                transition_direction=(
+                    "isotropic_to_nematic"
+                    if physical_crossings
+                    else "nematic_to_isotropic"
+                ),
+                result=SimpleNamespace(
+                    tails_normalizable=tails_normalizable,
+                    nematic=SimpleNamespace(result=phase),
+                ),
+            )
+            points.append(
+                SimpleNamespace(
+                    persistence_length=persistence_length,
+                    maximum_degree=maximum_degree,
+                    root=root,
+                )
+            )
+    refinement = SimpleNamespace(
+        schedule=schedule,
+        points=tuple(points),
+        modal_errors=np.array([1.0e-4, 2.0e-4]),
+        modal_tolerance=5.0e-4,
+        finite_roots_converged=root_converged,
+        tails_normalizable=tails_normalizable,
+        physical_crossings=physical_crossings,
+        modal_cutoff_converged=modal_cutoff_converged,
+        status=source_status,
+    )
+    return refinement, propagators
+
+
+def _checker_diagnostics(propagators, *, near_degenerate=False):
+    final = {propagators[1]: (0.2, 0.5), propagators[3]: (0.1, 0.3)}
+
+    def evaluate(propagator, spectral_population, lambda_effective):
+        del spectral_population, lambda_effective
+        tau, spacing = final[propagator]
+        return SimpleNamespace(
+            tail_gap=tau,
+            top_two_even_spacing=spacing,
+            remainder_norm=0.0125 * tau,
+            triangle_bound=0.015 * tau,
+            triangle_allowance=1.0e-12,
+            near_degenerate_excited_subspace=near_degenerate,
+            status="near_degenerate" if near_degenerate else "closed",
+        )
+
+    return evaluate
+
+
+def _checker_conditional_law():
+    return SimpleNamespace(
+        r01_amplitude=0.46,
+        r11_amplitude=0.21,
+        r01_power=-0.3,
+        r11_power=-0.6,
+        claim_label="conditional_scalar_kernel_law",
+    )
 
 
 def _decimal_population_kernels(tail_gap, top_two_even_spacing):
@@ -1246,3 +1335,147 @@ def test_one_excited_state_has_no_excited_spacing_warning():
         np.zeros(len(basis.degrees)),
     )
     assert result.status == "closed"
+
+
+def test_population_remainder_smoke_checker_truthfully_skips_full_continuation(
+    capsys,
+):
+    status = remainder_checker.main(["--mode", "smoke"])
+    output = capsys.readouterr().out
+
+    assert status == 0
+    assert "full_continuation=SKIPPED/NOT RUN" in output
+    assert "check=passed: smoke validation only" in output
+    assert "endpoint evidence" not in output
+    assert "status=not_run" in output
+
+
+def test_population_remainder_full_checker_uses_authoritative_schedule_object(
+    capsys,
+):
+    refinement, propagators = _checker_refinement()
+    seen = []
+
+    def refinement_evaluator(schedule):
+        seen.append(schedule)
+        return refinement
+
+    status = remainder_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=refinement_evaluator,
+        remainder_evaluator=_checker_diagnostics(propagators),
+        conditional_law_evaluator=_checker_conditional_law,
+    )
+    capsys.readouterr()
+
+    assert status == 0
+    assert seen == [CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE]
+    assert seen[0] is CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE
+
+
+def test_population_remainder_full_checker_prints_deterministic_rows_and_powers(
+    capsys,
+):
+    refinement, propagators = _checker_refinement()
+
+    status = remainder_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=lambda schedule: refinement,
+        remainder_evaluator=_checker_diagnostics(propagators),
+        conditional_law_evaluator=_checker_conditional_law,
+    )
+    lines = capsys.readouterr().out.splitlines()
+
+    assert status == 0
+    assert lines[0] == "mode=full"
+    assert lines[1] == (
+        "lp degree tau g_even R01 R11 leading_R01 leading_R11 "
+        "remainder_norm triangle_bound triangle_allowance root_converged "
+        "tail_normalizable physical_crossing modal_converged near_degenerate "
+        "source_status status"
+    )
+    assert lines[2].startswith("10 20 0.2 0.5 ")
+    assert " true true true true false " in lines[2]
+    assert lines[2].endswith("wlc_infinite_rigid_refinement_converged closed")
+    assert lines[3].startswith("20 24 0.1 0.3 ")
+    assert any(
+        line.startswith(
+            "effective_powers=evidence_label:numerical_evidence_from_actual_endpoints "
+        )
+        for line in lines
+    )
+    assert lines[-2] == "source_status=wlc_infinite_rigid_refinement_converged"
+    assert lines[-1] == "check=passed: full endpoint evidence closed"
+
+
+@pytest.mark.parametrize(
+    ("source_overrides", "source_status"),
+    [
+        (
+            {"root_converged": False},
+            "wlc_infinite_rigid_root_not_converged",
+        ),
+        (
+            {"tails_normalizable": False},
+            "wlc_infinite_rigid_tail_non_normalizable",
+        ),
+        (
+            {"physical_crossings": False},
+            "wlc_infinite_rigid_physical_crossing_not_found",
+        ),
+        (
+            {"modal_cutoff_converged": False},
+            "wlc_infinite_rigid_modal_cutoff_not_converged",
+        ),
+    ],
+)
+def test_population_remainder_source_failures_precede_near_degenerate_warning(
+    capsys,
+    source_overrides,
+    source_status,
+):
+    refinement, propagators = _checker_refinement(
+        **source_overrides,
+        source_status=source_status,
+    )
+
+    status = remainder_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=lambda schedule: refinement,
+        remainder_evaluator=_checker_diagnostics(
+            propagators,
+            near_degenerate=True,
+        ),
+        conditional_law_evaluator=_checker_conditional_law,
+    )
+    lines = capsys.readouterr().out.splitlines()
+
+    assert status == 1
+    assert any(line.endswith(f"{source_status} not_converged") for line in lines)
+    assert lines[-2] == f"source_status={source_status}"
+    assert lines[-1] == "check=failed: status=not_converged"
+    assert not any("check=passed" in line for line in lines)
+
+
+def test_population_remainder_near_degenerate_full_checker_fails_after_rows(
+    capsys,
+):
+    refinement, propagators = _checker_refinement()
+
+    status = remainder_checker.main(
+        ["--mode", "full"],
+        refinement_evaluator=lambda schedule: refinement,
+        remainder_evaluator=_checker_diagnostics(
+            propagators,
+            near_degenerate=True,
+        ),
+        conditional_law_evaluator=_checker_conditional_law,
+    )
+    lines = capsys.readouterr().out.splitlines()
+
+    assert status == 1
+    row_indices = [index for index, line in enumerate(lines) if line[:1].isdigit()]
+    assert row_indices
+    assert all(lines[index].endswith(" near_degenerate") for index in row_indices)
+    assert row_indices[-1] < len(lines) - 1
+    assert lines[-1] == "check=failed: status=near_degenerate"

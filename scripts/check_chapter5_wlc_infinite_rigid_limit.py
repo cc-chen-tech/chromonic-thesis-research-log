@@ -10,24 +10,12 @@ from chromonic.chapter5_wlc import (
     solve_chapter5_wlc_coexistence,
 )
 from chromonic.chapter5_wlc_infinite_rigid import (
+    CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE,
     continue_chapter5_wlc_infinite_rigid_refinement,
     evaluate_chapter5_wlc_infinite_rigid_effective_powers,
 )
 from chromonic.chapter5_wlc_rigid_asymptotics import (
     solve_chapter5_wlc_rigid_binodal_asymptote,
-)
-
-
-SCHEDULE = (
-    (10.0, (18, 20)),
-    (20.0, (22, 24)),
-    (30.0, (26, 28)),
-    (50.0, (36, 40)),
-    (70.0, (40, 42)),
-    (100.0, (42, 44)),
-    (150.0, (52, 56)),
-    (200.0, (56, 58)),
-    (300.0, (60, 62)),
 )
 
 
@@ -54,7 +42,7 @@ def main() -> None:
     )
     nematic = finite.result.nematic.result
     refinement = continue_chapter5_wlc_infinite_rigid_refinement(
-        schedule=SCHEDULE,
+        schedule=CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE,
         initial_isotropic_molecular_density=(
             finite.result.isotropic_molecular_density
         ),
@@ -74,7 +62,9 @@ def main() -> None:
     asymptote = solve_chapter5_wlc_rigid_binodal_asymptote(1.0, 0.0, 1.0)
     modal_error_by_persistence = {
         persistence: refinement.modal_errors[index]
-        for index, (persistence, _) in enumerate(SCHEDULE)
+        for index, (persistence, _) in enumerate(
+            CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE
+        )
     }
     print(
         "lp degree rho_I rho_N mean_N S_N delta modal_error "
@@ -84,7 +74,9 @@ def main() -> None:
     for point in refinement.points:
         state = point.root.result.nematic.result.state
         persistence = point.persistence_length
-        is_final = point.maximum_degree == dict(SCHEDULE)[persistence][-1]
+        is_final = point.maximum_degree == dict(
+            CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE
+        )[persistence][-1]
         if is_final:
             final_degrees.append(point.maximum_degree)
         print(
