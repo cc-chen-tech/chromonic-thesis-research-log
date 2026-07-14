@@ -26,6 +26,8 @@ from chromonic.chapter5_wlc_rigid_asymptotics import (
     solve_chapter5_wlc_rigid_binodal_asymptote,
 )
 
+_CLOSED_REFINEMENT_STATUS = "wlc_infinite_rigid_refinement_converged"
+
 
 @dataclass(frozen=True)
 class _Endpoint:
@@ -163,6 +165,7 @@ def _summary_status(refinement: Any, endpoints: Sequence[_Endpoint]) -> str:
         tuple(refinement.schedule)
         != CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE
         or not _source_closed(refinement)
+        or refinement.status != _CLOSED_REFINEMENT_STATUS
         or len(endpoints) != len(CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE)
     ):
         return "not_converged"

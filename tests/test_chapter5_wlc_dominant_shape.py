@@ -1,4 +1,5 @@
 from dataclasses import FrozenInstanceError, replace
+from decimal import Context, Decimal, ROUND_FLOOR
 from types import SimpleNamespace
 
 import numpy as np
@@ -282,6 +283,27 @@ def test_density_coefficients_match_independent_direct_quadrature(
     assert result.t0_identity_defect <= result.t0_budget
 
 
+def test_random_normalized_amplitudes_match_exact_two_l_product_support(
+    real_propagator,
+):
+    source_degree = real_propagator.basis.maximum_degree
+    analysis = even_legendre_wlc_basis(2 * source_degree, 2 * source_degree + 1)
+    state_count = len(real_propagator.basis.degrees)
+    source_values = analysis.basis_values[:state_count]
+    tensors = analysis.gaunt_tensors[:, :state_count, :state_count]
+    rng = np.random.default_rng(20260715)
+
+    for _ in range(20):
+        amplitude = rng.normal(size=state_count)
+        amplitude /= np.linalg.norm(amplitude)
+        coefficients = np.einsum("i,kij,j->k", amplitude, tensors, amplitude)
+        values = amplitude @ source_values
+        direct = analysis.basis_values @ (analysis.grid.weights * values**2)
+
+        assert coefficients[0] == pytest.approx(1.0, abs=2.0e-12)
+        assert np.allclose(coefficients, direct, rtol=0.0, atol=2.0e-12)
+
+
 def test_density_has_zero_exact_polynomial_mode_above_twice_the_cutoff(
     real_propagator,
     real_shape_bound,
@@ -358,6 +380,41 @@ def test_tangent_and_global_odf_bounds_cover_the_measured_density_difference(
     )
 
 
+def test_tangent_map_bound_covers_an_independent_rotated_amplitude(
+    real_propagator,
+    real_shape_bound,
+):
+    result = real_shape_bound
+    analysis = even_legendre_wlc_basis(
+        result.analysis_maximum_degree,
+        result.analysis_quadrature_points,
+    )
+    n = result.source_state_count
+    tensors = analysis.gaunt_tensors[:, :n, :n]
+    q = result.trial.trial_coefficients
+    direction = np.linspace(-1.0, 1.0, n)
+    direction -= q * np.dot(q, direction)
+    direction /= np.linalg.norm(direction)
+    sine = 0.07
+    rotated = np.sqrt(1.0 - sine**2) * q + sine * direction
+    trial_density = np.einsum("i,kij,j->k", q, tensors, q)
+    rotated_density = np.einsum("i,kij,j->k", rotated, tensors, rotated)
+    global_matrix = tensors.reshape(len(tensors), n * n)
+    tangent_matrix = np.einsum("i,kij->kj", q, tensors)
+    projector = np.eye(n) - np.outer(q, q)
+    global_norm = np.linalg.svd(global_matrix, compute_uv=False)[0]
+    tangent_norm = np.linalg.svd(tangent_matrix @ projector, compute_uv=False)[0]
+    tangent_bound = (
+        2.0 * tangent_norm * sine
+        + (np.linalg.norm(trial_density) + global_norm) * sine**2
+    )
+    global_bound = np.sqrt(2.0) * global_norm * sine
+
+    measured = np.linalg.norm(rotated_density - trial_density)
+    assert measured <= tangent_bound + 2.0e-12
+    assert measured <= global_bound + 2.0e-12
+
+
 def test_heat_kernel_coefficients_and_tail_use_relative_norm_not_squared_norm(
     real_shape_bound,
 ):
@@ -385,6 +442,21 @@ def test_heat_kernel_coefficients_and_tail_use_relative_norm_not_squared_norm(
         np.inf,
     )
     assert result.heat_tail_fraction.converged
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        Decimal(2),
+        Decimal("8.426271948407123456789012345678901234567890123456789E-147"),
+        Decimal("1.000000000000000000000000000000000000000000000000001E-300"),
+    ],
+)
+def test_decimal_heat_tail_square_root_is_a_strict_upper_projection(value):
+    root = dominant_shape_module._decimal_sqrt_upper(value)
+    exact_product = Context(prec=140, rounding=ROUND_FLOOR).multiply(root, root)
+
+    assert exact_product >= value
 
 
 def test_full_relative_shape_bound_covers_direct_validation(real_shape_bound):
@@ -519,7 +591,13 @@ def _shape_checker_refinement(
     )
 
 
-def _shape_checker_diagnostic(index, *, status="closed", bound=0.12):
+def _shape_checker_diagnostic(
+    index,
+    *,
+    status="closed",
+    bound=0.12,
+    direct_validation=0.04,
+):
     alpha = 10.0 + index
     source_degree = CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE[index][1][-1]
     return SimpleNamespace(
@@ -542,7 +620,7 @@ def _shape_checker_diagnostic(index, *, status="closed", bound=0.12):
         trial_heat_relative_mismatch=0.02,
         heat_tail_relative_norm_upper=1.0e-7,
         relative_shape_bound=bound,
-        direct_validation_upper=0.04,
+        direct_validation_upper=direct_validation,
         bound_validation_allowance=1.0e-12,
         status=status,
     )
@@ -628,11 +706,25 @@ def test_dominant_shape_checker_prints_nine_rows_and_labeled_powers(capsys):
 
 
 @pytest.mark.parametrize(
-    ("refinement_kwargs", "local_status", "bound", "expected"),
+    (
+        "refinement_kwargs",
+        "local_status",
+        "bound",
+        "direct_validation",
+        "expected",
+    ),
     [
-        ({"roots": False}, "closed", 0.12, "not_converged"),
-        ({}, "unresolved", 0.12, "local_not_closed"),
-        ({}, "closed", 0.21, "shape_bound_too_large"),
+        ({"roots": False}, "closed", 0.12, 0.04, "not_converged"),
+        (
+            {"source_status": "wlc_infinite_rigid_root_not_converged"},
+            "closed",
+            0.12,
+            0.04,
+            "not_converged",
+        ),
+        ({}, "unresolved", 0.12, 0.04, "local_not_closed"),
+        ({}, "closed", 0.21, 0.04, "shape_bound_too_large"),
+        ({}, "closed", 0.12, 0.13, "validation_failed"),
     ],
 )
 def test_dominant_shape_checker_fails_closed(
@@ -640,6 +732,7 @@ def test_dominant_shape_checker_fails_closed(
     refinement_kwargs,
     local_status,
     bound,
+    direct_validation,
     expected,
 ):
     refinement, _ = _shape_checker_refinement(**refinement_kwargs)
@@ -652,6 +745,7 @@ def test_dominant_shape_checker_fails_closed(
             next(counter),
             status=local_status,
             bound=bound,
+            direct_validation=direct_validation,
         ),
         asymptote_evaluator=lambda: SimpleNamespace(localization_amplitude=2.0),
     )

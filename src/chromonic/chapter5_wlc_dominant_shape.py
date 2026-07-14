@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import Decimal, Context, ROUND_CEILING
+from decimal import Decimal, Context, ROUND_CEILING, ROUND_FLOOR
 from numbers import Integral, Real
 
 import numpy as np
@@ -398,8 +398,14 @@ def _decimal_sqrt_upper(value: Decimal) -> Decimal:
         raise ValueError("the certified heat-tail fraction must be finite")
     context = Context(prec=60, rounding=ROUND_CEILING)
     root = context.sqrt(value)
-    if context.multiply(root, root) < value:
+    verification_context = Context(
+        prec=2 * context.prec + 10,
+        rounding=ROUND_FLOOR,
+    )
+    if verification_context.multiply(root, root) < value:
         root = context.next_plus(root)
+    if verification_context.multiply(root, root) < value:
+        raise ValueError("the heat-tail square-root upper projection failed")
     return root
 
 
