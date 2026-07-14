@@ -3,15 +3,26 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal, Context, ROUND_CEILING
 from numbers import Integral, Real
 
 import numpy as np
 
-from chromonic.chapter5_wlc import Chapter5WLCPropagatorState
+from chromonic.chapter5_wlc import (
+    Chapter5WLCPropagatorState,
+    even_legendre_wlc_basis,
+)
+from chromonic.chapter5_wlc_modal_boundary_layer import (
+    Chapter5WLCModalBoundaryLayer,
+    Chapter5WLCModalSquaredL2Fraction,
+    evaluate_chapter5_wlc_modal_squared_l2_fraction,
+)
 
 __all__ = [
     "Chapter5WLCHarmonicTrial",
+    "Chapter5WLCDominantShapeBound",
     "Chapter5WLCSpectralAngleBound",
+    "evaluate_chapter5_wlc_dominant_shape_bound",
     "evaluate_chapter5_wlc_harmonic_trial",
     "evaluate_chapter5_wlc_spectral_angle_bound",
 ]
@@ -66,8 +77,54 @@ class Chapter5WLCHarmonicTrial:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter5WLCDominantShapeBound:
+    """Finite-modal dominant/heat shape bound through exact product support."""
+
+    source_state_count: int
+    source_maximum_degree: int
+    analysis_maximum_degree: int
+    output_mode_count: int
+    analysis_quadrature_points: int
+    analysis_degrees: np.ndarray
+    trial: Chapter5WLCHarmonicTrial
+    trial_density_coefficients: np.ndarray
+    dominant_density_coefficients: np.ndarray
+    heat_kernel_coefficients: np.ndarray
+    t0_identity_defect: float
+    t0_budget: float
+    trial_p0_defect: float
+    dominant_p0_defect: float
+    heat_p0_defect: float
+    global_map_norm: float
+    tangent_map_norm: float
+    operator_budget: float
+    coefficient_budget: float
+    tangent_odf_bound: float
+    global_odf_bound: float
+    measured_trial_density_difference: float
+    trial_heat_mismatch: float
+    trial_heat_relative_mismatch: float
+    heat_truncated_norm: float
+    heat_tail_fraction: Chapter5WLCModalSquaredL2Fraction
+    heat_tail_relative_norm_upper_decimal: Decimal
+    heat_tail_relative_norm_upper: float
+    relative_shape_bound: float
+    direct_represented_relative_error: float
+    direct_validation_upper: float
+    bound_validation_defect: float
+    bound_validation_allowance: float
+    status: str
+
+
 def _readonly(values: np.ndarray) -> np.ndarray:
     result = np.array(values, dtype=float, copy=True)
+    result.setflags(write=False)
+    return result
+
+
+def _readonly_int(values: np.ndarray) -> np.ndarray:
+    result = np.array(values, dtype=int, copy=True)
     result.setflags(write=False)
     return result
 
@@ -332,5 +389,245 @@ def evaluate_chapter5_wlc_harmonic_trial(
         variational_interior=variational_interior,
         trial_coefficients=_readonly(coefficients),
         angle=angle,
+        status="closed",
+    )
+
+
+def _decimal_sqrt_upper(value: Decimal) -> Decimal:
+    if not value.is_finite() or value < 0:
+        raise ValueError("the certified heat-tail fraction must be finite")
+    context = Context(prec=60, rounding=ROUND_CEILING)
+    root = context.sqrt(value)
+    if context.multiply(root, root) < value:
+        root = context.next_plus(root)
+    return root
+
+
+def evaluate_chapter5_wlc_dominant_shape_bound(
+    propagator: Chapter5WLCPropagatorState,
+    predicted_localization_parameter: float,
+    search_iterations: int = 96,
+    summation_absolute_tolerance: float = 1e-12,
+    maximum_tail_terms: int = 1_000_000,
+) -> Chapter5WLCDominantShapeBound:
+    """Propagate the spectral angle bound to the complete finite-modal ODF."""
+
+    if not isinstance(propagator, Chapter5WLCPropagatorState):
+        raise TypeError("propagator must be a Chapter5WLCPropagatorState")
+    state_count = len(propagator.basis.degrees)
+    if (
+        propagator.generator.shape != (state_count, state_count)
+        or propagator.eigenvalues.shape != (state_count,)
+        or propagator.eigenvectors.shape != (state_count, state_count)
+    ):
+        raise ValueError("the WLC source spectral dimensions are inconsistent")
+
+    trial = evaluate_chapter5_wlc_harmonic_trial(
+        propagator,
+        predicted_localization_parameter=predicted_localization_parameter,
+        search_iterations=search_iterations,
+    )
+    source_basis = propagator.basis
+    source_degree = int(source_basis.maximum_degree)
+    analysis_degree = 2 * source_degree
+    analysis_quadrature_points = max(
+        len(source_basis.grid.nodes),
+        analysis_degree + 1,
+    )
+    analysis_basis = even_legendre_wlc_basis(
+        analysis_degree,
+        analysis_quadrature_points,
+    )
+    tensors = np.asarray(
+        analysis_basis.gaunt_tensors[:, :state_count, :state_count],
+        dtype=float,
+    )
+    if np.any(~np.isfinite(tensors)):
+        raise ValueError("the analysis Gaunt tensors must be finite")
+
+    trial_vector = np.asarray(trial.trial_coefficients, dtype=float)
+    dominant_vector = np.asarray(propagator.eigenvectors[:, -1], dtype=float)
+    trial_density = np.einsum(
+        "i,kij,j->k",
+        trial_vector,
+        tensors,
+        trial_vector,
+        optimize=True,
+    )
+    dominant_density = np.einsum(
+        "i,kij,j->k",
+        dominant_vector,
+        tensors,
+        dominant_vector,
+        optimize=True,
+    )
+    degrees = analysis_basis.degrees.astype(float)
+    heat = np.sqrt(2.0 * degrees + 1.0) * np.exp(
+        -degrees
+        * (degrees + 1.0)
+        / (4.0 * trial.localization_parameter)
+    )
+    if any(np.any(~np.isfinite(values)) for values in (trial_density, dominant_density, heat)):
+        raise ValueError("the dominant-shape coefficients must be finite")
+
+    t0 = tensors[0]
+    t0_identity_defect = float(np.linalg.norm(t0 - np.eye(state_count), ord=2))
+    t0_budget = float(
+        256.0
+        * np.finfo(float).eps
+        * max(1, state_count**3)
+        * max(1.0, float(np.linalg.norm(t0, ord=2)))
+    )
+    if t0_identity_defect > t0_budget:
+        raise ValueError("the analysis T0 identity exceeds its numerical budget")
+
+    output_count = len(analysis_basis.degrees)
+    global_matrix = tensors.reshape(output_count, state_count * state_count)
+    tangent_matrix = np.einsum(
+        "i,kij->kj",
+        trial_vector,
+        tensors,
+        optimize=True,
+    )
+    projector = np.eye(state_count) - np.outer(trial_vector, trial_vector)
+    global_norm = float(np.linalg.svd(global_matrix, compute_uv=False)[0])
+    tangent_norm = float(
+        np.linalg.svd(tangent_matrix @ projector, compute_uv=False)[0]
+    )
+    if not np.isfinite(global_norm) or not np.isfinite(tangent_norm):
+        raise ValueError("the ODF map norms must be finite")
+    operator_budget = float(
+        256.0
+        * np.finfo(float).eps
+        * max(1, output_count * state_count**2)
+        * max(1.0, global_norm, tangent_norm)
+    )
+
+    trial_norm = float(np.linalg.norm(trial_density))
+    dominant_norm = float(np.linalg.norm(dominant_density))
+    heat_norm = float(np.linalg.norm(heat))
+    coefficient_budget = float(
+        256.0
+        * np.finfo(float).eps
+        * max(1, output_count * state_count**2)
+        * max(
+            1.0,
+            trial_norm,
+            dominant_norm,
+            heat_norm,
+            global_norm,
+            tangent_norm,
+        )
+    )
+    p0_defects = (
+        abs(float(trial_density[0]) - 1.0),
+        abs(float(dominant_density[0]) - 1.0),
+        abs(float(heat[0]) - 1.0),
+    )
+    if any(defect > coefficient_budget for defect in p0_defects):
+        raise ValueError("a dominant-shape P0 coefficient exceeds its budget")
+
+    sine_bound = trial.angle.selected_sine_bound
+    global_upper = global_norm + operator_budget
+    tangent_upper = tangent_norm + operator_budget
+    trial_norm_upper = trial_norm + coefficient_budget
+    tangent_odf_bound = float(
+        2.0 * tangent_upper * sine_bound
+        + (trial_norm_upper + global_upper) * sine_bound**2
+        + coefficient_budget
+    )
+    global_odf_bound = float(
+        np.sqrt(2.0) * global_upper * sine_bound + coefficient_budget
+    )
+    measured_trial_difference = float(
+        np.linalg.norm(dominant_density - trial_density)
+    )
+    validation_allowance_absolute = 8.0 * coefficient_budget
+    if measured_trial_difference > tangent_odf_bound + validation_allowance_absolute:
+        raise ValueError("the measured trial-density error exceeds the tangent bound")
+    if measured_trial_difference > global_odf_bound + validation_allowance_absolute:
+        raise ValueError("the measured trial-density error exceeds the global bound")
+
+    trial_heat_mismatch = float(np.linalg.norm(trial_density - heat))
+    heat_norm_lower = heat_norm - coefficient_budget
+    if not np.isfinite(heat_norm_lower) or heat_norm_lower <= 0.0:
+        raise ValueError("the represented heat-kernel norm is unresolved")
+    boundary_layer = Chapter5WLCModalBoundaryLayer(
+        persistence_length=propagator.persistence_length,
+        localization_parameter=trial.localization_parameter,
+    )
+    heat_tail = evaluate_chapter5_wlc_modal_squared_l2_fraction(
+        boundary_layer,
+        maximum_degree=analysis_degree,
+        summation_absolute_tolerance=summation_absolute_tolerance,
+        maximum_terms=maximum_tail_terms,
+    )
+    if not heat_tail.converged:
+        raise ValueError("the heat-kernel tail certificate did not converge")
+    tail_decimal = _decimal_sqrt_upper(
+        heat_tail.certified_upper_relative_omitted_squared_l2_fraction
+    )
+    tail_relative_upper = float(
+        np.nextafter(float(tail_decimal), np.inf)
+    )
+    if not np.isfinite(tail_relative_upper) or not 0.0 <= tail_relative_upper <= 1.0:
+        raise ValueError("the heat-kernel relative tail bound is invalid")
+
+    mismatch_upper = trial_heat_mismatch + coefficient_budget
+    relative_shape_bound = float(
+        (tangent_odf_bound + mismatch_upper) / heat_norm_lower
+        + tail_relative_upper
+    )
+    direct_represented = float(
+        np.linalg.norm(dominant_density - heat) / heat_norm
+    )
+    direct_validation_upper = float(
+        np.sqrt(direct_represented**2 + tail_relative_upper**2)
+    )
+    bound_validation_defect = max(
+        0.0,
+        direct_validation_upper - relative_shape_bound,
+    )
+    bound_validation_allowance = float(
+        8.0 * coefficient_budget / heat_norm_lower
+        + 8.0 * np.finfo(float).eps
+    )
+    if bound_validation_defect > bound_validation_allowance:
+        raise ValueError("the direct shape validation exceeds its reported bound")
+
+    return Chapter5WLCDominantShapeBound(
+        source_state_count=state_count,
+        source_maximum_degree=source_degree,
+        analysis_maximum_degree=analysis_degree,
+        output_mode_count=output_count,
+        analysis_quadrature_points=analysis_quadrature_points,
+        analysis_degrees=_readonly_int(analysis_basis.degrees),
+        trial=trial,
+        trial_density_coefficients=_readonly(trial_density),
+        dominant_density_coefficients=_readonly(dominant_density),
+        heat_kernel_coefficients=_readonly(heat),
+        t0_identity_defect=t0_identity_defect,
+        t0_budget=t0_budget,
+        trial_p0_defect=float(p0_defects[0]),
+        dominant_p0_defect=float(p0_defects[1]),
+        heat_p0_defect=float(p0_defects[2]),
+        global_map_norm=global_norm,
+        tangent_map_norm=tangent_norm,
+        operator_budget=operator_budget,
+        coefficient_budget=coefficient_budget,
+        tangent_odf_bound=tangent_odf_bound,
+        global_odf_bound=global_odf_bound,
+        measured_trial_density_difference=measured_trial_difference,
+        trial_heat_mismatch=trial_heat_mismatch,
+        trial_heat_relative_mismatch=float(trial_heat_mismatch / heat_norm),
+        heat_truncated_norm=heat_norm,
+        heat_tail_fraction=heat_tail,
+        heat_tail_relative_norm_upper_decimal=tail_decimal,
+        heat_tail_relative_norm_upper=tail_relative_upper,
+        relative_shape_bound=relative_shape_bound,
+        direct_represented_relative_error=direct_represented,
+        direct_validation_upper=direct_validation_upper,
+        bound_validation_defect=float(bound_validation_defect),
+        bound_validation_allowance=bound_validation_allowance,
         status="closed",
     )

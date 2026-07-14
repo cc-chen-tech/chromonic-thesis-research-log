@@ -1,13 +1,15 @@
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
 
 import numpy as np
 import pytest
 
+import chromonic.chapter5_wlc_dominant_shape as dominant_shape_module
 from chromonic.chapter5_wlc import (
     evaluate_chapter5_wlc_propagator,
     even_legendre_wlc_basis,
 )
 from chromonic.chapter5_wlc_dominant_shape import (
+    evaluate_chapter5_wlc_dominant_shape_bound,
     evaluate_chapter5_wlc_harmonic_trial,
     evaluate_chapter5_wlc_spectral_angle_bound,
 )
@@ -200,4 +202,269 @@ def test_spectral_angle_bound_rejects_unresolved_or_malformed_sources():
         evaluate_chapter5_wlc_spectral_angle_bound(
             np.diag([0.0, 1.0]),
             np.array([0.0, 2.0]),
+        )
+
+
+@pytest.fixture(scope="module")
+def real_shape_bound(real_propagator):
+    return evaluate_chapter5_wlc_dominant_shape_bound(
+        real_propagator,
+        predicted_localization_parameter=20.0,
+    )
+
+
+def test_dominant_shape_uses_exact_product_support_through_twice_the_cutoff(
+    real_propagator,
+    real_shape_bound,
+):
+    result = real_shape_bound
+    source_degree = real_propagator.basis.maximum_degree
+    expected_output_count = source_degree + 1
+
+    assert result.source_maximum_degree == source_degree
+    assert result.analysis_maximum_degree == 2 * source_degree
+    assert result.source_state_count == len(real_propagator.basis.degrees)
+    assert result.output_mode_count == expected_output_count
+    assert np.array_equal(
+        result.analysis_degrees,
+        np.arange(0, 2 * source_degree + 1, 2),
+    )
+    for values in (
+        result.trial_density_coefficients,
+        result.dominant_density_coefficients,
+        result.heat_kernel_coefficients,
+    ):
+        assert values.shape == (expected_output_count,)
+        assert not values.flags.writeable
+
+
+def test_density_coefficients_match_independent_direct_quadrature(
+    real_propagator,
+    real_shape_bound,
+):
+    result = real_shape_bound
+    analysis = even_legendre_wlc_basis(
+        result.analysis_maximum_degree,
+        max(len(real_propagator.basis.grid.nodes), result.analysis_maximum_degree + 1),
+    )
+    state_count = result.source_state_count
+    source_values = analysis.basis_values[:state_count]
+    trial_values = result.trial.trial_coefficients @ source_values
+    dominant = real_propagator.eigenvectors[:, -1]
+    dominant_values = dominant @ source_values
+    trial_direct = analysis.basis_values @ (
+        analysis.grid.weights * trial_values**2
+    )
+    dominant_direct = analysis.basis_values @ (
+        analysis.grid.weights * dominant_values**2
+    )
+
+    assert np.allclose(
+        result.trial_density_coefficients,
+        trial_direct,
+        rtol=0.0,
+        atol=result.coefficient_budget,
+    )
+    assert np.allclose(
+        result.dominant_density_coefficients,
+        dominant_direct,
+        rtol=0.0,
+        atol=result.coefficient_budget,
+    )
+    assert result.trial_p0_defect <= result.coefficient_budget
+    assert result.dominant_p0_defect <= result.coefficient_budget
+    assert result.heat_p0_defect == 0.0
+    assert result.t0_identity_defect <= result.t0_budget
+
+
+def test_density_has_zero_exact_polynomial_mode_above_twice_the_cutoff(
+    real_propagator,
+    real_shape_bound,
+):
+    source_degree = real_propagator.basis.maximum_degree
+    extended = even_legendre_wlc_basis(
+        2 * source_degree + 2,
+        max(len(real_propagator.basis.grid.nodes), 2 * source_degree + 4),
+    )
+    state_count = real_shape_bound.source_state_count
+    next_tensor = extended.gaunt_tensors[-1, :state_count, :state_count]
+    trial = real_shape_bound.trial.trial_coefficients
+    dominant = real_propagator.eigenvectors[:, -1]
+
+    assert abs(float(trial @ (next_tensor @ trial))) <= (
+        real_shape_bound.coefficient_budget
+    )
+    assert abs(float(dominant @ (next_tensor @ dominant))) <= (
+        real_shape_bound.coefficient_budget
+    )
+
+
+def test_reported_map_norms_dominate_independent_random_probes(
+    real_propagator,
+    real_shape_bound,
+):
+    result = real_shape_bound
+    analysis = even_legendre_wlc_basis(
+        result.analysis_maximum_degree,
+        max(len(real_propagator.basis.grid.nodes), result.analysis_maximum_degree + 1),
+    )
+    n = result.source_state_count
+    tensors = analysis.gaunt_tensors[:, :n, :n]
+    q = result.trial.trial_coefficients
+    projector = np.eye(n) - np.outer(q, q)
+    rng = np.random.default_rng(20260714)
+    global_probes = []
+    tangent_probes = []
+    for _ in range(1000):
+        matrix = rng.normal(size=(n, n))
+        matrix /= np.linalg.norm(matrix)
+        global_probes.append(
+            np.linalg.norm(np.einsum("kij,ij->k", tensors, matrix))
+        )
+        direction = projector @ rng.normal(size=n)
+        direction /= np.linalg.norm(direction)
+        tangent_probes.append(
+            np.linalg.norm(np.einsum("i,kij,j->k", q, tensors, direction))
+        )
+
+    assert max(global_probes) <= (
+        result.global_map_norm + result.operator_budget
+    )
+    assert max(tangent_probes) <= (
+        result.tangent_map_norm + result.operator_budget
+    )
+
+
+def test_tangent_and_global_odf_bounds_cover_the_measured_density_difference(
+    real_shape_bound,
+):
+    result = real_shape_bound
+    measured = np.linalg.norm(
+        result.dominant_density_coefficients
+        - result.trial_density_coefficients
+    )
+
+    assert measured <= result.tangent_odf_bound + result.coefficient_budget
+    assert measured <= result.global_odf_bound + result.coefficient_budget
+    assert result.tangent_odf_bound <= result.global_odf_bound
+    assert result.measured_trial_density_difference == pytest.approx(
+        measured,
+        rel=2e-15,
+    )
+
+
+def test_heat_kernel_coefficients_and_tail_use_relative_norm_not_squared_norm(
+    real_shape_bound,
+):
+    result = real_shape_bound
+    degrees = result.analysis_degrees.astype(float)
+    expected = np.sqrt(2.0 * degrees + 1.0) * np.exp(
+        -degrees * (degrees + 1.0)
+        / (4.0 * result.trial.localization_parameter)
+    )
+    squared_upper = float(
+        result.heat_tail_fraction
+        .certified_upper_relative_omitted_squared_l2_fraction
+    )
+
+    assert np.allclose(
+        result.heat_kernel_coefficients,
+        expected,
+        rtol=2e-15,
+        atol=0.0,
+    )
+    assert result.heat_tail_relative_norm_upper >= np.sqrt(squared_upper)
+    assert result.heat_tail_relative_norm_upper**2 >= squared_upper
+    assert result.heat_tail_relative_norm_upper <= np.nextafter(
+        float(result.heat_tail_relative_norm_upper_decimal),
+        np.inf,
+    )
+    assert result.heat_tail_fraction.converged
+
+
+def test_full_relative_shape_bound_covers_direct_validation(real_shape_bound):
+    result = real_shape_bound
+
+    assert result.trial_heat_relative_mismatch > 0.0
+    assert result.direct_represented_relative_error > 0.0
+    assert result.direct_validation_upper <= (
+        result.relative_shape_bound + result.bound_validation_allowance
+    )
+    assert result.relative_shape_bound < 1.0
+    assert result.bound_validation_defect <= result.bound_validation_allowance
+    assert result.status == "closed"
+
+
+def test_dominant_shape_rejects_source_dimension_mismatch(real_propagator):
+    malformed = replace(
+        real_propagator,
+        eigenvectors=real_propagator.eigenvectors[:-1],
+    )
+
+    with pytest.raises(ValueError, match="source.*dimensions"):
+        evaluate_chapter5_wlc_dominant_shape_bound(
+            malformed,
+            predicted_localization_parameter=20.0,
+        )
+
+
+def test_dominant_shape_rejects_nonfinite_analysis_tensors(
+    real_propagator,
+    monkeypatch,
+):
+    original = dominant_shape_module.even_legendre_wlc_basis
+
+    def nonfinite_basis(maximum_degree, quadrature_points):
+        basis = original(maximum_degree, quadrature_points)
+        tensors = np.array(basis.gaunt_tensors, copy=True)
+        tensors[-1, 0, 0] = np.nan
+        return replace(basis, gaunt_tensors=tensors)
+
+    monkeypatch.setattr(
+        dominant_shape_module,
+        "even_legendre_wlc_basis",
+        nonfinite_basis,
+    )
+    with pytest.raises(ValueError, match="Gaunt tensors.*finite"):
+        evaluate_chapter5_wlc_dominant_shape_bound(
+            real_propagator,
+            predicted_localization_parameter=20.0,
+        )
+
+
+def test_dominant_shape_rejects_nonfinite_svd_output(
+    real_propagator,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        dominant_shape_module.np.linalg,
+        "svd",
+        lambda *args, **kwargs: np.array([np.nan]),
+    )
+
+    with pytest.raises(ValueError, match="map norms.*finite"):
+        evaluate_chapter5_wlc_dominant_shape_bound(
+            real_propagator,
+            predicted_localization_parameter=20.0,
+        )
+
+
+def test_dominant_shape_rejects_unconverged_heat_tail(
+    real_propagator,
+    real_shape_bound,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        dominant_shape_module,
+        "evaluate_chapter5_wlc_modal_squared_l2_fraction",
+        lambda *args, **kwargs: replace(
+            real_shape_bound.heat_tail_fraction,
+            converged=False,
+        ),
+    )
+
+    with pytest.raises(ValueError, match="tail certificate did not converge"):
+        evaluate_chapter5_wlc_dominant_shape_bound(
+            real_propagator,
+            predicted_localization_parameter=20.0,
         )
