@@ -1,10 +1,12 @@
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
 
 import numpy as np
 import pytest
 
 from chromonic.chapter5_wlc_harmonic_galerkin_resolvent import (
+    chapter5_wlc_harmonic_galerkin_evidence_status,
     chapter5_wlc_continuum_harmonic_resolvent,
+    compare_chapter5_wlc_harmonic_galerkin_quadrature,
     evaluate_chapter5_wlc_harmonic_galerkin_resolvent,
 )
 
@@ -141,3 +143,56 @@ def test_harmonic_galerkin_rejects_invalid_controls(
             maximum_degree,
             quadrature_points,
         )
+
+
+def test_harmonic_galerkin_quadrature_refinement_closes_componentwise():
+    comparison = compare_chapter5_wlc_harmonic_galerkin_quadrature(
+        20.0,
+        16,
+        32,
+        64,
+        tolerance=1.0e-10,
+    )
+
+    assert comparison.matrix_difference <= comparison.tolerance
+    assert comparison.spacing_difference <= comparison.tolerance
+    assert comparison.projection_difference <= comparison.tolerance
+    assert comparison.reduced_resolvent_difference <= comparison.tolerance
+    assert comparison.status == "closed"
+
+
+def test_harmonic_galerkin_quadrature_refinement_reports_unresolved_low_order():
+    comparison = compare_chapter5_wlc_harmonic_galerkin_quadrature(
+        320.0,
+        36,
+        20,
+        40,
+        tolerance=1.0e-8,
+    )
+
+    assert comparison.reduced_resolvent_difference > comparison.tolerance
+    assert comparison.status == "unresolved"
+
+
+def test_harmonic_galerkin_evidence_status_recomputes_derived_values():
+    result = evaluate_chapter5_wlc_harmonic_galerkin_resolvent(20.0, 16, 64)
+
+    assert chapter5_wlc_harmonic_galerkin_evidence_status(result) == "closed"
+    assert chapter5_wlc_harmonic_galerkin_evidence_status(
+        replace(
+            result,
+            reduced_resolvent_constant=1.1 * result.reduced_resolvent_constant,
+        )
+    ) == "derived_identity_not_closed"
+    assert chapter5_wlc_harmonic_galerkin_evidence_status(
+        replace(result, top_two_spacing=np.nan)
+    ) == "nonfinite"
+
+
+def test_harmonic_galerkin_evidence_status_rejects_overflowing_returned_array():
+    result = evaluate_chapter5_wlc_harmonic_galerkin_resolvent(20.0, 16, 64)
+    huge = np.full_like(result.generator, np.finfo(float).max / 4.0)
+
+    assert chapter5_wlc_harmonic_galerkin_evidence_status(
+        replace(result, generator=huge)
+    ) == "returned_data_not_closed"

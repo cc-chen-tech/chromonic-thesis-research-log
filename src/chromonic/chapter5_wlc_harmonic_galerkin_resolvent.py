@@ -11,8 +11,11 @@ from chromonic.chapter5_wlc import even_legendre_wlc_basis
 
 __all__ = [
     "Chapter5WLCContinuumHarmonicResolvent",
+    "Chapter5WLCHarmonicGalerkinQuadratureComparison",
     "Chapter5WLCHarmonicGalerkinResolvent",
+    "chapter5_wlc_harmonic_galerkin_evidence_status",
     "chapter5_wlc_continuum_harmonic_resolvent",
+    "compare_chapter5_wlc_harmonic_galerkin_quadrature",
     "evaluate_chapter5_wlc_harmonic_galerkin_resolvent",
 ]
 
@@ -51,6 +54,24 @@ class Chapter5WLCHarmonicGalerkinResolvent:
     matrix_budget: float
     identity_budget: float
     evidence_label: str
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter5WLCHarmonicGalerkinQuadratureComparison:
+    """Componentwise quadrature-refinement comparison."""
+
+    localization_parameter: float
+    maximum_degree: int
+    lower_quadrature_points: int
+    upper_quadrature_points: int
+    tolerance: float
+    lower: Chapter5WLCHarmonicGalerkinResolvent
+    upper: Chapter5WLCHarmonicGalerkinResolvent
+    matrix_difference: float
+    spacing_difference: float
+    projection_difference: float
+    reduced_resolvent_difference: float
     status: str
 
 
@@ -98,6 +119,190 @@ def chapter5_wlc_continuum_harmonic_resolvent(
         reduced_resolvent_constant=float(np.pi**2 / 6.0),
         evidence_label="continuum_harmonic_theorem",
         status="closed",
+    )
+
+
+def chapter5_wlc_harmonic_galerkin_evidence_status(
+    result: Chapter5WLCHarmonicGalerkinResolvent,
+) -> str:
+    """Recompute a finite harmonic-Galerkin certificate fail-closed."""
+
+    if not isinstance(result, Chapter5WLCHarmonicGalerkinResolvent):
+        raise TypeError("result must be a Chapter5WLCHarmonicGalerkinResolvent")
+    scalars = (
+        result.localization_parameter,
+        result.top_two_spacing,
+        result.dominant_projection_squared,
+        result.reduced_resolvent_constant,
+        result.harmonic_resolvent_constant,
+        result.harmonic_resolvent_ratio,
+        result.source_parseval_defect,
+        result.generator_symmetry_defect,
+        result.eigenvector_orthogonality_defect,
+        result.eigenpair_residual,
+        result.matrix_budget,
+        result.identity_budget,
+    )
+    if any(not np.isfinite(value) for value in scalars):
+        return "nonfinite"
+    state_count = result.source_state_count
+    matrices = (
+        np.asarray(result.theta_squared_matrix, dtype=float),
+        np.asarray(result.generator, dtype=float),
+        np.asarray(result.eigenvectors, dtype=float),
+    )
+    eigenvalues = np.asarray(result.eigenvalues, dtype=float)
+    if (
+        state_count < 2
+        or result.maximum_degree != 2 * (state_count - 1)
+        or result.dominant_index != state_count - 1
+        or eigenvalues.shape != (state_count,)
+        or any(values.shape != (state_count, state_count) for values in matrices)
+        or np.any(~np.isfinite(eigenvalues))
+        or any(np.any(~np.isfinite(values)) for values in matrices)
+    ):
+        return "returned_data_not_closed"
+    with np.errstate(over="ignore", invalid="ignore"):
+        norms = tuple(float(np.linalg.norm(values)) for values in matrices)
+        eigenvalue_norm = float(np.linalg.norm(eigenvalues))
+    if any(not np.isfinite(value) for value in (*norms, eigenvalue_norm)):
+        return "returned_data_not_closed"
+
+    theta_squared, generator, eigenvectors = matrices
+    dominant = result.dominant_index
+    gaps = eigenvalues[dominant] - eigenvalues[:dominant]
+    projections = eigenvectors[0]
+    if np.any(gaps <= 0.0) or projections[dominant] == 0.0:
+        return "nonphysical"
+    expected_spacing = float(gaps[-1])
+    expected_projection = float(projections[dominant] ** 2)
+    expected_kappa = float(
+        expected_spacing**2
+        * np.sum(projections[:dominant] ** 2 / gaps**2)
+        / expected_projection
+    )
+    expected_harmonic = float(np.pi**2 / 6.0)
+    expected_generator = np.diag(
+        -0.5
+        * np.arange(0, result.maximum_degree + 1, 2)
+        * (np.arange(0, result.maximum_degree + 1, 2) + 1.0)
+    ) - 0.5 * result.localization_parameter**2 * theta_squared
+    with np.errstate(over="ignore", invalid="ignore"):
+        tolerance = float(
+            1024.0
+            * np.finfo(float).eps
+            * max(1, state_count**3)
+            * max(1.0, norms[1], eigenvalue_norm)
+        )
+        diagnostics = (
+            abs(result.top_two_spacing - expected_spacing),
+            abs(result.dominant_projection_squared - expected_projection),
+            abs(result.reduced_resolvent_constant - expected_kappa),
+            abs(result.harmonic_resolvent_constant - expected_harmonic),
+            abs(
+                result.harmonic_resolvent_ratio
+                - expected_kappa / expected_harmonic
+            ),
+            abs(result.source_parseval_defect - abs(np.sum(projections**2) - 1.0)),
+            abs(
+                result.generator_symmetry_defect
+                - np.linalg.norm(generator - generator.T, ord=2)
+            ),
+            abs(
+                result.eigenvector_orthogonality_defect
+                - np.linalg.norm(
+                    eigenvectors.T @ eigenvectors - np.eye(state_count),
+                    ord=2,
+                )
+            ),
+            abs(
+                result.eigenpair_residual
+                - np.linalg.norm(
+                    generator @ eigenvectors
+                    - eigenvectors * eigenvalues[None, :],
+                    ord=2,
+                )
+            ),
+            np.linalg.norm(generator - expected_generator),
+        )
+    if not np.isfinite(tolerance) or any(
+        not np.isfinite(value) for value in diagnostics
+    ):
+        return "returned_data_not_closed"
+    if any(value > tolerance for value in diagnostics):
+        return "derived_identity_not_closed"
+    if result.status != "closed" or result.evidence_label != "finite_galerkin_certificate":
+        return "source_not_closed"
+    if (
+        result.source_parseval_defect > result.identity_budget
+        or max(
+            result.generator_symmetry_defect,
+            result.eigenvector_orthogonality_defect,
+            result.eigenpair_residual,
+        )
+        > result.matrix_budget
+    ):
+        return "source_not_closed"
+    return "closed"
+
+
+def compare_chapter5_wlc_harmonic_galerkin_quadrature(
+    localization_parameter: float,
+    maximum_degree: int,
+    lower_quadrature_points: int,
+    upper_quadrature_points: int,
+    tolerance: float,
+) -> Chapter5WLCHarmonicGalerkinQuadratureComparison:
+    """Compare two quadrature orders component by component."""
+
+    threshold = _positive_real(tolerance, "tolerance")
+    if (
+        isinstance(lower_quadrature_points, (bool, np.bool_))
+        or isinstance(upper_quadrature_points, (bool, np.bool_))
+        or not isinstance(lower_quadrature_points, Integral)
+        or not isinstance(upper_quadrature_points, Integral)
+        or int(upper_quadrature_points) <= int(lower_quadrature_points)
+    ):
+        raise ValueError("quadrature orders must be increasing integers")
+    lower = evaluate_chapter5_wlc_harmonic_galerkin_resolvent(
+        localization_parameter,
+        maximum_degree,
+        int(lower_quadrature_points),
+    )
+    upper = evaluate_chapter5_wlc_harmonic_galerkin_resolvent(
+        localization_parameter,
+        maximum_degree,
+        int(upper_quadrature_points),
+    )
+    differences = (
+        float(np.linalg.norm(lower.theta_squared_matrix - upper.theta_squared_matrix)),
+        abs(lower.top_two_spacing - upper.top_two_spacing),
+        abs(
+            lower.dominant_projection_squared
+            - upper.dominant_projection_squared
+        ),
+        abs(
+            lower.reduced_resolvent_constant
+            - upper.reduced_resolvent_constant
+        ),
+    )
+    if any(not np.isfinite(value) for value in differences):
+        status = "unresolved"
+    else:
+        status = "closed" if all(value <= threshold for value in differences) else "unresolved"
+    return Chapter5WLCHarmonicGalerkinQuadratureComparison(
+        localization_parameter=lower.localization_parameter,
+        maximum_degree=lower.maximum_degree,
+        lower_quadrature_points=lower.quadrature_points,
+        upper_quadrature_points=upper.quadrature_points,
+        tolerance=threshold,
+        lower=lower,
+        upper=upper,
+        matrix_difference=differences[0],
+        spacing_difference=differences[1],
+        projection_difference=differences[2],
+        reduced_resolvent_difference=differences[3],
+        status=status,
     )
 
 

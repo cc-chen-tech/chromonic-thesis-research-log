@@ -81,16 +81,16 @@
 
   and `chapter5_wlc_harmonic_galerkin_evidence_status(result) -> str`.
 
-- [ ] Write RED tests where a deliberately low quadrature order is unresolved
+- [x] Write RED tests where a deliberately low quadrature order is unresolved
   and a sufficiently refined pair closes at an explicit absolute tolerance.
-- [ ] Implement a frozen comparison carrying matrix, gap, projection, and
+- [x] Implement a frozen comparison carrying matrix, gap, projection, and
   `kappa_R` differences; require every difference finite and below its own
   tolerance rather than one aggregate residual.
-- [ ] Write injected RED tests that alter stored bounds, arrays, dimensions,
+- [x] Write injected RED tests that alter stored bounds, arrays, dimensions,
   source status, and finite entries whose norms overflow.
-- [ ] Implement evidence rechecking that recomputes all derived identities and
+- [x] Implement evidence rechecking that recomputes all derived identities and
   fails closed on nonfinite intermediate norms or tolerances.
-- [ ] Run focused tests plus population-resolvent tests and commit
+- [x] Run focused tests plus population-resolvent tests and commit
   `fix: harden harmonic Galerkin resolvent evidence`.
 
 ### Task 3: Cutoff-path evaluator and truthful checker
