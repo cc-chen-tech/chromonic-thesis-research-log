@@ -32,6 +32,7 @@ class Chapter5WLCPopulationRemainder:
     dominant_gap_tolerance: float
     minimum_excited_spacing: float | None
     minimum_excited_spacing_tolerance: float | None
+    minimum_excited_scaled_gap_ratio: float | None
     near_degenerate_excited_subspace: bool
     dominant_coefficients: np.ndarray
     dominant_excited_cross: np.ndarray
@@ -539,6 +540,7 @@ def evaluate_chapter5_wlc_population_remainder(
     if len(excited) < 2:
         minimum_excited_spacing = None
         minimum_excited_tolerance = None
+        minimum_excited_scaled_gap_ratio = None
         near_degenerate_excited = False
     else:
         with np.errstate(over="ignore", invalid="ignore"):
@@ -558,17 +560,20 @@ def evaluate_chapter5_wlc_population_remainder(
             "minimum excited-state spacing tolerance",
             minimum_excited_tolerance,
         )
-        near_degenerate_excited = bool(
-            np.any(
-                excited_spacings
-                <= np.array(
-                    [
-                        _gap_tolerance(eigenvalues[index + 1], eigenvalues[index])
-                        for index in range(len(excited_spacings))
-                    ]
-                )
-            )
+        excited_tolerances = np.array(
+            [
+                _gap_tolerance(eigenvalues[index + 1], eigenvalues[index])
+                for index in range(len(excited_spacings))
+            ]
         )
+        minimum_excited_scaled_gap_ratio = float(
+            np.min(excited_spacings / excited_tolerances)
+        )
+        _require_finite_derived(
+            "minimum scale-normalized excited-state gap",
+            minimum_excited_scaled_gap_ratio,
+        )
+        near_degenerate_excited = minimum_excited_scaled_gap_ratio <= 1.0
 
     _, masses, _ = spectral_geometric_moments(
         exponents,
@@ -763,6 +768,7 @@ def evaluate_chapter5_wlc_population_remainder(
         dominant_gap_tolerance=dominant_tolerance,
         minimum_excited_spacing=minimum_excited_spacing,
         minimum_excited_spacing_tolerance=minimum_excited_tolerance,
+        minimum_excited_scaled_gap_ratio=minimum_excited_scaled_gap_ratio,
         near_degenerate_excited_subspace=near_degenerate_excited,
         dominant_coefficients=_readonly(dominant_coefficients),
         dominant_excited_cross=_readonly(dominant_excited_cross),

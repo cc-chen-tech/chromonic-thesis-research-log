@@ -976,6 +976,22 @@ def test_gap_and_source_dimensions_use_the_actual_eigh_ordering(
             abs(propagator.eigenvalues[minimum_index]),
         )
     )
+    excited_tolerances = np.array(
+        [
+            64.0
+            * np.finfo(float).eps
+            * max(
+                1.0,
+                abs(propagator.eigenvalues[index]),
+                abs(propagator.eigenvalues[index + 1]),
+            )
+            for index in range(len(excited_spacings))
+        ]
+    )
+    assert result.minimum_excited_scaled_gap_ratio == pytest.approx(
+        np.min(excited_spacings / excited_tolerances),
+        rel=2e-15,
+    )
     assert not result.near_degenerate_excited_subspace
 
 
@@ -1036,10 +1052,11 @@ def test_exact_decomposition_is_invariant_under_each_single_column_sign_flip(
         "dominant_index",
         "tail_gap",
         "top_two_even_spacing",
-        "dominant_gap_tolerance",
-        "minimum_excited_spacing",
-        "minimum_excited_spacing_tolerance",
-        "near_degenerate_excited_subspace",
+            "dominant_gap_tolerance",
+            "minimum_excited_spacing",
+            "minimum_excited_spacing_tolerance",
+            "minimum_excited_scaled_gap_ratio",
+            "near_degenerate_excited_subspace",
         "remainder_norm",
         "triangle_bound",
         "t0_budget",
@@ -1232,8 +1249,59 @@ def test_nonzero_excited_gap_warning_transitions_at_scale_aware_tolerance(
         assert result.minimum_excited_spacing > (
             result.minimum_excited_spacing_tolerance
         )
+    assert (result.minimum_excited_scaled_gap_ratio <= 1.0) is expected_warning
     assert result.near_degenerate_excited_subspace is expected_warning
     assert result.status == expected_status
+
+
+def test_excited_gap_warning_reports_minimum_scale_normalized_gap(
+    real_population_case,
+):
+    propagator, _ = real_population_case
+    eigenvalues = np.array(
+        [
+            -1.0e16,
+            -1.0e16 + 128.0,
+            -100.0,
+            -1.0,
+            -1.0 + 1.0e-10,
+            0.0,
+            1.0,
+        ]
+    )
+    scaled = replace(propagator, eigenvalues=eigenvalues)
+    population = evaluate_chapter5_wlc_spectral_population(
+        scaled,
+        lambda_effective=1.8,
+        beta=1.0,
+        stacking_energy=0.4,
+    )
+    result = evaluate_chapter5_wlc_population_remainder(
+        scaled,
+        population,
+        lambda_effective=1.8,
+    )
+    spacings = np.diff(eigenvalues[:-1])
+    tolerances = np.array(
+        [
+            64.0
+            * np.finfo(float).eps
+            * max(1.0, abs(eigenvalues[index]), abs(eigenvalues[index + 1]))
+            for index in range(len(spacings))
+        ]
+    )
+
+    assert np.argmin(spacings) != np.argmin(spacings / tolerances)
+    assert result.minimum_excited_spacing > (
+        result.minimum_excited_spacing_tolerance
+    )
+    assert result.minimum_excited_scaled_gap_ratio == pytest.approx(
+        np.min(spacings / tolerances),
+        rel=2e-15,
+    )
+    assert result.minimum_excited_scaled_gap_ratio <= 1.0
+    assert result.near_degenerate_excited_subspace
+    assert result.status == "near_degenerate"
 
 
 def test_near_degenerate_excited_split_is_basis_sensitive_but_total_is_preserved(
@@ -1335,6 +1403,7 @@ def test_one_excited_state_has_no_excited_spacing_warning():
     assert result.source_state_count == 2
     assert result.minimum_excited_spacing is None
     assert result.minimum_excited_spacing_tolerance is None
+    assert result.minimum_excited_scaled_gap_ratio is None
     assert not result.near_degenerate_excited_subspace
     assert np.array_equal(
         result.excited_excited_cross,
