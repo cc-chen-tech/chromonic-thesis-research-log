@@ -4,16 +4,78 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+
+import numpy as np
 
 from chromonic.chapter5_wlc_harmonic_galerkin_resolvent import (
     chapter5_wlc_continuum_harmonic_resolvent,
     evaluate_chapter5_wlc_harmonic_galerkin_path,
     evaluate_chapter5_wlc_harmonic_galerkin_resolvent,
+    harmonic_galerkin_path_degree,
 )
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+_ALPHAS = (10.0, 20.0, 40.0, 80.0, 160.0, 320.0)
+_FIXED_RATIOS = (2.0, 3.0, 4.0, 6.0)
+
+
+def _expected_rows():
+    rows = []
+    for ratio in _FIXED_RATIOS:
+        for alpha in _ALPHAS:
+            rows.append(
+                (f"fixed_C={ratio:g}", alpha, ratio, harmonic_galerkin_path_degree(alpha, ratio))
+            )
+    for alpha in _ALPHAS:
+        ratio = float(np.sqrt(np.log(alpha)))
+        rows.append(
+            (
+                "growing_C=sqrt(log(alpha))",
+                alpha,
+                ratio,
+                harmonic_galerkin_path_degree(alpha, ratio),
+            )
+        )
+    return tuple(rows)
+
+
+def _path_closed(path) -> bool:
+    if (
+        path.evidence_label != "path_evidence"
+        or path.nonlinear_wlc_status != "nonlinear_wlc_comparison_open"
+        or path.status != "path_evidence_closed"
+        or len(path.rows) != len(_expected_rows())
+    ):
+        return False
+    for row, expected in zip(path.rows, _expected_rows()):
+        result = row.comparison.upper
+        actual = (
+            row.path_label,
+            row.localization_parameter,
+            row.cutoff_ratio,
+            row.maximum_degree,
+        )
+        values = (
+            result.top_two_spacing,
+            result.dominant_projection_squared,
+            result.reduced_resolvent_constant,
+            result.harmonic_resolvent_ratio,
+        )
+        if actual != expected or row.status != "closed" or not all(
+            np.isfinite(value) for value in values
+        ):
+            return False
+    return True
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    path_evaluator: Callable[..., object] = (
+        evaluate_chapter5_wlc_harmonic_galerkin_path
+    ),
+) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=("smoke", "full"), default="smoke")
     mode = parser.parse_args(argv).mode
@@ -30,9 +92,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("check=passed: smoke validation only")
         return 0
 
-    path = evaluate_chapter5_wlc_harmonic_galerkin_path(
-        localization_parameters=(10.0, 20.0, 40.0, 80.0, 160.0, 320.0),
-        fixed_ratios=(2.0, 3.0, 4.0, 6.0),
+    path = path_evaluator(
+        localization_parameters=_ALPHAS,
+        fixed_ratios=_FIXED_RATIOS,
         include_growing_path=True,
         quadrature_tolerance=1.0e-8,
     )
@@ -50,8 +112,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     print("evidence_label=path_evidence")
     print("nonlinear_wlc_status=nonlinear_wlc_comparison_open")
-    if path.status != "path_evidence_closed":
-        print(f"check=failed: status={path.status}")
+    if not _path_closed(path):
+        print("check=failed: status=not_closed")
         return 1
     print("check=passed: finite harmonic Galerkin path evidence closed")
     return 0

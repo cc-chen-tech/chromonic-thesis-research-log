@@ -1,4 +1,5 @@
 from dataclasses import FrozenInstanceError, replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -238,3 +239,110 @@ def test_harmonic_galerkin_checker_smoke_is_truthful(capsys):
     assert "full_path_scan=SKIPPED/NOT RUN" in output
     assert "status=not_run" in output
     assert "check=passed: smoke validation only" in output
+
+
+def _fake_checker_path(*, row_status="closed", evidence_label="path_evidence"):
+    rows = []
+    for ratio in (2.0, 3.0, 4.0, 6.0):
+        for alpha in (10.0, 20.0, 40.0, 80.0, 160.0, 320.0):
+            finite = SimpleNamespace(
+                top_two_spacing=2.0 * alpha,
+                dominant_projection_squared=2.0 / alpha,
+                reduced_resolvent_constant=np.pi**2 / 6.0,
+                harmonic_resolvent_ratio=1.0,
+            )
+            rows.append(
+                SimpleNamespace(
+                    path_label=f"fixed_C={ratio:g}",
+                    localization_parameter=alpha,
+                    cutoff_ratio=ratio,
+                    maximum_degree=harmonic_galerkin_path_degree(alpha, ratio),
+                    comparison=SimpleNamespace(upper=finite),
+                    status=row_status,
+                )
+            )
+    for alpha in (10.0, 20.0, 40.0, 80.0, 160.0, 320.0):
+        ratio = np.sqrt(np.log(alpha))
+        finite = SimpleNamespace(
+            top_two_spacing=2.0 * alpha,
+            dominant_projection_squared=2.0 / alpha,
+            reduced_resolvent_constant=np.pi**2 / 6.0,
+            harmonic_resolvent_ratio=1.0,
+        )
+        rows.append(
+            SimpleNamespace(
+                path_label="growing_C=sqrt(log(alpha))",
+                localization_parameter=alpha,
+                cutoff_ratio=ratio,
+                maximum_degree=harmonic_galerkin_path_degree(alpha, ratio),
+                comparison=SimpleNamespace(upper=finite),
+                status=row_status,
+            )
+        )
+    return SimpleNamespace(
+        rows=tuple(rows),
+        evidence_label=evidence_label,
+        nonlinear_wlc_status="nonlinear_wlc_comparison_open",
+        status=(
+            "path_evidence_closed"
+            if row_status == "closed"
+            else "path_evidence_unresolved"
+        ),
+    )
+
+
+def test_harmonic_galerkin_full_checker_uses_authoritative_grid(capsys):
+    seen = []
+
+    def evaluator(**kwargs):
+        seen.append(kwargs)
+        return _fake_checker_path()
+
+    status = harmonic_checker.main(["--mode", "full"], path_evaluator=evaluator)
+    lines = capsys.readouterr().out.splitlines()
+
+    assert status == 0
+    assert seen == [
+        {
+            "localization_parameters": (10.0, 20.0, 40.0, 80.0, 160.0, 320.0),
+            "fixed_ratios": (2.0, 3.0, 4.0, 6.0),
+            "include_growing_path": True,
+            "quadrature_tolerance": 1.0e-8,
+        }
+    ]
+    assert sum(
+        " closed" in line
+        and line.startswith(("fixed_C=", "growing_C="))
+        for line in lines
+    ) == 30
+    assert lines[-1] == "check=passed: finite harmonic Galerkin path evidence closed"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        lambda: SimpleNamespace(
+            **{
+                **vars(_fake_checker_path()),
+                "rows": _fake_checker_path().rows[:-1],
+            }
+        ),
+        lambda: _fake_checker_path(row_status="unresolved"),
+        lambda: _fake_checker_path(evidence_label="continuum_harmonic_theorem"),
+        lambda: SimpleNamespace(
+            **{
+                **vars(_fake_checker_path()),
+                "nonlinear_wlc_status": "nonlinear_wlc_comparison_closed",
+            }
+        ),
+    ],
+)
+def test_harmonic_galerkin_full_checker_fails_closed_on_injected_path(capsys, path):
+    status = harmonic_checker.main(
+        ["--mode", "full"],
+        path_evaluator=lambda **kwargs: path(),
+    )
+    lines = capsys.readouterr().out.splitlines()
+
+    assert status == 1
+    assert lines[-1] == "check=failed: status=not_closed"

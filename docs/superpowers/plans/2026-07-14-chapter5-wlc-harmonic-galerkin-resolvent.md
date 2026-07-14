@@ -118,11 +118,11 @@
 - [x] Print `alpha C L g/(2alpha) p_d2 kappa_R harmonic_ratio` and quadrature
   status. Gate only source identities, quadrature refinement, exact row count,
   and finite certificates.
-- [ ] Add injected tests for truncated grids, reordered rows, failed local
+- [x] Add injected tests for truncated grids, reordered rows, failed local
   status, and false continuum-limit labels.
 - [x] Run real smoke and full scans. Record whether fixed paths separate or
   coalesce without fitting an exponent or declaring convergence.
-- [ ] Commit `research: validate harmonic Galerkin resolvent paths`.
+- [x] Commit `research: validate harmonic Galerkin resolvent paths`.
 
 ### Task 4: Theorem/evidence record and independent audit
 
