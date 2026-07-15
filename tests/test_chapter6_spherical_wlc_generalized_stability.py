@@ -6,12 +6,14 @@ import pytest
 from chromonic.chapter6_spherical_entropy import (
     chapter6_full_sphere_quadrature,
 )
+from chromonic import chapter6_spherical_wlc as spherical_wlc
 from chromonic.chapter6_spherical_wlc import (
     Chapter6SphericalWLCGeometry,
     chapter6_real_apolar_wlc_basis,
     classify_chapter6_spherical_wlc_competing_roots,
     evaluate_chapter6_spherical_wlc_axisymmetric_stability,
     evaluate_chapter6_spherical_wlc_generalized_stability,
+    evaluate_chapter6_spherical_wlc_terminal_curvature,
 )
 
 
@@ -136,3 +138,117 @@ def test_generalized_stability_preserves_negative_physical_mode(
     assert result.minimum_physical_curvature == pytest.approx(-0.25)
     assert not result.locally_stable
     assert result.status == "spherical_wlc_generalized_stability_not_closed"
+
+
+def test_terminal_curvature_matches_complete_hessian(degree_four_stability):
+    certificate = degree_four_stability.reduced_hessian
+    source = certificate.source
+    terminal = evaluate_chapter6_spherical_wlc_terminal_curvature(
+        source,
+        perturbation_size=2e-4,
+    )
+    orders = source.state.basis.mode_orders[1:]
+    indices = np.array(
+        [
+            np.flatnonzero(orders == -4)[0],
+            np.flatnonzero(orders == 4)[0],
+        ]
+    )
+
+    assert terminal.maximum_degree == 4
+    assert terminal.signed_orders == (-4, 4)
+    assert np.array_equal(terminal.field_indices, indices)
+    assert np.allclose(
+        terminal.segment_responses,
+        np.diag(certificate.segment_response)[indices],
+        rtol=0.0,
+        atol=2e-10,
+    )
+    assert np.allclose(
+        terminal.residual_responses,
+        np.diag(certificate.residual_jacobian)[indices],
+        rtol=0.0,
+        atol=2e-10,
+    )
+    assert np.allclose(
+        terminal.raw_curvatures,
+        np.diag(certificate.reduced_hessian)[indices],
+        rtol=0.0,
+        atol=2e-10,
+    )
+    assert np.all(terminal.segment_responses < 0.0)
+    assert np.all(terminal.raw_curvatures > 0.0)
+    assert np.allclose(terminal.density_ratios, 1.0, atol=0.03)
+    assert terminal.segment_pair_error < 1e-8
+    assert terminal.normalized_pair_error < 1e-8
+    assert terminal.status == "spherical_wlc_terminal_curvature_evaluated"
+    assert not terminal.field_indices.flags.writeable
+    assert not terminal.segment_responses.flags.writeable
+    assert not terminal.raw_curvatures.flags.writeable
+
+
+def test_terminal_curvature_is_centered_step_stable(degree_four_stability):
+    source = degree_four_stability.reduced_hessian.source
+    coarse = evaluate_chapter6_spherical_wlc_terminal_curvature(source, 2e-4)
+    fine = evaluate_chapter6_spherical_wlc_terminal_curvature(source, 1e-4)
+
+    assert np.max(
+        np.abs(coarse.segment_responses - fine.segment_responses)
+    ) < 2e-7
+    assert np.max(
+        np.abs(coarse.raw_curvatures - fine.raw_curvatures)
+    ) < 2e-6
+    assert np.max(
+        np.abs(coarse.normalized_curvatures - fine.normalized_curvatures)
+    ) < 2e-6
+
+
+def test_terminal_curvature_rejects_invalid_sources(degree_four_stability):
+    source = degree_four_stability.reduced_hessian.source
+    isotropic_state = replace(source.state, second_rank_order_norm=0.0)
+    isotropic = replace(source, state=isotropic_state)
+    orders = source.state.basis.mode_orders[1:]
+    rotated_field = np.array(source.state.field_coefficients, copy=True)
+    rotated_field[np.flatnonzero(orders != 0)[0]] = 1e-3
+    rotated = replace(
+        source,
+        state=replace(source.state, field_coefficients=rotated_field),
+    )
+
+    with pytest.raises(TypeError, match="residual"):
+        evaluate_chapter6_spherical_wlc_terminal_curvature(object())
+    with pytest.raises(ValueError, match="perturbation"):
+        evaluate_chapter6_spherical_wlc_terminal_curvature(
+            source,
+            perturbation_size=0.0,
+        )
+    with pytest.raises(ValueError, match="ordered"):
+        evaluate_chapter6_spherical_wlc_terminal_curvature(isotropic)
+    with pytest.raises(ValueError, match="axisymmetric"):
+        evaluate_chapter6_spherical_wlc_terminal_curvature(rotated)
+
+
+def test_terminal_curvature_fails_when_activity_does_not_close(
+    degree_four_stability,
+    monkeypatch,
+):
+    source = degree_four_stability.reduced_hessian.source
+    original = spherical_wlc.evaluate_chapter6_spherical_wlc_reduced_state
+    calls = 0
+
+    def evaluator(**arguments):
+        nonlocal calls
+        calls += 1
+        result = original(**arguments)
+        if calls == 1:
+            return replace(result, activity_closed=False)
+        return result
+
+    monkeypatch.setattr(
+        spherical_wlc,
+        "evaluate_chapter6_spherical_wlc_reduced_state",
+        evaluator,
+    )
+
+    with pytest.raises(ValueError, match="activity"):
+        evaluate_chapter6_spherical_wlc_terminal_curvature(source)

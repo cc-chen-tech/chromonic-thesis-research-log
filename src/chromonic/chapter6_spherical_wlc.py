@@ -203,6 +203,28 @@ class Chapter6SphericalWLCGeneralizedStability:
 
 
 @dataclass(frozen=True)
+class Chapter6SphericalWLCTerminalCurvature:
+    """Activity-eliminated response in the signed terminal harmonic pair."""
+
+    source: Chapter6SphericalWLCPhaseResidual
+    perturbation_size: float
+    maximum_degree: int
+    signed_orders: tuple[int, int]
+    field_indices: np.ndarray
+    segment_responses: np.ndarray
+    residual_responses: np.ndarray
+    raw_curvatures: np.ndarray
+    normalized_curvatures: np.ndarray
+    density_ratios: np.ndarray
+    segment_pair_error: float
+    residual_pair_error: float
+    raw_pair_error: float
+    normalized_pair_error: float
+    density_ratio_pair_error: float
+    status: str
+
+
+@dataclass(frozen=True)
 class Chapter6SphericalWLCCompetition:
     """Sampled stationary roots and reduced-free-energy stability diagnostics."""
 
@@ -1571,6 +1593,119 @@ def evaluate_chapter6_spherical_wlc_generalized_stability(
             if locally_stable
             else "spherical_wlc_generalized_stability_not_closed"
         ),
+    )
+
+
+def evaluate_chapter6_spherical_wlc_terminal_curvature(
+    residual: Chapter6SphericalWLCPhaseResidual,
+    perturbation_size: float = 2e-4,
+) -> Chapter6SphericalWLCTerminalCurvature:
+    """Evaluate the two one-dimensional signed terminal harmonic blocks."""
+
+    if not isinstance(residual, Chapter6SphericalWLCPhaseResidual):
+        raise TypeError("residual must be a Chapter6SphericalWLCPhaseResidual")
+    perturbation = float(perturbation_size)
+    if not np.isfinite(perturbation) or perturbation <= 0.0:
+        raise ValueError("perturbation_size must be finite and positive")
+    state = residual.state
+    if residual.max_abs_residual > 1e-7:
+        raise ValueError("source residual must be stationary")
+    if abs(state.pressure_identity_error) > 1e-7:
+        raise ValueError("source pressure identity must be closed")
+    if state.population.tail_exponent >= 0.0:
+        raise ValueError("source aggregate tail must be normalizable")
+    if state.second_rank_order_norm <= 1e-3:
+        raise ValueError("source must be an ordered axisymmetric root")
+
+    degrees = np.asarray(state.basis.mode_degrees[1:], dtype=int)
+    orders = np.asarray(state.basis.mode_orders[1:], dtype=int)
+    field = np.asarray(state.field_coefficients, dtype=float)
+    if len(field) != len(degrees) or orders.shape != degrees.shape:
+        raise ValueError("source basis and field dimensions must agree")
+    if float(np.linalg.norm(field[orders != 0])) > 1e-7:
+        raise ValueError("source field must be axisymmetric in the current frame")
+    maximum_degree = int(state.basis.maximum_degree)
+    if maximum_degree <= 0 or maximum_degree % 2:
+        raise ValueError("terminal WLC degree must be positive and even")
+    signed_orders = (-maximum_degree, maximum_degree)
+    selected_indices = []
+    for order in signed_orders:
+        selected = np.flatnonzero(
+            (degrees == maximum_degree) & (orders == order)
+        )
+        if len(selected) != 1:
+            raise ValueError("each signed terminal sector must be one-dimensional")
+        selected_indices.append(int(selected[0]))
+    field_indices = np.asarray(selected_indices, dtype=int)
+
+    arguments = dict(
+        basis=state.basis,
+        molecular_density=state.target_molecular_density,
+        beta=state.beta,
+        stacking_energy=state.stacking_energy,
+        geometry=state.geometry,
+        persistence_length=state.propagator.persistence_length,
+        maier_saupe_strength=state.maier_saupe_strength,
+    )
+    segment_responses = np.empty(2)
+    residual_responses = np.empty(2)
+    for position, index in enumerate(field_indices):
+        direction = np.zeros(len(field))
+        direction[index] = 1.0
+        plus = evaluate_chapter6_spherical_wlc_reduced_state(
+            field_coefficients=field + perturbation * direction,
+            **arguments,
+        )
+        minus = evaluate_chapter6_spherical_wlc_reduced_state(
+            field_coefficients=field - perturbation * direction,
+            **arguments,
+        )
+        if not plus.activity_closed or not minus.activity_closed:
+            raise ValueError("perturbed aggregate activity did not close")
+        segment_responses[position] = (
+            plus.result.state.segment_harmonic_coefficients[index + 1]
+            - minus.result.state.segment_harmonic_coefficients[index + 1]
+        ) / (2.0 * perturbation)
+        residual_responses[position] = (
+            plus.result.field_residuals[index]
+            - minus.result.field_residuals[index]
+        ) / (2.0 * perturbation)
+
+    molecular_density = float(state.target_molecular_density)
+    raw_curvatures = (
+        -molecular_density * segment_responses * residual_responses
+    )
+    if np.any(segment_responses == 0.0):
+        raise ValueError("terminal segment response must be nonzero")
+    normalized_curvatures = raw_curvatures / (-segment_responses)
+    density_ratios = normalized_curvatures / molecular_density
+    arrays = (
+        segment_responses,
+        residual_responses,
+        raw_curvatures,
+        normalized_curvatures,
+        density_ratios,
+    )
+    if any(np.any(~np.isfinite(values)) for values in arrays):
+        raise ValueError("terminal curvature diagnostics must be finite")
+    pair_errors = tuple(float(abs(values[0] - values[1])) for values in arrays)
+    return Chapter6SphericalWLCTerminalCurvature(
+        source=residual,
+        perturbation_size=perturbation,
+        maximum_degree=maximum_degree,
+        signed_orders=signed_orders,
+        field_indices=_readonly_integer(field_indices),
+        segment_responses=_readonly(segment_responses),
+        residual_responses=_readonly(residual_responses),
+        raw_curvatures=_readonly(raw_curvatures),
+        normalized_curvatures=_readonly(normalized_curvatures),
+        density_ratios=_readonly(density_ratios),
+        segment_pair_error=pair_errors[0],
+        residual_pair_error=pair_errors[1],
+        raw_pair_error=pair_errors[2],
+        normalized_pair_error=pair_errors[3],
+        density_ratio_pair_error=pair_errors[4],
+        status="spherical_wlc_terminal_curvature_evaluated",
     )
 
 

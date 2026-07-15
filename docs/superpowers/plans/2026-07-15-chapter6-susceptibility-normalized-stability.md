@@ -121,7 +121,7 @@ git commit -m "feat: add susceptibility-normalized WLC stability"
 - Produces: `Chapter6SphericalWLCTerminalCurvature` and `evaluate_chapter6_spherical_wlc_terminal_curvature(residual, perturbation_size=2e-4)`.
 - Arrays are ordered by signed terminal orders `(-L,+L)` and record coordinate indices, segment responses `a_L`, residual responses `b_L`, raw curvatures `H_L=-M_N a_L b_L`, normalized curvatures `kappa_L=H_L/(-a_L)`, density ratios `kappa_L/M_N`, and signed-pair errors.
 
-- [ ] **Step 1: Add failing terminal-direction tests**
+- [x] **Step 1: Add failing terminal-direction tests**
 
 For the same degree-4 stationary source, compare each directional result to the matching diagonal entries of the complete response/Jacobian/Hessian:
 
@@ -138,13 +138,13 @@ assert np.allclose(terminal.normalized_curvatures / source.state.target_molecula
 
 Add centered-step agreement, signed-pair agreement, immutable arrays, wrong type, isotropic source, rotated source, odd maximum degree, and non-closing perturbed activity tests.
 
-- [ ] **Step 2: Run the terminal subset and verify it fails before implementation**
+- [x] **Step 2: Run the terminal subset and verify it fails before implementation**
 
 Run: `python -m pytest -q tests/test_chapter6_spherical_wlc_generalized_stability.py -k terminal`
 
 Expected: collection or execution fails because the terminal API is absent.
 
-- [ ] **Step 3: Implement the terminal dataclass and two-direction evaluation**
+- [x] **Step 3: Implement the terminal dataclass and two-direction evaluation**
 
 Validate a stationary ordered axisymmetric source, identify exactly one field coordinate in each of the `m=-L` and `m=+L` blocks, and reconstruct the reduced-state arguments from the source exactly as the full Hessian evaluator does. For each coordinate, evaluate centered `+/-perturbation_size` states, require both activity solves to close, and calculate:
 
@@ -158,13 +158,13 @@ ratio_l = kappa_l / molecular_density
 
 Reject nonfinite or zero `a_l`. Record, but do not silently repair, sign or pair failures. Freeze every result array.
 
-- [ ] **Step 4: Run terminal, generalized, and raw stability tests**
+- [x] **Step 4: Run terminal, generalized, and raw stability tests**
 
 Run: `python -m pytest -q tests/test_chapter6_spherical_wlc_generalized_stability.py tests/test_chapter6_spherical_wlc_axisymmetric_stability.py`
 
 Expected: all tests pass.
 
-- [ ] **Step 5: Commit the terminal evaluator**
+- [x] **Step 5: Commit the terminal evaluator**
 
 ```bash
 git add src/chromonic/chapter6_spherical_wlc.py tests/test_chapter6_spherical_wlc_generalized_stability.py
