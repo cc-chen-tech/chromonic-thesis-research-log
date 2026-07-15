@@ -179,6 +179,30 @@ class Chapter6SphericalWLCAxisymmetricStability:
 
 
 @dataclass(frozen=True)
+class Chapter6SphericalWLCGeneralizedStability:
+    """Susceptibility-normalized stability after quotienting rotations."""
+
+    source: Chapter6SphericalWLCAxisymmetricStability
+    susceptibility_metric: np.ndarray
+    susceptibility_eigenvalues: np.ndarray
+    susceptibility_condition_number: float
+    susceptibility_symmetry_error: float
+    susceptibility_reconstruction_error: float
+    whitened_hessian: np.ndarray
+    physical_generalized_eigenvalues: np.ndarray
+    generalized_goldstone_curvatures: np.ndarray
+    generalized_goldstone_residuals: np.ndarray
+    generalized_goldstone_subspace_overlap: float
+    generalized_reconstruction_error: float
+    minimum_physical_curvature: float
+    susceptibility_tolerance: float
+    reconstruction_tolerance: float
+    curvature_tolerance: float
+    locally_stable: bool
+    status: str
+
+
+@dataclass(frozen=True)
 class Chapter6SphericalWLCCompetition:
     """Sampled stationary roots and reduced-free-energy stability diagnostics."""
 
@@ -1379,6 +1403,173 @@ def evaluate_chapter6_spherical_wlc_axisymmetric_stability(
             "spherical_wlc_axisymmetric_stability_closed"
             if locally_stable
             else "spherical_wlc_axisymmetric_stability_not_closed"
+        ),
+    )
+
+
+def evaluate_chapter6_spherical_wlc_generalized_stability(
+    stability: Chapter6SphericalWLCAxisymmetricStability,
+    susceptibility_tolerance: float = 1e-10,
+    reconstruction_tolerance: float = 2e-8,
+    curvature_tolerance: float = 0.0,
+) -> Chapter6SphericalWLCGeneralizedStability:
+    """Measure physical curvature in the WLC susceptibility metric."""
+
+    if not isinstance(stability, Chapter6SphericalWLCAxisymmetricStability):
+        raise TypeError(
+            "stability must be a Chapter6SphericalWLCAxisymmetricStability"
+        )
+    tolerances = tuple(
+        float(value)
+        for value in (
+            susceptibility_tolerance,
+            reconstruction_tolerance,
+            curvature_tolerance,
+        )
+    )
+    if any(not np.isfinite(value) for value in tolerances):
+        raise ValueError("generalized stability tolerances must be finite")
+    if tolerances[0] <= 0.0 or tolerances[1] <= 0.0 or tolerances[2] < 0.0:
+        raise ValueError(
+            "generalized stability tolerances must be positive or nonnegative"
+        )
+    susceptibility_limit, reconstruction_limit, curvature_limit = tolerances
+
+    certificate = stability.reduced_hessian
+    response = np.asarray(certificate.segment_response, dtype=float)
+    hessian = np.asarray(certificate.reduced_hessian, dtype=float)
+    tangents = np.asarray(stability.goldstone_tangents, dtype=float)
+    if response.ndim != 2 or response.shape[0] != response.shape[1]:
+        raise ValueError("segment response must be a square matrix")
+    if hessian.shape != response.shape:
+        raise ValueError("reduced Hessian and segment response must agree")
+    if tangents.shape != (2, response.shape[0]):
+        raise ValueError("exactly two full-dimensional rotation tangents required")
+    arrays = (response, hessian, tangents)
+    if any(np.any(~np.isfinite(values)) for values in arrays):
+        raise ValueError("generalized stability inputs must be finite")
+
+    susceptibility_symmetry_error = float(
+        np.max(np.abs(response - response.T))
+    )
+    susceptibility = -0.5 * (response + response.T)
+    susceptibility_eigenvalues, susceptibility_eigenvectors = np.linalg.eigh(
+        susceptibility
+    )
+    if float(np.min(susceptibility_eigenvalues)) <= susceptibility_limit:
+        raise ValueError("WLC susceptibility metric must be positive definite")
+    square_roots = np.sqrt(susceptibility_eigenvalues)
+    inverse_square_roots = 1.0 / square_roots
+    susceptibility_half = (
+        susceptibility_eigenvectors
+        * square_roots[None, :]
+    ) @ susceptibility_eigenvectors.T
+    susceptibility_inverse_half = (
+        susceptibility_eigenvectors
+        * inverse_square_roots[None, :]
+    ) @ susceptibility_eigenvectors.T
+    whitened = susceptibility_inverse_half @ hessian @ susceptibility_inverse_half
+    whitened = 0.5 * (whitened + whitened.T)
+
+    mapped_tangents = susceptibility_half @ tangents.T
+    tangent_basis = np.linalg.qr(mapped_tangents, mode="complete")[0]
+    normalized_tangents = tangent_basis[:, :2]
+    physical_basis = tangent_basis[:, 2:]
+    if not physical_basis.shape[1]:
+        raise ValueError("generalized physical curvature sector is incomplete")
+    physical_hessian = physical_basis.T @ whitened @ physical_basis
+    physical_hessian = 0.5 * (physical_hessian + physical_hessian.T)
+    physical_eigenvalues = np.linalg.eigvalsh(physical_hessian)
+    minimum_physical = float(np.min(physical_eigenvalues))
+
+    tangent_images = whitened @ normalized_tangents
+    goldstone_curvatures = np.einsum(
+        "ia,ia->a",
+        normalized_tangents,
+        tangent_images,
+        optimize=True,
+    )
+    goldstone_residuals = np.linalg.norm(
+        tangent_images - normalized_tangents * goldstone_curvatures[None, :],
+        axis=0,
+    )
+    full_eigenvalues, full_eigenvectors = np.linalg.eigh(whitened)
+    near_zero = full_eigenvectors[
+        :,
+        np.argsort(np.abs(full_eigenvalues))[:2],
+    ]
+    goldstone_overlap = float(
+        np.min(np.linalg.svd(normalized_tangents.T @ near_zero, compute_uv=False))
+    )
+
+    susceptibility_reconstruction_error = float(
+        np.max(
+            np.abs(
+                susceptibility
+                - susceptibility_half @ susceptibility_half
+            )
+        )
+    )
+    generalized_reconstruction_error = float(
+        np.max(
+            np.abs(
+                hessian
+                - susceptibility_half @ whitened @ susceptibility_half
+            )
+        )
+    )
+    condition_number = float(
+        np.max(susceptibility_eigenvalues)
+        / np.min(susceptibility_eigenvalues)
+    )
+    diagnostics = (
+        susceptibility_symmetry_error,
+        susceptibility_reconstruction_error,
+        generalized_reconstruction_error,
+        condition_number,
+        minimum_physical,
+        goldstone_overlap,
+        *goldstone_curvatures,
+        *goldstone_residuals,
+        *physical_eigenvalues,
+    )
+    if any(not np.isfinite(value) for value in diagnostics):
+        raise ValueError("generalized stability diagnostics must be finite")
+    goldstone_limit = max(5e-5, 10.0 * stability.goldstone_tolerance)
+    locally_stable = bool(
+        stability.locally_stable
+        and susceptibility_symmetry_error <= stability.block_tolerance
+        and susceptibility_reconstruction_error <= reconstruction_limit
+        and generalized_reconstruction_error <= reconstruction_limit
+        and np.max(np.abs(goldstone_curvatures)) <= goldstone_limit
+        and np.max(goldstone_residuals) <= goldstone_limit
+        and goldstone_overlap >= 1.0 - stability.block_tolerance
+        and minimum_physical >= -curvature_limit
+    )
+    return Chapter6SphericalWLCGeneralizedStability(
+        source=stability,
+        susceptibility_metric=_readonly(susceptibility),
+        susceptibility_eigenvalues=_readonly(susceptibility_eigenvalues),
+        susceptibility_condition_number=condition_number,
+        susceptibility_symmetry_error=susceptibility_symmetry_error,
+        susceptibility_reconstruction_error=(
+            susceptibility_reconstruction_error
+        ),
+        whitened_hessian=_readonly(whitened),
+        physical_generalized_eigenvalues=_readonly(physical_eigenvalues),
+        generalized_goldstone_curvatures=_readonly(goldstone_curvatures),
+        generalized_goldstone_residuals=_readonly(goldstone_residuals),
+        generalized_goldstone_subspace_overlap=goldstone_overlap,
+        generalized_reconstruction_error=generalized_reconstruction_error,
+        minimum_physical_curvature=minimum_physical,
+        susceptibility_tolerance=susceptibility_limit,
+        reconstruction_tolerance=reconstruction_limit,
+        curvature_tolerance=curvature_limit,
+        locally_stable=locally_stable,
+        status=(
+            "spherical_wlc_generalized_stability_closed"
+            if locally_stable
+            else "spherical_wlc_generalized_stability_not_closed"
         ),
     )
 

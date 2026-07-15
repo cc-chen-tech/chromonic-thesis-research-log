@@ -34,7 +34,7 @@
 - Produces: `Chapter6SphericalWLCGeneralizedStability` and `evaluate_chapter6_spherical_wlc_generalized_stability(stability, susceptibility_tolerance=1e-10, reconstruction_tolerance=2e-8, curvature_tolerance=0.0)`.
 - The result records `susceptibility_metric`, its eigenvalues/condition number/symmetry defect, `whitened_hessian`, physical generalized eigenvalues, generalized Goldstone curvatures/residuals/subspace overlap, reconstruction errors, minimum physical curvature, `locally_stable`, and `status`.
 
-- [ ] **Step 1: Write failing generalized-certificate tests**
+- [x] **Step 1: Write failing generalized-certificate tests**
 
 Add module-scoped degree-4 source and tests that assert:
 
@@ -52,13 +52,13 @@ assert not result.whitened_hessian.flags.writeable
 
 Also test invalid input/tolerance, a non-positive susceptibility eigenvalue, and an adversarial Hessian with two exact tangent zero modes plus one negative orthogonal mode; the last case must return `locally_stable=False` with a negative minimum rather than discarding that mode.
 
-- [ ] **Step 2: Run the focused tests and verify the API is absent**
+- [x] **Step 2: Run the focused tests and verify the API is absent**
 
-Run: `pytest -q tests/test_chapter6_spherical_wlc_generalized_stability.py -k generalized`
+Run: `python -m pytest -q tests/test_chapter6_spherical_wlc_generalized_stability.py -k generalized`
 
 Expected: collection fails because the dataclass and evaluator cannot yet be imported.
 
-- [ ] **Step 3: Implement the generalized dataclass and whitening evaluator**
+- [x] **Step 3: Implement the generalized dataclass and whitening evaluator**
 
 In `src/chromonic/chapter6_spherical_wlc.py`:
 
@@ -97,13 +97,13 @@ physical = _symmetrize(physical_basis.T @ whitened @ physical_basis)
 
 Compute tangent Rayleigh curvatures/residuals, overlap with the two smallest-absolute whitened eigenvectors, reconstruction errors for `S` and `H=S_half @ whitened @ S_half`, and immutable output arrays. `locally_stable` requires the source raw certificate to be locally stable, all reconstruction/Goldstone gates to close, and the physical generalized minimum to exceed `-curvature_tolerance`.
 
-- [ ] **Step 4: Run focused and existing raw-certificate tests**
+- [x] **Step 4: Run focused and existing raw-certificate tests**
 
-Run: `pytest -q tests/test_chapter6_spherical_wlc_generalized_stability.py -k generalized tests/test_chapter6_spherical_wlc_axisymmetric_stability.py`
+Run: `python -m pytest -q tests/test_chapter6_spherical_wlc_generalized_stability.py tests/test_chapter6_spherical_wlc_axisymmetric_stability.py`
 
 Expected: all selected tests pass and existing raw certificate values remain unchanged.
 
-- [ ] **Step 5: Commit the certificate**
+- [x] **Step 5: Commit the certificate**
 
 ```bash
 git add src/chromonic/chapter6_spherical_wlc.py tests/test_chapter6_spherical_wlc_generalized_stability.py
@@ -140,7 +140,7 @@ Add centered-step agreement, signed-pair agreement, immutable arrays, wrong type
 
 - [ ] **Step 2: Run the terminal subset and verify it fails before implementation**
 
-Run: `pytest -q tests/test_chapter6_spherical_wlc_generalized_stability.py -k terminal`
+Run: `python -m pytest -q tests/test_chapter6_spherical_wlc_generalized_stability.py -k terminal`
 
 Expected: collection or execution fails because the terminal API is absent.
 
@@ -160,7 +160,7 @@ Reject nonfinite or zero `a_l`. Record, but do not silently repair, sign or pair
 
 - [ ] **Step 4: Run terminal, generalized, and raw stability tests**
 
-Run: `pytest -q tests/test_chapter6_spherical_wlc_generalized_stability.py tests/test_chapter6_spherical_wlc_axisymmetric_stability.py`
+Run: `python -m pytest -q tests/test_chapter6_spherical_wlc_generalized_stability.py tests/test_chapter6_spherical_wlc_axisymmetric_stability.py`
 
 Expected: all tests pass.
 
@@ -201,7 +201,7 @@ Also verify `--mode smoke` evaluates only degree 4 and that the existing raw che
 
 - [ ] **Step 2: Run checker tests and verify the new module is absent**
 
-Run: `pytest -q tests/test_chapter6_spherical_wlc_generalized_stability.py -k checker`
+Run: `python -m pytest -q tests/test_chapter6_spherical_wlc_generalized_stability.py -k checker`
 
 Expected: collection fails because the new checker cannot yet be imported.
 
@@ -209,7 +209,7 @@ Expected: collection fails because the new checker cannot yet be imported.
 
 Move the solve/embed/coexistence portion of `_evaluate_authoritative_row` into `_solve_authoritative_source`. Accept an optional axial field, require its shape to equal `maximum_degree//2`, and return the converged axial result plus embedded full residual and coexistence. Keep existing degree 4/8/12 reference seeds as fallback. Run:
 
-`pytest -q tests/test_chapter6_spherical_wlc_axisymmetric_stability.py`
+`python -m pytest -q tests/test_chapter6_spherical_wlc_axisymmetric_stability.py`
 
 Expected: all existing checker and numerical tests pass with unchanged values.
 
@@ -231,7 +231,7 @@ Require positive terminal response-normalized curvature, paired agreement below 
 Run:
 
 ```bash
-pytest -q tests/test_chapter6_spherical_wlc_generalized_stability.py tests/test_chapter6_spherical_wlc_axisymmetric_stability.py
+python -m pytest -q tests/test_chapter6_spherical_wlc_generalized_stability.py tests/test_chapter6_spherical_wlc_axisymmetric_stability.py
 python scripts/check_chapter6_spherical_wlc_generalized_stability.py --mode smoke
 python scripts/check_chapter6_spherical_wlc_generalized_stability.py --mode full
 ```
@@ -272,7 +272,7 @@ The final section must state that this work does not prove uniform continuum coe
 Run:
 
 ```bash
-pytest -q tests/test_chapter6_spherical_wlc_generalized_stability.py tests/test_chapter6_spherical_wlc_axisymmetric_stability.py tests/test_chapter5_wlc_infinite_rigid.py
+python -m pytest -q tests/test_chapter6_spherical_wlc_generalized_stability.py tests/test_chapter6_spherical_wlc_axisymmetric_stability.py tests/test_chapter5_wlc_infinite_rigid.py
 python scripts/check_chapter6_spherical_wlc_generalized_stability.py --mode full
 python scripts/build_chapter5_minimal_paper.py --check
 ```
