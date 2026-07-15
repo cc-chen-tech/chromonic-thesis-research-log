@@ -255,7 +255,7 @@ git commit -m "research: extend WLC stability to terminal degree 20"
 - Consumes: exact production checker output and committed APIs from Tasks 1–3.
 - Produces: reviewer-facing equations, numerical table, pass/fail ledger, and an explicit claim boundary tied to reproducible commands and commit SHAs.
 
-- [ ] **Step 1: Write the research log from measured output**
+- [x] **Step 1: Write the research log from measured output**
 
 Include equations `S=-sym(dm/dh)`, `H v=kappa S v`, the susceptibility-metric Goldstone quotient, and `H_L=-M_N a_L b_L`, `kappa_L=M_N b_L`. Tabulate all measured degrees and both steps. Separate three statement classes under explicit headings:
 
@@ -267,7 +267,7 @@ Not established
 
 The final section must state that this work does not prove uniform continuum coercivity, global absence of disconnected biaxial phases, or material-specific chromonic behavior.
 
-- [ ] **Step 2: Run focused and repository regressions**
+- [x] **Step 2: Run focused and repository regressions**
 
 Run:
 
@@ -279,7 +279,7 @@ PYTHONPATH=src python scripts/build_chapter5_minimal_paper.py --check
 
 Expected: all tests/checkers pass. If the full high-degree checker fails, document the failed degree and gate as a negative result and do not claim terminal closure through degree 20.
 
-- [ ] **Step 3: Review the exact scoped diff and claim/evidence consistency**
+- [x] **Step 3: Review the exact scoped diff and claim/evidence consistency**
 
 Run:
 
@@ -291,7 +291,7 @@ rg -n "uniform|continuum|proved|stable|degree 20|not established" research_log/2
 
 Expected: no whitespace errors, no unrelated files in the scoped diff, and every strong claim is paired with a numerical or analytic gate.
 
-- [ ] **Step 4: Commit only the research ledger and any justified open-problem update**
+- [x] **Step 4: Commit only the research ledger and any justified open-problem update**
 
 ```bash
 git add research_log/2026-07-15-chapter6-wlc-generalized-stability.md
