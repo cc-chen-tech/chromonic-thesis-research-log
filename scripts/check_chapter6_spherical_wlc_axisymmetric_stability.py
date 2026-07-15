@@ -119,68 +119,14 @@ def _step_difference(
 def _evaluate_authoritative_row(
     config: Chapter6WLCStabilityRefinementConfig,
 ) -> Chapter6WLCStabilityRefinementRow:
-    axisymmetric_basis = even_legendre_wlc_basis(
-        config.maximum_degree,
-        config.polar_points,
-    )
-    axisymmetric = solve_chapter5_wlc_infinite_coexistence(
-        basis=axisymmetric_basis,
-        initial_isotropic_molecular_density=config.reference_isotropic_density,
-        initial_nematic_molecular_density=config.reference_nematic_density,
-        initial_field_coefficients=_initial_axisymmetric_field(
-            config.maximum_degree
-        ),
-        initial_lambda_effective=2.0,
-        beta=1.0,
-        stacking_energy=0.3,
-        excluded_volume_scale=0.7,
-        persistence_length=10.0,
-        phase_tolerance=1e-11,
-        coexistence_tolerance=2e-9,
-        phase_max_iterations=100,
-        coexistence_max_iterations=40,
-        density_step=0.02,
-        maier_saupe_strength=0.4,
-    )
-    axisymmetric_nematic = axisymmetric.result.nematic.result
-    sphere = chapter6_full_sphere_quadrature(
-        config.polar_points,
-        config.azimuth_points,
-    )
-    basis = chapter6_real_apolar_wlc_basis(config.maximum_degree, sphere)
-    full_field = np.zeros(len(basis.mode_degrees) - 1)
-    full_field[basis.axisymmetric_indices[1:] - 1] = (
-        axisymmetric_nematic.state.field_coefficients
-    )
-    full_residual = evaluate_chapter6_spherical_wlc_phase_residual(
-        basis=basis,
-        molecular_density=axisymmetric.result.nematic_molecular_density,
-        field_coefficients=full_field,
-        lambda_effective=axisymmetric_nematic.lambda_effective,
-        beta=1.0,
-        stacking_energy=0.3,
-        geometry=Chapter6SphericalWLCGeometry(0.0, 0.0, 0.7),
-        persistence_length=10.0,
-        maier_saupe_strength=0.4,
+    axisymmetric, full_residual, coexistence = _solve_authoritative_source(
+        config
     )
     stationary = bool(
         full_residual.max_abs_residual < 1e-8
         and abs(full_residual.state.pressure_identity_error) < 1e-8
         and full_residual.state.population.tail_exponent < 0.0
     )
-    full_root = Chapter6SphericalWLCPhaseRoot(
-        result=full_residual,
-        residual_norm_history=(full_residual.max_abs_residual,),
-        step_norm_history=(),
-        iterations=0,
-        stationary=stationary,
-        status=(
-            "spherical_wlc_phase_stationary"
-            if stationary
-            else "spherical_wlc_phase_not_converged"
-        ),
-    )
-    coexistence = evaluate_chapter6_spherical_wlc_coexistence_point(full_root)
     coarse = evaluate_chapter6_spherical_wlc_axisymmetric_stability(
         full_residual,
         perturbation_size=2e-4,
@@ -252,6 +198,82 @@ def _evaluate_authoritative_row(
         ),
         status="closed" if closed else "not_converged",
     )
+
+
+def _solve_authoritative_source(
+    config: Chapter6WLCStabilityRefinementConfig,
+    initial_field_coefficients: np.ndarray | None = None,
+):
+    """Solve and embed one authoritative axial coexistence source."""
+
+    axisymmetric_basis = even_legendre_wlc_basis(
+        config.maximum_degree,
+        config.polar_points,
+    )
+    initial_field = (
+        _initial_axisymmetric_field(config.maximum_degree)
+        if initial_field_coefficients is None
+        else np.asarray(initial_field_coefficients, dtype=float)
+    )
+    if initial_field.shape != (config.maximum_degree // 2,):
+        raise ValueError("initial axial field must match the modal cutoff")
+    axisymmetric = solve_chapter5_wlc_infinite_coexistence(
+        basis=axisymmetric_basis,
+        initial_isotropic_molecular_density=config.reference_isotropic_density,
+        initial_nematic_molecular_density=config.reference_nematic_density,
+        initial_field_coefficients=initial_field,
+        initial_lambda_effective=2.0,
+        beta=1.0,
+        stacking_energy=0.3,
+        excluded_volume_scale=0.7,
+        persistence_length=10.0,
+        phase_tolerance=1e-11,
+        coexistence_tolerance=2e-9,
+        phase_max_iterations=100,
+        coexistence_max_iterations=40,
+        density_step=0.02,
+        maier_saupe_strength=0.4,
+    )
+    axisymmetric_nematic = axisymmetric.result.nematic.result
+    sphere = chapter6_full_sphere_quadrature(
+        config.polar_points,
+        config.azimuth_points,
+    )
+    basis = chapter6_real_apolar_wlc_basis(config.maximum_degree, sphere)
+    full_field = np.zeros(len(basis.mode_degrees) - 1)
+    full_field[basis.axisymmetric_indices[1:] - 1] = (
+        axisymmetric_nematic.state.field_coefficients
+    )
+    full_residual = evaluate_chapter6_spherical_wlc_phase_residual(
+        basis=basis,
+        molecular_density=axisymmetric.result.nematic_molecular_density,
+        field_coefficients=full_field,
+        lambda_effective=axisymmetric_nematic.lambda_effective,
+        beta=1.0,
+        stacking_energy=0.3,
+        geometry=Chapter6SphericalWLCGeometry(0.0, 0.0, 0.7),
+        persistence_length=10.0,
+        maier_saupe_strength=0.4,
+    )
+    stationary = bool(
+        full_residual.max_abs_residual < 1e-8
+        and abs(full_residual.state.pressure_identity_error) < 1e-8
+        and full_residual.state.population.tail_exponent < 0.0
+    )
+    full_root = Chapter6SphericalWLCPhaseRoot(
+        result=full_residual,
+        residual_norm_history=(full_residual.max_abs_residual,),
+        step_norm_history=(),
+        iterations=0,
+        stationary=stationary,
+        status=(
+            "spherical_wlc_phase_stationary"
+            if stationary
+            else "spherical_wlc_phase_not_converged"
+        ),
+    )
+    coexistence = evaluate_chapter6_spherical_wlc_coexistence_point(full_root)
+    return axisymmetric, full_residual, coexistence
 
 
 def _print_row(row: Chapter6WLCStabilityRefinementRow) -> None:

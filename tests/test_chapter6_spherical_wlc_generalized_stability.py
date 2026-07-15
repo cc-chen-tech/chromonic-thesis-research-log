@@ -1,8 +1,12 @@
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
+from scripts import (
+    check_chapter6_spherical_wlc_generalized_stability as generalized_checker,
+)
 from chromonic.chapter6_spherical_entropy import (
     chapter6_full_sphere_quadrature,
 )
@@ -252,3 +256,187 @@ def test_terminal_curvature_fails_when_activity_does_not_close(
 
     with pytest.raises(ValueError, match="activity"):
         evaluate_chapter6_spherical_wlc_terminal_curvature(source)
+
+
+def _fake_generalized_row(config, **overrides):
+    values = dict(
+        maximum_degree=config.maximum_degree,
+        polar_points=config.polar_points,
+        azimuth_points=config.azimuth_points,
+        full_spectrum=config.full_spectrum,
+        isotropic_density=config.reference_isotropic_density,
+        nematic_density=config.reference_nematic_density,
+        order_parameter=0.7,
+        tail_enrichment_exponent=0.2,
+        tails_normalizable=True,
+        pressure_residual=1e-10,
+        multiplier_residual=1e-12,
+        full_sphere_residual=1e-11,
+        susceptibility_positive=True,
+        susceptibility_minimum=0.01 if config.full_spectrum else float("nan"),
+        susceptibility_condition_number=(
+            100.0 if config.full_spectrum else float("nan")
+        ),
+        susceptibility_symmetry_error=(
+            1e-8 if config.full_spectrum else float("nan")
+        ),
+        minimum_physical_curvature=(
+            2.0 if config.full_spectrum else float("nan")
+        ),
+        terminal_segment_response=-0.01,
+        terminal_raw_curvature=0.02,
+        terminal_normalized_curvature=2.0,
+        terminal_density_ratio=0.99,
+        terminal_pair_error=1e-8,
+        terminal_step_difference=1e-6,
+        dense_directional_error=(1e-8 if config.full_spectrum else float("nan")),
+        generalized_step_difference=(
+            1e-6 if config.full_spectrum else float("nan")
+        ),
+        scaled_raw_curvature=2.0,
+        scaled_segment_response=1.0,
+        phase_closed=True,
+        status="closed",
+    )
+    values.update(overrides)
+    return SimpleNamespace(**values)
+
+
+def test_generalized_checker_binds_full_and_terminal_schedules(capsys):
+    calls = []
+
+    def evaluator(config):
+        calls.append(config)
+        return _fake_generalized_row(config)
+
+    status = generalized_checker.main(
+        ["--mode", "full"],
+        row_evaluator=evaluator,
+    )
+    output = capsys.readouterr().out
+
+    assert status == 0
+    assert tuple(config.maximum_degree for config in calls) == (4, 8, 12, 16, 20)
+    assert tuple(
+        config.maximum_degree for config in calls if config.full_spectrum
+    ) == (4, 8, 12)
+    assert tuple(
+        (config.maximum_degree, config.polar_points, config.azimuth_points)
+        for config in calls[-2:]
+    ) == ((16, 40, 128), (20, 48, 160))
+    assert sum(line.startswith("row ") for line in output.splitlines()) == 5
+    assert "continuum_full_sphere_coercivity=OPEN/NOT PROVED" in output
+    assert output.splitlines()[-1] == (
+        "check=passed: generalized spectra and terminal continuation closed"
+    )
+
+
+@pytest.mark.parametrize(
+    ("overrides",),
+    [
+        ({"phase_closed": False},),
+        ({"susceptibility_positive": False},),
+        ({"minimum_physical_curvature": -1e-4},),
+        ({"terminal_pair_error": 1e-4},),
+        ({"terminal_step_difference": 1e-3},),
+        ({"tail_enrichment_exponent": 0.0},),
+        ({"terminal_density_ratio": 0.0},),
+    ],
+)
+def test_generalized_checker_fails_closed(overrides, capsys):
+    def evaluator(config):
+        if config.maximum_degree == 8:
+            return _fake_generalized_row(config, **overrides)
+        return _fake_generalized_row(config)
+
+    status = generalized_checker.main(
+        ["--mode", "full"],
+        row_evaluator=evaluator,
+    )
+    output = capsys.readouterr().out
+
+    assert status == 1
+    assert output.splitlines()[-1] == (
+        "check=failed: generalized WLC stability did not close"
+    )
+
+
+def test_generalized_checker_smoke_is_truthful(capsys):
+    calls = []
+
+    def evaluator(config):
+        calls.append(config)
+        return _fake_generalized_row(config)
+
+    status = generalized_checker.main(
+        ["--mode", "smoke"],
+        row_evaluator=evaluator,
+    )
+    output = capsys.readouterr().out
+
+    assert status == 0
+    assert tuple(config.maximum_degree for config in calls) == (4,)
+    assert "high_degree_terminal_continuation=SKIPPED/NOT RUN" in output
+    assert output.splitlines()[-1] == "check=passed: smoke validation only"
+
+
+def test_authoritative_checker_pads_previous_axial_field(monkeypatch):
+    calls = []
+
+    def evaluator(config, *, initial_field_coefficients=None):
+        calls.append(
+            None
+            if initial_field_coefficients is None
+            else np.array(initial_field_coefficients, copy=True)
+        )
+        next_field = np.arange(config.maximum_degree // 2, dtype=float)
+        return _fake_generalized_row(config), next_field
+
+    monkeypatch.setattr(
+        generalized_checker,
+        "_evaluate_authoritative_row",
+        evaluator,
+    )
+    continuation = generalized_checker._AuthoritativeRowEvaluator()
+
+    rows = tuple(
+        continuation(config)
+        for config in generalized_checker.CHAPTER6_WLC_GENERALIZED_REFINEMENT[:3]
+    )
+
+    assert all(row.status == "closed" for row in rows)
+    assert calls[0] is None
+    assert np.array_equal(calls[1], np.array([0.0, 1.0, 0.0, 0.0]))
+    assert np.array_equal(
+        calls[2],
+        np.array([0.0, 1.0, 2.0, 3.0, 0.0, 0.0]),
+    )
+
+
+def test_authoritative_checker_stops_after_failed_continuation(monkeypatch):
+    calls = []
+
+    def evaluator(config, *, initial_field_coefficients=None):
+        calls.append(config.maximum_degree)
+        return (
+            _fake_generalized_row(config, terminal_raw_curvature=-1.0),
+            np.zeros(config.maximum_degree // 2),
+        )
+
+    monkeypatch.setattr(
+        generalized_checker,
+        "_evaluate_authoritative_row",
+        evaluator,
+    )
+    continuation = generalized_checker._AuthoritativeRowEvaluator()
+    first = continuation(
+        generalized_checker.CHAPTER6_WLC_GENERALIZED_REFINEMENT[0]
+    )
+    second = continuation(
+        generalized_checker.CHAPTER6_WLC_GENERALIZED_REFINEMENT[1]
+    )
+
+    assert first.status == "closed"
+    assert not generalized_checker._row_closed(first)
+    assert second.status == "not_run_after_failed_continuation"
+    assert calls == [4]

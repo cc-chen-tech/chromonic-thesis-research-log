@@ -183,7 +183,7 @@ git commit -m "feat: track terminal WLC curvature modes"
 - Produces in the new checker: immutable refinement configs/rows, `FULL_SPECTRUM_DEGREES=(4,8,12)`, `TERMINAL_DEGREES=(4,8,12,16,20)`, and `main(argv=None, row_evaluator=...) -> int`.
 - Degree 16 uses `(40,128)` and degree 20 uses `(48,160)`; each initial axial field is the previous converged field padded with zeros.
 
-- [ ] **Step 1: Add failing checker-contract tests**
+- [x] **Step 1: Add failing checker-contract tests**
 
 Use injected fake row evaluators so unit tests remain fast. Assert that full mode visits degrees `(4,8,12,16,20)`, requests full generalized spectra only for `(4,8,12)`, requests both terminal steps at every degree, and returns nonzero when any one of these is false:
 
@@ -199,13 +199,13 @@ row.density_ratio_min <= 0.0
 
 Also verify `--mode smoke` evaluates only degree 4 and that the existing raw checker still emits its prior columns/status.
 
-- [ ] **Step 2: Run checker tests and verify the new module is absent**
+- [x] **Step 2: Run checker tests and verify the new module is absent**
 
 Run: `python -m pytest -q tests/test_chapter6_spherical_wlc_generalized_stability.py -k checker`
 
 Expected: collection fails because the new checker cannot yet be imported.
 
-- [ ] **Step 3: Extract the authoritative source solver without changing results**
+- [x] **Step 3: Extract the authoritative source solver without changing results**
 
 Move the solve/embed/coexistence portion of `_evaluate_authoritative_row` into `_solve_authoritative_source`. Accept an optional axial field, require its shape to equal `maximum_degree//2`, and return the converged axial result plus embedded full residual and coexistence. Keep existing degree 4/8/12 reference seeds as fallback. Run:
 
@@ -213,7 +213,7 @@ Move the solve/embed/coexistence portion of `_evaluate_authoritative_row` into `
 
 Expected: all existing checker and numerical tests pass with unchanged values.
 
-- [ ] **Step 4: Implement the generalized checker schedule and row gates**
+- [x] **Step 4: Implement the generalized checker schedule and row gates**
 
 For degree 4/8/12, compute raw stability at both steps and the generalized certificate at the coarse step. For every degree, compute terminal responses at both steps. Continue degrees 16 and 20 from the previous axial field; do not reuse a failed source. Record:
 
@@ -226,19 +226,19 @@ signed-pair errors, step errors, L^2 H_L, -L^2 a_L, status.
 
 Require positive terminal response-normalized curvature, paired agreement below `5e-6`, terminal step difference below `5e-4`, full directional-vs-dense agreement below `5e-6` where a dense certificate exists, positive tail enrichment, normalizable tails, and every existing phase/coexistence gate. Print explicit `not_converged` status and return `1` for any failed row.
 
-- [ ] **Step 5: Run checker tests, smoke mode, and production full mode**
+- [x] **Step 5: Run checker tests, smoke mode, and production full mode**
 
 Run:
 
 ```bash
 python -m pytest -q tests/test_chapter6_spherical_wlc_generalized_stability.py tests/test_chapter6_spherical_wlc_axisymmetric_stability.py
-python scripts/check_chapter6_spherical_wlc_generalized_stability.py --mode smoke
-python scripts/check_chapter6_spherical_wlc_generalized_stability.py --mode full
+PYTHONPATH=src python scripts/check_chapter6_spherical_wlc_generalized_stability.py --mode smoke
+PYTHONPATH=src python scripts/check_chapter6_spherical_wlc_generalized_stability.py --mode full
 ```
 
 Expected: tests and smoke pass. Full mode must either pass all five degrees or exit nonzero with the first failed physical/numerical gate printed; a degree-16/20 failure cannot be reported as lower-degree closure.
 
-- [ ] **Step 6: Commit the checker**
+- [x] **Step 6: Commit the checker**
 
 ```bash
 git add scripts/check_chapter6_spherical_wlc_axisymmetric_stability.py scripts/check_chapter6_spherical_wlc_generalized_stability.py tests/test_chapter6_spherical_wlc_generalized_stability.py
@@ -273,8 +273,8 @@ Run:
 
 ```bash
 python -m pytest -q tests/test_chapter6_spherical_wlc_generalized_stability.py tests/test_chapter6_spherical_wlc_axisymmetric_stability.py tests/test_chapter5_wlc_infinite_rigid.py
-python scripts/check_chapter6_spherical_wlc_generalized_stability.py --mode full
-python scripts/build_chapter5_minimal_paper.py --check
+PYTHONPATH=src python scripts/check_chapter6_spherical_wlc_generalized_stability.py --mode full
+PYTHONPATH=src python scripts/build_chapter5_minimal_paper.py --check
 ```
 
 Expected: all tests/checkers pass. If the full high-degree checker fails, document the failed degree and gate as a negative result and do not claim terminal closure through degree 20.
