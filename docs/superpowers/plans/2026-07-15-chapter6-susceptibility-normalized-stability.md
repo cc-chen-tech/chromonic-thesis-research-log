@@ -300,7 +300,7 @@ git commit -m "research: record susceptibility-normalized WLC stability"
 
 If `docs/open-problems.md` was changed solely to reflect the verified result, stage it explicitly in the same commit; otherwise leave the user's pre-existing modification untouched.
 
-- [ ] **Step 5: Push the scoped commits and verify the remote branch**
+- [x] **Step 5: Push the scoped commits and verify the remote branch**
 
 ```bash
 git push origin feat/chapter5-annealed-coexistence
