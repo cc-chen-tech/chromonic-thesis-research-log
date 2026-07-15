@@ -280,6 +280,7 @@ def _fake_generalized_row(config, **overrides):
         susceptibility_symmetry_error=(
             1e-8 if config.full_spectrum else float("nan")
         ),
+        susceptibility_symmetry_contracts=True,
         minimum_physical_curvature=(
             2.0 if config.full_spectrum else float("nan")
         ),
@@ -287,6 +288,7 @@ def _fake_generalized_row(config, **overrides):
         terminal_raw_curvature=0.02,
         terminal_normalized_curvature=2.0,
         terminal_density_ratio=0.99,
+        terminal_signs_valid=True,
         terminal_pair_error=1e-8,
         terminal_step_difference=1e-6,
         dense_directional_error=(1e-8 if config.full_spectrum else float("nan")),
@@ -336,7 +338,9 @@ def test_generalized_checker_binds_full_and_terminal_schedules(capsys):
     [
         ({"phase_closed": False},),
         ({"susceptibility_positive": False},),
+        ({"susceptibility_symmetry_contracts": False},),
         ({"minimum_physical_curvature": -1e-4},),
+        ({"terminal_signs_valid": False},),
         ({"terminal_pair_error": 1e-4},),
         ({"terminal_step_difference": 1e-3},),
         ({"tail_enrichment_exponent": 0.0},),

@@ -50,11 +50,13 @@ class Chapter6WLCGeneralizedRefinementRow:
     susceptibility_minimum: float
     susceptibility_condition_number: float
     susceptibility_symmetry_error: float
+    susceptibility_symmetry_contracts: bool
     minimum_physical_curvature: float
     terminal_segment_response: float
     terminal_raw_curvature: float
     terminal_normalized_curvature: float
     terminal_density_ratio: float
+    terminal_signs_valid: bool
     terminal_pair_error: float
     terminal_step_difference: float
     dense_directional_error: float
@@ -164,6 +166,7 @@ def _row_closed(row) -> bool:
         and row.terminal_raw_curvature > 0.0
         and row.terminal_normalized_curvature > 0.0
         and row.terminal_density_ratio > 0.0
+        and row.terminal_signs_valid
         and row.terminal_pair_error <= 5e-6
         and row.terminal_step_difference <= 5e-4
         and row.scaled_raw_curvature > 0.0
@@ -174,6 +177,7 @@ def _row_closed(row) -> bool:
     if row.full_spectrum:
         return bool(
             row.susceptibility_positive
+            and row.susceptibility_symmetry_contracts
             and row.susceptibility_minimum > 0.0
             and row.susceptibility_symmetry_error <= 5e-6
             and row.minimum_physical_curvature > 0.0
@@ -202,11 +206,13 @@ def _failure_row(config, status: str) -> Chapter6WLCGeneralizedRefinementRow:
         susceptibility_minimum=nan,
         susceptibility_condition_number=nan,
         susceptibility_symmetry_error=nan,
+        susceptibility_symmetry_contracts=False,
         minimum_physical_curvature=nan,
         terminal_segment_response=nan,
         terminal_raw_curvature=nan,
         terminal_normalized_curvature=nan,
         terminal_density_ratio=nan,
+        terminal_signs_valid=False,
         terminal_pair_error=nan,
         terminal_step_difference=nan,
         dense_directional_error=nan,
@@ -311,11 +317,22 @@ def _evaluate_authoritative_row(
         np.mean(terminal_fine.normalized_curvatures)
     )
     density_ratio = float(np.mean(terminal_fine.density_ratios))
+    terminal_signs_valid = bool(
+        np.all(terminal_coarse.segment_responses < 0.0)
+        and np.all(terminal_fine.segment_responses < 0.0)
+        and np.all(terminal_coarse.raw_curvatures > 0.0)
+        and np.all(terminal_fine.raw_curvatures > 0.0)
+        and np.all(terminal_coarse.normalized_curvatures > 0.0)
+        and np.all(terminal_fine.normalized_curvatures > 0.0)
+        and np.all(terminal_coarse.density_ratios > 0.0)
+        and np.all(terminal_fine.density_ratios > 0.0)
+    )
 
     susceptibility_positive = True
     susceptibility_minimum = float("nan")
     susceptibility_condition_number = float("nan")
     susceptibility_symmetry_error = float("nan")
+    susceptibility_symmetry_contracts = True
     minimum_physical_curvature = float("nan")
     dense_directional_error = float("nan")
     generalized_step_difference = float("nan")
@@ -355,6 +372,10 @@ def _evaluate_authoritative_row(
                 generalized_coarse.susceptibility_symmetry_error,
                 generalized_fine.susceptibility_symmetry_error,
             )
+        )
+        susceptibility_symmetry_contracts = bool(
+            generalized_fine.susceptibility_symmetry_error
+            <= generalized_coarse.susceptibility_symmetry_error
         )
         minimum_physical_curvature = float(
             min(
@@ -400,11 +421,15 @@ def _evaluate_authoritative_row(
         susceptibility_minimum=susceptibility_minimum,
         susceptibility_condition_number=susceptibility_condition_number,
         susceptibility_symmetry_error=susceptibility_symmetry_error,
+        susceptibility_symmetry_contracts=(
+            susceptibility_symmetry_contracts
+        ),
         minimum_physical_curvature=minimum_physical_curvature,
         terminal_segment_response=segment_response,
         terminal_raw_curvature=raw_curvature,
         terminal_normalized_curvature=normalized_curvature,
         terminal_density_ratio=density_ratio,
+        terminal_signs_valid=terminal_signs_valid,
         terminal_pair_error=terminal_pair_error,
         terminal_step_difference=terminal_step_difference,
         dense_directional_error=dense_directional_error,
@@ -434,11 +459,13 @@ def _print_row(row) -> None:
         f"{row.order_parameter:.12g} {row.tail_enrichment_exponent:.12g} "
         f"{row.susceptibility_minimum:.12g} "
         f"{row.susceptibility_condition_number:.12g} "
+        f"{int(row.susceptibility_symmetry_contracts):d} "
         f"{row.minimum_physical_curvature:.12g} "
         f"{row.terminal_segment_response:.12g} "
         f"{row.terminal_raw_curvature:.12g} "
         f"{row.terminal_normalized_curvature:.12g} "
         f"{row.terminal_density_ratio:.12g} "
+        f"{int(row.terminal_signs_valid):d} "
         f"{row.terminal_pair_error:.12g} "
         f"{row.terminal_step_difference:.12g} "
         f"{row.dense_directional_error:.12g} "
@@ -464,8 +491,9 @@ def main(
     print(f"mode={arguments.mode}")
     print(
         "columns L n_theta n_phi full_spectrum M_I M_N S2 tail_delta "
-        "min_S cond_S min_kappa a_terminal H_terminal kappa_terminal "
-        "kappa_over_M pair_error step_error dense_error L2H minus_L2a status"
+        "min_S cond_S symmetry_contracts min_kappa a_terminal H_terminal "
+        "kappa_terminal kappa_over_M terminal_signs pair_error step_error "
+        "dense_error L2H minus_L2a status"
     )
     for row in rows:
         _print_row(row)
