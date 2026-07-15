@@ -144,6 +144,23 @@ def test_generalized_stability_preserves_negative_physical_mode(
     assert result.status == "spherical_wlc_generalized_stability_not_closed"
 
 
+def test_generalized_stability_rejects_dependent_rotation_tangents(
+    degree_four_stability,
+):
+    dependent = np.repeat(
+        degree_four_stability.goldstone_tangents[:1],
+        2,
+        axis=0,
+    )
+    fake_stability = replace(
+        degree_four_stability,
+        goldstone_tangents=dependent,
+    )
+
+    with pytest.raises(ValueError, match="independent"):
+        evaluate_chapter6_spherical_wlc_generalized_stability(fake_stability)
+
+
 def test_terminal_curvature_matches_complete_hessian(degree_four_stability):
     certificate = degree_four_stability.reduced_hessian
     source = certificate.source
@@ -284,10 +301,14 @@ def _fake_generalized_row(config, **overrides):
         minimum_physical_curvature=(
             2.0 if config.full_spectrum else float("nan")
         ),
+        coarse_terminal_segment_response=-0.01,
+        coarse_terminal_raw_curvature=0.02,
+        coarse_terminal_normalized_curvature=2.0,
+        coarse_terminal_density_ratio=0.9999,
         terminal_segment_response=-0.01,
         terminal_raw_curvature=0.02,
         terminal_normalized_curvature=2.0,
-        terminal_density_ratio=0.99,
+        terminal_density_ratio=0.9999,
         terminal_signs_valid=True,
         terminal_pair_error=1e-8,
         terminal_step_difference=1e-6,
@@ -328,6 +349,7 @@ def test_generalized_checker_binds_full_and_terminal_schedules(capsys):
     ) == ((16, 40, 128), (20, 48, 160))
     assert sum(line.startswith("row ") for line in output.splitlines()) == 5
     assert "continuum_full_sphere_coercivity=OPEN/NOT PROVED" in output
+    assert "a_coarse H_coarse kappa_coarse ratio_coarse" in output
     assert output.splitlines()[-1] == (
         "check=passed: generalized spectra and terminal continuation closed"
     )
@@ -360,6 +382,28 @@ def test_generalized_checker_fails_closed(overrides, capsys):
     output = capsys.readouterr().out
 
     assert status == 1
+    assert output.splitlines()[-1] == (
+        "check=failed: generalized WLC stability did not close"
+    )
+    assert "failed_gate L=8" in output
+
+
+def test_generalized_checker_rejects_endpoint_far_from_one(capsys):
+    def evaluator(config):
+        return _fake_generalized_row(
+            config,
+            coarse_terminal_density_ratio=0.5,
+            terminal_density_ratio=0.5,
+        )
+
+    status = generalized_checker.main(
+        ["--mode", "full"],
+        row_evaluator=evaluator,
+    )
+    output = capsys.readouterr().out
+
+    assert status == 1
+    assert "terminal_density_ratio_endpoint_close=false" in output
     assert output.splitlines()[-1] == (
         "check=failed: generalized WLC stability did not close"
     )

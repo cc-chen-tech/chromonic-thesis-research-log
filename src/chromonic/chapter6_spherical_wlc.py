@@ -1494,6 +1494,17 @@ def evaluate_chapter6_spherical_wlc_generalized_stability(
     whitened = 0.5 * (whitened + whitened.T)
 
     mapped_tangents = susceptibility_half @ tangents.T
+    tangent_singular_values = np.linalg.svd(
+        mapped_tangents,
+        compute_uv=False,
+    )
+    tangent_rank_tolerance = float(
+        max(mapped_tangents.shape)
+        * np.finfo(float).eps
+        * np.max(tangent_singular_values)
+    )
+    if float(np.min(tangent_singular_values)) <= tangent_rank_tolerance:
+        raise ValueError("rotation tangents must be linearly independent")
     tangent_basis = np.linalg.qr(mapped_tangents, mode="complete")[0]
     normalized_tangents = tangent_basis[:, :2]
     physical_basis = tangent_basis[:, 2:]

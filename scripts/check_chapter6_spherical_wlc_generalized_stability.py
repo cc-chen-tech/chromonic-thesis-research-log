@@ -52,6 +52,10 @@ class Chapter6WLCGeneralizedRefinementRow:
     susceptibility_symmetry_error: float
     susceptibility_symmetry_contracts: bool
     minimum_physical_curvature: float
+    coarse_terminal_segment_response: float
+    coarse_terminal_raw_curvature: float
+    coarse_terminal_normalized_curvature: float
+    coarse_terminal_density_ratio: float
     terminal_segment_response: float
     terminal_raw_curvature: float
     terminal_normalized_curvature: float
@@ -157,34 +161,55 @@ def _dense_directional_error(stability, terminal) -> float:
     )
 
 
-def _row_closed(row) -> bool:
-    scalar_gates = bool(
-        row.phase_closed
-        and row.tails_normalizable
-        and row.tail_enrichment_exponent > 0.0
-        and row.terminal_segment_response < 0.0
-        and row.terminal_raw_curvature > 0.0
-        and row.terminal_normalized_curvature > 0.0
-        and row.terminal_density_ratio > 0.0
-        and row.terminal_signs_valid
-        and row.terminal_pair_error <= 5e-6
-        and row.terminal_step_difference <= 5e-4
-        and row.scaled_raw_curvature > 0.0
-        and row.scaled_segment_response > 0.0
+def _failed_gates(row) -> tuple[str, ...]:
+    gates = (
+        ("phase_closed", row.phase_closed),
+        ("tails_normalizable", row.tails_normalizable),
+        ("tail_enrichment", row.tail_enrichment_exponent > 0.0),
+        ("terminal_signs", row.terminal_signs_valid),
+        ("terminal_segment_response", row.terminal_segment_response < 0.0),
+        ("terminal_raw_curvature", row.terminal_raw_curvature > 0.0),
+        (
+            "terminal_normalized_curvature",
+            row.terminal_normalized_curvature > 0.0,
+        ),
+        ("terminal_density_ratio", row.terminal_density_ratio > 0.0),
+        ("terminal_pair_error", row.terminal_pair_error <= 5e-6),
+        ("terminal_step_difference", row.terminal_step_difference <= 5e-4),
+        ("scaled_raw_curvature", row.scaled_raw_curvature > 0.0),
+        ("scaled_segment_response", row.scaled_segment_response > 0.0),
     )
-    if not scalar_gates:
-        return False
+    failures = [name for name, closed in gates if not closed]
     if row.full_spectrum:
-        return bool(
-            row.susceptibility_positive
-            and row.susceptibility_symmetry_contracts
-            and row.susceptibility_minimum > 0.0
-            and row.susceptibility_symmetry_error <= 5e-6
-            and row.minimum_physical_curvature > 0.0
-            and row.dense_directional_error <= 5e-6
-            and row.generalized_step_difference <= 5e-3
+        generalized_gates = (
+            ("susceptibility_positive", row.susceptibility_positive),
+            (
+                "susceptibility_symmetry_contracts",
+                row.susceptibility_symmetry_contracts,
+            ),
+            ("susceptibility_minimum", row.susceptibility_minimum > 0.0),
+            (
+                "susceptibility_symmetry_error",
+                row.susceptibility_symmetry_error <= 5e-6,
+            ),
+            (
+                "minimum_physical_curvature",
+                row.minimum_physical_curvature > 0.0,
+            ),
+            ("dense_directional_error", row.dense_directional_error <= 5e-6),
+            (
+                "generalized_step_difference",
+                row.generalized_step_difference <= 5e-3,
+            ),
         )
-    return True
+        failures.extend(
+            name for name, closed in generalized_gates if not closed
+        )
+    return tuple(failures)
+
+
+def _row_closed(row) -> bool:
+    return not _failed_gates(row)
 
 
 def _failure_row(config, status: str) -> Chapter6WLCGeneralizedRefinementRow:
@@ -208,6 +233,10 @@ def _failure_row(config, status: str) -> Chapter6WLCGeneralizedRefinementRow:
         susceptibility_symmetry_error=nan,
         susceptibility_symmetry_contracts=False,
         minimum_physical_curvature=nan,
+        coarse_terminal_segment_response=nan,
+        coarse_terminal_raw_curvature=nan,
+        coarse_terminal_normalized_curvature=nan,
+        coarse_terminal_density_ratio=nan,
         terminal_segment_response=nan,
         terminal_raw_curvature=nan,
         terminal_normalized_curvature=nan,
@@ -311,6 +340,14 @@ def _evaluate_authoritative_row(
         terminal_coarse,
         terminal_fine,
     )
+    coarse_segment_response = float(
+        np.mean(terminal_coarse.segment_responses)
+    )
+    coarse_raw_curvature = float(np.mean(terminal_coarse.raw_curvatures))
+    coarse_normalized_curvature = float(
+        np.mean(terminal_coarse.normalized_curvatures)
+    )
+    coarse_density_ratio = float(np.mean(terminal_coarse.density_ratios))
     segment_response = float(np.mean(terminal_fine.segment_responses))
     raw_curvature = float(np.mean(terminal_fine.raw_curvatures))
     normalized_curvature = float(
@@ -425,6 +462,10 @@ def _evaluate_authoritative_row(
             susceptibility_symmetry_contracts
         ),
         minimum_physical_curvature=minimum_physical_curvature,
+        coarse_terminal_segment_response=coarse_segment_response,
+        coarse_terminal_raw_curvature=coarse_raw_curvature,
+        coarse_terminal_normalized_curvature=coarse_normalized_curvature,
+        coarse_terminal_density_ratio=coarse_density_ratio,
         terminal_segment_response=segment_response,
         terminal_raw_curvature=raw_curvature,
         terminal_normalized_curvature=normalized_curvature,
@@ -439,12 +480,16 @@ def _evaluate_authoritative_row(
         phase_closed=phase_closed,
         status="pending_gate_evaluation",
     )
-    closed = _row_closed(provisional)
+    failed_gates = _failed_gates(provisional)
     return (
         Chapter6WLCGeneralizedRefinementRow(
             **{
                 **provisional.__dict__,
-                "status": "closed" if closed else "not_converged",
+                "status": (
+                    "closed"
+                    if not failed_gates
+                    else f"failed_{failed_gates[0]}"
+                ),
             }
         ),
         axisymmetric_field,
@@ -461,6 +506,10 @@ def _print_row(row) -> None:
         f"{row.susceptibility_condition_number:.12g} "
         f"{int(row.susceptibility_symmetry_contracts):d} "
         f"{row.minimum_physical_curvature:.12g} "
+        f"{row.coarse_terminal_segment_response:.12g} "
+        f"{row.coarse_terminal_raw_curvature:.12g} "
+        f"{row.coarse_terminal_normalized_curvature:.12g} "
+        f"{row.coarse_terminal_density_ratio:.12g} "
         f"{row.terminal_segment_response:.12g} "
         f"{row.terminal_raw_curvature:.12g} "
         f"{row.terminal_normalized_curvature:.12g} "
@@ -491,12 +540,19 @@ def main(
     print(f"mode={arguments.mode}")
     print(
         "columns L n_theta n_phi full_spectrum M_I M_N S2 tail_delta "
-        "min_S cond_S symmetry_contracts min_kappa a_terminal H_terminal "
-        "kappa_terminal kappa_over_M terminal_signs pair_error step_error "
-        "dense_error L2H minus_L2a status"
+        "min_S cond_S symmetry_contracts min_kappa "
+        "a_coarse H_coarse kappa_coarse ratio_coarse "
+        "a_fine H_fine kappa_fine ratio_fine terminal_signs pair_error "
+        "step_error dense_error L2H minus_L2a status"
     )
     for row in rows:
         _print_row(row)
+        failed_gates = _failed_gates(row)
+        if failed_gates:
+            print(
+                f"failed_gate L={row.maximum_degree:d} "
+                f"gate={failed_gates[0]}"
+            )
 
     if arguments.mode == "smoke":
         print("high_degree_terminal_continuation=SKIPPED/NOT RUN")
@@ -522,14 +578,19 @@ def main(
         abs(rows[-1].terminal_density_ratio - 1.0)
         <= abs(rows[0].terminal_density_ratio - 1.0) + 5e-4
     )
+    endpoint_close = bool(
+        abs(rows[-1].terminal_density_ratio - 1.0) <= 1e-3
+    )
     closed = bool(
         len(rows) == len(CHAPTER6_WLC_GENERALIZED_REFINEMENT)
         and all(_row_closed(row) for row in rows)
         and bounded_scaling
         and endpoint_approach
+        and endpoint_close
     )
     print(f"terminal_scaled_window_bounded={str(bounded_scaling).lower()}")
     print(f"terminal_density_ratio_approaches_one={str(endpoint_approach).lower()}")
+    print(f"terminal_density_ratio_endpoint_close={str(endpoint_close).lower()}")
     print("continuum_full_sphere_coercivity=OPEN/NOT PROVED")
     if closed:
         print(
