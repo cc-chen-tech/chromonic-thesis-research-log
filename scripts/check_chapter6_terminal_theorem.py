@@ -205,7 +205,16 @@ def _row_failed_gate(row: Chapter6TerminalTheoremRow) -> str | None:
         ("phase_closed", row.phase_closed),
         ("factorization_closed", row.factorization_closed),
         ("factorization_error", row.factorization_error <= 2e-8),
-        ("terminal_signs", row.terminal_signs_valid),
+        (
+            "terminal_signs",
+            row.terminal_signs_valid
+            and row.molecular_density > 0.0
+            and row.onsager_eigenvalue < 0.0
+            and row.segment_response < 0.0
+            and row.residual_response > 0.0
+            and row.raw_curvature > 0.0
+            and row.density_ratio > 0.0,
+        ),
     )
     return next((name for name, closed in checks if not closed), None)
 
@@ -265,7 +274,18 @@ def main(
             initial_field = np.zeros(config.maximum_degree // 2)
             count = min(len(prior_field), len(initial_field))
             initial_field[:count] = prior_field[:count]
-        row, prior_field = row_evaluator(config, initial_field)
+        try:
+            row, prior_field = row_evaluator(config, initial_field)
+        except (
+            ArithmeticError,
+            RuntimeError,
+            ValueError,
+            np.linalg.LinAlgError,
+        ) as error:
+            print(f"source_error={type(error).__name__}")
+            print("first_failed_gate=phase_source")
+            print("check=failed: authoritative terminal source did not close")
+            return 1
         rows.append(row)
         _print_row(row)
         row_failure = _row_failed_gate(row)

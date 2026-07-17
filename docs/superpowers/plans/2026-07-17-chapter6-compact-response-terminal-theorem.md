@@ -29,7 +29,7 @@
 - Produces: `evaluate_chapter6_onsager_terminal_spectrum(maximum_degree: int, minimum_degree: int = 2) -> Chapter6OnsagerTerminalSpectrum`.
 - The spectrum arrays contain consecutive even degrees, exact eigenvalues, recurrence ratios with `NaN` at the first degree, and `-L**3*k_L`.
 
-- [ ] **Step 1: Write failing spectrum tests**
+- [x] **Step 1: Write failing spectrum tests**
 
 Add tests that import the absent API, compare degrees 2 through 20 with
 `chromonic.odf.onsager_legendre_eigenvalue`, verify
@@ -43,7 +43,7 @@ and require `-L**3*k_L` to increase toward one for degrees 20 through 400.
 Reject booleans, non-integers, odd degrees, degree zero, reversed intervals,
 and maximum degree below two.
 
-- [ ] **Step 2: Run the spectrum tests and observe RED**
+- [x] **Step 2: Run the spectrum tests and observe RED**
 
 Run:
 
@@ -54,7 +54,7 @@ python -m pytest -q tests/test_chapter6_terminal_theorem.py -k spectrum
 Expected: collection fails because `chromonic.chapter6_terminal_theorem` does
 not exist.
 
-- [ ] **Step 3: Implement the immutable spectrum API**
+- [x] **Step 3: Implement the immutable spectrum API**
 
 Use
 
@@ -72,7 +72,7 @@ Freeze copied NumPy arrays. Define `maximum_asymptotic_error` as the maximum
 of `abs(scaled_eigenvalues - 1)` over the final quarter of the returned
 degree interval.
 
-- [ ] **Step 4: Run spectrum tests and observe GREEN**
+- [x] **Step 4: Run spectrum tests and observe GREEN**
 
 Run:
 
@@ -82,7 +82,7 @@ python -m pytest -q tests/test_chapter6_terminal_theorem.py -k spectrum
 
 Expected: all spectrum tests pass.
 
-- [ ] **Step 5: Commit the spectrum implementation**
+- [x] **Step 5: Commit the spectrum implementation**
 
 ```bash
 git add src/chromonic/chapter6_terminal_theorem.py tests/test_chapter6_terminal_theorem.py
@@ -100,7 +100,7 @@ git commit -m "feat: add exact Chapter 6 Onsager terminal spectrum"
 - Produces: `evaluate_chapter6_terminal_factorization(terminal, factorization_tolerance=2e-8) -> Chapter6TerminalFactorization`.
 - The evaluator predicts `b_L`, `H_L`, and `K_L/M` from the measured `a_L` and exact `k_L`.
 
-- [ ] **Step 1: Write failing factorization tests**
+- [x] **Step 1: Write failing factorization tests**
 
 Use the existing degree-4 authoritative source fixture path, evaluate the
 terminal response at `2e-4`, and require:
@@ -119,7 +119,7 @@ Construct a dataclass replacement with shifted observed residual responses
 and require `closed=False`. Reject wrong types, degree two, nonfinite density
 or geometry, and invalid tolerances.
 
-- [ ] **Step 2: Run the factorization subset and observe RED**
+- [x] **Step 2: Run the factorization subset and observe RED**
 
 Run:
 
@@ -129,7 +129,7 @@ python -m pytest -q tests/test_chapter6_terminal_theorem.py -k factorization
 
 Expected: imports succeed but the factorization API is absent.
 
-- [ ] **Step 3: Implement equation (5) fail closed**
+- [x] **Step 3: Implement equation (5) fail closed**
 
 Compute
 
@@ -143,7 +143,7 @@ Record maximum absolute mismatch across observed `b`, `H`, and `K/M`.
 Return `closed=False` rather than repairing inconsistent observed values.
 Freeze every returned array.
 
-- [ ] **Step 4: Run focused and Chapter 6 stability tests**
+- [x] **Step 4: Run focused and Chapter 6 stability tests**
 
 Run:
 
@@ -156,7 +156,7 @@ python -m pytest -q \
 
 Expected: all selected tests pass.
 
-- [ ] **Step 5: Commit the factorization**
+- [x] **Step 5: Commit the factorization**
 
 ```bash
 git add src/chromonic/chapter6_terminal_theorem.py tests/test_chapter6_terminal_theorem.py
@@ -175,7 +175,7 @@ git commit -m "feat: certify Chapter 6 terminal factorization"
 - Reuses: `scripts.check_chapter6_spherical_wlc_axisymmetric_stability._solve_authoritative_source` and the generalized checker's degree/mesh schedule.
 - The proof log states hypotheses, lemmas, theorem, proof, finite-modal evidence, and open boundary.
 
-- [ ] **Step 1: Write failing checker tests**
+- [x] **Step 1: Write failing checker tests**
 
 Inject synthetic closed rows and assert smoke visits only degree 4 while full
 visits `(4, 8, 12, 16, 20)`. Parameterize one failing row for each gate:
@@ -191,7 +191,7 @@ density_ratio_endpoint
 
 Each failure must return one and print `first_failed_gate=<name>`.
 
-- [ ] **Step 2: Run checker tests and observe RED**
+- [x] **Step 2: Run checker tests and observe RED**
 
 Run:
 
@@ -201,7 +201,7 @@ python -m pytest -q tests/test_chapter6_terminal_theorem.py -k checker
 
 Expected: collection fails because the checker module is absent.
 
-- [ ] **Step 3: Implement checker injection and production adapters**
+- [x] **Step 3: Implement checker injection and production adapters**
 
 Compute the degree-400 spectrum on every invocation and compare degrees
 2 through 20 with the existing quadrature API. In production, call the raw
@@ -209,7 +209,7 @@ checker's authoritative source solver for each scheduled cutoff, evaluate a
 fresh terminal object and its factorization, and preserve the returned axial
 field as the continuation seed. Smoke performs one real degree-4 solve.
 
-- [ ] **Step 4: Write the compactness proof and claim ledger**
+- [x] **Step 4: Write the compactness proof and claim ledger**
 
 The research log must include:
 
@@ -222,7 +222,7 @@ The research log must include:
 7. terminal factorization and limit theorem;
 8. explicit statement that complete continuum coercivity remains open.
 
-- [ ] **Step 5: Run production smoke, focused tests, and full checker**
+- [x] **Step 5: Run production smoke, focused tests, and full checker**
 
 Run:
 
@@ -239,13 +239,13 @@ Expected: every command exits zero; the full checker ends with
 `check=passed: compact-response terminal theorem certified` and still prints
 `complete_continuum_coercivity=OPEN/NOT PROVED`.
 
-- [ ] **Step 6: Request independent review and address findings**
+- [x] **Step 6: Request independent review and address findings**
 
 Review the exact normalization, compactness assumptions, fail-closed checker
 semantics, and claim boundary. Apply only technically justified findings, then
 rerun Step 5.
 
-- [ ] **Step 7: Commit and push the theorem package**
+- [x] **Step 7: Commit and push the theorem package**
 
 ```bash
 git add scripts/check_chapter6_terminal_theorem.py \

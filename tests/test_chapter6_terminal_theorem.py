@@ -45,6 +45,9 @@ def test_terminal_spectrum_satisfies_exact_recurrence():
     for index, degree in enumerate(result.degrees[1:], start=1):
         n = int(degree) // 2
         expected = ((2 * n - 3) * (2 * n - 1)) / (4 * n * (n + 1))
+        assert result.recurrence_ratios[index] == (
+            result.eigenvalues[index] / result.eigenvalues[index - 1]
+        )
         assert result.recurrence_ratios[index] == pytest.approx(
             expected,
             rel=0.0,
@@ -312,6 +315,10 @@ def test_terminal_theorem_checker_fails_closed_on_spectrum_gate(
         ({"factorization_closed": False}, "factorization_closed"),
         ({"factorization_error": 1e-4}, "factorization_error"),
         ({"terminal_signs_valid": False}, "terminal_signs"),
+        ({"segment_response": 0.01}, "terminal_signs"),
+        ({"residual_response": -0.01}, "terminal_signs"),
+        ({"raw_curvature": -0.01}, "terminal_signs"),
+        ({"density_ratio": -0.01}, "terminal_signs"),
     ],
 )
 def test_terminal_theorem_checker_fails_closed_on_row_gate(
@@ -340,3 +347,17 @@ def test_terminal_theorem_checker_requires_density_ratio_endpoint(capsys):
         spectrum_evaluator=_closed_spectrum_gate,
     ) == 1
     assert "first_failed_gate=density_ratio_endpoint" in capsys.readouterr().out
+
+
+def test_terminal_theorem_checker_fails_closed_on_source_exception(capsys):
+    def failing_evaluator(config, initial_field):
+        raise ValueError("injected source failure")
+
+    assert theorem_checker.main(
+        ["--mode", "smoke"],
+        row_evaluator=failing_evaluator,
+        spectrum_evaluator=_closed_spectrum_gate,
+    ) == 1
+    output = capsys.readouterr().out
+    assert "first_failed_gate=phase_source" in output
+    assert "source_error=ValueError" in output

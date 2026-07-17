@@ -49,10 +49,12 @@ S = -D_h m.
 
 The WLC generator is elliptic diffusion on the sphere plus bounded
 multiplication. Its positive-contour heat semigroup is compact. The Duhamel
-field response is therefore compact; the normalizable annealed length sum
-converges in operator norm, and scalar activity elimination changes the
-response by a finite-rank term. Hence `S` is compact on the apolar tangent
-space.
+field response is therefore compact. Uniformly bounded one-segment marginals
+give `||S_l|| <= C_h l^2`; the geometric annealed tail has finite second
+moment, so the length sum converges in operator norm. Fixed-density scalar
+activity elimination is the self-adjoint rank-one Schur complement of the
+`(h,lambda)` thermodynamic Hessian. Hence `S` remains compact and
+self-adjoint on the apolar tangent space.
 
 For normalized real spherical harmonics `Y_LL`, weak convergence
 `Y_LL -> 0` and compactness imply

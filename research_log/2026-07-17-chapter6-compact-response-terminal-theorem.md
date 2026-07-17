@@ -57,12 +57,38 @@ D exp(l A_h)[v]
 
 After integrating the two contour locations that enter the segment-density
 response, equation (1) has an integral kernel built from positive-time heat
-kernels. Its only diagonal short-time singularity is the integrable Green
+kernels. Its only diagonal short-time singularity is the square-integrable
+logarithmic Green
 kernel singularity on the two-sphere. The resulting self-adjoint covariance
 operator `S_l=-D_h m_l` is compact on `X`. Equivalently, it is a norm limit of
 the same contour integral with endpoint strips removed; every truncated
 integral is compact by the semigroup property, while the endpoint-strip norm
 tends to zero by the elliptic heat-kernel estimate.
+
+The length dependence has the uniform estimate needed for annealing. Let
+`p_(l,s)(u)` be the normalized one-segment marginal at contour location `s`.
+For integer `l>=1`, bounded `V_h`, heat-kernel positivity, and ground-state
+bounds on the compact sphere give
+
+```text
+sup_(l>=1, 0<=s<=l, u in S^2) p_(l,s)(u) <= C_h.       (1a)
+```
+
+For `||v||_2=1`, the response quadratic form is the covariance of the chain
+occupation observable. Cauchy-Schwarz and equation (1a) imply
+
+```text
+<v,S_l v>
+ <= E_h[(integral_0^l v(U_s) ds)^2]
+ <= l integral_0^l E_h[|v(U_s)|^2] ds
+ <= C_h l^2.                                           (1b)
+```
+
+Since `S_l` is positive self-adjoint,
+
+```text
+||S_l||_(X->X) <= C_h l^2.                             (1c)
+```
 
 The compactness here is stronger than merely observing small coefficients in
 a finite harmonic basis.
@@ -76,18 +102,40 @@ S_fixed-lambda = sum_(l>=1) w_l S_l.                    (2)
 ```
 
 For the exact all-integer-length population, a negative tail exponent gives a
-geometric large-`l` bound. The finite second response moment implies
+geometric large-`l` bound and therefore
 
 ```text
-sum_(l>=1) |w_l| ||S_l|| < infinity.
+sum_(l>=1) |w_l| l^2 < infinity.                       (2a)
+```
+
+Combining equations (1c) and (2a),
+
+```text
+sum_(l>=1) |w_l| ||S_l||
+ <= C_h sum_(l>=1) |w_l| l^2 < infinity.               (2b)
 ```
 
 Therefore equation (2) converges in operator norm and is compact.
 
 Holding molecular density fixed makes the eliminated activity respond as one
-scalar functional of the field. The chain rule changes equation (2) by an
-outer product of the density response and the activity response. This is a
-finite-rank operator, so the activity-eliminated susceptibility
+scalar functional of the field. The unconstrained thermodynamic Hessian in
+`(h,lambda)` has a self-adjoint block form
+
+```text
+[ A    u ]
+[ u*   c ],                                            (2c)
+```
+
+where `c` is nonzero because molecular density is strictly monotone in
+activity. Eliminating `lambda` at fixed density gives the Schur complement
+
+```text
+S = A - u c^(-1) u*.                                   (2d)
+```
+
+Maxwell symmetry supplies the adjoint pair `u,u*`, so equation (2d) is
+self-adjoint. Its correction is rank one; hence the activity-eliminated
+susceptibility
 
 ```text
 S = -D_h m |_M
@@ -252,6 +300,20 @@ final-quarter max |1 + L^3 kappa_L| = 0.004927377967
 
 The existing fresh degree-4/8/12/16/20 continuation remains the finite-modal
 test of the theorem's mechanism. It is not used as the proof of compactness.
+
+The dedicated full checker gives:
+
+| L | M_N | kappa_L | a_L | b_L=K_L/M_N | H_L | factorization error |
+|---:|---:|---:|---:|---:|---:|---:|
+| 4 | 2.261043689 | -0.0122718463 | -0.0869182926 | 0.9966235674 | 0.1958625000 | 1.11e-16 |
+| 8 | 2.727351577 | -0.0016777915 | -0.0099321620 | 0.9999363716 | 0.0270867740 | 0.00 |
+| 12 | 2.745984325 | -0.0005190667 | -0.0047929982 | 0.9999904356 | 0.0131613721 | 3.33e-16 |
+| 16 | 2.746041505 | -0.0002243641 | -0.0028027893 | 0.9999975824 | 0.0076965572 | 2.22e-15 |
+| 20 | 2.746041583 | -0.0001166651 | -0.0018205860 | 0.9999991834 | 0.0049994007 | 4.86e-14 |
+
+Every source closes its phase, pressure, normalizable-tail, terminal-sign,
+and exact-factorization gates. The last normalized ratio is within `1e-3` of
+one and is closer to one than the degree-4 value.
 
 ## What is now established
 

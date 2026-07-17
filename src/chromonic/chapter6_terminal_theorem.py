@@ -100,11 +100,7 @@ def evaluate_chapter6_onsager_terminal_spectrum(
         dtype=float,
     )
     recurrence_ratios = np.full(len(degrees), np.nan)
-    for index, degree in enumerate(degrees[1:], start=1):
-        n = int(degree) // 2
-        recurrence_ratios[index] = (
-            (2 * n - 3) * (2 * n - 1) / (4.0 * n * (n + 1))
-        )
+    recurrence_ratios[1:] = eigenvalues[1:] / eigenvalues[:-1]
     scaled = -(degrees.astype(float) ** 3) * eigenvalues
     final_quarter_start = 3 * len(degrees) // 4
     maximum_error = float(
