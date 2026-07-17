@@ -7,6 +7,10 @@ import math
 
 import numpy as np
 
+from chromonic.chapter6_spherical_wlc import (
+    Chapter6SphericalWLCTerminalCurvature,
+)
+
 
 @dataclass(frozen=True)
 class Chapter6OnsagerTerminalSpectrum:
@@ -17,6 +21,27 @@ class Chapter6OnsagerTerminalSpectrum:
     recurrence_ratios: np.ndarray
     scaled_eigenvalues: np.ndarray
     maximum_asymptotic_error: float
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter6TerminalFactorization:
+    """Exact terminal residual and curvature factorization diagnostics."""
+
+    maximum_degree: int
+    molecular_density: float
+    angular_excluded_scale: float
+    onsager_eigenvalue: float
+    segment_responses: np.ndarray
+    observed_residual_responses: np.ndarray
+    predicted_residual_responses: np.ndarray
+    observed_raw_curvatures: np.ndarray
+    predicted_raw_curvatures: np.ndarray
+    observed_density_ratios: np.ndarray
+    predicted_density_ratios: np.ndarray
+    maximum_factorization_error: float
+    factorization_tolerance: float
+    closed: bool
     status: str
 
 
@@ -95,4 +120,85 @@ def evaluate_chapter6_onsager_terminal_spectrum(
         scaled_eigenvalues=_readonly(scaled),
         maximum_asymptotic_error=maximum_error,
         status="chapter6_onsager_terminal_spectrum_evaluated",
+    )
+
+
+def evaluate_chapter6_terminal_factorization(
+    terminal: Chapter6SphericalWLCTerminalCurvature,
+    factorization_tolerance: float = 2e-8,
+) -> Chapter6TerminalFactorization:
+    """Certify the exact one-dimensional terminal residual identity."""
+
+    if not isinstance(terminal, Chapter6SphericalWLCTerminalCurvature):
+        raise TypeError(
+            "terminal must be a Chapter6SphericalWLCTerminalCurvature"
+        )
+    tolerance = float(factorization_tolerance)
+    if not math.isfinite(tolerance) or tolerance <= 0.0:
+        raise ValueError("factorization_tolerance must be finite and positive")
+
+    degree = int(terminal.maximum_degree)
+    if degree <= 2:
+        raise ValueError("terminal maximum degree must be greater than two")
+    if degree % 2:
+        raise ValueError("terminal maximum degree must be even")
+    if degree != int(terminal.source.state.basis.maximum_degree):
+        raise ValueError("terminal degree and source basis must agree")
+
+    density = float(terminal.source.state.target_molecular_density)
+    if not math.isfinite(density) or density <= 0.0:
+        raise ValueError("terminal molecular density must be finite and positive")
+    excluded_scale = float(
+        terminal.source.state.geometry.angular_excluded_scale
+    )
+    if not math.isfinite(excluded_scale) or excluded_scale < 0.0:
+        raise ValueError("terminal angular excluded scale must be finite")
+
+    segment = np.asarray(terminal.segment_responses, dtype=float)
+    observed_residual = np.asarray(terminal.residual_responses, dtype=float)
+    observed_raw = np.asarray(terminal.raw_curvatures, dtype=float)
+    observed_ratio = np.asarray(terminal.density_ratios, dtype=float)
+    arrays = (segment, observed_residual, observed_raw, observed_ratio)
+    if any(values.shape != (2,) for values in arrays):
+        raise ValueError("terminal signed-pair arrays must have shape (2,)")
+    if any(np.any(~np.isfinite(values)) for values in arrays):
+        raise ValueError("terminal factorization inputs must be finite")
+    if np.any(segment == 0.0):
+        raise ValueError("terminal segment responses must be nonzero")
+
+    eigenvalue = chapter6_onsager_even_eigenvalue_closed_form(degree)
+    predicted_residual = (
+        1.0 - 2.0 * excluded_scale * density * eigenvalue * segment
+    )
+    predicted_raw = -density * segment * predicted_residual
+    predicted_ratio = predicted_residual.copy()
+    errors = np.concatenate(
+        [
+            np.abs(predicted_residual - observed_residual),
+            np.abs(predicted_raw - observed_raw),
+            np.abs(predicted_ratio - observed_ratio),
+        ]
+    )
+    maximum_error = float(np.max(errors))
+    closed = bool(maximum_error <= tolerance)
+    return Chapter6TerminalFactorization(
+        maximum_degree=degree,
+        molecular_density=density,
+        angular_excluded_scale=excluded_scale,
+        onsager_eigenvalue=eigenvalue,
+        segment_responses=_readonly(segment),
+        observed_residual_responses=_readonly(observed_residual),
+        predicted_residual_responses=_readonly(predicted_residual),
+        observed_raw_curvatures=_readonly(observed_raw),
+        predicted_raw_curvatures=_readonly(predicted_raw),
+        observed_density_ratios=_readonly(observed_ratio),
+        predicted_density_ratios=_readonly(predicted_ratio),
+        maximum_factorization_error=maximum_error,
+        factorization_tolerance=tolerance,
+        closed=closed,
+        status=(
+            "chapter6_terminal_factorization_closed"
+            if closed
+            else "chapter6_terminal_factorization_not_closed"
+        ),
     )
