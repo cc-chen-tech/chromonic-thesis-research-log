@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from scripts import check_chapter6_spherical_wlc_axisymmetric_stability as raw_checker
+from scripts import check_chapter6_terminal_theorem as theorem_checker
 from chromonic.chapter6_terminal_theorem import (
     chapter6_onsager_even_eigenvalue_closed_form,
     evaluate_chapter6_onsager_terminal_spectrum,
@@ -203,3 +204,139 @@ def test_terminal_factorization_rejects_invalid_terminal_inputs(
         evaluate_chapter6_terminal_factorization(
             replace(degree_four_terminal, source=bad_geometry_source)
         )
+
+
+def _closed_checker_row(config, **changes):
+    degree = int(config.maximum_degree)
+    row = theorem_checker.Chapter6TerminalTheoremRow(
+        maximum_degree=degree,
+        molecular_density=2.75,
+        onsager_eigenvalue=-degree**-3,
+        segment_response=-2.0 / degree**2,
+        residual_response=0.999999,
+        raw_curvature=5.5 / degree**2,
+        density_ratio=1.0 - degree**-5,
+        factorization_error=1e-12,
+        factorization_closed=True,
+        terminal_signs_valid=True,
+        phase_closed=True,
+        status="closed",
+    )
+    return replace(row, **changes)
+
+
+def _closed_spectrum_gate(**changes):
+    gate = theorem_checker.Chapter6TerminalSpectrumGate(
+        maximum_degree=400,
+        repository_match_error=8e-12,
+        all_negative=True,
+        scaled_initial=0.785,
+        scaled_terminal=0.9966,
+        asymptotic_contracts=True,
+        maximum_asymptotic_error=0.004,
+        status="closed",
+    )
+    return replace(gate, **changes)
+
+
+def test_terminal_theorem_checker_binds_smoke_and_full_schedules(capsys):
+    smoke_degrees = []
+
+    def smoke_evaluator(config, initial_field):
+        smoke_degrees.append(config.maximum_degree)
+        return _closed_checker_row(config), np.zeros(config.maximum_degree // 2)
+
+    assert theorem_checker.main(
+        ["--mode", "smoke"],
+        row_evaluator=smoke_evaluator,
+        spectrum_evaluator=_closed_spectrum_gate,
+    ) == 0
+    assert smoke_degrees == [4]
+    smoke_output = capsys.readouterr().out
+    assert "high_degree_terminal_continuation=SKIPPED/NOT RUN" in smoke_output
+
+    full_degrees = []
+
+    def full_evaluator(config, initial_field):
+        full_degrees.append(config.maximum_degree)
+        return _closed_checker_row(config), np.zeros(config.maximum_degree // 2)
+
+    assert theorem_checker.main(
+        ["--mode", "full"],
+        row_evaluator=full_evaluator,
+        spectrum_evaluator=_closed_spectrum_gate,
+    ) == 0
+    assert full_degrees == [4, 8, 12, 16, 20]
+    output = capsys.readouterr().out
+    assert "check=passed: compact-response terminal theorem certified" in output
+    assert "complete_continuum_coercivity=OPEN/NOT PROVED" in output
+
+
+def test_production_spectrum_gate_accepts_exact_degree_two_four_plateau():
+    gate = theorem_checker._evaluate_spectrum_gate()
+
+    assert gate.repository_match_error < 1e-10
+    assert gate.all_negative
+    assert gate.asymptotic_contracts
+    assert gate.status == "closed"
+
+
+@pytest.mark.parametrize(
+    ("changes", "failed_gate"),
+    [
+        ({"repository_match_error": 1e-4}, "spectrum_match"),
+        ({"all_negative": False}, "onsager_sign"),
+        ({"asymptotic_contracts": False}, "asymptotic_contraction"),
+    ],
+)
+def test_terminal_theorem_checker_fails_closed_on_spectrum_gate(
+    changes,
+    failed_gate,
+    capsys,
+):
+    assert theorem_checker.main(
+        ["--mode", "smoke"],
+        row_evaluator=lambda config, initial: (
+            _closed_checker_row(config),
+            np.zeros(config.maximum_degree // 2),
+        ),
+        spectrum_evaluator=lambda: _closed_spectrum_gate(**changes),
+    ) == 1
+    assert f"first_failed_gate={failed_gate}" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("changes", "failed_gate"),
+    [
+        ({"phase_closed": False}, "phase_closed"),
+        ({"factorization_closed": False}, "factorization_closed"),
+        ({"factorization_error": 1e-4}, "factorization_error"),
+        ({"terminal_signs_valid": False}, "terminal_signs"),
+    ],
+)
+def test_terminal_theorem_checker_fails_closed_on_row_gate(
+    changes,
+    failed_gate,
+    capsys,
+):
+    assert theorem_checker.main(
+        ["--mode", "smoke"],
+        row_evaluator=lambda config, initial: (
+            _closed_checker_row(config, **changes),
+            np.zeros(config.maximum_degree // 2),
+        ),
+        spectrum_evaluator=_closed_spectrum_gate,
+    ) == 1
+    assert f"first_failed_gate={failed_gate}" in capsys.readouterr().out
+
+
+def test_terminal_theorem_checker_requires_density_ratio_endpoint(capsys):
+    assert theorem_checker.main(
+        ["--mode", "full"],
+        row_evaluator=lambda config, initial: (
+            _closed_checker_row(config, density_ratio=0.5),
+            np.zeros(config.maximum_degree // 2),
+        ),
+        spectrum_evaluator=_closed_spectrum_gate,
+    ) == 1
+    assert "first_failed_gate=density_ratio_endpoint" in capsys.readouterr().out
