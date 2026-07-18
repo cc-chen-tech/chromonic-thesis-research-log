@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from fractions import Fraction
 import math
 from numbers import Integral, Real
 from typing import Any
@@ -272,7 +273,16 @@ def _positive_integer(value: object, name: str) -> int:
 
 
 def _outward_float_upper(value: Any) -> float:
-    upper = float(value.upper())
+    midpoint, radius, exponent = value.mid_rad_10exp()
+    exponent = int(exponent)
+    decimal_upper = int(midpoint) + int(radius)
+    if exponent >= 0:
+        exact_upper = Fraction(decimal_upper * 10**exponent)
+    else:
+        exact_upper = Fraction(decimal_upper, 10 ** (-exponent))
+    upper = float(exact_upper)
+    if Fraction.from_float(upper) < exact_upper:
+        upper = math.nextafter(upper, math.inf)
     if not math.isfinite(upper) or upper < 0.0:
         raise ValueError("Arb upper bound must be finite and nonnegative")
     return math.nextafter(upper, math.inf)

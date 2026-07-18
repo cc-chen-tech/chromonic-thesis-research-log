@@ -8,7 +8,10 @@ import math
 from types import MappingProxyType
 from typing import Any, Mapping, Sequence
 
-from chromonic.chapter6_wlc_arb_block_jet import _load_flint
+from chromonic.chapter6_wlc_arb_block_jet import (
+    _load_flint,
+    chapter6_enclose_binary64,
+)
 from chromonic.chapter6_wlc_arb_symmetric_tensor import (
     CHAPTER6_P246_TENSOR_DIRECTIONS,
 )
@@ -112,6 +115,15 @@ CHAPTER6_P246_POLYNOMIAL_FRAMES = MappingProxyType(
 )
 
 
+def _arb_integer_power(value: Any, exponent: int, arb: Any) -> Any:
+    """Evaluate a small nonnegative power without Flint's crossing-zero bug."""
+
+    result = arb(1)
+    for _ in range(exponent):
+        result *= value
+    return result
+
+
 @dataclass(frozen=True)
 class Chapter6ArbHomogeneousPolynomial:
     """Arb enclosure of one homogeneous polynomial in three variables."""
@@ -181,7 +193,9 @@ def evaluate_chapter6_arb_homogeneous_polynomial(
     for direction_index in selected:
         direction = CHAPTER6_P246_TENSOR_DIRECTIONS[direction_index]
         norm = arb(sum(entry * entry for entry in direction)).sqrt()
-        homogeneous.append(values[direction_index] * norm**order)
+        homogeneous.append(
+            values[direction_index] * _arb_integer_power(norm, order, arb)
+        )
     coefficients = {}
     for alpha, inverse_row in zip(indices, inverse):
         value = arb(0)
@@ -262,6 +276,50 @@ def evaluate_chapter6_arb_multiplier_taylor_direction_expansion(
     return tuple(total)
 
 
+def evaluate_chapter6_arb_multiplier_taylor_affine_remainder_expansion(
+    taylor: Chapter6ArbMultiplierTaylor,
+    affine_slopes: Sequence[float],
+    base_coordinates: Sequence[Any],
+    direction_coordinates: Sequence[Any],
+) -> tuple[Any, ...]:
+    """Expand ``p(x+t*u)-s dot (x+t*u)`` without interval cancellation."""
+
+    if not isinstance(taylor, Chapter6ArbMultiplierTaylor):
+        raise TypeError("taylor has the wrong type")
+    if not taylor.closed:
+        raise ValueError("taylor must be closed")
+    slopes = tuple(float(value) for value in affine_slopes)
+    if len(slopes) != 3 or any(not math.isfinite(value) for value in slopes):
+        raise ValueError("affine_slopes must contain three finite values")
+    base = tuple(base_coordinates)
+    direction = tuple(direction_coordinates)
+    if len(base) != 3 or len(direction) != 3:
+        raise ValueError("base and direction must have three coordinates")
+    if any(
+        not hasattr(value, "is_finite") or not value.is_finite()
+        for value in (*base, *direction)
+    ):
+        raise ValueError("base and direction coordinates must be finite Arb balls")
+
+    arb, _, _ = _load_flint()
+    total = [arb(0) for _ in range(5)]
+    linear = taylor.homogeneous_polynomials[0]
+    for alpha, coefficient in linear.coefficient_balls.items():
+        axis = alpha.index(1)
+        residual = coefficient - chapter6_enclose_binary64(slopes[axis])
+        total[0] += residual * base[axis]
+        total[1] += residual * direction[axis]
+    for polynomial in taylor.homogeneous_polynomials[1:]:
+        expansion = evaluate_chapter6_arb_polynomial_direction_expansion(
+            polynomial,
+            base,
+            direction,
+        )
+        for order, coefficient in enumerate(expansion):
+            total[order] += coefficient
+    return tuple(total)
+
+
 def evaluate_chapter6_arb_polynomial_direction_expansion(
     polynomial: Chapter6ArbHomogeneousPolynomial,
     base_coordinates: Sequence[Any],
@@ -290,10 +348,21 @@ def evaluate_chapter6_arb_polynomial_direction_expansion(
                 for beta2 in range(alpha[2] + 1):
                     beta = (beta0, beta1, beta2)
                     power = sum(beta)
-                    term = coefficient
+                    term = arb(coefficient)
                     for axis in range(3):
                         term *= math.comb(alpha[axis], beta[axis])
-                        term *= base[axis] ** (alpha[axis] - beta[axis])
-                        term *= direction[axis] ** beta[axis]
+                        base_power = alpha[axis] - beta[axis]
+                        if base_power:
+                            term *= _arb_integer_power(
+                                base[axis],
+                                base_power,
+                                arb,
+                            )
+                        if beta[axis]:
+                            term *= _arb_integer_power(
+                                direction[axis],
+                                beta[axis],
+                                arb,
+                            )
                     expansion[power] += term
     return tuple(expansion)

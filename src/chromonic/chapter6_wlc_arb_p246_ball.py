@@ -29,6 +29,11 @@ from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
 )
 from chromonic.chapter6_wlc_arb_p2_segment import _closed_float_ball
 from chromonic.chapter6_wlc_arb_p246_center import Chapter6ArbP246CenterTensor
+from chromonic.chapter6_wlc_arb_multiplier_taylor import (
+    Chapter6ArbMultiplierTaylor,
+    evaluate_chapter6_arb_multiplier_taylor,
+    evaluate_chapter6_arb_multiplier_taylor_affine_remainder_expansion,
+)
 from chromonic.chapter6_wlc_arb_symmetric_tensor import (
     CHAPTER6_P246_TENSOR_DIRECTIONS,
     Chapter6ArbSymmetricFourthTensor,
@@ -43,6 +48,7 @@ class Chapter6ArbP246BoxCell:
     coordinate_bounds: tuple[tuple[float, float], ...]
     coordinate_balls: tuple[Any, ...]
     affine_multiplier_slopes: tuple[float, float, float]
+    multiplier_taylor_enclosed: bool
     lambda_predictor: float
     lambda_domain_ball: Any
     lambda_newton_image_ball: Any
@@ -190,11 +196,36 @@ def _validated_coordinate_bounds(
     return tuple(bounds)
 
 
+def _generator_blocks_with_predictor(
+    generator_ball: Any,
+    known_direction_blocks: tuple[Any, ...],
+    residual_multiplier_coefficients: tuple[Any, ...],
+    order: int,
+    arb_mat: Any,
+) -> tuple[Any, ...]:
+    blocks = []
+    for coefficient_order in range(order + 1):
+        if coefficient_order == 0:
+            known = generator_ball
+        else:
+            known = known_direction_blocks[coefficient_order]
+        block = arb_mat(generator_ball.nrows(), generator_ball.ncols())
+        for row in range(generator_ball.nrows()):
+            for column in range(generator_ball.ncols()):
+                block[row, column] = known[row, column]
+            block[row, row] -= residual_multiplier_coefficients[
+                coefficient_order
+            ]
+        blocks.append(block)
+    return tuple(blocks)
+
+
 def _evaluate_box_direction_jet(
     *,
     direction: tuple[int, int, int],
     parameter_generator: Any,
     direction_matrices: tuple[Any, ...],
+    predictor_direction_coefficients: tuple[Any, ...],
     lambda_domain: Any,
     lambda_newton: Any,
     activity_ball: Any,
@@ -219,6 +250,19 @@ def _evaluate_box_direction_jet(
         direction_matrices,
     ):
         direction_ball += matrix * coordinate_ball
+    known_direction_blocks = [
+        arb_mat(parameter_generator.nrows(), parameter_generator.ncols())
+        for _ in range(5)
+    ]
+    for row in range(parameter_generator.nrows()):
+        for column in range(parameter_generator.ncols()):
+            known_direction_blocks[1][row, column] = direction_ball[row, column]
+        known_direction_blocks[1][row, row] -= predictor_direction_coefficients[1]
+        for order in range(2, 5):
+            known_direction_blocks[order][row, row] -= (
+                predictor_direction_coefficients[order]
+            )
+    known_direction_blocks = tuple(known_direction_blocks)
 
     multiplier_coefficients = [lambda_newton]
     residuals = []
@@ -232,9 +276,9 @@ def _evaluate_box_direction_jet(
                 *[arb(0)] * (order + 1 - len(multiplier_coefficients)),
             ]
         )
-        trial_blocks = _generator_coefficient_blocks(
+        trial_blocks = _generator_blocks_with_predictor(
             parameter_generator,
-            direction_ball,
+            known_direction_blocks,
             trial_coefficients,
             order,
             arb_mat,
@@ -265,9 +309,9 @@ def _evaluate_box_direction_jet(
         )
         multiplier_coefficients.append(known / susceptibility)
 
-        final_blocks = _generator_coefficient_blocks(
+        final_blocks = _generator_blocks_with_predictor(
             parameter_generator,
-            direction_ball,
+            known_direction_blocks,
             tuple(multiplier_coefficients),
             order,
             arb_mat,
@@ -307,7 +351,12 @@ def _evaluate_box_direction_jet(
         )
     )
     transformed = (
-        aggregate_fourth + target_ball * multiplier_coefficients[4]
+        aggregate_fourth
+        + target_ball
+        * (
+            multiplier_coefficients[4]
+            + predictor_direction_coefficients[4]
+        )
     )
     normalized_fourth = math.factorial(4) * transformed / target_ball
     multiplier_derivatives = tuple(
@@ -388,6 +437,7 @@ def evaluate_chapter6_arb_p246_box_cell(
     length_cutoff: int = 200,
     precision_bits: int = 128,
     affine_multiplier_slopes: object = (0.0, 0.0, 0.0),
+    multiplier_taylor: Chapter6ArbMultiplierTaylor | None = None,
 ) -> Chapter6ArbP246BoxCell:
     """Enclose one fixed-mass P246 response box and all fourth derivatives."""
 
@@ -416,6 +466,11 @@ def evaluate_chapter6_arb_p246_box_cell(
     slopes = tuple(float(value) for value in slope_sequence)
     if any(not math.isfinite(value) for value in slopes):
         raise ValueError("affine_multiplier_slopes must be finite")
+    if multiplier_taylor is not None:
+        if not isinstance(multiplier_taylor, Chapter6ArbMultiplierTaylor):
+            raise TypeError("multiplier_taylor has the wrong type")
+        if not multiplier_taylor.closed:
+            raise ValueError("multiplier_taylor must be closed")
 
     gaunt_sequence = tuple(gaunt_matrices)
     weight_sequence = tuple(interaction_weights)
@@ -482,6 +537,19 @@ def evaluate_chapter6_arb_p246_box_cell(
             centered_direction_matrices,
         ):
             parameter_shift += direction_matrix * coordinate_ball
+        if multiplier_taylor is not None:
+            zero_direction = (arb(0), arb(0), arb(0))
+            predictor_base_coefficients = (
+                evaluate_chapter6_arb_multiplier_taylor_affine_remainder_expansion(
+                    multiplier_taylor,
+                    slopes,
+                    coordinate_balls,
+                    zero_direction,
+                )
+            )
+            predictor_base = predictor_base_coefficients[0]
+            for row in range(generator_values.shape[0]):
+                parameter_shift[row, row] -= predictor_base
         parameter_generator = generator_ball + parameter_shift
         generator_shift_upper = _outward_float_upper(
             _arb_row_sum_norm_bound(parameter_shift, arb)
@@ -508,13 +576,13 @@ def evaluate_chapter6_arb_p246_box_cell(
             generator_coefficient_norm_bounds=(),
             length_cutoff=cutoff,
         )
-        zero_direction = arb_mat(
+        zero_direction_matrix = arb_mat(
             generator_values.shape[0],
             generator_values.shape[1],
         )
         domain_blocks = _generator_coefficient_blocks(
             parameter_generator,
-            zero_direction,
+            zero_direction_matrix,
             (lambda_domain,),
             0,
             arb_mat,
@@ -538,7 +606,7 @@ def evaluate_chapter6_arb_p246_box_cell(
 
         predictor_blocks = _generator_coefficient_blocks(
             parameter_generator,
-            zero_direction,
+            zero_direction_matrix,
             (predictor_ball,),
             0,
             arb_mat,
@@ -563,11 +631,16 @@ def evaluate_chapter6_arb_p246_box_cell(
         )
         newton_enclosed = _strictly_inside(lambda_newton, lambda_domain)
         if not newton_enclosed:
-            raise RuntimeError("P246 box lambda Newton image left its domain")
+            raise RuntimeError(
+                "P246 box lambda Newton image left its domain: "
+                f"domain={lambda_domain}, image={lambda_newton}, "
+                f"residual={predictor_residual}, "
+                f"susceptibility={domain_susceptibility}"
+            )
 
         base_blocks = _generator_coefficient_blocks(
             parameter_generator,
-            zero_direction,
+            zero_direction_matrix,
             (lambda_newton,),
             0,
             arb_mat,
@@ -591,11 +664,29 @@ def evaluate_chapter6_arb_p246_box_cell(
             )
             - target_ball
         )
-        directional_jets = tuple(
-            _evaluate_box_direction_jet(
+        directional_jets_list = []
+        for direction in CHAPTER6_P246_TENSOR_DIRECTIONS:
+            norm = arb(sum(entry * entry for entry in direction)).sqrt()
+            normalized_direction = tuple(
+                arb(entry) / norm for entry in direction
+            )
+            if multiplier_taylor is None:
+                predictor_direction = (arb(0),) * 5
+            else:
+                predictor_direction = list(
+                    evaluate_chapter6_arb_multiplier_taylor_affine_remainder_expansion(
+                        multiplier_taylor,
+                        slopes,
+                        coordinate_balls,
+                        normalized_direction,
+                    )
+                )
+                predictor_direction = tuple(predictor_direction)
+            directional_jets_list.append(_evaluate_box_direction_jet(
                 direction=direction,
                 parameter_generator=parameter_generator,
                 direction_matrices=centered_direction_matrices,
+                predictor_direction_coefficients=predictor_direction,
                 lambda_domain=lambda_domain,
                 lambda_newton=lambda_newton,
                 activity_ball=activity_ball,
@@ -609,9 +700,8 @@ def evaluate_chapter6_arb_p246_box_cell(
                 precision_bits=precision,
                 arb=arb,
                 arb_mat=arb_mat,
-            )
-            for direction in CHAPTER6_P246_TENSOR_DIRECTIONS
-        )
+            ))
+        directional_jets = tuple(directional_jets_list)
         every_jet_enclosed = bool(
             len(directional_jets) == 15
             and all(jet.closed for jet in directional_jets)
@@ -637,6 +727,9 @@ def evaluate_chapter6_arb_p246_box_cell(
         coordinate_bounds=bounds,
         coordinate_balls=coordinate_balls,
         affine_multiplier_slopes=slopes,
+        multiplier_taylor_enclosed=bool(
+            multiplier_taylor is not None and multiplier_taylor.closed
+        ),
         lambda_predictor=predictor,
         lambda_domain_ball=lambda_domain,
         lambda_newton_image_ball=lambda_newton,
@@ -811,6 +904,9 @@ def evaluate_chapter6_arb_p246_ball_tube(
         validated_weights,
         affine_slopes,
     )
+    multiplier_taylor = evaluate_chapter6_arb_multiplier_taylor(
+        center.directional_jets
+    )
 
     axes = tuple(_partition_axis(radius, count) for count in counts)
     initial_leaves = []
@@ -854,6 +950,7 @@ def evaluate_chapter6_arb_p246_ball_tube(
                 length_cutoff=cutoff,
                 precision_bits=precision,
                 affine_multiplier_slopes=affine_slopes,
+                multiplier_taylor=multiplier_taylor,
             )
             prospective_charge = math.nextafter(
                 cell.frobenius_norm_upper_bound * radius,

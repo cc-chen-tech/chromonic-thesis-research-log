@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from fractions import Fraction
 import math
 import unittest
 
@@ -27,8 +28,16 @@ class Chapter6ArbP2SegmentCellTests(unittest.TestCase):
         self.assertIsNotNone(helper)
         exact_upper = (arb(1) / 3).upper()
         outward = helper(exact_upper)
+        midpoint, radius, exponent = exact_upper.mid_rad_10exp()
+        decimal_upper = int(midpoint) + int(radius)
+        exponent = int(exponent)
+        rational_upper = (
+            Fraction(decimal_upper * 10**exponent)
+            if exponent >= 0
+            else Fraction(decimal_upper, 10 ** (-exponent))
+        )
 
-        self.assertTrue(arb(repr(outward)).contains(arb(exact_upper)))
+        self.assertGreaterEqual(Fraction.from_float(outward), rational_upper)
 
     def test_scalar_parameter_family_closes_interval_newton_cell(self) -> None:
         activity = 0.7

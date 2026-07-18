@@ -10,9 +10,11 @@ from chromonic.chapter6_wlc_arb_block_jet import (
     chapter6_arb_backend_available,
 )
 from chromonic.chapter6_wlc_arb_multiplier_taylor import (
+    _arb_integer_power,
     chapter6_p246_multi_indices,
     evaluate_chapter6_arb_homogeneous_polynomial,
     evaluate_chapter6_arb_multiplier_taylor,
+    evaluate_chapter6_arb_multiplier_taylor_affine_remainder_expansion,
     evaluate_chapter6_arb_multiplier_taylor_direction_expansion,
     evaluate_chapter6_arb_polynomial_direction_expansion,
 )
@@ -51,6 +53,14 @@ def _directional_balls(order, components):
     "python-flint is not installed",
 )
 class Chapter6ArbMultiplierTaylorTests(unittest.TestCase):
+    def test_integer_power_stays_finite_for_interval_crossing_zero(self):
+        arb, _, _ = _load_flint()
+        interval = arb(0, "0.001")
+
+        for exponent in range(5):
+            value = _arb_integer_power(interval, exponent, arb)
+            self.assertTrue(value.is_finite())
+
     def test_reconstructs_every_order_one_through_four(self):
         for order in range(1, 5):
             indices = chapter6_p246_multi_indices(order)
@@ -172,6 +182,57 @@ class Chapter6ArbMultiplierTaylorTests(unittest.TestCase):
             self.assertTrue(
                 expansion[order].overlaps(directional_by_order[order][12])
             )
+        repeated = evaluate_chapter6_arb_multiplier_taylor_direction_expansion(
+            taylor,
+            (arb(0), arb(0), arb(0)),
+            normalized,
+        )
+        for first, second in zip(expansion, repeated):
+            self.assertEqual(str(first), str(second))
+            self.assertTrue(first.is_finite())
+
+    def test_affine_remainder_preserves_linear_interval_cancellation(self):
+        arb, _, _ = _load_flint()
+        directional_by_order = {
+            1: _directional_balls(
+                1,
+                {
+                    (1, 0, 0): Fraction(1),
+                    (0, 1, 0): Fraction(2),
+                    (0, 0, 1): Fraction(3),
+                },
+            ),
+            **{
+                order: _directional_balls(
+                    order,
+                    {alpha: Fraction(0) for alpha in chapter6_p246_multi_indices(order)},
+                )
+                for order in range(2, 5)
+            },
+        }
+        jets = tuple(
+            SimpleNamespace(
+                closed=True,
+                multiplier_coefficient_balls=(
+                    arb(0),
+                    *(directional_by_order[order][index] for order in range(1, 5)),
+                ),
+            )
+            for index in range(15)
+        )
+        taylor = evaluate_chapter6_arb_multiplier_taylor(jets)
+        interval = arb(0, "0.01")
+        expansion = (
+            evaluate_chapter6_arb_multiplier_taylor_affine_remainder_expansion(
+                taylor,
+                (1.0, 2.0, 3.0),
+                (interval, interval, interval),
+                (arb(1), arb(0), arb(0)),
+            )
+        )
+
+        self.assertTrue(all(value.contains(0) for value in expansion))
+        self.assertLess(float(expansion[0].rad()), 1e-12)
 
 
 if __name__ == "__main__":

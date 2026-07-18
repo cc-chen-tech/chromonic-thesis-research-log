@@ -16,6 +16,14 @@ from chromonic.chapter6_wlc_arb_p246_ball import (
 from chromonic.chapter6_wlc_arb_p246_center import (
     evaluate_chapter6_arb_p246_center_tensor,
 )
+from chromonic.chapter6_wlc_arb_multiplier_taylor import (
+    evaluate_chapter6_arb_multiplier_taylor,
+    evaluate_chapter6_arb_multiplier_taylor_direction_expansion,
+)
+from chromonic.chapter6_wlc_arb_block_jet import _load_flint
+from chromonic.chapter6_wlc_arb_symmetric_tensor import (
+    CHAPTER6_P246_TENSOR_DIRECTIONS,
+)
 
 
 @unittest.skipUnless(
@@ -213,10 +221,92 @@ class Chapter6ArbP246BoxCellTests(unittest.TestCase):
                 for slope in result.cells[0].affine_multiplier_slopes
             )
         )
+        self.assertTrue(result.cells[0].multiplier_taylor_enclosed)
         self.assertTrue(result.p246_ball_tensor_tube_enclosed)
         self.assertTrue(result.closed)
         self.assertFalse(result.source_specific_p246_ball_certified)
         self.assertFalse(result.finite_low_tensor_certified)
+
+    def test_source_taylor_matches_center_and_leaves_zero_residual(self):
+        activity = 0.7
+        source_lambda = 0.8
+        ratio = math.exp(-source_lambda)
+        target = activity * ratio / (1.0 - ratio) ** 2
+        generator = np.array([[0.0]])
+        gaunts = (
+            np.array([[1.0]]),
+            np.array([[0.5]]),
+            np.array([[-0.25]]),
+        )
+        weights = (0.04, 0.01, 0.0025)
+        center = evaluate_chapter6_arb_p246_center_tensor(
+            generator=generator,
+            gaunt_matrices=gaunts,
+            interaction_weights=weights,
+            lambda_effective=source_lambda,
+            activity_prefactor=activity,
+            target_molecular_density=target,
+            spectral_gap_lower=0.79,
+            working_energy_radius=0.001,
+            outward_tensor_variation_allowance=1.0,
+            length_cutoff=40,
+            precision_bits=128,
+        )
+        taylor = evaluate_chapter6_arb_multiplier_taylor(
+            center.directional_jets
+        )
+        arb, _, _ = _load_flint()
+        zero = (arb(0), arb(0), arb(0))
+        for direction, center_jet in zip(
+            CHAPTER6_P246_TENSOR_DIRECTIONS,
+            center.directional_jets,
+        ):
+            norm = arb(sum(entry * entry for entry in direction)).sqrt()
+            normalized = tuple(arb(entry) / norm for entry in direction)
+            predictor = (
+                evaluate_chapter6_arb_multiplier_taylor_direction_expansion(
+                    taylor,
+                    zero,
+                    normalized,
+                )
+            )
+            for order in range(1, 5):
+                self.assertTrue(
+                    predictor[order].overlaps(
+                        center_jet.multiplier_coefficient_balls[order]
+                    )
+                )
+
+        cell = evaluate_chapter6_arb_p246_box_cell(
+            generator=generator,
+            gaunt_matrices=gaunts,
+            interaction_weights=weights,
+            activity_prefactor=activity,
+            target_molecular_density=target,
+            coordinate_bounds=((-1e-12, 1e-12),) * 3,
+            lambda_predictor=source_lambda,
+            lambda_domain_radius=0.002,
+            reference_spectral_gap=0.79,
+            source_lambda=source_lambda,
+            length_cutoff=40,
+            precision_bits=128,
+            multiplier_taylor=taylor,
+        )
+        for box_jet, center_jet in zip(
+            cell.directional_jets,
+            center.directional_jets,
+        ):
+            self.assertTrue(
+                all(
+                    coefficient.contains(0)
+                    for coefficient in box_jet.multiplier_coefficient_balls[1:]
+                )
+            )
+            self.assertTrue(
+                box_jet.normalized_fourth_derivative_ball.overlaps(
+                    center_jet.normalized_fourth_derivative_ball
+                )
+            )
 
     def test_budget_failure_remains_in_leaf_ledger(self):
         activity = 0.7
