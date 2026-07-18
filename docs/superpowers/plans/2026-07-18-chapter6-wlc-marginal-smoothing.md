@@ -33,7 +33,7 @@
 - Produces: `Chapter6IsotropicWLCTailBound`.
 - Produces: `chapter6_isotropic_wlc_tail_bound(maximum_degree, molecular_density, angular_excluded_scale, persistence_length)`.
 
-- [ ] **Step 1: Write failing ordered-tail tests**
+- [x] **Step 1: Write failing ordered-tail tests**
 
 Add tests that import the absent module and require:
 
@@ -62,7 +62,7 @@ Reject booleans, odd or sub-minimal cutoffs, nonpositive/nonfinite `M`, `d`,
 `M_2`, and `P_2`.  Require all returned arrays or scalars to be finite and
 the status to be `chapter6_ordered_marginal_tail_bound_closed`.
 
-- [ ] **Step 2: Run ordered-tail tests and observe RED**
+- [x] **Step 2: Run ordered-tail tests and observe RED**
 
 Run:
 
@@ -74,7 +74,7 @@ Run:
 Expected: collection fails because
 `chromonic.chapter6_wlc_marginal_smoothing` does not exist.
 
-- [ ] **Step 3: Implement the ordered-tail theorem**
+- [x] **Step 3: Implement the ordered-tail theorem**
 
 Create immutable result types and validate scalars without accepting booleans.
 Compute:
@@ -96,7 +96,7 @@ inverse_cube_tail = prefactor / next_degree**3
 Set `closed` only when `0 < magnitude <= next_degree**-3` within a binary64
 allowance and both bounds are finite, positive, and ordered.
 
-- [ ] **Step 4: Write failing isotropic-tail tests**
+- [x] **Step 4: Write failing isotropic-tail tests**
 
 Require:
 
@@ -137,7 +137,7 @@ assert direct <= result.susceptibility_upper_bound
 where `molecular_density=np.sum(rho*lengths)`.  Reject the same invalid degree
 and scalar domains as the ordered theorem.
 
-- [ ] **Step 5: Run isotropic tests and observe RED**
+- [x] **Step 5: Run isotropic tests and observe RED**
 
 Run:
 
@@ -149,7 +149,7 @@ Run:
 Expected: imports succeed after Step 3, but fail because the isotropic API is
 absent.
 
-- [ ] **Step 6: Implement the isotropic theorem and run Task 1 tests**
+- [x] **Step 6: Implement the isotropic theorem and run Task 1 tests**
 
 Use:
 
@@ -181,7 +181,7 @@ Run:
 
 Expected: all current tests pass.
 
-- [ ] **Step 7: Commit Task 1**
+- [x] **Step 7: Commit Task 1**
 
 ```bash
 git add src/chromonic/chapter6_wlc_marginal_smoothing.py \
@@ -202,7 +202,7 @@ git commit -m "feat: derive Chapter 6 WLC smoothing tails"
 - Produces: `Chapter6SecondMomentMarginal`.
 - Produces: `evaluate_chapter6_second_moment_marginal(population, reconstruction_tolerance=5e-10)`.
 
-- [ ] **Step 1: Write a failing independent finite-length reconstruction test**
+- [x] **Step 1: Write a failing independent finite-length reconstruction test**
 
 Build a degree-two full-sphere basis with an axisymmetric nonzero field, then
 evaluate a normalizable population.  Independently compute the truncated
@@ -233,7 +233,7 @@ Use explicit diagonal indexing in the actual test rather than relying on the
 illustrative boolean assignment above.  Require the infinite divided-mass
 result to agree with the truncated direct sum to `2e-11` relative tolerance.
 
-- [ ] **Step 2: Run the reconstruction test and observe RED**
+- [x] **Step 2: Run the reconstruction test and observe RED**
 
 Run:
 
@@ -245,7 +245,7 @@ Run:
 
 Expected: fail because `evaluate_chapter6_second_moment_marginal` is absent.
 
-- [ ] **Step 3: Implement the divided-mass reconstruction**
+- [x] **Step 3: Implement the divided-mass reconstruction**
 
 For `x=gamma-lambda`, compute:
 
@@ -268,7 +268,7 @@ equation (9).  Normalize by `population.second_length_moment`, reconstruct on
 the source quadrature, and return read-only arrays.  Record rather than clip
 the minimum density.
 
-- [ ] **Step 4: Write failing normalization and validation tests**
+- [x] **Step 4: Write failing normalization and validation tests**
 
 Require:
 
@@ -296,7 +296,7 @@ Replace the population second moment with a mismatched value and require a
 `RuntimeError`.  Reject wrong input types, nonpositive/nonfinite tolerance,
 nonnegative tail exponents, and nonfinite embedded arrays.
 
-- [ ] **Step 5: Implement validation and run Task 2 tests**
+- [x] **Step 5: Implement validation and run Task 2 tests**
 
 Set `algebraically_closed` from finite reconstruction, normalization, and
 array-finiteness tolerances only.  Set `pointwise_nonnegative` separately
@@ -313,7 +313,7 @@ Run:
 
 Expected: all Task 1-2 tests pass.
 
-- [ ] **Step 6: Commit Task 2**
+- [x] **Step 6: Commit Task 2**
 
 ```bash
 git add src/chromonic/chapter6_wlc_marginal_smoothing.py \
@@ -336,7 +336,7 @@ git commit -m "feat: reconstruct Chapter 6 WLC weighted marginal"
 - Produces: `evaluate_chapter6_marginal_smoothing_diagnostic(factorization)`.
 - Produces: checker `main(argv=None, row_evaluator=...) -> int`.
 
-- [ ] **Step 1: Write a failing degree-four diagnostic test**
+- [x] **Step 1: Write a failing degree-four diagnostic test**
 
 Regenerate the authoritative degree-four source, factor it, and require:
 
@@ -361,7 +361,7 @@ Replace the factorization with an open source and require `ValueError`.  Replace
 the embedded phase by a nonstationary residual, a nonnormalizable population,
 and a density mismatch; each must fail before producing a diagnostic.
 
-- [ ] **Step 2: Run the diagnostic subset and observe RED**
+- [x] **Step 2: Run the diagnostic subset and observe RED**
 
 Run:
 
@@ -372,7 +372,7 @@ Run:
 
 Expected: fail because the diagnostic API is absent.
 
-- [ ] **Step 3: Implement the finite-source diagnostic**
+- [x] **Step 3: Implement the finite-source diagnostic**
 
 Extract the phase from
 `factorization.source.source.reduced_hessian.source`.  Require stationarity,
@@ -389,7 +389,7 @@ finite_tail_submargin = inverse_cube_ratio < 1.0
 Set all five continuum flags false unconditionally.  Return status
 `chapter6_marginal_smoothing_finite_source_diagnostic`.
 
-- [ ] **Step 4: Write failing checker schedule and gate tests**
+- [x] **Step 4: Write failing checker schedule and gate tests**
 
 Define a row dataclass containing source scalars, marginal errors/extrema,
 both ordered bounds, isotropic bound, finite margin and ratios, finite
@@ -408,7 +408,7 @@ closure, marginal reconstruction, exact formula, inverse-cube formula,
 isotropic formula, ratio identity, finite-source boundary, and schedule.
 Pointwise negativity must not fail the row.
 
-- [ ] **Step 5: Run checker tests and observe RED**
+- [x] **Step 5: Run checker tests and observe RED**
 
 Run:
 
@@ -419,7 +419,7 @@ Run:
 
 Expected: import fails because the checker does not exist.
 
-- [ ] **Step 6: Implement the production checker**
+- [x] **Step 6: Implement the production checker**
 
 Reuse the existing Chapter 6 generalized-stability refinement schedule and
 the authoritative axial source solver.  Continue the prior axial field into
@@ -436,20 +436,21 @@ continuum_coercivity=OPEN/SOURCE MARGINAL-CAP LOW-BLOCK AND QUOTIENT ENCLOSURES 
 The smoke run must say that complete refinement was skipped.  Catch numerical
 source errors, print `first_failed_gate=authoritative_source`, and return one.
 
-- [ ] **Step 7: Run Task 3 tests and smoke checker**
+- [x] **Step 7: Run Task 3 tests and smoke checker**
 
 Run:
 
 ```bash
 /usr/bin/python3 -m pytest -q \
   tests/test_chapter6_wlc_marginal_smoothing.py
-/usr/bin/python3 scripts/check_chapter6_wlc_marginal_smoothing.py --mode smoke
+PYTHONPATH=src:. /usr/bin/python3 \
+  scripts/check_chapter6_wlc_marginal_smoothing.py --mode smoke
 ```
 
 Expected: tests pass; smoke checker passes one `L=4` row and preserves the open
 continuum verdict.
 
-- [ ] **Step 8: Commit Task 3**
+- [x] **Step 8: Commit Task 3**
 
 ```bash
 git add src/chromonic/chapter6_wlc_marginal_smoothing.py \
@@ -470,10 +471,11 @@ git commit -m "feat: gate Chapter 6 WLC marginal smoothing"
 - Consumes: full checker output and all theorem APIs from Tasks 1-3.
 - Produces: a reviewer-facing derivation, production table, and exact claim boundary.
 
-- [ ] **Step 1: Run the full production checker**
+- [x] **Step 1: Run the full production checker**
 
 ```bash
-/usr/bin/python3 scripts/check_chapter6_wlc_marginal_smoothing.py --mode full
+PYTHONPATH=src:. /usr/bin/python3 \
+  scripts/check_chapter6_wlc_marginal_smoothing.py --mode full
 ```
 
 Expected: three authoritative rows close; constant-mode and normalization
@@ -481,7 +483,7 @@ errors are within tolerance; finite pointwise positivity remains open;
 inverse-cube tail ratios are above one at `L=4,8` and below one at `L=12`;
 continuum coercivity remains explicitly open.
 
-- [ ] **Step 2: Write the theorem log from fresh output**
+- [x] **Step 2: Write the theorem log from fresh output**
 
 Derive equations (1)-(12) from the design without copying exploratory numbers.
 Record the fresh `L=4,8,12` table, explain the finite-harmonic negative ringing,
@@ -496,7 +498,7 @@ not certify continuum coercivity.
 Also record the isotropic `L^-5` theorem and identify loss of a uniform `P_2`
 cap as the rigid-limit singular mechanism.
 
-- [ ] **Step 3: Run related regression suites**
+- [x] **Step 3: Run related regression suites**
 
 ```bash
 /usr/bin/python3 -m pytest -q \
@@ -511,7 +513,7 @@ cap as the rigid-limit singular mechanism.
 Expected: all selected tests pass.  Existing macOS Accelerate warnings may be
 reported but must not be suppressed by production code.
 
-- [ ] **Step 4: Self-review formulas and claim flags**
+- [x] **Step 4: Self-review formulas and claim flags**
 
 Verify directly in the diff:
 
@@ -523,7 +525,7 @@ Verify directly in the diff:
 - no finite-source flag implies continuum certification;
 - no unrelated dirty path is staged.
 
-- [ ] **Step 5: Mark plan checkboxes complete and commit documentation**
+- [x] **Step 5: Mark plan checkboxes complete and commit documentation**
 
 ```bash
 git add research_log/2026-07-18-chapter6-wlc-marginal-smoothing.md \
