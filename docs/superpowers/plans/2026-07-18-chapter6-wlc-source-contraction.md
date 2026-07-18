@@ -101,7 +101,7 @@
 - Consumes: full checker output and adjacent regression results.
 - Produces: derivation, numeric table, claim ledger, and next exact proof target.
 
-- [ ] **Step 1: Run the full checker and record the authoritative table.**
-- [ ] **Step 2: Run focused and adjacent Chapter 5/6 tests.**
-- [ ] **Step 3: Document why the positive contraction route supersedes generic Newton at this stage.**
-- [ ] **Step 4: Mark every completed plan checkbox, stage only package files, commit, and push.**
+- [x] **Step 1: Run the full checker and record the authoritative table.**
+- [x] **Step 2: Run focused and adjacent Chapter 5/6 tests.**
+- [x] **Step 3: Document why the positive contraction route supersedes generic Newton at this stage.**
+- [x] **Step 4: Mark every completed plan checkbox, stage only package files, commit, and push.**
