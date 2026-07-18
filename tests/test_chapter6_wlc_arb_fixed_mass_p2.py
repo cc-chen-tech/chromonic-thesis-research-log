@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 import unittest
 
+from chromonic import chapter6_wlc_arb_fixed_mass_p2 as fixed_mass_module
 from chromonic.chapter6_wlc_arb_block_jet import (
     chapter6_arb_backend_available,
     chapter6_enclose_binary64,
@@ -13,6 +14,7 @@ from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
     Chapter6ArbFixedMassP2Jet,
     Chapter6ArbMassJetTail,
     Chapter6ArbP2CenterFourthResponse,
+    _arb_row_sum_norm_bound,
     evaluate_chapter6_arb_finite_length_mass_jet,
     evaluate_chapter6_arb_fixed_mass_p2_jet,
     evaluate_chapter6_arb_mass_jet_tail,
@@ -145,6 +147,36 @@ class Chapter6ArbFiniteLengthMassJetTests(unittest.TestCase):
     "python-flint is not installed",
 )
 class Chapter6ArbMassJetTailTests(unittest.TestCase):
+    def test_p2_direction_norm_upper_uses_live_gaunt_and_weight(self) -> None:
+        helper = getattr(
+            fixed_mass_module,
+            "evaluate_chapter6_arb_p2_direction_norm_upper",
+            None,
+        )
+        self.assertIsNotNone(helper)
+
+        bound = helper(
+            p2_gaunt_matrix=((1.0,),),
+            interaction_weight=0.04,
+            precision_bits=128,
+        )
+
+        self.assertGreaterEqual(bound, 0.2)
+        self.assertLess(bound, math.nextafter(0.2, math.inf) * 1.000001)
+
+    def test_row_sum_norm_uses_exact_arb_upper_order(self) -> None:
+        from flint import arb, arb_mat
+
+        matrix = arb_mat(2, 1)
+        matrix[0, 0] = arb("1.00000000000000000001")
+        matrix[1, 0] = arb("1.00000000000000000002")
+
+        bound = _arb_row_sum_norm_bound(matrix, arb)
+
+        self.assertEqual(float(matrix[0, 0].upper()), float(matrix[1, 0].upper()))
+        self.assertGreaterEqual(float((bound - matrix[0, 0]).lower()), 0.0)
+        self.assertGreaterEqual(float((bound - matrix[1, 0]).lower()), 0.0)
+
     def test_order_four_tail_majorant_contains_direct_long_sum(self) -> None:
         from flint import arb
 

@@ -213,6 +213,22 @@ def _positive_integer(value: object, name: str) -> int:
     return integer
 
 
+def _outward_float_upper(value: Any) -> float:
+    upper = float(value.upper())
+    if not math.isfinite(upper) or upper < 0.0:
+        raise ValueError("Arb upper bound must be finite and nonnegative")
+    return math.nextafter(upper, math.inf)
+
+
+def _outward_positive_product(*values: float) -> float:
+    result = 1.0
+    for value in values:
+        if not math.isfinite(value) or value <= 0.0:
+            raise ValueError("outward product factors must be finite and positive")
+        result = math.nextafter(result * value, math.inf)
+    return result
+
+
 def _positive_real(value: object, name: str) -> float:
     if isinstance(value, bool) or not isinstance(value, Real):
         raise TypeError(f"{name} must be a finite positive real scalar")
@@ -348,7 +364,7 @@ def evaluate_chapter6_arb_mass_jet_tail(
         )
     )
     maximum_tail = max(
-        float(value.upper())
+        _outward_float_upper(value)
         for value in (*aggregate_bounds, *mass_bounds, susceptibility)
     )
     return Chapter6ArbMassJetTail(
@@ -451,7 +467,47 @@ def _arb_row_sum_norm_bound(matrix: Any, arb: Any) -> Any:
         for column in range(matrix.ncols()):
             total += abs(matrix[row, column])
         row_sums.append(total)
-    return max(row_sums, key=lambda value: float(value.upper()))
+    largest_upper = row_sums[0].upper()
+    for total in row_sums[1:]:
+        largest_upper = largest_upper.max(total.upper())
+    return arb(largest_upper.upper())
+
+
+def evaluate_chapter6_arb_p2_direction_norm_upper(
+    p2_gaunt_matrix: object,
+    interaction_weight: float,
+    precision_bits: int = 128,
+) -> float:
+    """Return an outward spectral-norm upper bound for ``-sqrt(w2) G2``."""
+
+    weight = _positive_real(interaction_weight, "interaction_weight")
+    precision = _positive_integer(precision_bits, "precision_bits")
+    if precision < 64:
+        raise ValueError("precision_bits must be at least 64")
+    gaunt_values = np.asarray(p2_gaunt_matrix, dtype=float)
+    if (
+        gaunt_values.ndim != 2
+        or gaunt_values.shape[0] != gaunt_values.shape[1]
+        or np.any(~np.isfinite(gaunt_values))
+    ):
+        raise ValueError("P2 Gaunt matrix must be finite and square")
+    gaunt_values = _lower_triangle_symmetric_projection(
+        gaunt_values,
+        "P2 Gaunt matrix",
+    )
+
+    arb, arb_mat, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = precision
+        gaunt_ball = _arb_matrix_from_binary64(gaunt_values, arb_mat)
+        direction = gaunt_ball * (
+            -chapter6_enclose_binary64(weight).sqrt()
+        )
+        row_norm = _arb_row_sum_norm_bound(direction, arb)
+        return _outward_float_upper(row_norm)
+    finally:
+        ctx.prec = previous
 
 
 def _generator_coefficient_blocks(
@@ -859,16 +915,13 @@ def evaluate_chapter6_arb_p2_center_fourth_response(
             * transformed
             / fixed_mass_jet.target_molecular_density_ball
         )
-        diagonal_upper = max(
-            abs(float(normalized_fourth.lower())),
-            abs(float(normalized_fourth.upper())),
-        )
+        diagonal_upper = _outward_float_upper(abs(normalized_fourth))
     finally:
         ctx.prec = previous
-    polarization = float(4.0**4 / math.factorial(4))
-    multilinear = float(polarization * diagonal_upper)
-    charge = float(multilinear * energy_radius)
-    remaining = float(allowance - charge)
+    polarization = math.nextafter(4.0**4 / math.factorial(4), math.inf)
+    multilinear = _outward_positive_product(polarization, diagonal_upper)
+    charge = _outward_positive_product(multilinear, energy_radius)
+    remaining = math.nextafter(allowance - charge, -math.inf)
     enclosed = bool(
         normalized_fourth.is_finite()
         and diagonal_upper > 0.0
