@@ -97,7 +97,7 @@ git commit -m "fix: stabilize the Onsager Legendre spectrum"
 - Produces: smoke L60 and full L20/L40/L60 checker schedules.
 - Consumes: authoritative roots from the shifted-occupation checker and source lifts at `80,100,120`.
 
-- [ ] **Step 1: Write failing row and checker tests**
+- [x] **Step 1: Write failing row and checker tests**
 
 Construct a formula-consistent synthetic row and inject failures in high-degree
 negativity, recurrence error, root convergence, root residual, lift schedule,
@@ -105,7 +105,7 @@ lift residual decay, source-tail identity, shifted cap identity, expected
 L20/L40/L60 crossing, and each continuum claim flag.  Require a smoke checker
 to reject every injected corruption with a named first-failure gate.
 
-- [ ] **Step 2: Run checker tests and observe RED**
+- [x] **Step 2: Run checker tests and observe RED**
 
 ```bash
 PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
@@ -114,7 +114,7 @@ PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
 
 Collection must fail because the checker module is absent.
 
-- [ ] **Step 3: Implement authoritative regeneration**
+- [x] **Step 3: Implement authoritative regeneration**
 
 Regenerate roots through `12,16,20,24,32,40,48,60`.  For each production
 degree evaluate the source tail, the finest shifted occupation at transfer
@@ -132,14 +132,14 @@ source_linf_tail_bound, shifted_cap, contraction_threshold,
 contraction_ratio, and all five claim flags.
 ```
 
-- [ ] **Step 4: Implement fail-closed production gates**
+- [x] **Step 4: Implement fail-closed production gates**
 
 Require roots below `1e-8`, all tested high eigenvalues negative, maximum
 formula relative error below `5e-12`, recurrence error below `5e-13`, the
 L60 lift gate above, L20 contraction above one, and L40/L60 contractions below
 one.  Print corrected row values and all five false claim flags.
 
-- [ ] **Step 5: Run smoke/full checker and tests**
+- [x] **Step 5: Run smoke/full checker and tests**
 
 ```bash
 PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 \
@@ -150,7 +150,7 @@ PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
   tests/test_chapter6_wlc_spectrum_rebaseline.py
 ```
 
-- [ ] **Step 6: Commit the rebaseline checker**
+- [x] **Step 6: Commit the rebaseline checker**
 
 ```bash
 git add scripts/check_chapter6_wlc_spectrum_rebaseline.py \

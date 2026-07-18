@@ -3,8 +3,12 @@ import math
 import numpy as np
 import pytest
 
+from scripts import check_chapter6_wlc_spectrum_rebaseline as checker
 from chromonic.chapter6_terminal_theorem import (
     chapter6_onsager_even_eigenvalue_closed_form,
+)
+from chromonic.chapter6_wlc_source_tail import (
+    chapter6_axisymmetric_source_tail_bound,
 )
 from chromonic.odf import onsager_legendre_eigenvalue
 
@@ -59,3 +63,126 @@ def test_chapter6_closed_form_delegates_to_public_spectrum() -> None:
         assert chapter6_onsager_even_eigenvalue_closed_form(
             degree
         ) == onsager_legendre_eigenvalue(degree)
+
+
+def _synthetic_row() -> checker.Chapter6WLCSpectrumRebaselineRow:
+    degree = 60
+    density = 2.75
+    second_moment = 21.0
+    source = chapter6_axisymmetric_source_tail_bound(
+        degree,
+        density,
+        checker.CHAPTER6_SPECTRUM_ANGULAR_EXCLUDED_SCALE,
+    )
+    threshold = 1.0 / (
+        2.0
+        * checker.CHAPTER6_SPECTRUM_ANGULAR_EXCLUDED_SCALE
+        * second_moment
+        * -onsager_legendre_eigenvalue(degree + 2)
+    )
+    shifted_cap = 0.1 * threshold
+    return checker.Chapter6WLCSpectrumRebaselineRow(
+        maximum_degree=degree,
+        molecular_density=density,
+        second_length_moment=second_moment,
+        lambda_effective=0.5,
+        root_max_abs_residual=1e-12,
+        order_parameter=0.7,
+        maximum_spectrum_relative_error=1e-14,
+        maximum_recurrence_error=1e-14,
+        lift_degrees=(80, 100, 120),
+        lift_high_residuals=(3e-17, 4e-18, 1e-16),
+        source_linf_tail_bound=source.field_linf_tail_bound,
+        shifted_raw_maximum=density * shifted_cap,
+        shifted_cap=shifted_cap,
+        contraction_threshold=threshold,
+        contraction_ratio=shifted_cap / threshold,
+        high_degree_spectrum_negative=True,
+        root_converged=True,
+        ordered_branch=True,
+        source_tail_closed=True,
+        shifted_occupation_closed=True,
+        lift_closed=True,
+        low_projection_certified=False,
+        reference_transfer_enclosed=False,
+        source_specific_p2_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status="closed",
+    )
+
+
+def test_rebaseline_checker_accepts_formula_consistent_row() -> None:
+    row = _synthetic_row()
+
+    assert checker._failed_gate(
+        row,
+        expected_maximum_degree=60,
+        expected_contractive=True,
+    ) is None
+
+
+@pytest.mark.parametrize(
+    ("replacement", "gate"),
+    [
+        ({"high_degree_spectrum_negative": False}, "spectrum_sign"),
+        ({"maximum_spectrum_relative_error": 1e-5}, "spectrum_formula"),
+        ({"maximum_recurrence_error": 1e-5}, "spectrum_recurrence"),
+        ({"root_converged": False}, "root"),
+        ({"root_max_abs_residual": 1e-3}, "root"),
+        ({"order_parameter": 0.0}, "ordered_branch"),
+        ({"lift_degrees": (80, 120)}, "lift_schedule"),
+        ({"lift_high_residuals": (3e-17, 2e-6, 1e-16)}, "lift_residual"),
+        ({"lift_high_residuals": (3e-17, 4e-18, 2e-10)}, "lift_residual"),
+        ({"source_linf_tail_bound": 0.5}, "source_tail_identity"),
+        ({"source_tail_closed": False}, "source_tail_identity"),
+        ({"shifted_raw_maximum": 1.0}, "shifted_cap_identity"),
+        ({"shifted_occupation_closed": False}, "shifted_cap_identity"),
+        ({"contraction_threshold": 1.0}, "contraction_threshold"),
+        ({"contraction_ratio": 2.0}, "contraction_identity"),
+        ({"lift_closed": False}, "lift_residual"),
+        ({"low_projection_certified": True}, "claim_boundary"),
+        ({"reference_transfer_enclosed": True}, "claim_boundary"),
+        ({"source_specific_p2_certified": True}, "claim_boundary"),
+        ({"continuum_source_enclosed": True}, "claim_boundary"),
+        ({"continuum_coercivity": True}, "claim_boundary"),
+        ({"status": "not_closed"}, "status"),
+    ],
+)
+def test_rebaseline_checker_rejects_injected_failures(
+    replacement: dict[str, object],
+    gate: str,
+) -> None:
+    from dataclasses import replace
+
+    row = replace(_synthetic_row(), **replacement)
+
+    assert checker._failed_gate(
+        row,
+        expected_maximum_degree=60,
+        expected_contractive=True,
+    ) == gate
+
+
+def test_rebaseline_checker_rejects_wrong_crossing() -> None:
+    row = _synthetic_row()
+
+    assert checker._failed_gate(
+        row,
+        expected_maximum_degree=60,
+        expected_contractive=False,
+    ) == "refinement_crossing"
+
+
+def test_rebaseline_checker_smoke_fails_closed_on_bad_row(capsys) -> None:
+    from dataclasses import replace
+
+    bad = replace(_synthetic_row(), maximum_spectrum_relative_error=1e-3)
+
+    assert checker.main(
+        ["--mode", "smoke"],
+        row_evaluator=lambda _degree: bad,
+    ) == 1
+    output = capsys.readouterr().out
+    assert "first_failed_gate=spectrum_formula" in output
+    assert "check=failed" in output
