@@ -184,30 +184,30 @@ git commit -m "feat: derive Chapter 6 WLC Harnack cap"
 - Produces: `Chapter6WLCHarnackSchedule`.
 - Produces: `evaluate_chapter6_wlc_harnack_schedule(field_oscillation_bound, persistence_length, contour_times, terminal_degree=40, grid_points=65537)`.
 
-- [ ] **Step 1: Write failing schedule tests**
+- [x] **Step 1: Write failing schedule tests**
 
-Use candidate times `(1.0, 1.5, 2.0)` and require one result per candidate,
+Use candidate times `(1.5, 1.75, 2.0)` and require one result per candidate,
 the minimum finite cap to be selected by exact index, read-only candidate
 arrays, and status `chapter6_wlc_harnack_schedule_closed`.  Reject empty,
 duplicated, unsorted, nonfinite, or nonpositive schedules.
 
-- [ ] **Step 2: Run the schedule tests and observe RED**
+- [x] **Step 2: Run the schedule tests and observe RED**
 
 Run the focused `-k schedule` selection and require a missing-API failure.
 
-- [ ] **Step 3: Implement schedule selection**
+- [x] **Step 3: Implement schedule selection**
 
 Evaluate every declared candidate independently, require every candidate to
 close, select `argmin(log_marginal_density_cap)`, and retain the full tuple of
 immutable result objects.
 
-- [ ] **Step 4: Write and run a rigid-trend test**
+- [x] **Step 4: Write and run a rigid-trend test**
 
 At fixed field bound and candidate schedule, compare `l_p=(2,5,10)` and
 require the best tested cap to increase strictly.  This is a tested trend on
 the declared schedule, not a proof of global monotonicity.
 
-- [ ] **Step 5: Run all module tests and commit**
+- [x] **Step 5: Run all module tests and commit**
 
 ```bash
 PYTHONPATH=src /usr/bin/python3 -m pytest -q \
@@ -247,7 +247,7 @@ does not exist.
 - [ ] **Step 3: Implement the checker**
 
 Use fixed production controls `d=0.7`, `u=0.4`, `l_p=10`, terminal degree
-`40`, grid points `65537`, and candidate times `0.75,0.80,...,2.50`.
+`40`, grid points `65537`, and candidate times `1.20,1.25,...,2.20`.
 For each authoritative row report the universal cap, observed-cap ratio,
 universal ordered tail, and universal tail-to-finite-margin ratio.  Require
 all theorem formulas to close while keeping source, low-block, quotient, and

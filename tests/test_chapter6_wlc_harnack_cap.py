@@ -10,6 +10,7 @@ from chromonic.chapter6_wlc_harnack_cap import (
     chapter6_apolar_heat_kernel_enclosure,
     chapter6_self_consistent_field_oscillation_bound,
     chapter6_wlc_harnack_marginal_cap,
+    evaluate_chapter6_wlc_harnack_schedule,
 )
 
 
@@ -247,3 +248,68 @@ def test_wlc_harnack_cap_fails_before_exponential_overflow() -> None:
             terminal_degree=40,
             grid_points=4097,
         )
+
+
+def test_wlc_harnack_schedule_selects_smallest_declared_cap() -> None:
+    field = chapter6_self_consistent_field_oscillation_bound(2.75, 0.7, 0.4)
+    result = evaluate_chapter6_wlc_harnack_schedule(
+        field_oscillation_bound=field,
+        persistence_length=10.0,
+        contour_times=(1.5, 1.75, 2.0),
+        terminal_degree=40,
+        grid_points=8193,
+    )
+    logs = np.array(
+        [candidate.log_marginal_density_cap for candidate in result.candidates]
+    )
+
+    assert len(result.candidates) == 3
+    assert result.best_index == int(np.argmin(logs))
+    assert result.best.contour_time == pytest.approx(
+        result.contour_times[result.best_index]
+    )
+    assert result.best.log_marginal_density_cap == pytest.approx(np.min(logs))
+    assert result.contour_times.flags.writeable is False
+    assert result.closed
+    assert result.status == "chapter6_wlc_harnack_schedule_closed"
+
+
+@pytest.mark.parametrize(
+    "contour_times",
+    [
+        (),
+        (1.5, 1.5),
+        (1.75, 1.5),
+        (0.0, 1.5),
+        (1.5, math.inf),
+        (True, 1.5),
+    ],
+)
+def test_wlc_harnack_schedule_rejects_invalid_candidates(
+    contour_times: tuple[object, ...],
+) -> None:
+    field = chapter6_self_consistent_field_oscillation_bound(2.75, 0.7, 0.4)
+    with pytest.raises((TypeError, ValueError)):
+        evaluate_chapter6_wlc_harnack_schedule(
+            field_oscillation_bound=field,
+            persistence_length=10.0,
+            contour_times=contour_times,
+            terminal_degree=40,
+            grid_points=8193,
+        )
+
+
+def test_wlc_harnack_best_tested_cap_grows_toward_rigid_limit() -> None:
+    field = chapter6_self_consistent_field_oscillation_bound(2.75, 0.7, 0.4)
+    caps = []
+    for persistence_length in (2.0, 5.0, 10.0):
+        result = evaluate_chapter6_wlc_harnack_schedule(
+            field_oscillation_bound=field,
+            persistence_length=persistence_length,
+            contour_times=(1.5, 1.75, 2.0),
+            terminal_degree=40,
+            grid_points=8193,
+        )
+        caps.append(result.best.marginal_density_cap)
+
+    assert caps[0] < caps[1] < caps[2]

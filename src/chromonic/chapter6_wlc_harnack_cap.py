@@ -70,6 +70,20 @@ class Chapter6WLCHarnackMarginalCap:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter6WLCHarnackSchedule:
+    """Best Harnack cap over a finite, explicitly declared time schedule."""
+
+    field_oscillation_bound: Chapter6SelfConsistentFieldOscillationBound
+    persistence_length: float
+    contour_times: np.ndarray
+    candidates: tuple[Chapter6WLCHarnackMarginalCap, ...]
+    best_index: int
+    best: Chapter6WLCHarnackMarginalCap
+    closed: bool
+    status: str
+
+
 def _readonly(values: np.ndarray) -> np.ndarray:
     result = np.asarray(values).copy()
     result.setflags(write=False)
@@ -381,5 +395,71 @@ def chapter6_wlc_harnack_marginal_cap(
             "chapter6_wlc_harnack_marginal_cap_closed"
             if closed
             else "chapter6_wlc_harnack_marginal_cap_not_closed"
+        ),
+    )
+
+
+def evaluate_chapter6_wlc_harnack_schedule(
+    field_oscillation_bound: Chapter6SelfConsistentFieldOscillationBound,
+    persistence_length: float,
+    contour_times: object,
+    terminal_degree: int = 40,
+    grid_points: int = 65537,
+) -> Chapter6WLCHarnackSchedule:
+    """Select the strongest proved cap from a finite candidate-time list."""
+
+    if isinstance(contour_times, (str, bytes)):
+        raise TypeError("contour_times must be a finite sequence")
+    try:
+        raw_times = tuple(contour_times)  # type: ignore[arg-type]
+    except TypeError as error:
+        raise TypeError("contour_times must be a finite sequence") from error
+    if not raw_times:
+        raise ValueError("contour_times must not be empty")
+    times = np.array(
+        [_positive_real(value, "contour_times entry") for value in raw_times],
+        dtype=float,
+    )
+    if np.any(np.diff(times) <= 0.0):
+        raise ValueError("contour_times must be strictly increasing and unique")
+    persistence = _positive_real(persistence_length, "persistence_length")
+    candidates = tuple(
+        chapter6_wlc_harnack_marginal_cap(
+            field_oscillation_bound=field_oscillation_bound,
+            contour_time=float(time),
+            persistence_length=persistence,
+            terminal_degree=terminal_degree,
+            grid_points=grid_points,
+        )
+        for time in times
+    )
+    if not all(candidate.closed for candidate in candidates):
+        raise ValueError("every Harnack schedule candidate must close")
+    logarithmic_caps = np.array(
+        [candidate.log_marginal_density_cap for candidate in candidates],
+        dtype=float,
+    )
+    if np.any(~np.isfinite(logarithmic_caps)):
+        raise ValueError("Harnack schedule caps must be finite")
+    best_index = int(np.argmin(logarithmic_caps))
+    best = candidates[best_index]
+    closed = bool(
+        len(candidates) == len(times)
+        and 0 <= best_index < len(candidates)
+        and best.closed
+        and best.log_marginal_density_cap == float(np.min(logarithmic_caps))
+    )
+    return Chapter6WLCHarnackSchedule(
+        field_oscillation_bound=field_oscillation_bound,
+        persistence_length=persistence,
+        contour_times=_readonly(times),
+        candidates=candidates,
+        best_index=best_index,
+        best=best,
+        closed=closed,
+        status=(
+            "chapter6_wlc_harnack_schedule_closed"
+            if closed
+            else "chapter6_wlc_harnack_schedule_not_closed"
         ),
     )
