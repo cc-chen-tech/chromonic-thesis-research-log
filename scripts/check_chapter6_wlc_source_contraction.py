@@ -28,6 +28,7 @@ from chromonic.chapter6_wlc_continuum_occupation import (
 )
 from chromonic.chapter6_wlc_source_contraction import (
     evaluate_chapter6_fixed_density_susceptibility_block,
+    evaluate_chapter6_source_contraction_ball_target,
     evaluate_chapter6_source_contraction_budget,
 )
 from chromonic.chapter6_wlc_source_tail import (
@@ -44,6 +45,7 @@ CHAPTER6_SOURCE_CONTRACTION_JACOBIAN_STEPS = (3e-6, 1e-6, 3e-7)
 CHAPTER6_SOURCE_CONTRACTION_BARTA_GRID_POINTS = 5001
 CHAPTER6_SOURCE_CONTRACTION_MAXIMUM_LOW_ERROR = 0.15
 CHAPTER6_SOURCE_CONTRACTION_RADIUS_TOLERANCE = 1e-6
+CHAPTER6_SOURCE_CONTRACTION_WORKING_RADIUS = 0.08
 
 
 @dataclass(frozen=True)
@@ -67,12 +69,18 @@ class Chapter6WLCSourceContractionRow:
     candidate_field_error_bound: float
     occupation_radius_lower_bound: float
     occupation_radius_upper_bound: float
+    working_radius: float
+    high_response_on_ball: float
+    invariance_contraction_ceiling: float
+    allowable_uniform_low_response: float
+    low_response_variation_budget: float
     root_converged: bool
     finite_block_closed: bool
     reference_transfer_enclosed: bool
     positive_block_reduction_closed: bool
     center_contraction_budget_closed: bool
     candidate_radius_subordinate: bool
+    ball_target_open: bool
     finite_low_block_certified: bool
     low_projection_certified: bool
     source_specific_p2_certified: bool
@@ -118,6 +126,11 @@ def _failed_gate(
             row.candidate_field_error_bound,
             row.occupation_radius_lower_bound,
             row.occupation_radius_upper_bound,
+            row.working_radius,
+            row.high_response_on_ball,
+            row.invariance_contraction_ceiling,
+            row.allowable_uniform_low_response,
+            row.low_response_variation_budget,
         ],
         dtype=float,
     )
@@ -192,6 +205,27 @@ def _failed_gate(
     )
     if row.candidate_radius_subordinate != expected_subordinate:
         return "radius_classification"
+    expected_ceiling = 1.0 - row.source_linf_tail_bound / row.working_radius
+    expected_allowable = expected_ceiling - row.high_response_on_ball
+    expected_variation = expected_allowable - row.low_response_bound
+    expected_target = bool(
+        row.working_radius > row.candidate_field_error_bound
+        and row.working_radius < row.occupation_radius_lower_bound
+        and expected_ceiling > 0.0
+        and expected_variation > 0.0
+    )
+    if not (
+        _close(
+            row.working_radius,
+            CHAPTER6_SOURCE_CONTRACTION_WORKING_RADIUS,
+        )
+        and row.high_response_on_ball > 0.0
+        and _close(row.invariance_contraction_ceiling, expected_ceiling)
+        and _close(row.allowable_uniform_low_response, expected_allowable)
+        and _close(row.low_response_variation_budget, expected_variation)
+        and row.ball_target_open == expected_target
+    ):
+        return "ball_target"
     if not (
         not row.finite_low_block_certified
         and not row.low_projection_certified
@@ -284,6 +318,17 @@ def _evaluate_authoritative_row(
         radius_tolerance=CHAPTER6_SOURCE_CONTRACTION_RADIUS_TOLERANCE,
         barta_grid_points=CHAPTER6_SOURCE_CONTRACTION_BARTA_GRID_POINTS,
     )
+    neighborhood_occupation = evaluate_chapter6_continuum_occupation_bound(
+        root,
+        field_error_bound=(
+            source_tail.field_linf_tail_bound
+            + CHAPTER6_SOURCE_CONTRACTION_WORKING_RADIUS
+        ),
+        angular_excluded_scale=(
+            CHAPTER6_SOURCE_CONTRACTION_ANGULAR_EXCLUDED_SCALE
+        ),
+        barta_grid_points=CHAPTER6_SOURCE_CONTRACTION_BARTA_GRID_POINTS,
+    )
     low = evaluate_chapter6_fixed_density_susceptibility_block(
         root,
         beta_stacking_energy=(
@@ -302,6 +347,11 @@ def _evaluate_authoritative_row(
         source_tail,
         occupation,
         radius,
+    )
+    ball_target = evaluate_chapter6_source_contraction_ball_target(
+        budget,
+        neighborhood_occupation,
+        CHAPTER6_SOURCE_CONTRACTION_WORKING_RADIUS,
     )
     provisional = Chapter6WLCSourceContractionRow(
         maximum_degree=maximum_degree,
@@ -331,6 +381,17 @@ def _evaluate_authoritative_row(
         ),
         occupation_radius_lower_bound=float(radius.radius_lower_bound),
         occupation_radius_upper_bound=float(radius.radius_upper_bound),
+        working_radius=float(ball_target.working_radius),
+        high_response_on_ball=float(ball_target.high_response_on_ball),
+        invariance_contraction_ceiling=float(
+            ball_target.invariance_contraction_ceiling
+        ),
+        allowable_uniform_low_response=float(
+            ball_target.allowable_uniform_low_response
+        ),
+        low_response_variation_budget=float(
+            ball_target.low_response_variation_budget
+        ),
         root_converged=bool(root.converged),
         finite_block_closed=bool(low.finite_block_closed),
         reference_transfer_enclosed=bool(
@@ -345,6 +406,7 @@ def _evaluate_authoritative_row(
         candidate_radius_subordinate=bool(
             budget.candidate_radius_subordinate
         ),
+        ball_target_open=bool(ball_target.target_open),
         finite_low_block_certified=False,
         low_projection_certified=False,
         source_specific_p2_certified=False,
@@ -377,6 +439,8 @@ def _print_row(row: Chapter6WLCSourceContractionRow) -> None:
         f"q_block={row.center_block_operator_bound:.12g} "
         f"candidate_error={row.candidate_field_error_bound:.12g} "
         f"occupation_radius={row.occupation_radius_lower_bound:.12g} "
+        f"variation_budget={row.low_response_variation_budget:.12g} "
+        f"target_open={int(row.ball_target_open)} "
         f"subordinate={int(row.candidate_radius_subordinate)} "
         f"status={row.status}"
     )
@@ -446,6 +510,8 @@ def main(
             and float(np.max(low) - np.min(low)) < 1e-5
             and not rows[0].candidate_radius_subordinate
             and rows[-1].candidate_radius_subordinate
+            and not rows[0].ball_target_open
+            and rows[-1].ball_target_open
         ):
             print("first_failed_gate=refinement_schedule")
             print("check=failed: source contraction refinement did not close")
@@ -460,6 +526,10 @@ def main(
     print(
         "continuum_occupation_radius="
         f"{final.occupation_radius_lower_bound:.12g}"
+    )
+    print(
+        "required_low_response_variation_bound="
+        f"{final.low_response_variation_budget:.12g}"
     )
     print("finite_low_block_certified=0")
     print("low_projection_certified=0")

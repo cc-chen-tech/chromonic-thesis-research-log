@@ -16,6 +16,7 @@ from chromonic.chapter6_wlc_source_contraction import (
     chapter6_fixed_density_schur_complement,
     chapter6_positive_block_operator_bound,
     evaluate_chapter6_fixed_density_susceptibility_block,
+    evaluate_chapter6_source_contraction_ball_target,
     evaluate_chapter6_source_contraction_budget,
 )
 from chromonic.chapter6_wlc_source_tail import (
@@ -156,6 +157,74 @@ def test_l60_budget_combines_positive_blocks_without_promoting_source(
     assert not promoted.closed
 
 
+def test_source_contraction_ball_target_exposes_exact_low_variation_budget(
+    corrected_degree_sixty_root,
+) -> None:
+    root = corrected_degree_sixty_root
+    state = root.result.state
+    source_tail = chapter6_axisymmetric_source_tail_bound(
+        60,
+        state.target_molecular_density,
+        0.7,
+    )
+    base = evaluate_chapter6_continuum_occupation_bound(
+        root,
+        source_tail.field_linf_tail_bound,
+        0.7,
+        barta_grid_points=5001,
+    )
+    radius = evaluate_chapter6_continuum_occupation_radius(
+        root,
+        source_tail.field_linf_tail_bound,
+        0.7,
+        maximum_low_mode_error=0.12,
+        radius_tolerance=1e-6,
+        barta_grid_points=5001,
+    )
+    low = evaluate_chapter6_fixed_density_susceptibility_block(
+        root,
+        0.3,
+        0.7,
+        0.4,
+    )
+    budget = evaluate_chapter6_source_contraction_budget(
+        low,
+        source_tail,
+        base,
+        radius,
+    )
+    working_radius = 0.04
+    neighborhood = evaluate_chapter6_continuum_occupation_bound(
+        root,
+        source_tail.field_linf_tail_bound + working_radius,
+        0.7,
+        barta_grid_points=5001,
+    )
+    target = evaluate_chapter6_source_contraction_ball_target(
+        budget,
+        neighborhood,
+        working_radius,
+    )
+
+    assert target.high_response_on_ball == pytest.approx(
+        neighborhood.contraction_ratio
+    )
+    assert target.invariance_contraction_ceiling == pytest.approx(
+        1.0 - source_tail.field_linf_tail_bound / working_radius
+    )
+    assert target.allowable_uniform_low_response == pytest.approx(
+        target.invariance_contraction_ceiling
+        - target.high_response_on_ball
+    )
+    assert target.low_response_variation_budget == pytest.approx(
+        target.allowable_uniform_low_response
+        - budget.low_response_bound
+    )
+    assert not target.target_open
+    assert not target.finite_low_block_certified
+    assert not target.continuum_source_enclosed
+
+
 @pytest.mark.parametrize(
     ("function_name", "replacement", "error"),
     [
@@ -205,6 +274,11 @@ def test_source_contraction_checker_rejects_claim_promotion() -> None:
     row, _ = source_checker._evaluate_authoritative_row(60, None)
 
     assert source_checker._failed_gate(row, expected_maximum_degree=60) is None
+    assert row.working_radius == pytest.approx(
+        source_checker.CHAPTER6_SOURCE_CONTRACTION_WORKING_RADIUS
+    )
+    assert row.low_response_variation_budget < 0.0
+    assert not row.ball_target_open
     assert (
         source_checker._failed_gate(
             replace(row, continuum_source_enclosed=True),

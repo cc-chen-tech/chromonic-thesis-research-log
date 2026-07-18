@@ -93,6 +93,28 @@ class Chapter6SourceContractionBudget:
         )
 
 
+@dataclass(frozen=True)
+class Chapter6SourceContractionBallTarget:
+    """Exact low-block variation target for one proposed field ball."""
+
+    source: Chapter5WLCInfinitePhaseRoot
+    budget: Chapter6SourceContractionBudget
+    neighborhood_occupation: Chapter6ContinuumOccupationBound
+    working_radius: float
+    high_response_on_ball: float
+    invariance_contraction_ceiling: float
+    allowable_uniform_low_response: float
+    center_low_response: float
+    low_response_variation_budget: float
+    occupation_radius: float
+    working_radius_above_center_candidate: bool
+    working_radius_below_occupation_radius: bool
+    target_open: bool
+    finite_low_block_certified: bool
+    continuum_source_enclosed: bool
+    status: str
+
+
 def _readonly(values: np.ndarray) -> np.ndarray:
     result = np.asarray(values).copy()
     result.setflags(write=False)
@@ -451,5 +473,75 @@ def evaluate_chapter6_source_contraction_budget(
             "chapter6_source_contraction_budget_closed"
             if center_budget
             else "chapter6_source_contraction_budget_not_closed"
+        ),
+    )
+
+
+def evaluate_chapter6_source_contraction_ball_target(
+    budget: Chapter6SourceContractionBudget,
+    neighborhood_occupation: Chapter6ContinuumOccupationBound,
+    working_radius: float,
+) -> Chapter6SourceContractionBallTarget:
+    """Convert one proposed ball into an exact low-response target."""
+
+    if not isinstance(budget, Chapter6SourceContractionBudget):
+        raise TypeError("budget has the wrong type")
+    if not budget.closed:
+        raise ValueError("budget must be closed")
+    if not isinstance(neighborhood_occupation, Chapter6ContinuumOccupationBound):
+        raise TypeError("neighborhood_occupation has the wrong type")
+    source = budget.source
+    if neighborhood_occupation.source is not source:
+        raise ValueError("neighborhood occupation must use the budget source")
+    radius = _positive_real(working_radius, "working_radius")
+    expected_field_error = float(budget.tail_interaction_mass + radius)
+    if not math.isclose(
+        neighborhood_occupation.field_error_bound,
+        expected_field_error,
+        rel_tol=1e-11,
+        abs_tol=1e-13,
+    ):
+        raise ValueError(
+            "neighborhood occupation must include the tail and working radius"
+        )
+    high = _nonnegative_real(
+        neighborhood_occupation.contraction_ratio,
+        "high response on ball",
+    )
+    ceiling = float(1.0 - budget.tail_interaction_mass / radius)
+    allowable_low = float(ceiling - high)
+    center_low = float(budget.low_response_bound)
+    variation = float(allowable_low - center_low)
+    occupation_radius = float(budget.certified_occupation_radius)
+    above_candidate = bool(radius > budget.candidate_field_error_bound)
+    below_occupation = bool(radius < occupation_radius)
+    target_open = bool(
+        neighborhood_occupation.reference_transfer_enclosed
+        and above_candidate
+        and below_occupation
+        and ceiling > 0.0
+        and allowable_low > center_low
+        and variation > 0.0
+    )
+    return Chapter6SourceContractionBallTarget(
+        source=source,
+        budget=budget,
+        neighborhood_occupation=neighborhood_occupation,
+        working_radius=radius,
+        high_response_on_ball=high,
+        invariance_contraction_ceiling=ceiling,
+        allowable_uniform_low_response=allowable_low,
+        center_low_response=center_low,
+        low_response_variation_budget=variation,
+        occupation_radius=occupation_radius,
+        working_radius_above_center_candidate=above_candidate,
+        working_radius_below_occupation_radius=below_occupation,
+        target_open=target_open,
+        finite_low_block_certified=False,
+        continuum_source_enclosed=False,
+        status=(
+            "chapter6_source_contraction_ball_target_open"
+            if target_open
+            else "chapter6_source_contraction_ball_target_not_open"
         ),
     )
