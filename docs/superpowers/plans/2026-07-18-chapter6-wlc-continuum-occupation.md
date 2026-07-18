@@ -34,7 +34,7 @@
 - Produces: `evaluate_chapter6_barta_eigenvalue_bound(root, trial_parameter=4.5, grid_points=20001, decimal_precision=50)`.
 - Produces: `evaluate_chapter6_heat_trace_bound(persistence_length, smoothing_time, terminal_degree=80, decimal_precision=50)`.
 
-- [ ] **Step 1: Write failing Barta and heat-trace tests**
+- [x] **Step 1: Write failing Barta and heat-trace tests**
 
 Use the corrected authoritative L60 root.  Independently evaluate equation
 (3) of the design on the declared grid, verify the Legendre derivative bound,
@@ -49,7 +49,7 @@ result lies below `partial_sum + remainder_bound`.  Test monotonic decrease
 with smoothing time, read-only arrays, and rejection of booleans, nonpositive
 controls, even-degree violations, and precision below 30.
 
-- [ ] **Step 2: Run focused tests and observe RED**
+- [x] **Step 2: Run focused tests and observe RED**
 
 ```bash
 PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
@@ -58,7 +58,7 @@ PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
 
 Collection must fail because the continuum module is absent.
 
-- [ ] **Step 3: Implement Decimal Barta grid enclosure**
+- [x] **Step 3: Implement Decimal Barta grid enclosure**
 
 Evaluate Legendre polynomials by the stable three-term recurrence at exact
 decimal grid nodes.  Build `h_L`, the quartic trial quotient, the field and
@@ -66,13 +66,13 @@ trial derivative bounds, the half-grid Lipschitz allowance, and an explicit
 `10^(-precision+10)` arithmetic allowance.  Convert only final stored values
 to outward-inflated binary64.
 
-- [ ] **Step 4: Implement the analytic heat-trace tail**
+- [x] **Step 4: Implement the analytic heat-trace tail**
 
 Sum equation (11) through the supplied even terminal degree and add equation
 (12).  Store the partial sum and remainder separately, and require both
 positive and finite before closing the bound.
 
-- [ ] **Step 5: Run tests and commit**
+- [x] **Step 5: Run tests and commit**
 
 ```bash
 PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
