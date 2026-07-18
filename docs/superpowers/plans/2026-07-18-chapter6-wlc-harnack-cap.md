@@ -30,7 +30,7 @@
 - Produces: `Chapter6ApolarHeatKernelEnclosure`.
 - Produces: `chapter6_apolar_heat_kernel_enclosure(contour_time, persistence_length, terminal_degree=40, grid_points=65537)`.
 
-- [ ] **Step 1: Write failing heat-kernel tests**
+- [x] **Step 1: Write failing heat-kernel tests**
 
 Test a moderate diffusion time and independently construct
 
@@ -51,7 +51,7 @@ bound, and immutable sampled values.  Reject booleans, nonpositive times and
 persistence lengths, odd or too-small terminal degrees, too-small grid
 counts, and cutoffs that violate `a(2N+1)^2>=2`.
 
-- [ ] **Step 2: Run the heat-kernel tests and observe RED**
+- [x] **Step 2: Run the heat-kernel tests and observe RED**
 
 Run:
 
@@ -62,7 +62,7 @@ PYTHONPATH=src /usr/bin/python3 -m pytest -q \
 
 Expected: collection fails because `chapter6_wlc_harnack_cap` does not exist.
 
-- [ ] **Step 3: Implement the interval enclosure**
+- [x] **Step 3: Implement the interval enclosure**
 
 Build the even coefficient vector through `N`, evaluate it on the uniform
 cover with `np.polynomial.legendre.legval`, and compute
@@ -82,7 +82,7 @@ ratio = upper / lower
 Close only when the monotone-tail condition holds and all values are finite,
 ordered, and strictly positive where required.
 
-- [ ] **Step 4: Run Task 1 tests and commit**
+- [x] **Step 4: Run Task 1 tests and commit**
 
 Run the same focused command and require all selected tests to pass.  Then:
 
