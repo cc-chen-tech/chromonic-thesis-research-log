@@ -29,7 +29,7 @@
 - Produces: `Chapter6ProjectedShiftedOccupation`.
 - Produces: `evaluate_chapter6_projected_shifted_occupation(root, field_error_bound, transfer_maximum_degree, diagnostic_grid_points=20001)`.
 
-- [ ] **Step 1: Write failing direct-sum and validation tests**
+- [x] **Step 1: Write failing direct-sum and validation tests**
 
 Construct the authoritative L20 root.  Independently sum chain lengths through
 `n=300` at zero field error and reproduce every raw occupation mode.  Require
@@ -37,7 +37,7 @@ the shifted spectral margin, constant raw second moment, polynomial extrema,
 `cap=maximum/M`, and read-only arrays.  Reject negative errors, odd or too-small
 transfer degrees, malformed roots, nonnormalizable shifts, and invalid grids.
 
-- [ ] **Step 2: Run the focused tests and observe RED**
+- [x] **Step 2: Run the focused tests and observe RED**
 
 ```bash
 PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
@@ -46,7 +46,7 @@ PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
 
 Require collection failure because the source module is absent.
 
-- [ ] **Step 3: Implement the exact finite projected formula**
+- [x] **Step 3: Implement the exact finite projected formula**
 
 Embed the root field by zero padding, rebuild the transfer generator at the
 requested degree, set `lambda_shift=lambda_eff-field_error_bound`, and evaluate
@@ -61,7 +61,7 @@ Reconstruct the raw polynomial on `[0,1]`, retain negative diagnostics without
 clipping, and set only `comparison_theorem_closed` and
 `finite_projected_algebra_closed` true when their identities close.
 
-- [ ] **Step 4: Run focused tests and commit**
+- [x] **Step 4: Run focused tests and commit**
 
 ```bash
 PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
