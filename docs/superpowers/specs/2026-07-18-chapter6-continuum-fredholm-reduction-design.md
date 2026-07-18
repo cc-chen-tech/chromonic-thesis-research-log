@@ -35,8 +35,8 @@ That is the next analytic task after the Fredholm reduction.
 
 ## Continuum factorization
 
-Let `X=L^2_apolar(S^2)` and fix a stationary ordered phase at molecular
-density `M`. Let
+Let `X_0` be the nonconstant apolar tangent subspace of `L^2(S^2)` and fix a
+stationary ordered phase at molecular density `M`. Let
 
 ```text
 S = -D_h m |_M
@@ -61,9 +61,10 @@ Euler residual gives the fixed-density Hessian form
 H = M [S + S W S].                                     (2)
 ```
 
-On the response Hilbert space obtained from the norm
-`||h||_S^2=<h,S h>`, the map `y=S^(1/2)h` transforms the generalized Hessian
-into
+Take `X_0/ker(S)` with norm `||h||_S^2=<h,S h>` and complete it to the
+response Hilbert space. The isometry `U[h]=S^(1/2)h` extends onto
+`closure(ran S^(1/2))=(ker S)^perp`. On that completed image, equation (2) is
+represented by the bounded operator
 
 ```text
 G = M [I + C],
@@ -71,7 +72,18 @@ C = S^(1/2) W S^(1/2).                                 (3)
 ```
 
 Because `S^(1/2)` is compact and `W` is bounded, `C` is compact and
-self-adjoint.
+self-adjoint. This construction does not treat the unbounded `S^(-1/2)` as an
+everywhere-defined bounded operator on the original `L^2` space.
+
+At finite persistence length, the WLC heat kernel is strictly positive at
+every positive contour interval. For a nonzero nonconstant angular field `h`,
+the additive path observable `integral h(u(s)) ds` therefore has positive
+variance. Activity elimination is a scalar covariance Schur complement;
+equality would require that path observable to be affine in molecular count,
+which is impossible after conditioning on any chain length of positive
+annealed weight. Hence `S` is strictly positive on `X_0`. Since `X_0` is
+infinite-dimensional, `S` has infinite rank and the response completion is
+infinite-dimensional.
 
 ## Fredholm theorem
 
@@ -81,8 +93,8 @@ Equation (3) implies:
 2. every generalized eigenvalue away from `M` is isolated with finite
    multiplicity;
 3. generalized eigenvalues can accumulate only at `M`;
-4. quotienting the two-dimensional rotational kernel does not change the
-   essential spectrum;
+4. quotienting the known two-dimensional rotational subspace contained in the
+   kernel does not change the essential spectrum;
 5. any physical instability is a discrete low-mode eigenvalue, not a hidden
    high-frequency continuum band.
 

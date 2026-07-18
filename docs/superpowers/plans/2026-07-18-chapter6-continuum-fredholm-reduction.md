@@ -29,7 +29,7 @@
 - Produces: `evaluate_chapter6_fredholm_factorization(stability, factorization_tolerance=2e-6)`.
 - Consumes: a closed `Chapter6SphericalWLCGeneralizedStability` and its embedded basis, density, geometry, and mean-field strength.
 
-- [ ] **Step 1: Write failing factorization tests**
+- [x] **Step 1: Write failing factorization tests**
 
 Build the authoritative degree-4 generalized certificate and require:
 
@@ -47,7 +47,7 @@ Also replace the observed whitened Hessian by a shifted matrix and require a
 non-closing result. Reject wrong types, nonpositive/nonfinite tolerances,
 nonpositive density, inconsistent basis dimensions, and nonfinite inputs.
 
-- [ ] **Step 2: Run the factorization subset and observe RED**
+- [x] **Step 2: Run the factorization subset and observe RED**
 
 ```bash
 python -m pytest -q tests/test_chapter6_continuum_fredholm.py -k factorization
@@ -55,7 +55,7 @@ python -m pytest -q tests/test_chapter6_continuum_fredholm.py -k factorization
 
 Expected: collection fails because the new module does not exist.
 
-- [ ] **Step 3: Implement equations (1)--(5)**
+- [x] **Step 3: Implement equations (1)--(5)**
 
 Diagonalize the finite susceptibility `S=Q diag(s) Q.T` and construct
 
@@ -73,7 +73,7 @@ returned array. `closed` requires the source certificate to be closed, both
 reconstruction errors within tolerance, compact-correction symmetry, and
 Goldstone residuals below `10*factorization_tolerance`.
 
-- [ ] **Step 4: Run focused and existing generalized tests**
+- [x] **Step 4: Run focused and existing generalized tests**
 
 ```bash
 python -m pytest -q \
@@ -83,7 +83,7 @@ python -m pytest -q \
 
 Expected: all selected tests pass.
 
-- [ ] **Step 5: Commit the finite factorization**
+- [x] **Step 5: Commit the finite factorization**
 
 ```bash
 git add src/chromonic/chapter6_continuum_fredholm.py \
@@ -102,7 +102,7 @@ git commit -m "feat: factor Chapter 6 generalized Hessian"
 - Produces: `evaluate_chapter6_continuum_coercivity_certificate(factorization, normalized_tail_bound, normalized_quotient_bound=0.0)`.
 - The bounds are dimensionless operator-norm upper bounds supplied by an independent proof.
 
-- [ ] **Step 1: Write failing min-max tests**
+- [x] **Step 1: Write failing min-max tests**
 
 For a closed degree-4 factorization, let
 
@@ -122,7 +122,7 @@ At total error exactly equal to or greater than `margin`, require
 `coercive=False`. Reject wrong source types, open factorizations, booleans,
 negative bounds, NaN, and infinity.
 
-- [ ] **Step 2: Run the coercivity subset and observe RED**
+- [x] **Step 2: Run the coercivity subset and observe RED**
 
 ```bash
 python -m pytest -q tests/test_chapter6_continuum_fredholm.py -k coercivity
@@ -130,7 +130,7 @@ python -m pytest -q tests/test_chapter6_continuum_fredholm.py -k coercivity
 
 Expected: imports succeed but the coercivity API is absent.
 
-- [ ] **Step 3: Implement the min-max lower bound**
+- [x] **Step 3: Implement the min-max lower bound**
 
 Compute exactly:
 
@@ -144,7 +144,7 @@ coercive = source.closed and lower_ratio > 0.0
 
 Do not clamp negative lower bounds and do not estimate either input bound.
 
-- [ ] **Step 4: Run the complete new test module**
+- [x] **Step 4: Run the complete new test module**
 
 ```bash
 python -m pytest -q tests/test_chapter6_continuum_fredholm.py
@@ -152,7 +152,7 @@ python -m pytest -q tests/test_chapter6_continuum_fredholm.py
 
 Expected: all tests pass.
 
-- [ ] **Step 5: Commit the conditional certificate**
+- [x] **Step 5: Commit the conditional certificate**
 
 ```bash
 git add src/chromonic/chapter6_continuum_fredholm.py \
@@ -173,7 +173,7 @@ git commit -m "feat: add conditional continuum coercivity certificate"
 - Reuses: the authoritative Chapter 6 source solver and generalized stability evaluator.
 - Production rows contain no continuum tail bound and cannot certify full coercivity.
 
-- [ ] **Step 1: Write failing checker tests**
+- [x] **Step 1: Write failing checker tests**
 
 Use injected rows to verify smoke visits degree 4 and full visits degrees
 `(4,8,12)`. Fail closed with `first_failed_gate=<name>` for:
@@ -191,7 +191,7 @@ Also inject a source exception and require
 `first_failed_gate=authoritative_source`. Successful output must still contain
 `continuum_coercivity=OPEN/TAIL BOUND NOT SUPPLIED`.
 
-- [ ] **Step 2: Run checker tests and observe RED**
+- [x] **Step 2: Run checker tests and observe RED**
 
 ```bash
 python -m pytest -q tests/test_chapter6_continuum_fredholm.py -k checker
@@ -199,7 +199,7 @@ python -m pytest -q tests/test_chapter6_continuum_fredholm.py -k checker
 
 Expected: collection fails because the checker module is absent.
 
-- [ ] **Step 3: Implement production rows and gates**
+- [x] **Step 3: Implement production rows and gates**
 
 At each cutoff, solve a fresh authoritative source, evaluate raw and
 generalized stability, then evaluate the Fredholm factorization. Preserve the
@@ -208,7 +208,7 @@ physical curvature/ratio, reconstruction errors, correction spectral range,
 and Goldstone correction residual. Catch expected solve/eigendecomposition
 errors and print the first failed gate.
 
-- [ ] **Step 4: Write the theorem and evidence log**
+- [x] **Step 4: Write the theorem and evidence log**
 
 The log must derive:
 
@@ -220,7 +220,7 @@ The log must derive:
 6. the min-max finite-plus-tail lower bound;
 7. why current data do not supply the required rigorous tail bound.
 
-- [ ] **Step 5: Run production and regression verification**
+- [x] **Step 5: Run production and regression verification**
 
 ```bash
 PYTHONPATH=src python scripts/check_chapter6_continuum_fredholm.py --mode smoke
@@ -235,13 +235,13 @@ PYTHONPATH=src python scripts/check_chapter6_continuum_fredholm.py --mode full
 Expected: all commands exit zero; production output retains the open tail-bound
 line and ends with `check=passed: continuum Fredholm reduction closed`.
 
-- [ ] **Step 6: Request independent review and close findings**
+- [x] **Step 6: Request independent review and close findings**
 
 Review the continuum functional analysis, finite matrix normalization,
 Goldstone quotient, conditional bound semantics, and claim boundary. Address
 all Critical and Important findings and rerun Step 5.
 
-- [ ] **Step 7: Commit and push**
+- [x] **Step 7: Commit and push**
 
 ```bash
 git add scripts/check_chapter6_continuum_fredholm.py \

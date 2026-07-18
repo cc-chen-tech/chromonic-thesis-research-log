@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from scripts import check_chapter6_spherical_wlc_axisymmetric_stability as raw_checker
+from scripts import check_chapter6_continuum_fredholm as fredholm_checker
 from chromonic.chapter6_continuum_fredholm import (
     evaluate_chapter6_continuum_coercivity_certificate,
     evaluate_chapter6_fredholm_factorization,
@@ -220,3 +221,109 @@ def test_continuum_coercivity_rejects_invalid_sources_and_boolean_bounds(
             replace(degree_four_factorization, closed=False),
             0.1,
         )
+
+
+def _closed_checker_row(config, **changes):
+    row = fredholm_checker.Chapter6ContinuumFredholmRow(
+        maximum_degree=int(config.maximum_degree),
+        molecular_density=2.75,
+        minimum_physical_curvature=1.5,
+        finite_physical_ratio=1.5 / 2.75,
+        correction_minimum=-1.0,
+        correction_maximum=-1e-4,
+        maximum_reconstruction_error=1e-8,
+        operator_reconstruction_error=2e-8,
+        goldstone_correction_residual=3e-8,
+        phase_closed=True,
+        generalized_closed=True,
+        factorization_closed=True,
+        status="closed",
+    )
+    return replace(row, **changes)
+
+
+def test_fredholm_checker_binds_smoke_and_full_schedules(capsys):
+    smoke_degrees = []
+
+    def smoke_evaluator(config, initial_field):
+        smoke_degrees.append(config.maximum_degree)
+        return _closed_checker_row(config), np.zeros(config.maximum_degree // 2)
+
+    assert fredholm_checker.main(
+        ["--mode", "smoke"],
+        row_evaluator=smoke_evaluator,
+    ) == 0
+    assert smoke_degrees == [4]
+    smoke_output = capsys.readouterr().out
+    assert "complete_refinement=SKIPPED/NOT RUN" in smoke_output
+    assert "continuum_coercivity=OPEN/TAIL BOUND NOT SUPPLIED" in smoke_output
+
+    full_degrees = []
+
+    def full_evaluator(config, initial_field):
+        full_degrees.append(config.maximum_degree)
+        return _closed_checker_row(config), np.zeros(config.maximum_degree // 2)
+
+    assert fredholm_checker.main(
+        ["--mode", "full"],
+        row_evaluator=full_evaluator,
+    ) == 0
+    assert full_degrees == [4, 8, 12]
+    output = capsys.readouterr().out
+    assert "continuum_coercivity=OPEN/TAIL BOUND NOT SUPPLIED" in output
+    assert "check=passed: continuum Fredholm reduction closed" in output
+
+
+@pytest.mark.parametrize(
+    ("changes", "failed_gate"),
+    [
+        ({"molecular_density": 0.0}, "row_domain"),
+        ({"molecular_density": -2.75}, "row_domain"),
+        ({"maximum_reconstruction_error": -1.0}, "row_domain"),
+        ({"operator_reconstruction_error": -1.0}, "row_domain"),
+        ({"goldstone_correction_residual": -1.0}, "row_domain"),
+        (
+            {"correction_minimum": -1.0, "correction_maximum": -2.0},
+            "row_domain",
+        ),
+        (
+            {"correction_minimum": 0.0, "correction_maximum": 0.0},
+            "goldstone_spectrum",
+        ),
+        ({"finite_physical_ratio": 0.25}, "row_consistency"),
+        ({"phase_closed": False}, "phase_closed"),
+        ({"generalized_closed": False}, "generalized_closed"),
+        ({"factorization_closed": False}, "factorization_closed"),
+        ({"maximum_reconstruction_error": 1e-3}, "reconstruction_error"),
+        ({"operator_reconstruction_error": 1e-3}, "reconstruction_error"),
+        ({"goldstone_correction_residual": 1e-3}, "goldstone_correction"),
+        ({"minimum_physical_curvature": -1e-3}, "finite_physical_curvature"),
+        ({"finite_physical_ratio": -1e-3}, "finite_physical_curvature"),
+    ],
+)
+def test_fredholm_checker_fails_closed_on_row_gate(
+    changes,
+    failed_gate,
+    capsys,
+):
+    assert fredholm_checker.main(
+        ["--mode", "smoke"],
+        row_evaluator=lambda config, initial: (
+            _closed_checker_row(config, **changes),
+            np.zeros(config.maximum_degree // 2),
+        ),
+    ) == 1
+    assert f"first_failed_gate={failed_gate}" in capsys.readouterr().out
+
+
+def test_fredholm_checker_fails_closed_on_source_exception(capsys):
+    def failing_evaluator(config, initial_field):
+        raise np.linalg.LinAlgError("injected source failure")
+
+    assert fredholm_checker.main(
+        ["--mode", "smoke"],
+        row_evaluator=failing_evaluator,
+    ) == 1
+    output = capsys.readouterr().out
+    assert "source_error=LinAlgError" in output
+    assert "first_failed_gate=authoritative_source" in output
