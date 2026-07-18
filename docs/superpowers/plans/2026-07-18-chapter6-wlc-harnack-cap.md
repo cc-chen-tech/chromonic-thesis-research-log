@@ -322,7 +322,7 @@ git add docs/superpowers/specs/2026-07-18-chapter6-wlc-harnack-cap-design.md \
 git commit -m "docs: record Chapter 6 WLC Harnack theorem"
 ```
 
-- [ ] **Step 5: Push the deliverable branch**
+- [x] **Step 5: Push the deliverable branch**
 
 ```bash
 git push origin feat/chapter5-annealed-coexistence
