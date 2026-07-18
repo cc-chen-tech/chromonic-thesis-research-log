@@ -230,7 +230,7 @@ git commit -m "feat: optimize Chapter 6 Harnack schedule"
 - Produces: `Chapter6WLCHarnackCapRow`.
 - Produces: fail-closed CLI with `--mode smoke|full`.
 
-- [ ] **Step 1: Write failing production-row and checker tests**
+- [x] **Step 1: Write failing production-row and checker tests**
 
 Require one smoke row and three full rows.  For every row independently
 recompute `B_univ`, the selected Harnack cap, and the ordered tail using
@@ -239,12 +239,12 @@ field formula, heat-kernel lower bound, cap identity, schedule index,
 tail-to-margin ratio, finite-flexibility flag, and continuum flags; each must
 return nonzero with a named first failed gate.
 
-- [ ] **Step 2: Run checker tests and observe RED**
+- [x] **Step 2: Run checker tests and observe RED**
 
 Run the checker-focused tests and require import failure because the checker
 does not exist.
 
-- [ ] **Step 3: Implement the checker**
+- [x] **Step 3: Implement the checker**
 
 Use fixed production controls `d=0.7`, `u=0.4`, `l_p=10`, terminal degree
 `40`, grid points `65537`, and candidate times `1.20,1.25,...,2.20`.
@@ -253,7 +253,7 @@ universal ordered tail, and universal tail-to-finite-margin ratio.  Require
 all theorem formulas to close while keeping source, low-block, quotient, and
 continuum-coercivity flags false.
 
-- [ ] **Step 4: Run smoke checker and tests**
+- [x] **Step 4: Run smoke checker and tests**
 
 ```bash
 PYTHONPATH=src /usr/bin/python3 scripts/check_chapter6_wlc_harnack_cap.py \
@@ -264,7 +264,7 @@ PYTHONPATH=src /usr/bin/python3 -m pytest -q \
 
 Require both commands to exit zero.
 
-- [ ] **Step 5: Commit Task 4**
+- [x] **Step 5: Commit Task 4**
 
 ```bash
 git add scripts/check_chapter6_wlc_harnack_cap.py \

@@ -6,6 +6,8 @@ import math
 import numpy as np
 import pytest
 
+from scripts import check_chapter6_wlc_harnack_cap as harnack_checker
+
 from chromonic.chapter6_wlc_harnack_cap import (
     chapter6_apolar_heat_kernel_enclosure,
     chapter6_self_consistent_field_oscillation_bound,
@@ -313,3 +315,120 @@ def test_wlc_harnack_best_tested_cap_grows_toward_rigid_limit() -> None:
         caps.append(result.best.marginal_density_cap)
 
     assert caps[0] < caps[1] < caps[2]
+
+
+def _closed_checker_row(
+    maximum_degree: int = 4,
+) -> harnack_checker.Chapter6WLCHarnackCapRow:
+    molecular_density = 2.25
+    excluded_scale = 0.7
+    meanfield = 0.4
+    persistence_length = 10.0
+    second_moment = 8.0
+    observed_cap = 7.0
+    finite_margin = 0.5
+    field = chapter6_self_consistent_field_oscillation_bound(
+        molecular_density,
+        excluded_scale,
+        meanfield,
+    )
+    schedule = evaluate_chapter6_wlc_harnack_schedule(
+        field_oscillation_bound=field,
+        persistence_length=persistence_length,
+        contour_times=harnack_checker.CHAPTER6_HARNACK_CONTOUR_TIMES,
+        terminal_degree=harnack_checker.CHAPTER6_HARNACK_TERMINAL_DEGREE,
+        grid_points=harnack_checker.CHAPTER6_HARNACK_GRID_POINTS,
+    )
+    ordered = harnack_checker.chapter6_ordered_marginal_tail_bound(
+        maximum_degree,
+        molecular_density,
+        excluded_scale,
+        second_moment,
+        schedule.best.marginal_density_cap,
+    )
+    return harnack_checker.Chapter6WLCHarnackCapRow(
+        maximum_degree=maximum_degree,
+        molecular_density=molecular_density,
+        angular_excluded_scale=excluded_scale,
+        maier_saupe_strength=meanfield,
+        persistence_length=persistence_length,
+        second_length_moment=second_moment,
+        finite_physical_margin=finite_margin,
+        observed_density_cap=observed_cap,
+        field_oscillation_bound=field.oscillation_upper_bound,
+        best_contour_time=schedule.best.contour_time,
+        candidate_count=len(schedule.candidates),
+        best_index=schedule.best_index,
+        heat_kernel_lower_bound=schedule.best.heat_kernel.lower_bound,
+        heat_kernel_upper_bound=schedule.best.heat_kernel.upper_bound,
+        heat_kernel_ratio_upper_bound=(
+            schedule.best.heat_kernel.ratio_upper_bound
+        ),
+        log_marginal_density_cap=schedule.best.log_marginal_density_cap,
+        marginal_density_cap=schedule.best.marginal_density_cap,
+        cap_to_observed=(schedule.best.marginal_density_cap / observed_cap),
+        exact_spectrum_tail_bound=ordered.exact_spectrum_tail_bound,
+        inverse_cube_tail_bound=ordered.inverse_cube_tail_bound,
+        exact_bound_to_margin=(
+            ordered.exact_spectrum_tail_bound / finite_margin
+        ),
+        inverse_cube_bound_to_margin=(
+            ordered.inverse_cube_tail_bound / finite_margin
+        ),
+        base_source_closed=True,
+        heat_kernel_closed=schedule.best.heat_kernel.closed,
+        harnack_schedule_closed=schedule.closed,
+        ordered_tail_closed=ordered.closed,
+        finite_flexibility_regularized=(
+            schedule.best.finite_flexibility_regularized
+        ),
+        source_continuum_certified=False,
+        marginal_cap_continuum_certified=False,
+        low_block_continuum_certified=False,
+        quotient_continuum_certified=False,
+        continuum_coercive=False,
+        status="closed",
+    )
+
+
+def test_harnack_checker_accepts_closed_formula_row() -> None:
+    row = _closed_checker_row()
+    assert harnack_checker._failed_gate(row, expected_maximum_degree=4) is None
+
+
+@pytest.mark.parametrize(
+    ("replacement", "gate"),
+    [
+        ({"field_oscillation_bound": 9.0}, "field_formula"),
+        ({"heat_kernel_lower_bound": 0.0}, "heat_kernel_enclosure"),
+        ({"marginal_density_cap": 2.0}, "harnack_identity"),
+        ({"best_index": 0}, "schedule_selection"),
+        ({"exact_spectrum_tail_bound": 2.0}, "ordered_tail_formula"),
+        ({"exact_bound_to_margin": 2.0}, "ratio_identity"),
+        ({"finite_flexibility_regularized": False}, "finite_flexibility"),
+        ({"continuum_coercive": True}, "claim_boundary"),
+    ],
+)
+def test_harnack_checker_fails_closed_on_corrupted_rows(
+    replacement: dict[str, object],
+    gate: str,
+) -> None:
+    row = replace(_closed_checker_row(), **replacement)
+    assert harnack_checker._failed_gate(
+        row,
+        expected_maximum_degree=4,
+    ) == gate
+
+
+def test_harnack_checker_smoke_accepts_injected_row(capsys) -> None:
+    def evaluator(config, initial_field):
+        assert initial_field is None
+        return _closed_checker_row(config.maximum_degree), np.zeros(
+            config.maximum_degree // 2
+        )
+
+    assert harnack_checker.main(["--mode", "smoke"], row_evaluator=evaluator) == 0
+    output = capsys.readouterr().out
+    assert "finite_flexibility_regularization=CLOSED" in output
+    assert "continuum_coercivity=OPEN" in output
+    assert "check=passed" in output
