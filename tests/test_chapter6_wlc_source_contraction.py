@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from scripts import check_chapter6_wlc_continuum_occupation as continuum_checker
+from scripts import check_chapter6_wlc_source_contraction as source_checker
 from chromonic.chapter6_wlc_continuum_occupation import (
     evaluate_chapter6_continuum_occupation_bound,
     evaluate_chapter6_continuum_occupation_radius,
@@ -194,3 +195,32 @@ def test_source_contraction_rejects_invalid_inputs(
 
     with pytest.raises(error):
         function(**arguments)
+
+
+def test_source_contraction_checker_smoke_closes() -> None:
+    assert source_checker.main(["--mode", "smoke"]) == 0
+
+
+def test_source_contraction_checker_rejects_claim_promotion() -> None:
+    row, _ = source_checker._evaluate_authoritative_row(60, None)
+
+    assert source_checker._failed_gate(row, expected_maximum_degree=60) is None
+    assert (
+        source_checker._failed_gate(
+            replace(row, continuum_source_enclosed=True),
+            expected_maximum_degree=60,
+        )
+        == "claim_boundary"
+    )
+    assert (
+        source_checker._failed_gate(
+            replace(
+                row,
+                center_block_operator_bound=(
+                    row.center_block_operator_bound + 0.05
+                ),
+            ),
+            expected_maximum_degree=60,
+        )
+        == "positive_block_identity"
+    )
