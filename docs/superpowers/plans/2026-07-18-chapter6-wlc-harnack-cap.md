@@ -106,7 +106,7 @@ git commit -m "feat: enclose Chapter 6 apolar heat kernel"
 - Produces: `Chapter6WLCHarnackMarginalCap`.
 - Produces: `chapter6_wlc_harnack_marginal_cap(field_oscillation_bound, contour_time, persistence_length, terminal_degree=40, grid_points=65537)`.
 
-- [ ] **Step 1: Write failing field-bound tests**
+- [x] **Step 1: Write failing field-bound tests**
 
 Require
 
@@ -120,7 +120,7 @@ assert result.closed
 
 Allow zero Maier-Saupe strength and reject invalid scalar domains.
 
-- [ ] **Step 2: Run the field tests and observe RED**
+- [x] **Step 2: Run the field tests and observe RED**
 
 Run:
 
@@ -131,13 +131,13 @@ PYTHONPATH=src /usr/bin/python3 -m pytest -q \
 
 Expected: fail because the field-bound API is absent.
 
-- [ ] **Step 3: Implement the exact range bound**
+- [x] **Step 3: Implement the exact range bound**
 
 Return the two nonnegative contributions and their sum using
 `M(2d+3u/2)`.  Record the kernel ranges `[0,1]` and `[-1/2,1]` in the result
 type so checker formula validation does not rely on duplicated literals.
 
-- [ ] **Step 4: Write failing Harnack identity tests**
+- [x] **Step 4: Write failing Harnack identity tests**
 
 Require
 
@@ -154,17 +154,17 @@ assert cap.finite_flexibility_regularized
 
 Reject malformed field objects and any nonfinite or overflowed cap.
 
-- [ ] **Step 5: Run the Harnack tests and observe RED**
+- [x] **Step 5: Run the Harnack tests and observe RED**
 
 Run the focused `-k harnack` test selection and require a missing-API failure.
 
-- [ ] **Step 6: Implement the semigroup cap and run Task 2 tests**
+- [x] **Step 6: Implement the semigroup cap and run Task 2 tests**
 
 Compose the field and heat-kernel results, evaluate the logarithmic identities
 first, and exponentiate only after checking against `log(float_max)`.  Require
 all Chapter 6 Harnack tests to pass.
 
-- [ ] **Step 7: Commit Task 2**
+- [x] **Step 7: Commit Task 2**
 
 ```bash
 git add src/chromonic/chapter6_wlc_harnack_cap.py \

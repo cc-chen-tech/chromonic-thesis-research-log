@@ -8,6 +8,8 @@ import pytest
 
 from chromonic.chapter6_wlc_harnack_cap import (
     chapter6_apolar_heat_kernel_enclosure,
+    chapter6_self_consistent_field_oscillation_bound,
+    chapter6_wlc_harnack_marginal_cap,
 )
 
 
@@ -129,5 +131,119 @@ def test_apolar_heat_kernel_rejects_uncontrolled_spectral_tail() -> None:
             contour_time=0.01,
             persistence_length=100.0,
             terminal_degree=4,
+            grid_points=4097,
+        )
+
+
+def test_self_consistent_field_oscillation_bound_has_exact_ranges() -> None:
+    result = chapter6_self_consistent_field_oscillation_bound(
+        molecular_density=2.75,
+        angular_excluded_scale=0.7,
+        maier_saupe_strength=0.4,
+    )
+
+    assert result.onsager_kernel_minimum == 0.0
+    assert result.onsager_kernel_maximum == 1.0
+    assert result.second_legendre_minimum == -0.5
+    assert result.second_legendre_maximum == 1.0
+    assert result.onsager_contribution == pytest.approx(2.0 * 0.7 * 2.75)
+    assert result.maier_saupe_contribution == pytest.approx(
+        1.5 * 0.4 * 2.75
+    )
+    assert result.oscillation_upper_bound == pytest.approx(5.5)
+    assert result.closed
+    assert result.status == "chapter6_field_oscillation_bound_closed"
+
+
+def test_self_consistent_field_oscillation_allows_zero_mean_field() -> None:
+    result = chapter6_self_consistent_field_oscillation_bound(
+        molecular_density=1.2,
+        angular_excluded_scale=0.6,
+        maier_saupe_strength=0.0,
+    )
+
+    assert result.maier_saupe_contribution == 0.0
+    assert result.oscillation_upper_bound == pytest.approx(1.44)
+    assert result.closed
+
+
+@pytest.mark.parametrize(
+    ("replacement", "error"),
+    [
+        ({"molecular_density": True}, TypeError),
+        ({"molecular_density": 0.0}, ValueError),
+        ({"angular_excluded_scale": False}, TypeError),
+        ({"angular_excluded_scale": -0.1}, ValueError),
+        ({"maier_saupe_strength": True}, TypeError),
+        ({"maier_saupe_strength": -0.1}, ValueError),
+    ],
+)
+def test_self_consistent_field_oscillation_rejects_invalid_inputs(
+    replacement: dict[str, object],
+    error: type[Exception],
+) -> None:
+    arguments: dict[str, object] = {
+        "molecular_density": 2.75,
+        "angular_excluded_scale": 0.7,
+        "maier_saupe_strength": 0.4,
+    }
+    arguments.update(replacement)
+    with pytest.raises(error):
+        chapter6_self_consistent_field_oscillation_bound(**arguments)
+
+
+def test_wlc_harnack_cap_closes_semigroup_identities() -> None:
+    field = chapter6_self_consistent_field_oscillation_bound(2.75, 0.7, 0.4)
+    cap = chapter6_wlc_harnack_marginal_cap(
+        field_oscillation_bound=field,
+        contour_time=1.5,
+        persistence_length=10.0,
+        terminal_degree=40,
+        grid_points=8193,
+    )
+    expected_log_ratio = 1.5 * field.oscillation_upper_bound + math.log(
+        cap.heat_kernel.ratio_upper_bound
+    )
+
+    assert cap.log_semigroup_ratio_bound == pytest.approx(expected_log_ratio)
+    assert cap.semigroup_ratio_bound == pytest.approx(
+        math.exp(expected_log_ratio)
+    )
+    assert cap.log_marginal_density_cap == pytest.approx(
+        2.0 * expected_log_ratio
+    )
+    assert cap.marginal_density_cap == pytest.approx(
+        math.exp(2.0 * expected_log_ratio)
+    )
+    assert cap.marginal_density_cap >= cap.semigroup_ratio_bound
+    assert cap.finite_flexibility_regularized
+    assert cap.closed
+    assert cap.status == "chapter6_wlc_harnack_marginal_cap_closed"
+
+
+def test_wlc_harnack_cap_rejects_malformed_field_bound() -> None:
+    field = chapter6_self_consistent_field_oscillation_bound(2.75, 0.7, 0.4)
+    with pytest.raises(TypeError, match="field_oscillation_bound"):
+        chapter6_wlc_harnack_marginal_cap(
+            field_oscillation_bound=object(),
+            contour_time=1.5,
+            persistence_length=10.0,
+        )
+    with pytest.raises(ValueError, match="must be closed"):
+        chapter6_wlc_harnack_marginal_cap(
+            field_oscillation_bound=replace(field, closed=False),
+            contour_time=1.5,
+            persistence_length=10.0,
+        )
+
+
+def test_wlc_harnack_cap_fails_before_exponential_overflow() -> None:
+    field = chapter6_self_consistent_field_oscillation_bound(100.0, 2.0, 2.0)
+    with pytest.raises(OverflowError, match="representable"):
+        chapter6_wlc_harnack_marginal_cap(
+            field_oscillation_bound=field,
+            contour_time=10.0,
+            persistence_length=1.0,
+            terminal_degree=40,
             grid_points=4097,
         )
