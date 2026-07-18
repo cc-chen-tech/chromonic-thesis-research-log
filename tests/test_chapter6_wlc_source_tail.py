@@ -11,6 +11,7 @@ from chromonic.chapter6_terminal_theorem import (
 )
 from chromonic.chapter6_wlc_source_tail import (
     chapter6_axisymmetric_source_tail_bound,
+    evaluate_chapter6_projected_generator_isolation,
 )
 
 
@@ -151,3 +152,129 @@ def test_axisymmetric_source_tail_rejects_invalid_inputs(
     arguments.update(replacement)
     with pytest.raises(error):
         chapter6_axisymmetric_source_tail_bound(**arguments)
+
+
+def test_projected_generator_zero_field_matches_exact_block_spectrum() -> None:
+    maximum_degree = 20
+    persistence_length = 10.0
+    lambda_effective = 0.5
+    result = evaluate_chapter6_projected_generator_isolation(
+        maximum_degree=maximum_degree,
+        field_coefficients=np.zeros(maximum_degree // 2),
+        molecular_density=1.0,
+        angular_excluded_scale=0.5,
+        persistence_length=persistence_length,
+        lambda_effective=lambda_effective,
+        summation_terminal_degree=400,
+    )
+    expected_degrees = np.arange(0, maximum_degree + 1, 2)
+    expected_eigenvalues = np.sort(
+        -expected_degrees * (expected_degrees + 1.0)
+        / (2.0 * persistence_length)
+    )
+    source_tail = chapter6_axisymmetric_source_tail_bound(
+        maximum_degree,
+        1.0,
+        0.5,
+        400,
+    )
+    uncertainty = source_tail.field_linf_tail_bound
+
+    assert np.array_equal(result.projected_degrees, expected_degrees)
+    assert np.allclose(
+        result.projected_generator_eigenvalues,
+        expected_eigenvalues,
+    )
+    assert result.projected_field_linf_bound == 0.0
+    assert result.cross_block_operator_norm == 0.0
+    assert result.ritz_residual_norm == 0.0
+    assert result.temple_eigenvalue_correction == 0.0
+    assert result.projected_top_eigenvalue == 0.0
+    assert result.projected_second_eigenvalue == pytest.approx(-0.3)
+    assert result.high_block_upper_bound == pytest.approx(-25.3)
+    assert result.nonprincipal_spectrum_upper_bound == pytest.approx(-0.3)
+    assert result.projected_isolation_gap == pytest.approx(0.3)
+    assert result.total_potential_uncertainty == pytest.approx(uncertainty)
+    assert result.conditional_exact_gap_lower_bound == pytest.approx(
+        0.3 - 2.0 * uncertainty
+    )
+    assert result.conditional_tail_exponent_upper_bound == pytest.approx(
+        uncertainty - lambda_effective
+    )
+    assert result.admissible_low_mode_error_for_gap == pytest.approx(
+        max(0.0, 0.15 - uncertainty)
+    )
+    assert result.admissible_low_mode_error_for_normalizability == pytest.approx(
+        max(0.0, lambda_effective - uncertainty)
+    )
+    assert result.conditional_gap_positive
+    assert result.conditional_supplied_multiplier_normalizable
+    assert result.conditional_only
+    assert not result.continuum_source_enclosed
+    assert result.closed
+    assert result.status == "chapter6_projected_generator_isolation_conditional"
+
+
+def test_projected_generator_uncertainty_consumes_conditional_margins() -> None:
+    arguments = dict(
+        maximum_degree=20,
+        field_coefficients=np.zeros(10),
+        molecular_density=1.0,
+        angular_excluded_scale=0.5,
+        persistence_length=10.0,
+        lambda_effective=0.5,
+        summation_terminal_degree=400,
+    )
+    baseline = evaluate_chapter6_projected_generator_isolation(
+        **arguments,
+        low_mode_error_bound=0.0,
+    )
+    shifted = evaluate_chapter6_projected_generator_isolation(
+        **arguments,
+        low_mode_error_bound=0.01,
+    )
+
+    assert shifted.total_potential_uncertainty == pytest.approx(
+        baseline.total_potential_uncertainty + 0.01
+    )
+    assert shifted.conditional_exact_gap_lower_bound == pytest.approx(
+        baseline.conditional_exact_gap_lower_bound - 0.02
+    )
+    assert shifted.conditional_tail_exponent_upper_bound == pytest.approx(
+        baseline.conditional_tail_exponent_upper_bound + 0.01
+    )
+    assert shifted.admissible_low_mode_error_for_gap == pytest.approx(
+        baseline.admissible_low_mode_error_for_gap
+    )
+
+
+@pytest.mark.parametrize(
+    ("replacement", "error"),
+    [
+        ({"field_coefficients": np.zeros(9)}, ValueError),
+        ({"field_coefficients": np.full(10, np.nan)}, ValueError),
+        ({"persistence_length": True}, TypeError),
+        ({"persistence_length": 0.0}, ValueError),
+        ({"lambda_effective": False}, TypeError),
+        ({"lambda_effective": math.inf}, ValueError),
+        ({"low_mode_error_bound": True}, TypeError),
+        ({"low_mode_error_bound": -1e-3}, ValueError),
+    ],
+)
+def test_projected_generator_rejects_invalid_inputs(
+    replacement: dict[str, object],
+    error: type[Exception],
+) -> None:
+    arguments: dict[str, object] = {
+        "maximum_degree": 20,
+        "field_coefficients": np.zeros(10),
+        "molecular_density": 1.0,
+        "angular_excluded_scale": 0.5,
+        "persistence_length": 10.0,
+        "lambda_effective": 0.5,
+        "low_mode_error_bound": 0.0,
+        "summation_terminal_degree": 400,
+    }
+    arguments.update(replacement)
+    with pytest.raises(error):
+        evaluate_chapter6_projected_generator_isolation(**arguments)

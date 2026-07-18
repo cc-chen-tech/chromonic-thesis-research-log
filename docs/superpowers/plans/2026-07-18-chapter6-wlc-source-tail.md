@@ -80,18 +80,18 @@ git commit -m "feat: derive Chapter 6 stationary source tails"
 - Produces: `Chapter6ProjectedGeneratorIsolation`.
 - Produces: `evaluate_chapter6_projected_generator_isolation(maximum_degree, field_coefficients, molecular_density, angular_excluded_scale, persistence_length, lambda_effective, low_mode_error_bound=0.0, summation_terminal_degree=2000)`.
 
-- [ ] **Step 1: Write failing zero-field block tests**
+- [x] **Step 1: Write failing zero-field block tests**
 
 For a degree-20 zero projected field, independently require the low generator
 eigenvalues, zero cross block, zero Ritz residual and Temple correction, the
 high diffusion bound, and equations (18)-(21).  Verify that the result remains
 conditional even when its gap and supplied-multiplier tail margin are positive.
 
-- [ ] **Step 2: Run generator tests and observe RED**
+- [x] **Step 2: Run generator tests and observe RED**
 
 Run `-k projected_generator` and require a missing-API failure.
 
-- [ ] **Step 3: Implement the block and Temple enclosure**
+- [x] **Step 3: Implement the block and Temple enclosure**
 
 Build degree-`L` and degree-`2L` axisymmetric bases.  Compute `A_PP`, the exact
 cross block `B`, coefficient `L^infinity` bound, `alpha`, `beta`, Ritz residual,
@@ -99,14 +99,14 @@ Temple correction, total potential uncertainty, conditional gap, exponent
 upper bound, and admissible low-mode radii.  Reject a nonpositive finite
 isolation gap instead of dividing by it.
 
-- [ ] **Step 4: Write malformed-field and uncertainty tests**
+- [x] **Step 4: Write malformed-field and uncertainty tests**
 
 Reject wrong field shape, nonfinite values, negative uncertainty, invalid
 persistence or multiplier, and source-tail controls that do not match the
 projected degree.  Require increasing low-mode uncertainty to decrease both
 conditional margins exactly one-for-one or two-for-one as specified.
 
-- [ ] **Step 5: Run Task 2 tests and commit**
+- [x] **Step 5: Run Task 2 tests and commit**
 
 ```bash
 PYTHONPATH=src /usr/bin/python3 -m pytest -q \
