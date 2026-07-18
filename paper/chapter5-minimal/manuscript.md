@@ -6,7 +6,7 @@ We close a minimal version of the unresolved Chapter 5 problem for a
 homogeneous, apolar, axisymmetric fluid of equilibrium-polymerizing wormlike
 chains (WLCs) interacting through Onsager second-virial exclusion. Chain
 length is annealed and summed without a maximum-length cutoff by a spectral
-resolvent. Four results form the contribution. First, the isotropic `P2`
+resolvent. Five results form the contribution. First, the isotropic `P2`
 spinodal is controlled by an exact single-chain susceptibility that grows as
 chain length for a rigid aggregate but saturates at a persistence-controlled
 scale for a long WLC. Second, a finite-amplitude reduced free energy eliminates
@@ -16,7 +16,11 @@ fractionation identity; a positive difference between the nematic and
 isotropic tail exponents forces eventual long-chain enrichment in the nematic
 phase. Fourth, a positive population-pole gap makes every validated finite-
 persistence endpoint normalizable, whereas a controlled high-rigidity balance
-predicts `<n>_N ~ l_p^(1/2)` and a closing gap `tau ~ l_p^(-1/2)`. Fresh
+predicts `<n>_N ~ l_p^(1/2)` and a closing gap `tau ~ l_p^(-1/2)`. Fifth, the
+complete finite-modal coexistence Jacobian is numerically nondegenerate at all
+nine sampled endpoints, while explicit fail-closed tests show that these
+pointwise results do not yet certify uniqueness between samples or across the
+whole bounded search domain. Fresh
 calculations at 8 spinodal and 9 coexistence endpoints support the analytic
 structure. The result is a mechanism theorem package for the stated model,
 not a quantitative chromonic material fit.
@@ -155,6 +159,59 @@ implicit reduction, not an elementary closed-form expression for `rho_I` and
 existence or uniqueness theorem.  The derivation and independent numerical
 identity check are recorded in the
 [finite-amplitude common-tangent record](../../research_log/2026-07-18-chapter5-wlc-infinite-common-tangent.md).
+
+## Proposition E: Pointwise Nondegeneracy and Global-Certificate No-Go
+
+Write the complete finite-modal coexistence variables as
+
+```text
+x=(rho_I,rho_N,w_2,w_4,...,lambda_eff)
+```
+
+and collect every nematic field equation, mass equation, multiplier equality,
+and pressure equality into the square residual `G(x,l_p)=0`.  If both spectral
+tails are normalizable and the full Jacobian
+
+```text
+J_x = partial G / partial x
+```
+
+is nonsingular at an exact root, the implicit-function theorem gives one
+locally unique smooth binodal branch `x(l_p)` in some neighborhood of that
+point.  Its tangent is fixed by
+
+```text
+d x / d log(l_p) = -J_x^(-1) partial_(log l_p) G.       (E)
+```
+
+This is a conditional analytic statement.  Numerically, the complete
+Jacobians at the nine retained endpoints `l_p=10,...,300` have positive
+minimum singular values.  Across the schedule those values decrease from
+`3.502e-2` to `1.740e-2`; the condition number grows from about `338` to
+`1.38e4`.  Centered-difference step comparisons, residuals, angular errors,
+and both tail gaps pass the stated pointwise tolerances.  No sampled endpoint
+is therefore a detected fold or repeated root in its retained basis.
+
+That evidence is not a uniform theorem over `10<=l_p<=300`.  Intervals drawn
+around the sampled points overlap geometrically, but their radii have not been
+proved to lie inside quantitative implicit-function neighborhoods.  Likewise,
+multistart at `l_p=10` recovers the physical branch inside
+
+```text
+1<=rho_I<=2.2,  2<=rho_N<=3.5,  0.3<=S_N<0.999,  tau>=0.02,
+```
+
+but rigorous interval extensions of the WLC spectral residual and Jacobian
+are not available.  Consequently interval subdivision cannot exclude every
+unresolved box, and the bounded convex-hull calculation cannot certify either
+global uniqueness or the absence of a disconnected branch.  Even complete
+root-box coverage would still require interval bounds on the thermodynamic
+potential and a common-control convex-envelope construction; comparing free
+energies only at approximate root centers is a diagnostic, not a certificate.  The checker
+returns this negative result deliberately.  The complete construction and
+the distinction between pointwise evidence, geometric coverage, and a true
+interval certificate are recorded in the
+[branch-certificate record](../../research_log/2026-07-18-chapter5-wlc-branch-certificates.md).
 
 ## Proposition B: Exact-in-Length Fractionation Law
 
@@ -301,7 +358,7 @@ The high-rigidity route continues adaptively in `log(l_p)`, prolongs through
 successive even angular degrees when required, and retains every failed and
 successful attempt in a continuation trace.
 
-Four fail-closed source checkers establish the minimum evidence:
+Five fail-closed source checkers establish the minimum evidence:
 
 1. [bifurcation checker](../../scripts/check_chapter5_wlc_bifurcation.py):
    leading `P2` mode, residual closure, all-length sum, and high-stiffness
@@ -314,7 +371,11 @@ Four fail-closed source checkers establish the minimum evidence:
    paired-modal convergence;
 4. [rigid-limit checker](../../scripts/check_chapter5_wlc_infinite_rigid_limit.py):
    positive finite tail gaps, growing modal schedule, and bounded high-window
-   exponent tests.
+   exponent tests;
+5. [branch-certificate checker](../../scripts/check_chapter5_wlc_branch_certificates.py):
+   complete coexistence Jacobians at nine endpoints, geometric sample
+   coverage, multistart recovery, and explicit rejection of unsupported
+   uniform or bounded-global uniqueness claims.
 
 The deterministic builder accepts only checker output containing every success
 marker, selects the final angular degree at repeated endpoints, writes the
@@ -323,7 +384,7 @@ Full commands and artifact ownership are in the [reproduction README](README.md)
 
 ## 4. Physical Interpretation
 
-The four propositions close one feedback loop. Nematic order gives a larger
+The five propositions close one feedback loop. Nematic order gives a larger
 partition advantage to long chains, so the nematic tail decays more slowly
 than the isotropic tail. Those longer chains strengthen alignment, but only up
 to the persistence-controlled tangent-correlation scale. At every validated
@@ -343,7 +404,7 @@ length-resolved population together.
 The axisymmetric branch has separately been embedded in a full real-spherical-
 harmonic space through degree 12. After projecting the two analytic rotational
 tangent directions, all retained physical curvatures are positive. This is a
-supporting finite-modal local-stability check only. It is not part of the four
+supporting finite-modal local-stability check only. It is not part of the five
 central propositions and does not establish a continuum or global Chapter 6
 phase-selection theorem. See the [Chapter 6 stability record](../../research_log/2026-07-14-chapter6-wlc-axisymmetric-stability.md).
 
@@ -354,7 +415,10 @@ spinodal criterion, the exact implicit finite-amplitude common-tangent
 reduction under stated nondegeneracy conditions, the exact-in-length spectral fractionation identity, the
 normalizable enrichment found at nine converged coexistence endpoints, and a
 controlled high-rigidity exponent balance supported over a finite numerical
-window.
+window.  We additionally claim numerical pointwise nondegeneracy of the full
+coexistence Jacobian at those nine endpoints.  The corresponding local
+existence-and-uniqueness theorem is conditional on an exact root and a
+nonsingular Jacobian.
 
 We do **not** claim a **uniform nonlinear binodal theorem**, **uniqueness for
 every persistence length**, **converged rigid-limit prefactors**, a **continuum
@@ -362,10 +426,13 @@ full-sphere theorem**, a **specific chromonic material prediction**, or
 **solvent/salt/counterion/crowding physics**. We also do not claim that the
 first-order binodal continuously emerges from the isotropic spinodal.
 
-The next theoretical questions are certified local uniqueness and bounded-domain
-branch enumeration, continuum angular control in the rigid limit, and only
-then the controlled addition of spatially modulated competitors. These are
-separate extensions, not assumptions hidden in the present result.
+The attempted uniform local atlas and bounded-domain branch enumeration have
+instead produced a reproducible no-go boundary: geometric overlap and
+multistart are not substitutes for quantitative IFT radii and rigorous
+spectral interval extensions.  The next theoretical questions are continuum
+angular control in the rigid limit and the controlled addition of spatially
+modulated competitors. These are separate extensions, not assumptions hidden
+in the present result.
 
 ## References
 

@@ -9,6 +9,7 @@ from scripts.build_chapter5_minimal_paper import (
     parse_fractionation_output,
     parse_rigid_output,
     render_paper_artifacts,
+    validate_branch_certificate_output,
     validate_common_tangent_output,
 )
 
@@ -84,11 +85,39 @@ check=passed
 """
 
 
+BRANCH_CERTIFICATE_OUTPUT = """\
+lp degree residual sigma_min condition jacobian_step_error angular_error tail_I_gap tail_N_gap certified
+10 20 1e-6 0.03 300 1e-8 1e-4 0.7 0.3 true
+300 62 1e-5 0.01 10000 2e-7 2e-5 0.9 0.08 true
+atlas_minimum_overlap=0.04
+atlas_uncovered_intervals=0
+atlas_geometric_coverage_complete=true
+atlas_neighborhood_radii_certified=false
+bounded_multistart_candidates=1
+bounded_physical_candidates=1
+bounded_unresolved_cells=1
+bounded_extra_branches=false
+bounded_status=interval_extension_unavailable
+convex_hull_status=convex_hull_coverage_incomplete
+finite_roots=true
+local_points_certified=true
+sampled_atlas_geometrically_covered=true
+uniform_local_uniqueness=false
+local_claim_fail_closed=true
+bounded_multistart_reproduces_branch=true
+bounded_interval_extension_available=false
+bounded_global_uniqueness=false
+bounded_claim_fail_closed=true
+check=passed: sampled local roots certified; uniform and bounded claims fail closed
+"""
+
+
 def test_parse_authoritative_chapter5_outputs():
     spinodal = parse_bifurcation_output(BIFURCATION_OUTPUT)
     fractionation = parse_fractionation_output(FRACTIONATION_OUTPUT)
     rigid = parse_rigid_output(RIGID_OUTPUT)
     validate_common_tangent_output(COMMON_TANGENT_OUTPUT)
+    validate_branch_certificate_output(BRANCH_CERTIFICATE_OUTPUT)
 
     assert [row.persistence_length for row in spinodal] == [3.0, 10.0]
     assert all(row.leading_degree == 2 for row in spinodal)
@@ -122,6 +151,23 @@ def test_parse_authoritative_chapter5_outputs():
 def test_common_tangent_gate_fails_closed(broken):
     with pytest.raises(ValueError):
         validate_common_tangent_output(broken)
+
+
+@pytest.mark.parametrize(
+    "broken",
+    (
+        BRANCH_CERTIFICATE_OUTPUT.replace("local_claim_fail_closed=true\n", ""),
+        BRANCH_CERTIFICATE_OUTPUT.replace(
+            "bounded_global_uniqueness=false",
+            "bounded_global_uniqueness=true",
+        ),
+        BRANCH_CERTIFICATE_OUTPUT.replace(" 0.03 300 ", " 0 300 ", 1),
+        BRANCH_CERTIFICATE_OUTPUT.replace(" true\n", " false\n", 1),
+    ),
+)
+def test_branch_certificate_gate_fails_closed(broken):
+    with pytest.raises(ValueError):
+        validate_branch_certificate_output(broken)
 
 
 @pytest.mark.parametrize(
@@ -209,6 +255,7 @@ def test_parse_authoritative_outputs_reject_nonphysical_crossing(parser, text):
         "scripts.check_chapter5_wlc_infinite_fractionation",
         "scripts.check_chapter5_wlc_infinite_rigid_limit",
         "scripts.check_chapter5_wlc_infinite_common_tangent",
+        "scripts.check_chapter5_wlc_branch_certificates",
     ),
 )
 def test_authoritative_checker_dependencies_import_from_tracked_package(module):
@@ -265,9 +312,13 @@ def test_minimal_manuscript_contract_and_local_links():
         "the controlled rigid-limit balance recovers singular growth."
     )
     assert central_sentence in manuscript
-    assert manuscript.count("## Proposition ") == 4
+    assert manuscript.count("## Proposition ") == 5
     assert "## Proposition A: Flexibility-Renormalized Ordering Threshold" in manuscript
     assert "## Proposition D: Finite-Amplitude Common-Tangent Reduction" in manuscript
+    assert (
+        "## Proposition E: Pointwise Nondegeneracy and Global-Certificate No-Go"
+        in manuscript
+    )
     assert "## Proposition B: Exact-in-Length Fractionation Law" in manuscript
     assert "## Proposition C: Pointwise Regularization and Singular Rigid Limit" in manuscript
     assert "beta=1, J=0, d=1, U=0" in manuscript

@@ -2,7 +2,7 @@
 
 This directory is the stable, minimal evidence package for
 [manuscript.md](manuscript.md). It contains generated data and figures for the
-four central propositions, plus the fixed [claim ledger](claim-ledger.md).
+five central propositions, plus the fixed [claim ledger](claim-ledger.md).
 
 ## Full Build
 
@@ -13,12 +13,12 @@ PYTHONPATH=src:. python3 scripts/build_chapter5_minimal_paper.py \
   --output-root paper/chapter5-minimal
 ```
 
-The builder freshly runs the four authoritative Chapter 5 checkers. On the
+The builder freshly runs the five authoritative Chapter 5 checkers. On the
 reference workstation the full build takes several minutes, dominated by the
 high-rigidity continuation. Expected terminal summary:
 
 ```text
-built=6 spinodal_rows=8 fractionation_rows=9 rigid_rows=9
+built=6 spinodal_rows=8 fractionation_rows=9 rigid_rows=9 branch_certificate_rows=9
 ```
 
 ## Deterministic Check
@@ -55,6 +55,7 @@ PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_bifurca
 PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_infinite_common_tangent.py
 PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_infinite_fractionation.py
 PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_infinite_rigid_limit.py
+PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_branch_certificates.py
 ```
 
 Each checker must print its complete set of Boolean success markers and its
@@ -72,6 +73,14 @@ It does not generate a fourth data table: it verifies that constrained
 free-energy stationarity, the full nonlinear field residual, multiplier
 equality, pressure equality, and the common-tangent identity close at the same
 infinite-length coexistence endpoint.
+
+The branch-certificate checker also does not generate a data table. It reports
+two deliberately different outcomes: the complete coexistence Jacobian is
+numerically nondegenerate at all nine sampled endpoints, while uniform
+`l_p`-interval uniqueness and bounded-domain global uniqueness remain
+uncertified. The latter gates must print `false`, accompanied by the explicit
+fail-closed markers; converting those lines to optimistic success would make
+the builder reject the transcript.
 
 ## Artifact Ownership
 

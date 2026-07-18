@@ -82,6 +82,20 @@ class RigidScalingRow:
     transition_direction: str
 
 
+@dataclass(frozen=True)
+class BranchCertificateRow:
+    persistence_length: float
+    maximum_degree: int
+    residual_norm: float
+    minimum_singular_value: float
+    condition_number: float
+    jacobian_step_error: float
+    angular_error: float
+    isotropic_tail_gap: float
+    nematic_tail_gap: float
+    certified: bool
+
+
 def _require_markers(text: str, markers: Sequence[str]) -> None:
     lines = set(text.splitlines())
     missing = [marker for marker in markers if marker not in lines]
@@ -366,6 +380,72 @@ def validate_common_tangent_output(text: str) -> None:
         raise ValueError("constrained P2 response must be nonzero")
 
 
+def validate_branch_certificate_output(
+    text: str,
+) -> tuple[BranchCertificateRow, ...]:
+    """Validate pointwise roots and the explicit fail-closed global result."""
+
+    _require_markers(
+        text,
+        (
+            "finite_roots=true",
+            "local_points_certified=true",
+            "sampled_atlas_geometrically_covered=true",
+            "uniform_local_uniqueness=false",
+            "local_claim_fail_closed=true",
+            "bounded_multistart_reproduces_branch=true",
+            "bounded_interval_extension_available=false",
+            "bounded_global_uniqueness=false",
+            "bounded_claim_fail_closed=true",
+            "check=passed: sampled local roots certified; uniform and bounded claims fail closed",
+        ),
+    )
+    header = (
+        "lp degree residual sigma_min condition jacobian_step_error "
+        "angular_error tail_I_gap tail_N_gap certified"
+    )
+    tokens = _table_lines(
+        text,
+        header,
+        lambda line: line.startswith("atlas_minimum_overlap="),
+    )
+    rows = []
+    for values in tokens:
+        if len(values) != 10:
+            raise ValueError("branch-certificate row must contain 10 columns")
+        numeric = [float(value) for value in values[:9]]
+        _finite(numeric, "branch-certificate row")
+        certified = values[9].lower() == "true"
+        row = BranchCertificateRow(
+            persistence_length=numeric[0],
+            maximum_degree=int(values[1]),
+            residual_norm=numeric[2],
+            minimum_singular_value=numeric[3],
+            condition_number=numeric[4],
+            jacobian_step_error=numeric[5],
+            angular_error=numeric[6],
+            isotropic_tail_gap=numeric[7],
+            nematic_tail_gap=numeric[8],
+            certified=certified,
+        )
+        if (
+            row.persistence_length <= 0.0
+            or row.maximum_degree <= 0
+            or row.maximum_degree % 2 != 0
+            or row.residual_norm < 0.0
+            or row.minimum_singular_value <= 0.0
+            or row.condition_number < 1.0
+            or row.jacobian_step_error < 0.0
+            or row.angular_error < 0.0
+            or row.isotropic_tail_gap <= 0.0
+            or row.nematic_tail_gap <= 0.0
+            or not row.certified
+        ):
+            raise ValueError("branch-certificate row violates local-root semantics")
+        rows.append(row)
+    return tuple(rows)
+
+
 def _format(value: object) -> str:
     if isinstance(value, float):
         return f"{value:.12g}"
@@ -600,6 +680,7 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--fractionation-output", type=Path)
     parser.add_argument("--rigid-output", type=Path)
     parser.add_argument("--common-tangent-output", type=Path)
+    parser.add_argument("--branch-certificate-output", type=Path)
     return parser.parse_args(argv)
 
 
@@ -614,11 +695,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         arguments.fractionation_output,
         arguments.rigid_output,
         arguments.common_tangent_output,
+        arguments.branch_certificate_output,
     )
     if any(value is not None for value in supplied) and not all(
         value is not None for value in supplied
     ):
-        raise ValueError("all four injected checker outputs must be supplied")
+        raise ValueError("all five injected checker outputs must be supplied")
     spinodal = parse_bifurcation_output(
         _read_or_run(
             arguments.bifurcation_output,
@@ -643,10 +725,21 @@ def main(argv: Sequence[str] | None = None) -> int:
             "check_chapter5_wlc_infinite_common_tangent.py",
         )
     )
-    if supplied == (None, None, None, None):
-        if len(spinodal) != 8 or len(fractionation) != 9 or len(rigid) != 9:
+    branch_certificates = validate_branch_certificate_output(
+        _read_or_run(
+            arguments.branch_certificate_output,
+            "check_chapter5_wlc_branch_certificates.py",
+        )
+    )
+    if supplied == (None, None, None, None, None):
+        if (
+            len(spinodal) != 8
+            or len(fractionation) != 9
+            or len(rigid) != 9
+            or len(branch_certificates) != 9
+        ):
             raise ValueError(
-                "production endpoint counts must be exactly 8, 9, and 9"
+                "production endpoint counts must be exactly 8, 9, 9, and 9"
             )
     if arguments.check:
         with tempfile.TemporaryDirectory(prefix="chapter5-paper-") as temporary:
@@ -666,7 +759,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     render_paper_artifacts(spinodal, fractionation, rigid, arguments.output_root)
     print(
         f"built={len(ARTIFACT_PATHS)} spinodal_rows={len(spinodal)} "
-        f"fractionation_rows={len(fractionation)} rigid_rows={len(rigid)}"
+        f"fractionation_rows={len(fractionation)} rigid_rows={len(rigid)} "
+        f"branch_certificate_rows={len(branch_certificates)}"
     )
     return 0
 

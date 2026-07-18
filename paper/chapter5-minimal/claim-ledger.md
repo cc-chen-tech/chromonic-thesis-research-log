@@ -14,6 +14,10 @@ basis.
 | D2 | Stationarity of `Fbar(rho,w_2)` is equivalent to the remaining `P2` field equation when the constrained `P2` response is nonzero. | Conditional exact finite-amplitude theorem | Legendre correction and constrained differentiation | Leading residual and centered derivative gates | Exact in aggregate length at fixed angular basis | Elementary closed-form binodal densities |
 | D3 | `partial_w Fbar_N=0`, `mu_I=mu_N`, and `Pi_I=Pi_N` are equivalent to the complete nonlinear binodal residuals. | Conditional exact implicit theorem | `mu=-lambda_phys`, `Pi=rho mu-Fbar`, and D2 | Multiplier, pressure, tangent, and tail gates | Locally nondegenerate, normalizable endpoints | Existence or uniqueness for arbitrary parameters |
 | D4 | The baseline `l_p=10` endpoint closes the finite-amplitude common tangent. | Reproducible numerical identity | D1-D3 | All common-tangent checker markers under warnings-as-errors | `beta=1,J=0,d=1,U=0`, retained `P12` basis | A continuum angular or material-specific theorem |
+| E1 | If the full square coexistence Jacobian is nonsingular at a normalizable exact root, a locally unique smooth binodal branch exists near that root. | Conditional exact finite-modal theorem | Implicit-function theorem for all field, mass, multiplier, and pressure residuals | `check_chapter5_wlc_branch_certificates.py` pointwise Jacobian gate | A neighborhood whose existence follows from nondegeneracy | A computed neighborhood radius or uniform theorem in `l_p` |
+| E2 | The nine retained endpoints have closed residuals, positive numerical minimum singular values, converged Jacobian steps, converged angular errors, and positive tail gaps. | Numerical pointwise evidence | E1 supplies the interpretation, not the numerical fact | Nine-row full-Jacobian table under warnings-as-errors | The sampled endpoints `l_p=10,...,300` in their retained even bases | Uniqueness at unsampled persistence lengths |
+| E3 | The sampled neighborhoods cover `10<=l_p<=300` geometrically, but uniform local uniqueness is not certified. | Reproducible fail-closed result | A true atlas requires quantitative IFT radii | Geometric-overlap true, radius-certificate false, uniform-uniqueness false | The distinction between a sample cover and a certified local atlas | Treating chosen half-widths as proved IFT radii |
+| E4 | Multistart recovers one physical branch in the declared bounded domain, but bounded global uniqueness and convex-hull selection are not certified. | Reproducible fail-closed result | Branch enumeration needs residual/Jacobian interval extensions; a global thermodynamic verdict additionally needs interval potential bounds and a common-control convex-envelope construction | Physical candidate recovered; interval-extension, coverage, global-uniqueness, and convex-hull gates fail closed | `1<=rho_I<=2.2`, `2<=rho_N<=3.5`, `0.3<=S_N<0.999`, `tau>=0.02` at the checked baseline | Absence of disconnected branches or a global minimum theorem |
 | B1 | `L_n=log[sum_i a_i exp(n t_i)]-n t_I`. | Exact finite-modal, exact-in-length identity | Spectral WLC population at a stationary endpoint | Fractionation reconstruction and spectral residual gates | Every `n>=1` at each validated finite angular basis | Continuum angular theorem |
 | B2 | Normalizable tails and `Delta t>0` imply eventual nematic enrichment. | Exact implication | Dominant spectral exponent in B1 | Positive relative tail at 9/9 endpoints | Sufficiently long chains, not every chain length | Universal short-chain enrichment |
 | B3 | The mean-length ratio grows from `1.42952` to `6.23737` on the checked branch. | Numerical branch evidence | None beyond B1 | Physical roots, pressure direction, and paired-modal errors | The nine endpoints `l_p=10,...,300` | Monotonicity for all parameters or materials |
@@ -31,6 +35,7 @@ basis.
 - Exact all-length closure: [infinite-length record](../../research_log/2026-07-14-chapter5-wlc-infinite-length.md)
 - Rigid-limit derivation: [rigid-limit record](../../research_log/2026-07-14-chapter5-wlc-infinite-rigid-limit.md)
 - Finite-amplitude binodal reduction: [common-tangent record](../../research_log/2026-07-18-chapter5-wlc-infinite-common-tangent.md)
+- Local and bounded branch certificates: [branch-certificate record](../../research_log/2026-07-18-chapter5-wlc-branch-certificates.md)
 
 ## Fixed Prohibitions
 
@@ -42,5 +47,6 @@ material prediction**, or **solvent/salt/counterion/crowding physics**.
 
 The paper also does not claim elementary closed-form coexistence densities,
 identify the spinodal with the binodal, prove global
-phase selection, prove uniform angular convergence as `l_p->infinity`, or fit
-any experimental chromonic data.
+phase selection, turn geometric sample overlap into a certified IFT radius,
+exclude disconnected branches in the bounded domain, prove uniform angular
+convergence as `l_p->infinity`, or fit any experimental chromonic data.
