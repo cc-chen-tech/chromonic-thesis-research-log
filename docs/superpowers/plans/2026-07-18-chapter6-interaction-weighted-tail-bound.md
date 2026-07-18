@@ -254,7 +254,7 @@ Expected: all selected tests pass; existing theorem APIs remain unchanged.
 - Smoke schedule: degree 4.
 - Full schedule: degrees 4, 8, 12.
 
-- [ ] **Step 1: Write failing checker tests**
+- [x] **Step 1: Write failing checker tests**
 
 Use injected rows to require exact smoke/full schedules and first-failed gates:
 
@@ -278,7 +278,7 @@ continuum_coercivity=OPEN/LOW-BLOCK AND SOURCE ENCLOSURE NOT SUPPLIED
 An authoritative-source exception must return one with
 `first_failed_gate=authoritative_source`.
 
-- [ ] **Step 2: Run checker tests and observe RED**
+- [x] **Step 2: Run checker tests and observe RED**
 
 ```bash
 /usr/bin/python3 -m pytest -q tests/test_chapter6_interaction_tail.py -k checker
@@ -286,7 +286,7 @@ An authoritative-source exception must return one with
 
 Expected: collection fails because the checker module is absent.
 
-- [ ] **Step 3: Implement the production checker**
+- [x] **Step 3: Implement the production checker**
 
 Reuse the fresh source schedule and continuation field from
 `check_chapter6_continuum_fredholm.py`.  Each row records `L`, `M`, observed and
@@ -295,7 +295,7 @@ interaction bounds, finite margin, bound-to-margin ratios, first possible even
 cutoff, all source closure booleans, and all false continuum-certification
 booleans.  Fail before printing success if any row violates a gate.
 
-- [ ] **Step 4: Write the theorem and evidence log**
+- [x] **Step 4: Write the theorem and evidence log**
 
 Derive equations (1)--(11), including the nonzero-spectrum equivalence,
 covariance Schur-complement domination, geometric moment envelope,
@@ -303,7 +303,7 @@ addition-theorem tail, central-binomial `l^-3` bound, and positive-block
 completion.  Include the fresh degree-4/8/12 table and state why the universal
 bound cannot yet certify continuum coercivity.
 
-- [ ] **Step 5: Run final production and regression verification**
+- [x] **Step 5: Run final production and regression verification**
 
 ```bash
 PYTHONPATH=src /usr/bin/python3 scripts/check_chapter6_interaction_tail.py --mode smoke
@@ -319,7 +319,7 @@ PYTHONPATH=src /usr/bin/python3 scripts/check_chapter6_interaction_tail.py --mod
 Expected: every command exits zero, while the production checker retains the
 explicit open continuum verdict.
 
-- [ ] **Step 6: Request independent review and close findings**
+- [x] **Step 6: Request independent review and close findings**
 
 Review the Birman-Schwinger factorization, covariance order after activity
 elimination, spherical-harmonic normalization, exact series remainder,
@@ -327,7 +327,7 @@ positive-block inequality, source provenance, and all claim boundaries.
 Address every Critical and Important finding with a RED/GREEN test cycle and
 rerun Step 5.
 
-- [ ] **Step 7: Commit and push**
+- [x] **Step 7: Commit and push**
 
 ```bash
 git add scripts/check_chapter6_interaction_tail.py \

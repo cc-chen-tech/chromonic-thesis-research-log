@@ -56,10 +56,23 @@ D = BB*,
 B = A S^(1/2).                                       (2)
 ```
 
-Therefore `D` and `-C` have the same nonzero eigenvalues.  Continuum
-coercivity of `G=M(I+C)` is equivalent to requiring that the physical
-spectrum of `D` lie strictly below one after quotienting the two rotational
-Goldstone directions.
+Therefore `D` and `-C` have the same nonzero eigenvalues.  The physical
+quotient must be transported through `B`, not identified geometrically in the
+two representations.  Let `R_C` be the known two-dimensional rotational
+subspace contained in `ker(I+C)` and define
+
+```text
+R_D = B R_C.
+```
+
+Equation (2) makes `R_D` the corresponding `+1` invariant subspace of `D`;
+`B` is isometric on `R_C` because `B*B=I` there.  The physical `D` space is
+therefore `R_D^perp`.  Coercivity of `G=M(I+C)` is equivalent to requiring the
+spectrum of `D` on `R_D^perp` to lie strictly below one.  Any additional
+`+1` eigenvectors remain in this complement and correctly obstruct
+coercivity.  No claim identifies the same raw tangent vectors in the `C` and
+`D` representations or proves that the complete `+1` eigenspace is only
+two-dimensional.
 
 ## Susceptibility covariance domination
 
@@ -168,8 +181,17 @@ tighter value is a certified upper bound, not a fitted asymptotic.
 
 ## Positive block completion criterion
 
-For an orthogonal decomposition of an exact physical subspace into low and
-high sectors, write
+The raw harmonic projector `Q_L` need not preserve `R_D^perp`.  Define the
+compatible exact high sector and its physical orthogonal complement by
+
+```text
+H_high = R_D^perp intersect ran(Q_L),
+H_low  = R_D^perp minus H_high.
+```
+
+Because `H_high` is contained in `ran(Q_L)`, equation (9) also bounds the
+compression of `D` to `H_high`.  For this orthogonal decomposition of the
+exact physical space, write
 
 ```text
 D_phys = [[D_PP, D_PQ], [D_QP, D_QQ]].
@@ -212,8 +234,10 @@ At each authoritative degree `L=4,8,12`, report:
 
 The expected production result is diagnostic: the universal covariance bound
 is likely too large at degree 12.  That is not a failed theorem.  It proves
-that compactness plus chain-length normalizability alone cannot transfer the
-finite spectrum to the continuum at the current cutoff.
+that this particular compactness, normalizability, and `L^infinity` covariance
+certificate does not certify transfer of the finite spectrum to the continuum
+at the current cutoff; it does not exclude a sharper argument from the same
+model structure.
 
 ## Software interfaces
 

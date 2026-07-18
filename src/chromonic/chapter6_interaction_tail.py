@@ -368,7 +368,12 @@ def evaluate_chapter6_interaction_tail_diagnostic(
     )
     if any(not math.isfinite(value) or value <= 0.0 for value in diagnostics):
         raise ValueError("derived interaction tail diagnostics must be finite")
-    if envelope_tail + moment_allowance < observed_tail:
+    tail_allowance = float(
+        interaction_scale
+        * tail.recurrence_tail_upper_bound
+        * moment_allowance
+    )
+    if envelope_tail + tail_allowance < observed_tail:
         raise ValueError("scalar envelope must dominate the observed-moment bound")
 
     return Chapter6InteractionTailDiagnostic(
