@@ -33,7 +33,7 @@
 - Preserves: `chapter6_onsager_even_eigenvalue_closed_form(degree: int) -> float`.
 - Establishes: one canonical log-gamma evaluation for every even degree.
 
-- [ ] **Step 1: Write failing high-degree spectrum tests**
+- [x] **Step 1: Write failing high-degree spectrum tests**
 
 Test `kappa_0=pi/4`, odd modes zero, exact low constants, negativity through
 degree 4000, the recurrence
@@ -47,7 +47,7 @@ and explicit degree-40/60/80 values from the independent log-gamma formula.
 Require the Chapter 6 helper to equal the canonical primitive exactly for
 degrees 2 through 400.
 
-- [ ] **Step 2: Run the focused tests and observe RED**
+- [x] **Step 2: Run the focused tests and observe RED**
 
 ```bash
 PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
@@ -56,14 +56,14 @@ PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
 
 The degree-40/60/80 tests must fail against the current monomial conversion.
 
-- [ ] **Step 3: Implement the canonical log-gamma formula**
+- [x] **Step 3: Implement the canonical log-gamma formula**
 
 In `odf.py`, preserve the existing type/range checks, return `pi/4` at
 degree zero, zero on odd degree, and evaluate equation (2) of the design for
 positive even degree.  In `chapter6_terminal_theorem.py`, retain
 `_positive_even_degree` and return the canonical ODF value.
 
-- [ ] **Step 4: Run focused and adjacent spectrum tests**
+- [x] **Step 4: Run focused and adjacent spectrum tests**
 
 ```bash
 PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
@@ -73,7 +73,7 @@ PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
   tests/test_chapter6_terminal_theorem.py
 ```
 
-- [ ] **Step 5: Commit the stable primitive**
+- [x] **Step 5: Commit the stable primitive**
 
 ```bash
 git add src/chromonic/odf.py \

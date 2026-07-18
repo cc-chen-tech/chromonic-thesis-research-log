@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 from typing import Tuple
 
 import numpy as np
@@ -82,17 +83,20 @@ def onsager_legendre_eigenvalue(degree: int) -> float:
         raise ValueError("degree must be nonnegative")
     if degree % 2 == 1:
         return 0.0
+    if degree == 0:
+        return math.pi / 4.0
 
-    polynomial = np.polynomial.legendre.Legendre.basis(int(degree)).convert(
-        kind=np.polynomial.Polynomial
+    n = degree // 2
+    log_magnitude = (
+        math.log(math.pi)
+        + math.lgamma(2 * n + 1)
+        + math.lgamma(2 * n - 1)
+        - (4 * n + 1) * math.log(2.0)
+        - 2.0 * math.lgamma(n + 1)
+        - math.lgamma(n)
+        - math.lgamma(n + 2)
     )
-    coefficients = polynomial.coef
-    moments = np.zeros_like(coefficients, dtype=float)
-    if len(moments) > 0:
-        moments[0] = np.pi / 2.0
-    for power in range(2, len(moments), 2):
-        moments[power] = moments[power - 2] * (power - 1.0) / (power + 2.0)
-    return 0.5 * float(np.dot(coefficients, moments))
+    return -math.exp(log_magnitude)
 
 
 def normalize_odf(grid: AngularGrid, values: np.ndarray) -> np.ndarray:

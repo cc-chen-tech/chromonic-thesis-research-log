@@ -7,6 +7,7 @@ import math
 
 import numpy as np
 
+from chromonic.odf import onsager_legendre_eigenvalue
 from chromonic.chapter6_spherical_wlc import (
     Chapter6SphericalWLCTerminalCurvature,
 )
@@ -67,17 +68,7 @@ def chapter6_onsager_even_eigenvalue_closed_form(degree: int) -> float:
     """Return the exact half-range Onsager eigenvalue for even degree >= 2."""
 
     even_degree = _positive_even_degree(degree, "degree")
-    n = even_degree // 2
-    log_magnitude = (
-        math.log(math.pi)
-        + math.lgamma(2 * n + 1)
-        + math.lgamma(2 * n - 1)
-        - (4 * n + 1) * math.log(2.0)
-        - 2.0 * math.lgamma(n + 1)
-        - math.lgamma(n)
-        - math.lgamma(n + 2)
-    )
-    return -math.exp(log_magnitude)
+    return onsager_legendre_eigenvalue(even_degree)
 
 
 def evaluate_chapter6_onsager_terminal_spectrum(
