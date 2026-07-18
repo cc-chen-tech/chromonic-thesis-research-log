@@ -280,7 +280,7 @@ git add docs/superpowers/specs/2026-07-18-chapter6-wlc-source-tail-design.md \
 git commit -m "docs: record Chapter 6 projected source theorem"
 ```
 
-- [ ] **Step 5: Push and verify the branch**
+- [x] **Step 5: Push and verify the branch**
 
 ```bash
 git push origin feat/chapter5-annealed-coexistence
