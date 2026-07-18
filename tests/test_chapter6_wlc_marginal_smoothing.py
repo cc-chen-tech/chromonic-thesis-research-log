@@ -91,6 +91,19 @@ def test_ordered_marginal_tail_uses_first_unresolved_onsager_mode():
     assert result.status == "chapter6_ordered_marginal_tail_bound_closed"
 
 
+def test_even_onsager_magnitudes_decrease_after_degree_two():
+    degrees = np.arange(4, 202, 2)
+    magnitudes = np.asarray(
+        [
+            -chapter6_onsager_even_eigenvalue_closed_form(int(degree))
+            for degree in degrees
+        ]
+    )
+
+    assert np.all(magnitudes > 0.0)
+    assert np.all(np.diff(magnitudes) < 0.0)
+
+
 @pytest.mark.parametrize(
     ("maximum_degree", "density", "scale", "second", "cap", "error"),
     [
@@ -441,6 +454,74 @@ def test_marginal_smoothing_diagnostic_rejects_invalid_factorization(
                 degree_four_factorization,
                 molecular_density=1.01
                 * degree_four_factorization.molecular_density,
+            )
+        )
+
+
+def _replace_factorization_phase(factorization, phase):
+    generalized = factorization.source
+    axisymmetric = generalized.source
+    reduced_hessian = axisymmetric.reduced_hessian
+    return replace(
+        factorization,
+        source=replace(
+            generalized,
+            source=replace(
+                axisymmetric,
+                reduced_hessian=replace(reduced_hessian, source=phase),
+            ),
+        ),
+    )
+
+
+def test_marginal_smoothing_diagnostic_rejects_nonstationary_phase(
+    degree_four_factorization,
+):
+    phase = degree_four_factorization.source.source.reduced_hessian.source
+    nonstationary = replace(phase, max_abs_residual=1e-3)
+
+    with pytest.raises(ValueError, match="stationary"):
+        evaluate_chapter6_marginal_smoothing_diagnostic(
+            _replace_factorization_phase(
+                degree_four_factorization,
+                nonstationary,
+            )
+        )
+
+
+def test_marginal_smoothing_diagnostic_rejects_open_pressure_identity(
+    degree_four_factorization,
+):
+    phase = degree_four_factorization.source.source.reduced_hessian.source
+    open_pressure = replace(
+        phase,
+        state=replace(phase.state, pressure_identity_error=1e-3),
+    )
+
+    with pytest.raises(ValueError, match="pressure identity"):
+        evaluate_chapter6_marginal_smoothing_diagnostic(
+            _replace_factorization_phase(
+                degree_four_factorization,
+                open_pressure,
+            )
+        )
+
+
+def test_marginal_smoothing_diagnostic_rejects_nonnormalizable_tail(
+    degree_four_factorization,
+):
+    phase = degree_four_factorization.source.source.reduced_hessian.source
+    population = replace(phase.state.population, tail_exponent=0.0)
+    nonnormalizable = replace(
+        phase,
+        state=replace(phase.state, population=population),
+    )
+
+    with pytest.raises(ValueError, match="normalizable"):
+        evaluate_chapter6_marginal_smoothing_diagnostic(
+            _replace_factorization_phase(
+                degree_four_factorization,
+                nonnormalizable,
             )
         )
 
