@@ -198,7 +198,7 @@ git add research_log/2026-07-18-chapter5-6-stable-onsager-spectrum.md \
 git commit -m "docs: record stable Onsager spectrum rebaseline"
 ```
 
-- [ ] **Step 4: Push and verify**
+- [x] **Step 4: Push and verify**
 
 ```bash
 git push origin feat/chapter5-annealed-coexistence
