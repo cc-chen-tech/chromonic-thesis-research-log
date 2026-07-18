@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from scripts import check_chapter6_spherical_wlc_axisymmetric_stability as raw_checker
+from scripts import check_chapter6_wlc_source_tail as source_checker
 from chromonic.chapter6_terminal_theorem import (
     chapter6_onsager_even_eigenvalue_closed_form,
 )
@@ -478,3 +479,184 @@ def test_wlc_source_lift_rejects_invalid_root_and_step(
             maier_saupe_strength=0.4,
             jacobian_step=0.0,
         )
+
+
+def _closed_source_checker_row(
+    maximum_degree: int = 12,
+) -> source_checker.Chapter6WLCSourceTailRow:
+    molecular_density = 0.1
+    excluded_scale = 0.7
+    meanfield = 0.4
+    persistence_length = 10.0
+    multiplier = 1.0
+    second_moment = 100.0
+    field = np.zeros(maximum_degree // 2)
+    field[0] = -0.05
+    isolation = evaluate_chapter6_projected_generator_isolation(
+        maximum_degree=maximum_degree,
+        field_coefficients=field,
+        molecular_density=molecular_density,
+        angular_excluded_scale=excluded_scale,
+        persistence_length=persistence_length,
+        lambda_effective=multiplier,
+    )
+    source = isolation.source_tail
+    finite_cap = 1.2
+    next_eigenvalue = -chapter6_onsager_even_eigenvalue_closed_form(
+        maximum_degree + 2
+    )
+    observed_contraction = (
+        2.0
+        * excluded_scale
+        * second_moment
+        * finite_cap
+        * next_eigenvalue
+    )
+    field_bound = source_checker.chapter6_self_consistent_field_oscillation_bound(
+        molecular_density,
+        excluded_scale,
+        meanfield,
+    )
+    harnack = source_checker.evaluate_chapter6_wlc_harnack_schedule(
+        field_oscillation_bound=field_bound,
+        persistence_length=persistence_length,
+        contour_times=source_checker.CHAPTER6_SOURCE_TAIL_CONTOUR_TIMES,
+        terminal_degree=source_checker.CHAPTER6_SOURCE_TAIL_TERMINAL_DEGREE,
+        grid_points=source_checker.CHAPTER6_SOURCE_TAIL_GRID_POINTS,
+    )
+    universal_contraction = (
+        2.0
+        * excluded_scale
+        * second_moment
+        * harnack.best.marginal_density_cap
+        * next_eigenvalue
+    )
+    lift_low = 0.01
+    lift_high = 0.02
+    lift_mass = 0.003
+    lift_total = math.sqrt(
+        lift_low**2 + lift_high**2 + lift_mass**2
+    )
+    inverse_norm = 2.5
+    return source_checker.Chapter6WLCSourceTailRow(
+        maximum_degree=maximum_degree,
+        molecular_density=molecular_density,
+        angular_excluded_scale=excluded_scale,
+        maier_saupe_strength=meanfield,
+        persistence_length=persistence_length,
+        lambda_effective=multiplier,
+        second_length_moment=second_moment,
+        field_coefficients=field,
+        root_max_abs_residual=1e-12,
+        order_parameter=0.2,
+        dominant_tail_exponent=-0.1,
+        source_linf_tail_bound=source.field_linf_tail_bound,
+        source_l2_tail_bound=source.field_l2_tail_bound,
+        projected_isolation_gap=isolation.projected_isolation_gap,
+        ritz_residual_norm=isolation.ritz_residual_norm,
+        temple_eigenvalue_correction=(
+            isolation.temple_eigenvalue_correction
+        ),
+        conditional_exact_gap_lower_bound=(
+            isolation.conditional_exact_gap_lower_bound
+        ),
+        conditional_tail_exponent_upper_bound=(
+            isolation.conditional_tail_exponent_upper_bound
+        ),
+        admissible_low_mode_error_for_gap=(
+            isolation.admissible_low_mode_error_for_gap
+        ),
+        admissible_low_mode_error_for_normalizability=(
+            isolation.admissible_low_mode_error_for_normalizability
+        ),
+        jacobian_inverse_norm=inverse_norm,
+        jacobian_condition_number=12.0,
+        lift_degrees=(
+            maximum_degree + 4,
+            maximum_degree + 8,
+            maximum_degree + 16,
+        ),
+        lift_low_residual_norm=lift_low,
+        lift_high_residual_norm=lift_high,
+        lift_mass_residual=lift_mass,
+        lift_total_residual_norm=lift_total,
+        newton_correction_indicator=inverse_norm * lift_total,
+        rigorous_tail_correction_indicator=(
+            inverse_norm * source.field_l2_tail_bound
+        ),
+        finite_polynomial_cap=finite_cap,
+        finite_marginal_minimum=-0.01,
+        observed_high_sector_contraction=observed_contraction,
+        universal_harnack_high_sector_contraction=universal_contraction,
+        root_converged=True,
+        ordered_branch=True,
+        tails_normalizable=True,
+        source_tail_closed=True,
+        projected_generator_closed=True,
+        lift_diagnostic_closed=True,
+        low_projection_certified=False,
+        source_specific_p2_certified=False,
+        newton_lipschitz_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status="closed",
+    )
+
+
+def test_source_tail_checker_accepts_closed_formula_row() -> None:
+    row = _closed_source_checker_row()
+    assert source_checker._failed_gate(
+        row,
+        expected_maximum_degree=12,
+    ) is None
+
+
+@pytest.mark.parametrize(
+    ("replacement", "gate"),
+    [
+        ({"source_linf_tail_bound": 9.0}, "source_tail_identity"),
+        ({"temple_eigenvalue_correction": 9.0}, "temple_identity"),
+        ({"conditional_exact_gap_lower_bound": 9.0}, "conditional_gap"),
+        ({"admissible_low_mode_error_for_gap": 9.0}, "admissible_radii"),
+        ({"jacobian_inverse_norm": 0.0}, "jacobian_inverse"),
+        ({"lift_total_residual_norm": 9.0}, "lift_residual_decomposition"),
+        ({"finite_polynomial_cap": 0.0}, "finite_marginal_cap"),
+        ({"observed_high_sector_contraction": 9.0}, "high_contraction"),
+        ({"ordered_branch": False}, "ordered_branch"),
+        ({"lift_degrees": (16, 20, 24)}, "refinement_degree"),
+        ({"low_projection_certified": True}, "claim_boundary"),
+        ({"source_specific_p2_certified": True}, "claim_boundary"),
+        ({"newton_lipschitz_certified": True}, "claim_boundary"),
+        ({"continuum_source_enclosed": True}, "claim_boundary"),
+        ({"continuum_coercivity": True}, "claim_boundary"),
+    ],
+)
+def test_source_tail_checker_fails_closed_on_corrupted_rows(
+    replacement: dict[str, object],
+    gate: str,
+) -> None:
+    row = replace(_closed_source_checker_row(), **replacement)
+    assert source_checker._failed_gate(
+        row,
+        expected_maximum_degree=12,
+    ) == gate
+
+
+def test_source_tail_checker_smoke_accepts_injected_row(capsys) -> None:
+    def evaluator(maximum_degree, initial_field):
+        assert maximum_degree == 12
+        assert initial_field is None
+        row = _closed_source_checker_row(maximum_degree)
+        return row, row.field_coefficients
+
+    assert source_checker.main(
+        ["--mode", "smoke"],
+        row_evaluator=evaluator,
+    ) == 0
+    output = capsys.readouterr().out
+    assert "low_projection_certified=0" in output
+    assert "source_specific_p2_certified=0" in output
+    assert "newton_lipschitz_certified=0" in output
+    assert "continuum_source_enclosed=0" in output
+    assert "continuum_coercivity=0" in output
+    assert "check=passed" in output

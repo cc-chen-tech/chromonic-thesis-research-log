@@ -187,18 +187,18 @@ git commit -m "feat: diagnose Chapter 6 source lift budget"
 - Produces: `Chapter6WLCSourceTailRow`.
 - Produces: smoke `L=12` and full `L=12,16,20` CLI schedules.
 
-- [ ] **Step 1: Write failing checker-gate tests**
+- [x] **Step 1: Write failing checker-gate tests**
 
 Build a formula-consistent synthetic row and inject failures in the tail
 identity, Temple identity, conditional gap, admissible radii, Jacobian inverse,
 lift residual decomposition, finite marginal cap, high contraction, ordered
 branch, refinement degree, and every claim-boundary flag.
 
-- [ ] **Step 2: Run checker tests and observe RED**
+- [x] **Step 2: Run checker tests and observe RED**
 
 Run `-k checker` and require import failure because the checker is absent.
 
-- [ ] **Step 3: Implement authoritative refinement**
+- [x] **Step 3: Implement authoritative refinement**
 
 Regenerate the authoritative `L=12` source, then solve fixed-density ordered
 sources at `L=16,20` by zero-padding the previous field.  Evaluate the source
@@ -206,7 +206,7 @@ tail, conditional generator, and lift diagnostic with lift degrees
 `L+4,L+8,L+16`.  Require ordered roots, normalizable finite spectra, and all
 formula gates to close.
 
-- [ ] **Step 4: Implement fail-closed verdicts**
+- [x] **Step 4: Implement fail-closed verdicts**
 
 Print whether the unconditional source tail closes, whether the conditional
 gap and supplied-multiplier margin are positive, whether the observed versus
@@ -220,7 +220,7 @@ continuum_source_enclosed=0
 continuum_coercivity=0
 ```
 
-- [ ] **Step 5: Run smoke checker and tests, then commit**
+- [x] **Step 5: Run smoke checker and tests, then commit**
 
 ```bash
 PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 \
