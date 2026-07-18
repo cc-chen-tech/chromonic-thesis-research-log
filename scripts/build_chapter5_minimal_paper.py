@@ -329,6 +329,43 @@ def parse_rigid_output(text: str) -> tuple[RigidScalingRow, ...]:
     return tuple(selected[key] for key in sorted(selected))
 
 
+def validate_common_tangent_output(text: str) -> None:
+    """Require every finite-amplitude theorem-domain and identity gate."""
+
+    _require_markers(
+        text,
+        (
+            "constrained_modes_closed=true",
+            "stable_jacobian_invertible=true",
+            "constrained_p2_response_nonzero=true",
+            "amplitude_stationary=true",
+            "multiplier_equal=true",
+            "pressure_equal=true",
+            "common_tangent_closed=true",
+            "tails_normalizable=true",
+            "check=passed",
+        ),
+    )
+    minimum_singular_value = _metadata_float(
+        text,
+        "stable_jacobian_min_singular_value",
+    )
+    condition_number = _metadata_float(
+        text,
+        "stable_jacobian_condition_number",
+    )
+    constrained_response = _metadata_float(
+        text,
+        "constrained_p2_mode_response",
+    )
+    if minimum_singular_value <= 0.0:
+        raise ValueError("stable common-tangent Jacobian must be invertible")
+    if condition_number < 1.0:
+        raise ValueError("stable common-tangent condition number is invalid")
+    if constrained_response == 0.0:
+        raise ValueError("constrained P2 response must be nonzero")
+
+
 def _format(value: object) -> str:
     if isinstance(value, float):
         return f"{value:.12g}"
@@ -533,6 +570,7 @@ def _run_checker(script_name: str) -> str:
     environment["PYTHONPATH"] = os.pathsep.join(
         (str(PROJECT_ROOT / "src"), str(PROJECT_ROOT))
     )
+    environment["PYTHONWARNINGS"] = "error"
     completed = subprocess.run(
         [sys.executable, str(PROJECT_ROOT / "scripts" / script_name)],
         cwd=PROJECT_ROOT,
@@ -561,6 +599,7 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--bifurcation-output", type=Path)
     parser.add_argument("--fractionation-output", type=Path)
     parser.add_argument("--rigid-output", type=Path)
+    parser.add_argument("--common-tangent-output", type=Path)
     return parser.parse_args(argv)
 
 
@@ -574,11 +613,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         arguments.bifurcation_output,
         arguments.fractionation_output,
         arguments.rigid_output,
+        arguments.common_tangent_output,
     )
     if any(value is not None for value in supplied) and not all(
         value is not None for value in supplied
     ):
-        raise ValueError("all three injected checker outputs must be supplied")
+        raise ValueError("all four injected checker outputs must be supplied")
     spinodal = parse_bifurcation_output(
         _read_or_run(
             arguments.bifurcation_output,
@@ -597,7 +637,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             "check_chapter5_wlc_infinite_rigid_limit.py",
         )
     )
-    if supplied == (None, None, None):
+    validate_common_tangent_output(
+        _read_or_run(
+            arguments.common_tangent_output,
+            "check_chapter5_wlc_infinite_common_tangent.py",
+        )
+    )
+    if supplied == (None, None, None, None):
         if len(spinodal) != 8 or len(fractionation) != 9 or len(rigid) != 9:
             raise ValueError(
                 "production endpoint counts must be exactly 8, 9, and 9"

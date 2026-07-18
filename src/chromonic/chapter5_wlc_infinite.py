@@ -9,6 +9,7 @@ import numpy as np
 from chromonic.chapter5_wlc import (
     Chapter5WLCBasis,
     Chapter5WLCPropagatorState,
+    _orthogonal_similarity_transform,
     evaluate_chapter5_wlc_propagator,
 )
 
@@ -231,7 +232,10 @@ def evaluate_chapter5_wlc_spectral_population(
 
     molecular_modes = np.empty(len(propagator.basis.degrees), dtype=float)
     for mode, tensor in enumerate(propagator.basis.gaunt_tensors):
-        transformed = propagator.eigenvectors.T @ tensor @ propagator.eigenvectors
+        transformed = _orthogonal_similarity_transform(
+            propagator.eigenvectors,
+            tensor,
+        )
         molecular_modes[mode] = prefactor * np.einsum(
             "i,j,ij,ij->",
             projections,
