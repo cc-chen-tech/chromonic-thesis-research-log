@@ -42,6 +42,7 @@ class Chapter6ArbP246BoxCell:
 
     coordinate_bounds: tuple[tuple[float, float], ...]
     coordinate_balls: tuple[Any, ...]
+    affine_multiplier_slopes: tuple[float, float, float]
     lambda_predictor: float
     lambda_domain_ball: Any
     lambda_newton_image_ball: Any
@@ -386,6 +387,7 @@ def evaluate_chapter6_arb_p246_box_cell(
     source_lambda: float,
     length_cutoff: int = 200,
     precision_bits: int = 128,
+    affine_multiplier_slopes: object = (0.0, 0.0, 0.0),
 ) -> Chapter6ArbP246BoxCell:
     """Enclose one fixed-mass P246 response box and all fourth derivatives."""
 
@@ -405,6 +407,15 @@ def evaluate_chapter6_arb_p246_box_cell(
     source_multiplier = float(source_lambda)
     if not math.isfinite(predictor) or not math.isfinite(source_multiplier):
         raise ValueError("lambda_predictor and source_lambda must be finite")
+    try:
+        slope_sequence = tuple(affine_multiplier_slopes)
+    except TypeError as error:
+        raise TypeError("affine_multiplier_slopes must be a sequence") from error
+    if len(slope_sequence) != 3:
+        raise ValueError("affine_multiplier_slopes must contain three values")
+    slopes = tuple(float(value) for value in slope_sequence)
+    if any(not math.isfinite(value) for value in slopes):
+        raise ValueError("affine_multiplier_slopes must be finite")
 
     gaunt_sequence = tuple(gaunt_matrices)
     weight_sequence = tuple(interaction_weights)
@@ -450,13 +461,25 @@ def evaluate_chapter6_arb_p246_box_cell(
             * (-chapter6_enclose_binary64(weight).sqrt())
             for values, weight in zip(projected_gaunts, weights)
         )
+        centered_direction_matrices = []
+        for direction_matrix, slope in zip(direction_matrices, slopes):
+            centered = arb_mat(
+                generator_values.shape[0],
+                generator_values.shape[1],
+            )
+            for row in range(generator_values.shape[0]):
+                for column in range(generator_values.shape[1]):
+                    centered[row, column] = direction_matrix[row, column]
+                centered[row, row] -= chapter6_enclose_binary64(slope)
+            centered_direction_matrices.append(centered)
+        centered_direction_matrices = tuple(centered_direction_matrices)
         parameter_shift = arb_mat(
             generator_values.shape[0],
             generator_values.shape[1],
         )
         for coordinate_ball, direction_matrix in zip(
             coordinate_balls,
-            direction_matrices,
+            centered_direction_matrices,
         ):
             parameter_shift += direction_matrix * coordinate_ball
         parameter_generator = generator_ball + parameter_shift
@@ -572,7 +595,7 @@ def evaluate_chapter6_arb_p246_box_cell(
             _evaluate_box_direction_jet(
                 direction=direction,
                 parameter_generator=parameter_generator,
-                direction_matrices=direction_matrices,
+                direction_matrices=centered_direction_matrices,
                 lambda_domain=lambda_domain,
                 lambda_newton=lambda_newton,
                 activity_ball=activity_ball,
@@ -613,6 +636,7 @@ def evaluate_chapter6_arb_p246_box_cell(
     return Chapter6ArbP246BoxCell(
         coordinate_bounds=bounds,
         coordinate_balls=coordinate_balls,
+        affine_multiplier_slopes=slopes,
         lambda_predictor=predictor,
         lambda_domain_ball=lambda_domain,
         lambda_newton_image_ball=lambda_newton,
@@ -689,12 +713,17 @@ def _split_bounds(
 def _direction_effect_scales(
     gaunt_matrices: tuple[object, ...],
     interaction_weights: tuple[float, ...],
+    affine_multiplier_slopes: tuple[float, float, float],
 ) -> tuple[float, float, float]:
     scales = []
-    for matrix, weight in zip(gaunt_matrices, interaction_weights):
+    for matrix, weight, slope in zip(
+        gaunt_matrices,
+        interaction_weights,
+        affine_multiplier_slopes,
+    ):
         values = np.asarray(matrix, dtype=float)
-        row_norm = float(np.max(np.sum(np.abs(values), axis=1)))
-        scales.append(math.sqrt(weight) * row_norm)
+        direction = -math.sqrt(weight) * values - slope * np.eye(len(values))
+        scales.append(float(np.max(np.sum(np.abs(direction), axis=1))))
     return tuple(scales)  # type: ignore[return-value]
 
 
@@ -703,24 +732,8 @@ def _predict_cell_lambda(
     bounds: tuple[tuple[float, float], ...],
     source_lambda: float,
 ) -> tuple[float, float]:
-    centers = tuple(0.5 * (lower + upper) for lower, upper in bounds)
-    half_widths = tuple(0.5 * (upper - lower) for lower, upper in bounds)
-    axis_jets = center.directional_jets[:3]
-    slopes = tuple(
-        float(jet.multiplier_derivative_balls[1].mid()) for jet in axis_jets
-    )
-    predictor = source_lambda + math.fsum(
-        slope * coordinate for slope, coordinate in zip(slopes, centers)
-    )
-    linear_half_width = math.fsum(
-        abs(slope) * half_width
-        for slope, half_width in zip(slopes, half_widths)
-    )
-    domain_radius = math.nextafter(
-        max(0.005, 2.0 * linear_half_width + 0.002),
-        math.inf,
-    )
-    return predictor, domain_radius
+    del center, bounds
+    return source_lambda, math.nextafter(0.002, math.inf)
 
 
 def evaluate_chapter6_arb_p246_ball_tube(
@@ -789,7 +802,15 @@ def evaluate_chapter6_arb_p246_ball_tube(
         _positive_real(value, f"interaction_weights[{index}]")
         for index, value in enumerate(weights)
     )
-    effect_scales = _direction_effect_scales(gaunts, validated_weights)
+    affine_slopes = tuple(
+        float(jet.multiplier_derivative_balls[1].mid())
+        for jet in center.directional_jets[:3]
+    )
+    effect_scales = _direction_effect_scales(
+        gaunts,
+        validated_weights,
+        affine_slopes,
+    )
 
     axes = tuple(_partition_axis(radius, count) for count in counts)
     initial_leaves = []
@@ -832,6 +853,7 @@ def evaluate_chapter6_arb_p246_ball_tube(
                 source_lambda=source_multiplier,
                 length_cutoff=cutoff,
                 precision_bits=precision,
+                affine_multiplier_slopes=affine_slopes,
             )
             prospective_charge = math.nextafter(
                 cell.frobenius_norm_upper_bound * radius,

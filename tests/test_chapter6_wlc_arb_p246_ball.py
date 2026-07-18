@@ -207,6 +207,12 @@ class Chapter6ArbP246BoxCellTests(unittest.TestCase):
         self.assertTrue(result.every_retained_leaf_enclosed)
         self.assertEqual(len(result.failed_leaves), 0)
         self.assertGreaterEqual(len(result.cells), 1)
+        self.assertTrue(
+            any(
+                abs(slope) > 0.0
+                for slope in result.cells[0].affine_multiplier_slopes
+            )
+        )
         self.assertTrue(result.p246_ball_tensor_tube_enclosed)
         self.assertTrue(result.closed)
         self.assertFalse(result.source_specific_p246_ball_certified)
@@ -247,7 +253,7 @@ class Chapter6ArbP246BoxCellTests(unittest.TestCase):
             physical_energy_radius=0.001,
             reference_spectral_gap=0.79,
             source_lambda=source_lambda,
-            outward_tensor_variation_allowance=1e-30,
+            outward_tensor_variation_allowance=math.ulp(0.0),
             initial_counts=(1, 1, 1),
             maximum_depth=0,
             length_cutoff=40,

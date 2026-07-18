@@ -47,6 +47,21 @@ Full L60 box evaluations then gave:
 | `(64,16,8)` | `0.005` | `1566.3625` | `19.2975` | budget passes |
 | `(64,8,4)` | `0.002` | `3413.8097` | `42.0580` | budget fails |
 
+An exact affine multiplier reparameterization was then tested:
+
+```text
+lambda(x) = lambda_source + s dot x + nu(x),
+s = (-1.39459501817, -0.328398387312, -0.110178994049).
+```
+
+The slopes are enclosed source-center fixed-mass derivatives.  Replacing each
+direction by `D_j-s_j I` is an identity, not a model approximation.  On the
+coarse `(8,2,2)` center box it reduced the Frobenius upper bound from the
+uncentered `10^4--10^5` scale to `15372.7821`, but the radius charge remained
+`189.3921` and the runtime increased to 265 seconds.  First-order correlation
+is therefore real and useful, but insufficient for a practical whole-ball
+cover.
+
 The available finite-response allowance is `28.3361150295`.  Thus a local
 box can pass every theorem gate, but the entrywise interval representation
 requires widths comparable to `(64,16,8)` near the source.  A uniform mesh at
@@ -81,9 +96,22 @@ tensor norm is only `0.77495`, while coarse-box interval norms grow to
 
 ## Next analytic route
 
-Replace the exhaustive entrywise cover by a self-adjoint operator-norm
-majorant.  For every base point `x` in `B_E` and every unit P246 direction
-`u`, bound the diagonal fixed-mass fourth response using:
+First preserve the complete multiplier Taylor correlation through order four:
+
+```text
+lambda(x) = lambda_source + p_1(x) + p_2(x) + p_3(x) + p_4(x) + nu(x).
+```
+
+The 15 source-center jets already determine every symmetric coefficient of
+the homogeneous polynomials `p_k`.  Subtracting this scalar polynomial from
+the generator is exact; its known fourth derivative must be added back to the
+Legendre potential.  The residual `nu` begins at fifth order at the center,
+which should remove the dominant dependency inflation.
+
+If that still requires an impractical mesh, replace the exhaustive entrywise
+cover by a self-adjoint operator-norm majorant.  For every base point `x` in
+`B_E` and every unit P246 direction `u`, bound the diagonal fixed-mass fourth
+response using:
 
 ```text
 ||sum_j x_j D_j|| <= r_E ||D||,
