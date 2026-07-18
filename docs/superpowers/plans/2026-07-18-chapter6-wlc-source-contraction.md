@@ -41,9 +41,9 @@
 - Consumes: the source-module API declared in the design.
 - Produces: executable requirements for Schur reduction, whitening, block bounds, production diagnostics, and claim boundaries.
 
-- [ ] **Step 1: Write pure algebra tests for the Schur complement and positive block bound.**
-- [ ] **Step 2: Write production tests for the corrected `L60` source.**
-- [ ] **Step 3: Run the focused test and verify that it fails because the source module is absent.**
+- [x] **Step 1: Write pure algebra tests for the Schur complement and positive block bound.**
+- [x] **Step 2: Write production tests for the corrected `L60` source.**
+- [x] **Step 3: Run the focused test and verify that it fails because the source module is absent.**
 
 ### Task 3: Implement the finite low-block reduction
 
@@ -55,10 +55,10 @@
 - Consumes: `Chapter5WLCInfinitePhaseRoot` and physical interaction controls.
 - Produces: `Chapter6FixedDensitySusceptibilityBlock` and `evaluate_chapter6_fixed_density_susceptibility_block(...)`.
 
-- [ ] **Step 1: Validate root, controls, and central-difference schedule.**
-- [ ] **Step 2: Build every full Jacobian, eliminate the mass multiplier, and whiten the fixed-point response.**
-- [ ] **Step 3: Record step stability, symmetry, positivity, and a conservative finite center norm.**
-- [ ] **Step 4: Run the focused tests to green.**
+- [x] **Step 1: Validate root, controls, and central-difference schedule.**
+- [x] **Step 2: Build every full Jacobian, eliminate the mass multiplier, and whiten the fixed-point response.**
+- [x] **Step 3: Record step stability, symmetry, positivity, and a conservative finite center norm.**
+- [x] **Step 4: Run the focused tests to green.**
 
 ### Task 4: Implement the low/high contraction budget
 
@@ -70,11 +70,11 @@
 - Consumes: a finite low block, a continuum occupation bound/radius, and an exact source-tail bound at the same cutoff.
 - Produces: `Chapter6SourceContractionBudget` and `evaluate_chapter6_source_contraction_budget(...)`.
 
-- [ ] **Step 1: Verify source identity and cutoff consistency across all inputs.**
-- [ ] **Step 2: Compute the positive-block cross bound and total center contraction.**
-- [ ] **Step 3: Compute the interaction-energy residual and candidate field-error radius.**
-- [ ] **Step 4: Keep all source and coercivity promotion flags false.**
-- [ ] **Step 5: Run the focused tests to green.**
+- [x] **Step 1: Verify source identity and cutoff consistency across all inputs.**
+- [x] **Step 2: Compute the positive-block cross bound and total center contraction.**
+- [x] **Step 3: Compute the interaction-energy residual and candidate field-error radius.**
+- [x] **Step 4: Keep all source and coercivity promotion flags false.**
+- [x] **Step 5: Run the focused tests to green.**
 
 ### Task 5: Add the authoritative refinement checker
 
@@ -86,10 +86,10 @@
 - Consumes: corrected `L60` root, continuation solver, source contraction evaluators.
 - Produces: smoke/full rows and fail-closed gates for `L=60,80,100,120`.
 
-- [ ] **Step 1: Continue the root without changing density or physical controls.**
-- [ ] **Step 2: Evaluate Barta/heat occupation bounds and radii at each cutoff.**
-- [ ] **Step 3: Gate formulas, monotone refinement trends, center contraction, and claim boundaries.**
-- [ ] **Step 4: Add injected row failures and run checker tests to green.**
+- [x] **Step 1: Continue the root without changing density or physical controls.**
+- [x] **Step 2: Evaluate Barta/heat occupation bounds and radii at each cutoff.**
+- [x] **Step 3: Gate formulas, monotone refinement trends, center contraction, and claim boundaries.**
+- [x] **Step 4: Add injected row failures and run checker tests to green.**
 
 ### Task 6: Record and verify the theorem package
 

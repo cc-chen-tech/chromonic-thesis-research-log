@@ -89,6 +89,22 @@ The second number is compared with the continuum occupation radius.  It is a
 candidate invariant-ball budget, not yet a proof, because this package does
 not enclose variation of `B_LL` over the ball.
 
+Fix a working field radius `r=0.08`.  Re-evaluate the continuum high response
+with total comparison error `epsilon_L+r`.  The invariance inequality
+
+```text
+epsilon_L/(1-q_L(r)-q_H(r)) <= r
+```
+
+is equivalent to the explicit next-proof target
+
+```text
+q_L(r) <= 1 - epsilon_L/r - q_H(r).                 (9)
+```
+
+Subtracting the finite center response gives the maximum low-block variation
+that a later outward enclosure may spend.
+
 ## Production schedule
 
 Continue the corrected ordered source through
@@ -113,8 +129,10 @@ Create `src/chromonic/chapter6_wlc_source_contraction.py` with:
 
 - `Chapter6FixedDensitySusceptibilityBlock`;
 - `Chapter6SourceContractionBudget`;
+- `Chapter6SourceContractionBallTarget`;
 - `evaluate_chapter6_fixed_density_susceptibility_block(...)`;
-- `evaluate_chapter6_source_contraction_budget(...)`.
+- `evaluate_chapter6_source_contraction_budget(...)`;
+- `evaluate_chapter6_source_contraction_ball_target(...)`.
 
 Create `scripts/check_chapter6_wlc_source_contraction.py` with smoke `L=60`
 and full `L=60,80,100,120` schedules.
