@@ -11,6 +11,9 @@ import numpy as np
 from chromonic.chapter6_terminal_theorem import (
     chapter6_onsager_even_eigenvalue_closed_form,
 )
+from chromonic.chapter6_spherical_wlc import (
+    Chapter6SphericalWLCPopulation,
+)
 
 
 @dataclass(frozen=True)
@@ -46,6 +49,31 @@ class Chapter6IsotropicWLCTailBound:
     inverse_cube_tail_bound: float
     closed: bool
     status: str
+
+
+@dataclass(frozen=True)
+class Chapter6SecondMomentMarginal:
+    """Finite transfer-spectrum reconstruction of the weighted WLC marginal."""
+
+    source: Chapter6SphericalWLCPopulation
+    spectral_exponents: np.ndarray
+    weighted_harmonic_densities: np.ndarray
+    normalized_harmonic_coefficients: np.ndarray
+    quadrature_values: np.ndarray
+    second_moment_reconstruction_error: float
+    normalization_error: float
+    minimum_density: float
+    observed_density_cap: float
+    pointwise_nonnegative: bool
+    algebraically_closed: bool
+    reconstruction_tolerance: float
+    status: str
+
+
+def _readonly(values: np.ndarray) -> np.ndarray:
+    result = np.asarray(values).copy()
+    result.setflags(write=False)
+    return result
 
 
 def _even_degree(value: object, name: str, minimum: int = 2) -> int:
@@ -213,5 +241,158 @@ def chapter6_isotropic_wlc_tail_bound(
             "chapter6_isotropic_wlc_tail_bound_closed"
             if closed
             else "chapter6_isotropic_wlc_tail_bound_not_closed"
+        ),
+    )
+
+
+def _geometric_mass_and_second(
+    exponents: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    ratios = np.exp(exponents)
+    denominators = -np.expm1(exponents)
+    with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
+        masses = ratios / denominators**2
+        second = ratios * (1.0 + ratios) / denominators**3
+    if np.any(~np.isfinite(masses)) or np.any(~np.isfinite(second)):
+        raise ValueError("annealed marginal spectral moments must be finite")
+    return masses, second
+
+
+def evaluate_chapter6_second_moment_marginal(
+    population: Chapter6SphericalWLCPopulation,
+    reconstruction_tolerance: float = 5e-10,
+) -> Chapter6SecondMomentMarginal:
+    """Reconstruct the extra-length-weighted segment marginal in harmonics."""
+
+    if not isinstance(population, Chapter6SphericalWLCPopulation):
+        raise TypeError("population must be a Chapter6SphericalWLCPopulation")
+    if isinstance(reconstruction_tolerance, (bool, np.bool_)) or not isinstance(
+        reconstruction_tolerance,
+        (Real, np.integer, np.floating),
+    ):
+        raise TypeError("reconstruction_tolerance must be a finite positive real")
+    tolerance = float(reconstruction_tolerance)
+    if not math.isfinite(tolerance) or tolerance <= 0.0:
+        raise ValueError("reconstruction_tolerance must be a finite positive real")
+
+    propagator = population.propagator
+    eigenvalues = np.asarray(propagator.eigenvalues, dtype=float)
+    eigenvectors = np.asarray(propagator.eigenvectors, dtype=float)
+    if eigenvalues.ndim != 1 or eigenvectors.shape != (
+        len(eigenvalues),
+        len(eigenvalues),
+    ):
+        raise ValueError("marginal transfer spectrum dimensions must agree")
+    if np.any(~np.isfinite(eigenvalues)) or np.any(~np.isfinite(eigenvectors)):
+        raise ValueError("marginal transfer spectrum must be finite")
+    multiplier = float(population.lambda_effective)
+    if not math.isfinite(multiplier):
+        raise ValueError("marginal population multiplier must be finite")
+    exponents = eigenvalues - multiplier
+    if np.any(~np.isfinite(exponents)):
+        raise ValueError("marginal spectral exponents must be finite")
+    if float(np.max(exponents)) >= 0.0:
+        raise ValueError("marginal annealed spectrum must be normalizable")
+
+    masses, _ = _geometric_mass_and_second(exponents)
+    gaps = exponents[:, None] - exponents[None, :]
+    pole_distance = np.minimum(
+        np.abs(exponents[:, None]),
+        np.abs(exponents[None, :]),
+    )
+    near = np.abs(gaps) <= np.sqrt(np.finfo(float).eps) * np.maximum(
+        pole_distance,
+        np.finfo(float).tiny,
+    )
+    divided_mass = np.empty_like(gaps)
+    numerator = masses[:, None] - masses[None, :]
+    np.divide(numerator, gaps, out=divided_mass, where=~near)
+    midpoint = 0.5 * (exponents[:, None] + exponents[None, :])
+    _, midpoint_second = _geometric_mass_and_second(midpoint[near])
+    divided_mass[near] = midpoint_second
+
+    basis = propagator.basis
+    gaunt = np.asarray(basis.gaunt_tensors, dtype=float)
+    basis_values = np.asarray(basis.basis_values, dtype=float)
+    weights = np.asarray(basis.quadrature.weights, dtype=float)
+    dimension = len(eigenvalues)
+    if gaunt.ndim != 3 or gaunt.shape[1:] != (dimension, dimension):
+        raise ValueError("marginal Gaunt tensors must match the transfer spectrum")
+    if basis_values.shape[0] != gaunt.shape[0]:
+        raise ValueError("marginal harmonic values and Gaunt tensors must agree")
+    if weights.shape != (basis_values.shape[1],):
+        raise ValueError("marginal quadrature dimensions must agree")
+    arrays = (gaunt, basis_values, weights, divided_mass)
+    if any(np.any(~np.isfinite(values)) for values in arrays):
+        raise ValueError("marginal harmonic reconstruction inputs must be finite")
+
+    amplitude = _positive_real(population.amplitude, "population amplitude")
+    second_moment = _positive_real(
+        population.second_length_moment,
+        "population second_length_moment",
+    )
+    projections = eigenvectors[0, :]
+    transformed = np.einsum(
+        "ia,cij,jb->cab",
+        eigenvectors,
+        gaunt,
+        eigenvectors,
+        optimize=True,
+    )
+    weighted_modes = amplitude * np.einsum(
+        "i,j,ij,cij->c",
+        projections,
+        projections,
+        divided_mass,
+        transformed,
+        optimize=True,
+    )
+    if np.any(~np.isfinite(weighted_modes)):
+        raise ValueError("weighted marginal harmonic densities must be finite")
+
+    reconstruction_error = float(abs(weighted_modes[0] - second_moment))
+    reconstruction_allowance = float(
+        tolerance * max(1.0, abs(second_moment), abs(weighted_modes[0]))
+    )
+    if reconstruction_error > reconstruction_allowance:
+        raise RuntimeError("the constant-mode second moment did not close")
+    normalized = weighted_modes / second_moment
+    values = normalized @ basis_values
+    normalization_error = float(abs(np.dot(values, weights) - 1.0))
+    minimum = float(np.min(values))
+    cap = float(np.max(values))
+    diagnostics = (
+        reconstruction_error,
+        normalization_error,
+        minimum,
+        cap,
+    )
+    if any(not math.isfinite(value) for value in diagnostics):
+        raise ValueError("derived marginal diagnostics must be finite")
+    zero_allowance = float(
+        256.0 * np.finfo(float).eps * max(1.0, float(np.max(np.abs(values))))
+    )
+    algebraically_closed = bool(
+        reconstruction_error <= reconstruction_allowance
+        and normalization_error <= tolerance
+        and cap > 0.0
+    )
+    return Chapter6SecondMomentMarginal(
+        source=population,
+        spectral_exponents=_readonly(exponents),
+        weighted_harmonic_densities=_readonly(weighted_modes),
+        normalized_harmonic_coefficients=_readonly(normalized),
+        quadrature_values=_readonly(values),
+        second_moment_reconstruction_error=reconstruction_error,
+        normalization_error=normalization_error,
+        minimum_density=minimum,
+        observed_density_cap=cap,
+        pointwise_nonnegative=bool(minimum >= -zero_allowance),
+        algebraically_closed=algebraically_closed,
+        reconstruction_tolerance=tolerance,
+        status=(
+            "chapter6_second_moment_marginal_reconstructed"
+            if algebraically_closed
+            else "chapter6_second_moment_marginal_reconstruction_failed"
         ),
     )

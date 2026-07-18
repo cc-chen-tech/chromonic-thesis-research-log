@@ -1,4 +1,5 @@
 import math
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -6,10 +7,39 @@ import pytest
 from chromonic.chapter6_terminal_theorem import (
     chapter6_onsager_even_eigenvalue_closed_form,
 )
+from chromonic.chapter6_spherical_entropy import (
+    chapter6_full_sphere_quadrature,
+)
+from chromonic.chapter6_spherical_wlc import (
+    chapter6_real_apolar_wlc_basis,
+    evaluate_chapter6_spherical_wlc_population,
+    evaluate_chapter6_spherical_wlc_propagator,
+)
 from chromonic.chapter6_wlc_marginal_smoothing import (
     chapter6_isotropic_wlc_tail_bound,
     chapter6_ordered_marginal_tail_bound,
+    evaluate_chapter6_second_moment_marginal,
 )
+
+
+@pytest.fixture(scope="module")
+def degree_two_ordered_population():
+    quadrature = chapter6_full_sphere_quadrature(8, 16)
+    basis = chapter6_real_apolar_wlc_basis(2, quadrature)
+    field = np.zeros(len(basis.mode_degrees) - 1)
+    axisymmetric_index = int(basis.axisymmetric_indices[1] - 1)
+    field[axisymmetric_index] = -0.35
+    propagator = evaluate_chapter6_spherical_wlc_propagator(
+        basis=basis,
+        lengths=np.array([1.0]),
+        field_coefficients=field,
+        persistence_length=5.0,
+    )
+    return evaluate_chapter6_spherical_wlc_population(
+        propagator=propagator,
+        molecular_density=1.3,
+        lambda_effective=1.8,
+    )
 
 
 def test_ordered_marginal_tail_uses_first_unresolved_onsager_mode():
@@ -170,3 +200,143 @@ def test_isotropic_wlc_tail_rejects_invalid_inputs(
             scale,
             persistence,
         )
+
+
+def _direct_weighted_modes(population, terminal_length):
+    propagator = population.propagator
+    exponents = propagator.eigenvalues - population.lambda_effective
+    projections = propagator.eigenvectors[0, :]
+    transformed = np.asarray(
+        [
+            propagator.eigenvectors.T @ tensor @ propagator.eigenvectors
+            for tensor in propagator.basis.gaunt_tensors
+        ]
+    )
+    gaps = exponents[:, None] - exponents[None, :]
+    midpoint = 0.5 * (exponents[:, None] + exponents[None, :])
+    degenerate = gaps == 0.0
+    direct = np.zeros(len(propagator.basis.mode_degrees))
+    for length in range(1, terminal_length + 1):
+        exponential = np.exp(length * exponents)
+        divided = np.empty_like(gaps)
+        np.divide(
+            exponential[:, None] - exponential[None, :],
+            gaps,
+            out=divided,
+            where=gaps != 0.0,
+        )
+        divided[degenerate] = (
+            length * np.exp(length * midpoint[degenerate])
+        )
+        direct += length * population.amplitude * np.einsum(
+            "i,j,ij,cij->c",
+            projections,
+            projections,
+            divided,
+            transformed,
+            optimize=True,
+        )
+    return direct
+
+
+def test_second_moment_marginal_matches_direct_length_sum(
+    degree_two_ordered_population,
+):
+    result = evaluate_chapter6_second_moment_marginal(
+        degree_two_ordered_population
+    )
+    direct = _direct_weighted_modes(
+        degree_two_ordered_population,
+        terminal_length=160,
+    )
+
+    assert result.weighted_harmonic_densities == pytest.approx(
+        direct,
+        rel=2e-11,
+        abs=2e-12,
+    )
+
+
+def test_second_moment_marginal_reconstructs_mass_and_normalization(
+    degree_two_ordered_population,
+):
+    population = degree_two_ordered_population
+    result = evaluate_chapter6_second_moment_marginal(population)
+    weights = population.propagator.basis.quadrature.weights
+
+    assert result.source is population
+    assert result.weighted_harmonic_densities[0] == pytest.approx(
+        population.second_length_moment,
+        rel=5e-12,
+    )
+    assert result.normalized_harmonic_coefficients[0] == pytest.approx(1.0)
+    assert np.dot(result.quadrature_values, weights) == pytest.approx(
+        1.0,
+        abs=5e-12,
+    )
+    assert result.second_moment_reconstruction_error < 5e-10
+    assert result.normalization_error < 5e-10
+    assert result.minimum_density == pytest.approx(
+        np.min(result.quadrature_values)
+    )
+    assert result.observed_density_cap == pytest.approx(
+        np.max(result.quadrature_values)
+    )
+    assert result.algebraically_closed
+    assert result.status == "chapter6_second_moment_marginal_reconstructed"
+    assert not result.spectral_exponents.flags.writeable
+    assert not result.weighted_harmonic_densities.flags.writeable
+    assert not result.normalized_harmonic_coefficients.flags.writeable
+    assert not result.quadrature_values.flags.writeable
+
+
+def test_second_moment_marginal_rejects_mismatched_second_moment(
+    degree_two_ordered_population,
+):
+    population = degree_two_ordered_population
+    mismatched = replace(
+        population,
+        second_length_moment=1.1 * population.second_length_moment,
+    )
+
+    with pytest.raises(RuntimeError, match="constant-mode second moment"):
+        evaluate_chapter6_second_moment_marginal(mismatched)
+
+
+@pytest.mark.parametrize("tolerance", [True, 0.0, -1.0, np.nan, np.inf])
+def test_second_moment_marginal_rejects_invalid_tolerance(
+    degree_two_ordered_population,
+    tolerance,
+):
+    error = TypeError if tolerance is True else ValueError
+    with pytest.raises(error):
+        evaluate_chapter6_second_moment_marginal(
+            degree_two_ordered_population,
+            reconstruction_tolerance=tolerance,
+        )
+
+
+def test_second_moment_marginal_rejects_invalid_population_source(
+    degree_two_ordered_population,
+):
+    with pytest.raises(TypeError):
+        evaluate_chapter6_second_moment_marginal(object())
+
+    propagator = degree_two_ordered_population.propagator
+    nonnormalizable = replace(
+        degree_two_ordered_population,
+        lambda_effective=propagator.dominant_eigenvalue - 0.1,
+    )
+    with pytest.raises(ValueError, match="normalizable"):
+        evaluate_chapter6_second_moment_marginal(nonnormalizable)
+
+    bad_propagator = replace(
+        propagator,
+        eigenvalues=np.full_like(propagator.eigenvalues, np.nan),
+    )
+    nonfinite = replace(
+        degree_two_ordered_population,
+        propagator=bad_propagator,
+    )
+    with pytest.raises(ValueError, match="finite"):
+        evaluate_chapter6_second_moment_marginal(nonfinite)
