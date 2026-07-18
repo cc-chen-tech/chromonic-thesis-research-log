@@ -109,16 +109,18 @@ class Chapter6ArbFixedMassDirectionalJetTests(unittest.TestCase):
             generator=generator,
             gaunt_matrices=(np.array([[1.0]]), np.array([[2.0]])),
             interaction_weights=(1.0, 4.0),
-            direction_coordinates=(0.6, 0.8),
+            direction_coordinates=(3, 4),
             lambda_effective=0.0,
             activity_prefactor=activity,
             target_molecular_density=target,
             spectral_gap_lower=0.9,
             length_cutoff=200,
             precision_bits=128,
+            normalize_direction_coordinates=True,
         )
 
         self.assertTrue(result.closed)
+        self.assertEqual(result.direction_coordinates, (0.6, 0.8))
         self.assertTrue(result.multiplier_derivative_balls[1].contains(-3.8))
         for derivative in result.multiplier_derivative_balls[2:]:
             self.assertTrue(derivative.contains(0.0))

@@ -52,10 +52,10 @@ standard-library `fractions.Fraction`, unittest/pytest, 128-bit Arb.
 - Produces: `CHAPTER6_P246_FOURTH_MULTI_INDICES` in deterministic lexicographic
   order.
 - Produces: `Chapter6ArbSymmetricFourthTensor`.
-- Produces:
-  `evaluate_chapter6_arb_symmetric_fourth_tensor(directional_balls) -> Chapter6ArbSymmetricFourthTensor`.
+- Produces `evaluate_chapter6_arb_symmetric_fourth_tensor(...)` returning
+  `Chapter6ArbSymmetricFourthTensor`.
 
-- [ ] **Step 1: Write failing exact-frame tests**
+- [x] **Step 1: Write failing exact-frame tests**
 
 Test the integer frame, exact rational inverse identity, a synthetic tensor
 round trip, coordinate permutation, and rejection of 14 or 16 values.
@@ -76,7 +76,7 @@ def test_exact_frame_reconstructs_synthetic_tensor():
         )
 ```
 
-- [ ] **Step 2: Verify red**
+- [x] **Step 2: Verify red**
 
 ```bash
 PYTHONPATH=src /tmp/chromonic-arb-venv/bin/python -m unittest \
@@ -85,7 +85,7 @@ PYTHONPATH=src /tmp/chromonic-arb-venv/bin/python -m unittest \
 
 Expected: import failure because the reconstruction module is absent.
 
-- [ ] **Step 3: Implement exact rational reconstruction**
+- [x] **Step 3: Implement exact rational reconstruction**
 
 Use the 15 directions from the design spec.  Build the integer evaluation
 matrix in tests, but store the reviewed inverse in production as tuples
@@ -107,7 +107,7 @@ frobenius_squared = sum(
 and return an outward float upper bound of its square root.  Set only
 `symmetric_fourth_tensor_enclosed=True`.
 
-- [ ] **Step 4: Verify green in both environments**
+- [x] **Step 4: Verify green in both environments**
 
 ```bash
 PYTHONPATH=src /tmp/chromonic-arb-venv/bin/python -m unittest \
@@ -118,7 +118,7 @@ PYTHONPATH=src python3 -m pytest -q \
 
 Expected: Flint tests pass; base Python imports and skips Arb evaluation.
 
-- [ ] **Step 5: Commit Task 1 exact files**
+- [x] **Step 5: Commit Task 1 exact files**
 
 ```bash
 git add src/chromonic/chapter6_wlc_arb_symmetric_tensor.py \
@@ -140,7 +140,7 @@ git commit -m "feat: add exact P246 tensor reconstruction"
 - Existing `evaluate_chapter6_arb_fixed_mass_p2_jet(...)` remains unchanged and
   delegates to the generic implementation with one direction.
 
-- [ ] **Step 1: Write failing scalar, P2-reduction, and combination tests**
+- [x] **Step 1: Write failing scalar, P2-reduction, and combination tests**
 
 Require:
 
@@ -159,14 +159,15 @@ response.  Add a scalar two-direction model where the combined generator is
 known analytically.  Reject mismatched tuple lengths, a non-unit coordinate
 vector, nonpositive weights, and nonsymmetric Gaunt matrices.
 
-- [ ] **Step 2: Verify red**
+- [x] **Step 2: Verify red**
 
 ```bash
 PYTHONPATH=src /tmp/chromonic-arb-venv/bin/python -m unittest \
   tests.test_chapter6_wlc_arb_directional_jet -v
 ```
 
-- [ ] **Step 3: Extract one internal direction-matrix evaluator**
+- [x] **Step 3: Construct one live Arb direction matrix and reuse the
+  fixed-mass evaluator**
 
 Construct the Arb direction without binary64 matrix combination:
 
@@ -181,7 +182,7 @@ Pass `D_u` to the existing interval-Newton, finite recurrence, multiplier
 recursion, and all-length tail path.  The P2 wrapper must use the same path.
 Preserve all broader false flags.
 
-- [ ] **Step 4: Verify P2 compatibility and generic tests**
+- [x] **Step 4: Verify P2 compatibility and generic tests**
 
 ```bash
 PYTHONPATH=src /tmp/chromonic-arb-venv/bin/python -m unittest \
@@ -190,7 +191,7 @@ PYTHONPATH=src /tmp/chromonic-arb-venv/bin/python -m unittest \
   tests.test_check_chapter6_wlc_arb_fixed_mass_p2 -v
 ```
 
-- [ ] **Step 5: Commit Task 2 exact files**
+- [x] **Step 5: Commit Task 2 exact files**
 
 ```bash
 git add src/chromonic/chapter6_wlc_arb_fixed_mass_p2.py \
@@ -214,7 +215,7 @@ git commit -m "feat: generalize Chapter 6 Arb directional jets"
   fixed-mass parameters, spectral gap, working radius, allowance, cutoff, and
   precision arguments.
 
-- [ ] **Step 1: Write failing center and claim-boundary tests**
+- [x] **Step 1: Write failing center and claim-boundary tests**
 
 The authoritative result must enclose all 15 directional fourth derivatives,
 all 15 reconstructed components, and the exploratory reference scales
@@ -228,7 +229,7 @@ Use containment/tolerance gates, not exact binary64 equality.  Require
 `p246_center_tensor_enclosed=1` and every ball/source/broader flag false in the
 generic result.  Smoke mode must not claim live source evaluation.
 
-- [ ] **Step 2: Verify red**
+- [x] **Step 2: Verify red**
 
 ```bash
 PYTHONPATH=src /tmp/chromonic-arb-venv/bin/python -m unittest \
@@ -236,7 +237,7 @@ PYTHONPATH=src /tmp/chromonic-arb-venv/bin/python -m unittest \
   tests.test_check_chapter6_wlc_arb_p246_center -v
 ```
 
-- [ ] **Step 3: Implement the 15-jet center evaluator**
+- [x] **Step 3: Implement the 15-jet center evaluator**
 
 Normalize each integer direction in Arb, evaluate its fixed-mass jet, multiply
 the directional fourth interval by `||v||^4`, reconstruct components with Task
@@ -248,14 +249,14 @@ center_charge = outward_product(frobenius_upper, working_energy_radius)
 
 to a diagnostic allowance.  This is a center theorem only.
 
-- [ ] **Step 4: Implement smoke/full checker and failure gates**
+- [x] **Step 4: Implement smoke/full checker and failure gates**
 
 Full mode rebuilds the source, occupation gap, weights, matrices, and energy
 radius.  Reject stale directions, fewer than 15 closed jets, rational-frame
 failure, inward charge arithmetic, source promotion in smoke, and any broader
 claim promotion.
 
-- [ ] **Step 5: Run and record the authoritative center result**
+- [x] **Step 5: Run and record the authoritative center result**
 
 ```bash
 PYTHONPATH=src /tmp/chromonic-arb-venv/bin/python \
@@ -265,7 +266,7 @@ PYTHONPATH=src /tmp/chromonic-arb-venv/bin/python \
 Record exact component intervals, Frobenius upper bound, charge, timing, and
 claim boundary in the research log.
 
-- [ ] **Step 6: Commit and push the center package**
+- [x] **Step 6: Commit and push the center package**
 
 ```bash
 git add src/chromonic/chapter6_wlc_arb_p246_center.py \

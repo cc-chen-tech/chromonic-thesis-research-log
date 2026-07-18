@@ -631,6 +631,7 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
     spectral_gap_lower: float,
     length_cutoff: int = 200,
     precision_bits: int = 128,
+    normalize_direction_coordinates: bool = False,
 ) -> Chapter6ArbFixedMassDirectionJet:
     """Enclose the fixed-mass jet along a normalized low-mode direction."""
 
@@ -669,17 +670,33 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
         _positive_real(value, f"interaction_weights[{index}]")
         for index, value in enumerate(weight_sequence)
     )
+    if not isinstance(normalize_direction_coordinates, bool):
+        raise TypeError("normalize_direction_coordinates must be a boolean")
+    if any(
+        isinstance(value, bool) or not isinstance(value, Real)
+        for value in coordinate_sequence
+    ):
+        raise TypeError("direction_coordinates must be finite real scalars")
     coordinates = tuple(float(value) for value in coordinate_sequence)
     if any(not math.isfinite(value) for value in coordinates):
         raise ValueError("direction_coordinates must be finite")
     coordinate_norm_squared = math.fsum(value * value for value in coordinates)
-    if not math.isclose(
+    if coordinate_norm_squared <= 0.0:
+        raise ValueError("direction_coordinates must be nonzero")
+    if not normalize_direction_coordinates and not math.isclose(
         coordinate_norm_squared,
         1.0,
         rel_tol=1e-12,
         abs_tol=1e-12,
     ):
         raise ValueError("direction_coordinates must have unit Euclidean norm")
+    if normalize_direction_coordinates:
+        coordinate_norm = math.sqrt(coordinate_norm_squared)
+        normalized_coordinates = tuple(
+            value / coordinate_norm for value in coordinates
+        )
+    else:
+        normalized_coordinates = coordinates
 
     if (
         generator_values.ndim != 2
@@ -712,13 +729,28 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
         ctx.prec = precision
         generator_ball = _arb_matrix_from_binary64(generator_values, arb_mat)
         direction_ball = _arb_zero_matrix(generator_values.shape[0], arb_mat)
-        for coordinate, weight, gaunt_values in zip(
-            coordinates,
+        raw_coordinate_balls = tuple(
+            arb(int(value))
+            if isinstance(value, Integral) and not isinstance(value, bool)
+            else chapter6_enclose_binary64(float(value))
+            for value in coordinate_sequence
+        )
+        if normalize_direction_coordinates:
+            coordinate_norm_ball = sum(
+                (value**2 for value in raw_coordinate_balls),
+                arb(0),
+            ).sqrt()
+            coordinate_balls = tuple(
+                value / coordinate_norm_ball for value in raw_coordinate_balls
+            )
+        else:
+            coordinate_balls = raw_coordinate_balls
+        for coordinate_ball, weight, gaunt_values in zip(
+            coordinate_balls,
             weights,
             projected_gaunt_values,
         ):
             gaunt_ball = _arb_matrix_from_binary64(gaunt_values, arb_mat)
-            coordinate_ball = chapter6_enclose_binary64(coordinate)
             weight_ball = chapter6_enclose_binary64(weight)
             direction_ball += (
                 gaunt_ball * (-coordinate_ball * weight_ball.sqrt())
@@ -955,7 +987,7 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
     finally:
         ctx.prec = previous
     return Chapter6ArbFixedMassDirectionJet(
-        direction_coordinates=coordinates,
+        direction_coordinates=normalized_coordinates,
         length_cutoff=cutoff,
         precision_bits=precision,
         spectral_gap_lower=final_tail.spectral_gap_lower,
