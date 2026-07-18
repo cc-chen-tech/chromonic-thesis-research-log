@@ -533,7 +533,7 @@ git add research_log/2026-07-18-chapter6-wlc-marginal-smoothing.md \
 git commit -m "docs: record Chapter 6 WLC smoothing theorem"
 ```
 
-- [ ] **Step 6: Verify exact package and push the branch**
+- [x] **Step 6: Verify exact package and push the branch**
 
 ```bash
 git diff --check HEAD~4..HEAD
