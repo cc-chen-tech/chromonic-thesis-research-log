@@ -101,13 +101,13 @@ def test_l60_budget_combines_positive_blocks_without_promoting_source(
     )
     occupation = evaluate_chapter6_continuum_occupation_bound(
         root,
-        field_error_bound=source_tail.field_linf_tail_bound,
+        field_error_bound=0.0,
         angular_excluded_scale=0.7,
         barta_grid_points=5001,
     )
     radius = evaluate_chapter6_continuum_occupation_radius(
         root,
-        source_tail_linf_bound=source_tail.field_linf_tail_bound,
+        source_tail_linf_bound=0.0,
         angular_excluded_scale=0.7,
         maximum_low_mode_error=0.12,
         radius_tolerance=1e-6,
@@ -139,9 +139,25 @@ def test_l60_budget_combines_positive_blocks_without_promoting_source(
     assert result.tail_interaction_mass == pytest.approx(
         source_tail.field_linf_tail_bound
     )
+    assert result.total_interaction_embedding_squared == pytest.approx(
+        2.0
+        * 0.7
+        * state.target_molecular_density
+        * state.basis.onsager_eigenvalues[0]
+        + 0.4 * state.target_molecular_density
+    )
+    assert result.total_interaction_embedding == pytest.approx(
+        math.sqrt(result.total_interaction_embedding_squared)
+    )
     assert result.candidate_field_error_bound == pytest.approx(
-        result.tail_interaction_mass
-        / (1.0 - result.center_block_operator_bound)
+        result.total_interaction_embedding
+        * result.candidate_energy_error_bound
+    )
+    assert result.candidate_multiplier_error_bound == pytest.approx(
+        result.candidate_field_error_bound
+    )
+    assert result.candidate_total_generator_error_bound == pytest.approx(
+        2.0 * result.candidate_field_error_bound
     )
     assert result.positive_block_reduction_closed
     assert result.center_contraction_budget_closed
@@ -169,13 +185,13 @@ def test_source_contraction_ball_target_exposes_exact_low_variation_budget(
     )
     base = evaluate_chapter6_continuum_occupation_bound(
         root,
-        source_tail.field_linf_tail_bound,
+        0.0,
         0.7,
         barta_grid_points=5001,
     )
     radius = evaluate_chapter6_continuum_occupation_radius(
         root,
-        source_tail.field_linf_tail_bound,
+        0.0,
         0.7,
         maximum_low_mode_error=0.12,
         radius_tolerance=1e-6,
@@ -196,7 +212,7 @@ def test_source_contraction_ball_target_exposes_exact_low_variation_budget(
     working_radius = 0.04
     neighborhood = evaluate_chapter6_continuum_occupation_bound(
         root,
-        source_tail.field_linf_tail_bound + working_radius,
+        2.0 * working_radius,
         0.7,
         barta_grid_points=5001,
     )
@@ -209,8 +225,12 @@ def test_source_contraction_ball_target_exposes_exact_low_variation_budget(
     assert target.high_response_on_ball == pytest.approx(
         neighborhood.contraction_ratio
     )
+    assert target.working_energy_radius == pytest.approx(
+        working_radius / budget.total_interaction_embedding
+    )
     assert target.invariance_contraction_ceiling == pytest.approx(
-        1.0 - source_tail.field_linf_tail_bound / working_radius
+        1.0
+        - budget.tail_energy_residual_bound / target.working_energy_radius
     )
     assert target.allowable_uniform_low_response == pytest.approx(
         target.invariance_contraction_ceiling
@@ -268,6 +288,10 @@ def test_source_contraction_rejects_invalid_inputs(
 
 def test_source_contraction_checker_smoke_closes() -> None:
     assert source_checker.main(["--mode", "smoke"]) == 0
+
+
+def test_source_contraction_checker_full_records_corrected_obstruction() -> None:
+    assert source_checker.main(["--mode", "full"]) == 0
 
 
 def test_source_contraction_checker_rejects_claim_promotion() -> None:

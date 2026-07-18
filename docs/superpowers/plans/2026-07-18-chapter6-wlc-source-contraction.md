@@ -105,3 +105,11 @@
 - [x] **Step 2: Run focused and adjacent Chapter 5/6 tests.**
 - [x] **Step 3: Document why the positive contraction route supersedes generic Newton at this stage.**
 - [x] **Step 4: Mark every completed plan checkbox, stage only package files, commit, and push.**
+
+### Correction audit: full-field norm and multiplier
+
+- [x] **Step 1: Add a regression for the full refinement schedule.**
+- [x] **Step 2: Replace the high-tail embedding by the exact full interaction embedding.**
+- [x] **Step 3: Include the fixed-mass multiplier shift in the occupation comparison.**
+- [x] **Step 4: Require the production schedule to preserve the corrected universal-tail obstruction and every false promotion flag.**
+- [x] **Step 5: Re-run adjacent tests, commit the correction package, and push the branch.**

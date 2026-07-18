@@ -77,33 +77,53 @@ residual
 ```
 
 For `l>L>=2` the Maier--Saupe term vanishes, and `epsilon_L` is exactly the
-existing stationary-field `L-infinity` tail sum.  If a uniform contraction
-`q<1` were available on the ball, then
+existing stationary-field `L-infinity` tail sum.  The first version of this
+design incorrectly reused the high-tail embedding for the full correction.
+The full interaction embedding is instead
+
+```text
+E^2 = sum_(even l>=2) a_l(2l+1)
+    = 2 d M kappa_0 + u M,
+||delta h||_infinity <= E ||delta h||_(a^-1).       (8)
+```
+
+At fixed molecular mass, monotonicity of the mass equation gives only
+
+```text
+|delta lambda| <= ||delta h||_infinity.             (9)
+```
+
+Therefore a uniform contraction `q<1` would imply the candidate bounds
 
 ```text
 ||delta h||_(a^-1) <= sqrt(epsilon_L)/(1-q),
-||delta h||_infinity <= epsilon_L/(1-q).            (8)
+||delta h||_infinity <= E sqrt(epsilon_L)/(1-q),
+||delta h||_infinity+|delta lambda|
+  <= 2 E sqrt(epsilon_L)/(1-q).                    (10)
 ```
 
-The second number is compared with the continuum occupation radius.  It is a
-candidate invariant-ball budget, not yet a proof, because this package does
-not enclose variation of `B_LL` over the ball.
+The last quantity, not the field error alone, must lie inside the continuum
+occupation radius.  This correction invalidates the original `L120,r=0.08`
+candidate but does not retract a promoted theorem: every continuum claim was
+already false.
 
 Fix a working field radius `r=0.08`.  Re-evaluate the continuum high response
-with total comparison error `epsilon_L+r`.  The invariance inequality
+with total generator comparison error `2r`.  The corresponding energy radius
+is `r/E`, so the invariance inequality
 
 ```text
-epsilon_L/(1-q_L(r)-q_H(r)) <= r
+sqrt(epsilon_L)/(1-q_L(r)-q_H(2r)) <= r/E
 ```
 
-is equivalent to the explicit next-proof target
+is equivalent to
 
 ```text
-q_L(r) <= 1 - epsilon_L/r - q_H(r).                 (9)
+q_L(r) <= 1 - E sqrt(epsilon_L)/r - q_H(2r).       (11)
 ```
 
-Subtracting the finite center response gives the maximum low-block variation
-that a later outward enclosure may spend.
+On the universal source tail this budget is negative at every production
+cutoff.  This route is therefore an obstruction diagnostic, not an open proof
+target.
 
 ## Production schedule
 
@@ -121,7 +141,8 @@ At every cutoff use central Jacobian steps
 
 Report residual, mass slope, whitening symmetry defect, minimum response
 eigenvalue, center low response, continuum high response, block sum, tail
-residual, candidate field-error bound, and occupation radius.
+residual, full interaction embedding, candidate field, multiplier, and total
+generator errors, and occupation radius.
 
 ## Interfaces
 
@@ -147,8 +168,10 @@ This package establishes:
 
 - fixed-density covariance positivity;
 - the exact positive-block inequalities (4)-(5);
-- the exact tail residual conversion (7)-(8);
+- the exact tail residual and full-field conversion (7)-(10);
 - a stable finite low-block diagnostic and a continuum high-block bound.
+- a fail-closed proof that the universal source-tail route does not open the
+  production invariant ball through `L=120`.
 
 It must retain:
 
@@ -160,6 +183,6 @@ continuum_source_enclosed=0
 continuum_coercivity=0
 ```
 
-The next package must outwardly enclose the low-block variation over the
-candidate ball.  If that closes, Banach contraction replaces the more general
-`Y/Z1/Z2` Newton proof for this axisymmetric source.
+The next package must first replace the universal positivity tail by a
+source-specific WLC Sobolev residual.  Only then is it meaningful to outwardly
+enclose low-block variation over a candidate ball.

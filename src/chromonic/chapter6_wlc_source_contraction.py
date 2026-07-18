@@ -66,8 +66,12 @@ class Chapter6SourceContractionBudget:
     center_block_operator_bound: float
     tail_interaction_mass: float
     tail_energy_residual_bound: float
+    total_interaction_embedding_squared: float
+    total_interaction_embedding: float
     candidate_energy_error_bound: float
     candidate_field_error_bound: float
+    candidate_multiplier_error_bound: float
+    candidate_total_generator_error_bound: float
     certified_occupation_radius: float
     positive_block_reduction_closed: bool
     center_contraction_budget_closed: bool
@@ -101,6 +105,7 @@ class Chapter6SourceContractionBallTarget:
     budget: Chapter6SourceContractionBudget
     neighborhood_occupation: Chapter6ContinuumOccupationBound
     working_radius: float
+    working_energy_radius: float
     high_response_on_ball: float
     invariance_contraction_ceiling: float
     allowable_uniform_low_response: float
@@ -394,19 +399,19 @@ def evaluate_chapter6_source_contraction_budget(
     ):
         raise ValueError("source tail density must match the source root")
     if not math.isclose(
-        source_tail.field_linf_tail_bound,
         occupation.field_error_bound,
-        rel_tol=1e-11,
-        abs_tol=1e-13,
+        0.0,
+        rel_tol=0.0,
+        abs_tol=1e-15,
     ):
-        raise ValueError("occupation must use the exact source-tail field error")
+        raise ValueError("center occupation must use the unshifted reference")
     if not math.isclose(
-        source_tail.field_linf_tail_bound,
         occupation_radius.source_tail_linf_bound,
-        rel_tol=1e-11,
-        abs_tol=1e-13,
+        0.0,
+        rel_tol=0.0,
+        abs_tol=1e-15,
     ):
-        raise ValueError("occupation radius must use the exact source tail")
+        raise ValueError("occupation radius must start at zero reference error")
 
     low = _nonnegative_real(
         low_block.response_norm_upper_bound,
@@ -422,12 +427,25 @@ def evaluate_chapter6_source_contraction_budget(
         "tail interaction mass",
     )
     tail_energy = float(math.sqrt(tail_mass))
+    state = source.result.state
+    embedding_squared = float(
+        2.0
+        * low_block.angular_excluded_scale
+        * state.target_molecular_density
+        * state.basis.onsager_eigenvalues[0]
+        + low_block.maier_saupe_strength * state.target_molecular_density
+    )
+    embedding = float(math.sqrt(embedding_squared))
     if total < 1.0:
         energy_error = float(tail_energy / (1.0 - total))
-        field_error = float(tail_mass / (1.0 - total))
+        field_error = float(embedding * energy_error)
+        multiplier_error = field_error
+        generator_error = float(field_error + multiplier_error)
     else:
         energy_error = float("inf")
         field_error = float("inf")
+        multiplier_error = float("inf")
+        generator_error = float("inf")
     certified_radius = _nonnegative_real(
         occupation_radius.radius_lower_bound,
         "certified occupation radius",
@@ -445,7 +463,7 @@ def evaluate_chapter6_source_contraction_budget(
         and math.isfinite(energy_error)
         and math.isfinite(field_error)
     )
-    subordinate = bool(center_budget and field_error < certified_radius)
+    subordinate = bool(center_budget and generator_error < certified_radius)
     return Chapter6SourceContractionBudget(
         source=source,
         low_block=low_block,
@@ -458,8 +476,12 @@ def evaluate_chapter6_source_contraction_budget(
         center_block_operator_bound=total,
         tail_interaction_mass=tail_mass,
         tail_energy_residual_bound=tail_energy,
+        total_interaction_embedding_squared=embedding_squared,
+        total_interaction_embedding=embedding,
         candidate_energy_error_bound=energy_error,
         candidate_field_error_bound=field_error,
+        candidate_multiplier_error_bound=multiplier_error,
+        candidate_total_generator_error_bound=generator_error,
         certified_occupation_radius=certified_radius,
         positive_block_reduction_closed=positive_reduction,
         center_contraction_budget_closed=center_budget,
@@ -494,7 +516,7 @@ def evaluate_chapter6_source_contraction_ball_target(
     if neighborhood_occupation.source is not source:
         raise ValueError("neighborhood occupation must use the budget source")
     radius = _positive_real(working_radius, "working_radius")
-    expected_field_error = float(budget.tail_interaction_mass + radius)
+    expected_field_error = float(2.0 * radius)
     if not math.isclose(
         neighborhood_occupation.field_error_bound,
         expected_field_error,
@@ -502,19 +524,22 @@ def evaluate_chapter6_source_contraction_ball_target(
         abs_tol=1e-13,
     ):
         raise ValueError(
-            "neighborhood occupation must include the tail and working radius"
+            "neighborhood occupation must include field and multiplier errors"
         )
     high = _nonnegative_real(
         neighborhood_occupation.contraction_ratio,
         "high response on ball",
     )
-    ceiling = float(1.0 - budget.tail_interaction_mass / radius)
+    energy_radius = float(radius / budget.total_interaction_embedding)
+    ceiling = float(
+        1.0 - budget.tail_energy_residual_bound / energy_radius
+    )
     allowable_low = float(ceiling - high)
     center_low = float(budget.low_response_bound)
     variation = float(allowable_low - center_low)
     occupation_radius = float(budget.certified_occupation_radius)
     above_candidate = bool(radius > budget.candidate_field_error_bound)
-    below_occupation = bool(radius < occupation_radius)
+    below_occupation = bool(2.0 * radius < occupation_radius)
     target_open = bool(
         neighborhood_occupation.reference_transfer_enclosed
         and above_candidate
@@ -528,6 +553,7 @@ def evaluate_chapter6_source_contraction_ball_target(
         budget=budget,
         neighborhood_occupation=neighborhood_occupation,
         working_radius=radius,
+        working_energy_radius=energy_radius,
         high_response_on_ball=high,
         invariance_contraction_ceiling=ceiling,
         allowable_uniform_low_response=allowable_low,

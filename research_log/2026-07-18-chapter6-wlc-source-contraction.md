@@ -2,15 +2,16 @@
 
 ## Result
 
-The remaining axisymmetric source enclosure has a stronger structure than a
-generic Newton--Kantorovich system.  After eliminating the annealed mass
-multiplier, the source derivative is a positive fixed-density susceptibility
-in an interaction-weighted Hilbert space.  This gives an exact low/high block
-bound and reduces the next proof to one outward low-block variation estimate.
+The positive fixed-density susceptibility reduction is valid, but the first
+candidate-radius calculation was not.  It used the high-tail embedding for a
+full field correction and omitted the fixed-mass multiplier shift.  Correcting
+both terms closes the old `L120,r=0.08` target rather than opening it.
 
-The package does not certify the continuum source.  It proves the reduction,
-computes the finite center block, inserts the already certified continuum high
-block, and states the exact numerical inequality that remains.
+No promoted theorem is retracted: the package always kept every continuum
+source and coercivity flag false.  The corrected result is a useful
+obstruction theorem.  The universal positivity tail is too weak in the full
+interaction norm, so the next proof must exploit source-specific WLC
+regularity before attempting an outward low-block enclosure.
 
 ## Fixed-density susceptibility
 
@@ -67,63 +68,57 @@ not yet an outward bound over a neighborhood.
 All rows use `beta J=0.3`, `d=0.7`, `u=0.4`, `l_p=10`, and fixed molecular
 density `M=2.74598432547`.
 
-| L | source tail | q_low(center) | q_high(center) | q_low+q_high | candidate field error | occupation radius |
-|---:|---:|---:|---:|---:|---:|---:|
-| 60 | 0.0625180907657 | 0.316943693013 | 0.320812417136 | 0.637756110149 | 0.172585632269 | 0.0493331909180 |
-| 80 | 0.0471746266537 | 0.316943694511 | 0.104703643533 | 0.421647338044 | 0.0815672335529 | 0.0913009643555 |
-| 100 | 0.0378787051986 | 0.316943691678 | 0.0464016852881 | 0.363345376966 | 0.0594964739565 | 0.117058753967 |
-| 120 | 0.0316434560740 | 0.316943692080 | 0.0244769602852 | 0.341420652366 | 0.0480480540237 | 0.134478950500 |
-
-The low response is cutoff-stable to about `3e-9`.  The high response and
-universal source tail decrease monotonically.  At `L60` the center-based
-candidate error exceeds the occupation radius.  From `L80` onward it lies
-inside that radius; at `L120` the margin is almost a factor three.
-
-This is not yet an invariant-ball theorem because the low response must be
-bounded uniformly, not only at the center.
-
-## Exact next target
-
-Fix the working field ball
+The exact full interaction embedding is cutoff independent:
 
 ```text
-r = 0.08.                                            (5)
+E^2 = 2 d M kappa_0 + u M = 4.117569...
+E = 2.02917938833.                                  (5)
 ```
 
-At `L120`, re-evaluating the continuum occupation bound with total comparison
-error `source_tail+r` gives
+The production checker records the following corrected values.
+
+| L | source tail | q_low | q_high | q_block | field error | total generator error | occupation radius | variation budget |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 60 | 0.0625180907657 | 0.316943693013 | 0.113231490354 | 0.430175183366 | 0.890414189396 | 1.78082837879 | 0.111851692200 | -11.2171728176 |
+| 80 | 0.0471746266537 | 0.316943694511 | 0.0492203521195 | 0.366164046630 | 0.695357180871 | 1.39071436174 | 0.138475227356 | -7.24220885825 |
+| 100 | 0.0378787051986 | 0.316943691678 | 0.0256618049585 | 0.342605496637 | 0.600761471436 | 1.20152294287 | 0.150000000000 | -5.51327180125 |
+| 120 | 0.0316434560740 | 0.316943692080 | 0.0150322567000 | 0.331975948780 | 0.540356568103 | 1.08071313621 | 0.150000000000 | -4.56694315536 |
+
+The low response is cutoff-stable and the universal tail decreases, but the
+corrected total generator error remains more than seven times the certified
+occupation radius at `L120`.  Every working-ball variation budget is negative.
+
+## Corrected norm budget
+
+The interaction residual obeys
 
 ```text
-q_H(r) = 0.131997571822.                             (6)
+||R_H||_(a^-1) <= sqrt(epsilon_L).                  (6)
 ```
 
-The invariance condition
+For a full correction, however,
 
 ```text
-source_tail/[1-q_L(r)-q_H(r)] <= r                  (7)
+||delta h||_infinity <= E ||delta h||_(a^-1),
+|delta lambda| <= ||delta h||_infinity.             (7)
 ```
 
-is equivalent to
+Consequently the continuum transfer theorem must receive
 
 ```text
-q_L(r) <= 1-source_tail/r-q_H(r)
-        = 0.472459227253.                            (8)
+||delta h||_infinity + |delta lambda|
+ <= 2 E sqrt(epsilon_L)/(1-q).                     (8)
 ```
 
-Since the center value is `0.316943692080`, the remaining outward variation
-budget is
+The old calculation effectively replaced the right side by
+`epsilon_L/(1-q)`.  That omitted both the full embedding and multiplier.  With
+the corrected formula, the universal source-tail route is obstructed through
+the full production schedule.
 
-```text
-sup_(||delta h||<=0.08)
-  ||B_LL(h+delta h)-B_LL(h)||
-  <= 0.155515535173.                                (9)
-```
-
-Equation (9) is now the single next proof target.  If it closes, equations
-(4) and (7) give a Banach invariant ball and certify the exact low projection;
-the general `Y/Z1/Z2` construction is unnecessary for this axisymmetric
-source.  If (9) fails, the same constants feed directly into a radii-polynomial
-Newton proof.
+The next target is therefore not the old low-block variation `0.1555`.
+It is a source-specific WLC Sobolev estimate that converts semigroup gradient
+decay into an `L^-5` interaction-energy residual.  Only after that sharper
+residual is available should the low-block derivative be enclosed outwardly.
 
 ## Claim ledger
 
@@ -132,8 +127,10 @@ Established:
 - exact fixed-density Schur reduction;
 - positivity and self-adjoint interaction whitening;
 - exact positive-block cross and operator bounds;
-- exact conversion from interaction tail mass to the candidate field radius;
-- a cutoff-stable finite center response and an open `L120`, `r=0.08` target.
+- exact full interaction embedding and multiplier comparison;
+- a cutoff-stable finite center response;
+- a fail-closed obstruction of the universal-tail invariant-ball route through
+  `L=120`.
 
 Not established:
 
@@ -145,9 +142,10 @@ continuum_source_enclosed=0
 continuum_coercivity=0
 ```
 
-Finite-difference agreement is used only to locate the target.  It is not an
+Finite-difference agreement is used only as a center diagnostic.  It is not an
 outward derivative enclosure and therefore does not promote any continuum
-claim.
+claim.  The earlier `L120,r=0.08` target and `0.155515535173` variation budget
+are superseded by the corrected audit above.
 
 ## Reproduction
 

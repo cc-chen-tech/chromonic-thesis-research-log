@@ -65,8 +65,11 @@ class Chapter6WLCSourceContractionRow:
     cross_block_bound: float
     center_block_operator_bound: float
     tail_energy_residual_bound: float
+    total_interaction_embedding: float
     candidate_energy_error_bound: float
     candidate_field_error_bound: float
+    candidate_multiplier_error_bound: float
+    candidate_total_generator_error_bound: float
     occupation_radius_lower_bound: float
     occupation_radius_upper_bound: float
     working_radius: float
@@ -122,8 +125,11 @@ def _failed_gate(
             row.cross_block_bound,
             row.center_block_operator_bound,
             row.tail_energy_residual_bound,
+            row.total_interaction_embedding,
             row.candidate_energy_error_bound,
             row.candidate_field_error_bound,
+            row.candidate_multiplier_error_bound,
+            row.candidate_total_generator_error_bound,
             row.occupation_radius_lower_bound,
             row.occupation_radius_upper_bound,
             row.working_radius,
@@ -186,8 +192,17 @@ def _failed_gate(
         )
         and _close(
             row.candidate_field_error_bound,
-            row.source_linf_tail_bound
-            / (1.0 - row.center_block_operator_bound),
+            row.total_interaction_embedding
+            * row.candidate_energy_error_bound,
+        )
+        and _close(
+            row.candidate_multiplier_error_bound,
+            row.candidate_field_error_bound,
+        )
+        and _close(
+            row.candidate_total_generator_error_bound,
+            row.candidate_field_error_bound
+            + row.candidate_multiplier_error_bound,
         )
     ):
         return "candidate_radius_identity"
@@ -201,16 +216,22 @@ def _failed_gate(
     ):
         return "occupation_radius"
     expected_subordinate = bool(
-        row.candidate_field_error_bound < row.occupation_radius_lower_bound
+        row.candidate_total_generator_error_bound
+        < row.occupation_radius_lower_bound
     )
     if row.candidate_radius_subordinate != expected_subordinate:
         return "radius_classification"
-    expected_ceiling = 1.0 - row.source_linf_tail_bound / row.working_radius
+    expected_energy_radius = (
+        row.working_radius / row.total_interaction_embedding
+    )
+    expected_ceiling = (
+        1.0 - row.tail_energy_residual_bound / expected_energy_radius
+    )
     expected_allowable = expected_ceiling - row.high_response_on_ball
     expected_variation = expected_allowable - row.low_response_bound
     expected_target = bool(
         row.working_radius > row.candidate_field_error_bound
-        and row.working_radius < row.occupation_radius_lower_bound
+        and 2.0 * row.working_radius < row.occupation_radius_lower_bound
         and expected_ceiling > 0.0
         and expected_variation > 0.0
     )
@@ -300,7 +321,7 @@ def _evaluate_authoritative_row(
     )
     occupation = evaluate_chapter6_continuum_occupation_bound(
         root,
-        field_error_bound=source_tail.field_linf_tail_bound,
+        field_error_bound=0.0,
         angular_excluded_scale=(
             CHAPTER6_SOURCE_CONTRACTION_ANGULAR_EXCLUDED_SCALE
         ),
@@ -308,7 +329,7 @@ def _evaluate_authoritative_row(
     )
     radius = evaluate_chapter6_continuum_occupation_radius(
         root,
-        source_tail_linf_bound=source_tail.field_linf_tail_bound,
+        source_tail_linf_bound=0.0,
         angular_excluded_scale=(
             CHAPTER6_SOURCE_CONTRACTION_ANGULAR_EXCLUDED_SCALE
         ),
@@ -321,8 +342,7 @@ def _evaluate_authoritative_row(
     neighborhood_occupation = evaluate_chapter6_continuum_occupation_bound(
         root,
         field_error_bound=(
-            source_tail.field_linf_tail_bound
-            + CHAPTER6_SOURCE_CONTRACTION_WORKING_RADIUS
+            2.0 * CHAPTER6_SOURCE_CONTRACTION_WORKING_RADIUS
         ),
         angular_excluded_scale=(
             CHAPTER6_SOURCE_CONTRACTION_ANGULAR_EXCLUDED_SCALE
@@ -373,11 +393,20 @@ def _evaluate_authoritative_row(
         tail_energy_residual_bound=float(
             budget.tail_energy_residual_bound
         ),
+        total_interaction_embedding=float(
+            budget.total_interaction_embedding
+        ),
         candidate_energy_error_bound=float(
             budget.candidate_energy_error_bound
         ),
         candidate_field_error_bound=float(
             budget.candidate_field_error_bound
+        ),
+        candidate_multiplier_error_bound=float(
+            budget.candidate_multiplier_error_bound
+        ),
+        candidate_total_generator_error_bound=float(
+            budget.candidate_total_generator_error_bound
         ),
         occupation_radius_lower_bound=float(radius.radius_lower_bound),
         occupation_radius_upper_bound=float(radius.radius_upper_bound),
@@ -499,19 +528,19 @@ def main(
     if len(rows) > 1:
         tails = np.asarray([row.source_linf_tail_bound for row in rows])
         high = np.asarray([row.high_response_bound for row in rows])
-        errors = np.asarray([row.candidate_field_error_bound for row in rows])
+        errors = np.asarray(
+            [row.candidate_total_generator_error_bound for row in rows]
+        )
         radii = np.asarray([row.occupation_radius_lower_bound for row in rows])
         low = np.asarray([row.low_response_bound for row in rows])
         if not (
             np.all(np.diff(tails) < 0.0)
             and np.all(np.diff(high) < 0.0)
             and np.all(np.diff(errors) < 0.0)
-            and np.all(np.diff(radii) > 0.0)
+            and np.all(np.diff(radii) >= 0.0)
             and float(np.max(low) - np.min(low)) < 1e-5
-            and not rows[0].candidate_radius_subordinate
-            and rows[-1].candidate_radius_subordinate
-            and not rows[0].ball_target_open
-            and rows[-1].ball_target_open
+            and not any(row.candidate_radius_subordinate for row in rows)
+            and not any(row.ball_target_open for row in rows)
         ):
             print("first_failed_gate=refinement_schedule")
             print("check=failed: source contraction refinement did not close")
@@ -519,9 +548,14 @@ def main(
 
     final = rows[-1]
     print("positive_susceptibility_block_reduction=CLOSED")
+    print(f"candidate_field_error={final.candidate_field_error_bound:.12g}")
     print(
-        "candidate_invariant_radius="
-        f"{final.candidate_field_error_bound:.12g}"
+        "candidate_multiplier_error="
+        f"{final.candidate_multiplier_error_bound:.12g}"
+    )
+    print(
+        "candidate_total_generator_error="
+        f"{final.candidate_total_generator_error_bound:.12g}"
     )
     print(
         "continuum_occupation_radius="
@@ -536,7 +570,8 @@ def main(
     print("source_specific_p2_certified=0")
     print("continuum_source_enclosed=0")
     print("continuum_coercivity=0")
-    print("check=passed: Chapter 6 source contraction gates closed")
+    print("universal_tail_route=OBSTRUCTED")
+    print("check=passed: Chapter 6 source contraction audit is consistent")
     return 0
 
 
