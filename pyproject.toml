@@ -11,6 +11,9 @@ dependencies = [
 dev = [
   "pytest",
 ]
+rigorous = [
+  "python-flint>=0.8.0; python_version >= '3.10'",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
