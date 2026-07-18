@@ -364,14 +364,14 @@ git commit -m "feat: add Chapter 6 P246 box cells"
   certificate, source matrices, physical radius, reference gap, allowance,
   anisotropic cover settings, cutoff, and precision arguments.
 
-- [ ] **Step 1: Write failing geometry and cover tests**
+- [x] **Step 1: Write failing geometry and cover tests**
 
 Test exact box/ball intersection for the origin, axes, tangent faces, outside
 corners, and all eight octants.  Require every point in a dense diagnostic
 surface set to belong to at least one retained box, while the actual proof gate
 uses exact interval endpoint coverage rather than sampling.
 
-- [ ] **Step 2: Implement deterministic anisotropic cover**
+- [x] **Step 2: Implement deterministic anisotropic cover**
 
 Partition `[-r_E,r_E]^3`, discard boxes with
 
@@ -384,7 +384,7 @@ depth, failure reason, and exact adjacency.  The union of all accepted and
 pending intersecting leaves must be checked against the original partition;
 no failed leaf may disappear from the ledger.
 
-- [ ] **Step 3: Add tube and budget gates**
+- [x] **Step 3: Add tube and budget gates**
 
 Require every retained leaf to close, then set
 

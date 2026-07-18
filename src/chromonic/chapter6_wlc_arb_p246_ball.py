@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from fractions import Fraction
 import math
 from numbers import Integral, Real
 from typing import Any
@@ -27,6 +28,7 @@ from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
     evaluate_chapter6_arb_mass_jet_tail,
 )
 from chromonic.chapter6_wlc_arb_p2_segment import _closed_float_ball
+from chromonic.chapter6_wlc_arb_p246_center import Chapter6ArbP246CenterTensor
 from chromonic.chapter6_wlc_arb_symmetric_tensor import (
     CHAPTER6_P246_TENSOR_DIRECTIONS,
     Chapter6ArbSymmetricFourthTensor,
@@ -81,6 +83,64 @@ class Chapter6ArbP246BoxCell:
             and not self.continuum_source_enclosed
             and not self.continuum_coercivity
             and self.status == "chapter6_arb_p246_box_cell_enclosed"
+        )
+
+
+@dataclass(frozen=True)
+class Chapter6ArbP246FailedLeaf:
+    """One retained cover leaf that did not close at maximum depth."""
+
+    leaf_id: str
+    depth: int
+    coordinate_bounds: tuple[tuple[float, float], ...]
+    failure_reason: str
+
+
+@dataclass(frozen=True)
+class Chapter6ArbP246BallTube:
+    """Adaptive box cover of one closed P246 physical energy ball."""
+
+    physical_energy_radius: float
+    initial_counts: tuple[int, int, int]
+    maximum_depth: int
+    initial_retained_box_count: int
+    retained_leaf_count: int
+    cell_ids: tuple[str, ...]
+    cell_depths: tuple[int, ...]
+    cells: tuple[Chapter6ArbP246BoxCell, ...]
+    failed_leaves: tuple[Chapter6ArbP246FailedLeaf, ...]
+    maximum_frobenius_norm_upper_bound: float
+    tensor_variation_charge: float
+    outward_tensor_variation_allowance: float
+    remaining_outward_allowance: float
+    cover_ledger_closed: bool
+    every_retained_leaf_enclosed: bool
+    p246_ball_budget_positive: bool
+    p246_ball_tensor_tube_enclosed: bool
+    source_specific_p246_ball_certified: bool
+    finite_angular_interval_certified: bool
+    finite_low_tensor_certified: bool
+    finite_low_block_certified: bool
+    low_projection_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.cover_ledger_closed
+            and self.every_retained_leaf_enclosed
+            and self.p246_ball_budget_positive
+            and self.p246_ball_tensor_tube_enclosed
+            and not self.source_specific_p246_ball_certified
+            and not self.finite_angular_interval_certified
+            and not self.finite_low_tensor_certified
+            and not self.finite_low_block_certified
+            and not self.low_projection_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status == "chapter6_arb_p246_ball_tube_enclosed"
         )
 
 
@@ -579,5 +639,301 @@ def evaluate_chapter6_arb_p246_box_cell(
             "chapter6_arb_p246_box_cell_enclosed"
             if cell_enclosed
             else "chapter6_arb_p246_box_cell_not_enclosed"
+        ),
+    )
+
+
+def _box_intersects_closed_ball(
+    coordinate_bounds: object,
+    radius: float,
+) -> bool:
+    """Decide box-ball intersection exactly for binary64 endpoints."""
+
+    bounds = _validated_coordinate_bounds(coordinate_bounds)
+    ball_radius = _positive_real(radius, "radius")
+    squared_distance = Fraction(0)
+    for lower, upper in bounds:
+        if lower <= 0.0 <= upper:
+            minimum_absolute = 0.0
+        else:
+            minimum_absolute = min(abs(lower), abs(upper))
+        exact = Fraction.from_float(minimum_absolute)
+        squared_distance += exact * exact
+    exact_radius = Fraction.from_float(ball_radius)
+    return bool(squared_distance <= exact_radius * exact_radius)
+
+
+def _partition_axis(radius: float, count: int) -> tuple[float, ...]:
+    return tuple(
+        -radius + (2.0 * radius * index) / count
+        for index in range(count + 1)
+    )
+
+
+def _split_bounds(
+    bounds: tuple[tuple[float, float], ...],
+    axis: int,
+) -> tuple[
+    tuple[tuple[float, float], ...],
+    tuple[tuple[float, float], ...],
+]:
+    lower, upper = bounds[axis]
+    midpoint = 0.5 * (lower + upper)
+    left = list(bounds)
+    right = list(bounds)
+    left[axis] = (lower, midpoint)
+    right[axis] = (midpoint, upper)
+    return tuple(left), tuple(right)
+
+
+def _direction_effect_scales(
+    gaunt_matrices: tuple[object, ...],
+    interaction_weights: tuple[float, ...],
+) -> tuple[float, float, float]:
+    scales = []
+    for matrix, weight in zip(gaunt_matrices, interaction_weights):
+        values = np.asarray(matrix, dtype=float)
+        row_norm = float(np.max(np.sum(np.abs(values), axis=1)))
+        scales.append(math.sqrt(weight) * row_norm)
+    return tuple(scales)  # type: ignore[return-value]
+
+
+def _predict_cell_lambda(
+    center: Chapter6ArbP246CenterTensor,
+    bounds: tuple[tuple[float, float], ...],
+    source_lambda: float,
+) -> tuple[float, float]:
+    centers = tuple(0.5 * (lower + upper) for lower, upper in bounds)
+    half_widths = tuple(0.5 * (upper - lower) for lower, upper in bounds)
+    axis_jets = center.directional_jets[:3]
+    slopes = tuple(
+        float(jet.multiplier_derivative_balls[1].mid()) for jet in axis_jets
+    )
+    predictor = source_lambda + math.fsum(
+        slope * coordinate for slope, coordinate in zip(slopes, centers)
+    )
+    linear_half_width = math.fsum(
+        abs(slope) * half_width
+        for slope, half_width in zip(slopes, half_widths)
+    )
+    domain_radius = math.nextafter(
+        max(0.005, 2.0 * linear_half_width + 0.002),
+        math.inf,
+    )
+    return predictor, domain_radius
+
+
+def evaluate_chapter6_arb_p246_ball_tube(
+    center: Chapter6ArbP246CenterTensor,
+    generator: object,
+    gaunt_matrices: object,
+    interaction_weights: object,
+    activity_prefactor: float,
+    target_molecular_density: float,
+    physical_energy_radius: float,
+    reference_spectral_gap: float,
+    source_lambda: float,
+    outward_tensor_variation_allowance: float,
+    initial_counts: tuple[int, int, int] = (32, 4, 2),
+    maximum_depth: int = 4,
+    length_cutoff: int = 200,
+    precision_bits: int = 128,
+) -> Chapter6ArbP246BallTube:
+    """Adaptively cover the physical P246 ball by certified box cells."""
+
+    if not isinstance(center, Chapter6ArbP246CenterTensor):
+        raise TypeError("center must be a Chapter6ArbP246CenterTensor")
+    if not center.closed:
+        raise ValueError("center must be closed")
+    radius = _positive_real(physical_energy_radius, "physical_energy_radius")
+    if radius != center.working_energy_radius:
+        raise ValueError("physical_energy_radius must match the center certificate")
+    allowance = _positive_real(
+        outward_tensor_variation_allowance,
+        "outward_tensor_variation_allowance",
+    )
+    reference_gap = _positive_real(
+        reference_spectral_gap,
+        "reference_spectral_gap",
+    )
+    activity = _positive_real(activity_prefactor, "activity_prefactor")
+    target = _positive_real(target_molecular_density, "target_molecular_density")
+    cutoff = _positive_integer(length_cutoff, "length_cutoff")
+    precision = _positive_integer(precision_bits, "precision_bits")
+    if precision < 64:
+        raise ValueError("precision_bits must be at least 64")
+    source_multiplier = float(source_lambda)
+    if not math.isfinite(source_multiplier):
+        raise ValueError("source_lambda must be finite")
+    if (
+        len(initial_counts) != 3
+        or any(
+            isinstance(value, bool) or not isinstance(value, Integral) or value <= 0
+            for value in initial_counts
+        )
+    ):
+        raise ValueError("initial_counts must contain three positive integers")
+    counts = tuple(int(value) for value in initial_counts)
+    if (
+        isinstance(maximum_depth, bool)
+        or not isinstance(maximum_depth, Integral)
+        or maximum_depth < 0
+    ):
+        raise ValueError("maximum_depth must be a nonnegative integer")
+    depth_limit = int(maximum_depth)
+    gaunts = tuple(gaunt_matrices)
+    weights = tuple(interaction_weights)
+    if len(gaunts) != 3 or len(weights) != 3:
+        raise ValueError("P246 ball evaluation requires exactly three modes")
+    validated_weights = tuple(
+        _positive_real(value, f"interaction_weights[{index}]")
+        for index, value in enumerate(weights)
+    )
+    effect_scales = _direction_effect_scales(gaunts, validated_weights)
+
+    axes = tuple(_partition_axis(radius, count) for count in counts)
+    initial_leaves = []
+    for i in range(counts[0]):
+        for j in range(counts[1]):
+            for k in range(counts[2]):
+                bounds = (
+                    (axes[0][i], axes[0][i + 1]),
+                    (axes[1][j], axes[1][j + 1]),
+                    (axes[2][k], axes[2][k + 1]),
+                )
+                if _box_intersects_closed_ball(bounds, radius):
+                    initial_leaves.append((f"{i}.{j}.{k}", 0, bounds))
+
+    queue = list(initial_leaves)
+    cells = []
+    cell_ids = []
+    cell_depths = []
+    failed_leaves = []
+    cover_ledger_closed = True
+    while queue:
+        leaf_id, depth, bounds = queue.pop(0)
+        predictor, domain_radius = _predict_cell_lambda(
+            center,
+            bounds,
+            source_multiplier,
+        )
+        failure_reason = None
+        try:
+            cell = evaluate_chapter6_arb_p246_box_cell(
+                generator=generator,
+                gaunt_matrices=gaunts,
+                interaction_weights=validated_weights,
+                activity_prefactor=activity,
+                target_molecular_density=target,
+                coordinate_bounds=bounds,
+                lambda_predictor=predictor,
+                lambda_domain_radius=domain_radius,
+                reference_spectral_gap=reference_gap,
+                source_lambda=source_multiplier,
+                length_cutoff=cutoff,
+                precision_bits=precision,
+            )
+            prospective_charge = math.nextafter(
+                cell.frobenius_norm_upper_bound * radius,
+                math.inf,
+            )
+            if prospective_charge >= allowance:
+                failure_reason = "tensor_budget"
+            elif not cell.closed:
+                failure_reason = "cell_not_closed"
+        except (RuntimeError, ValueError) as error:
+            cell = None
+            failure_reason = f"{type(error).__name__}:{error}"
+
+        if failure_reason is None and cell is not None:
+            cells.append(cell)
+            cell_ids.append(leaf_id)
+            cell_depths.append(depth)
+            continue
+        if depth >= depth_limit:
+            failed_leaves.append(
+                Chapter6ArbP246FailedLeaf(
+                    leaf_id=leaf_id,
+                    depth=depth,
+                    coordinate_bounds=bounds,
+                    failure_reason=str(failure_reason),
+                )
+            )
+            continue
+
+        widths = tuple(upper - lower for lower, upper in bounds)
+        split_axis = max(
+            range(3),
+            key=lambda axis: effect_scales[axis] * widths[axis],
+        )
+        children = _split_bounds(bounds, split_axis)
+        retained_children = tuple(
+            child
+            for child in children
+            if _box_intersects_closed_ball(child, radius)
+        )
+        if not retained_children:
+            cover_ledger_closed = False
+            failed_leaves.append(
+                Chapter6ArbP246FailedLeaf(
+                    leaf_id=leaf_id,
+                    depth=depth,
+                    coordinate_bounds=bounds,
+                    failure_reason="geometry:no retained child",
+                )
+            )
+            continue
+        for child_index, child in enumerate(retained_children):
+            queue.append((f"{leaf_id}/{child_index}", depth + 1, child))
+
+    retained_leaf_count = len(cells) + len(failed_leaves)
+    every_leaf_enclosed = bool(
+        retained_leaf_count > 0
+        and not failed_leaves
+        and all(cell.closed for cell in cells)
+    )
+    if cells:
+        maximum_frobenius = max(
+            cell.frobenius_norm_upper_bound for cell in cells
+        )
+        charge = math.nextafter(maximum_frobenius * radius, math.inf)
+        remaining = math.nextafter(allowance - charge, -math.inf)
+    else:
+        maximum_frobenius = math.inf
+        charge = math.inf
+        remaining = -math.inf
+    budget_positive = bool(every_leaf_enclosed and remaining > 0.0)
+    tube_enclosed = bool(
+        cover_ledger_closed and every_leaf_enclosed and budget_positive
+    )
+    return Chapter6ArbP246BallTube(
+        physical_energy_radius=radius,
+        initial_counts=counts,
+        maximum_depth=depth_limit,
+        initial_retained_box_count=len(initial_leaves),
+        retained_leaf_count=retained_leaf_count,
+        cell_ids=tuple(cell_ids),
+        cell_depths=tuple(cell_depths),
+        cells=tuple(cells),
+        failed_leaves=tuple(failed_leaves),
+        maximum_frobenius_norm_upper_bound=maximum_frobenius,
+        tensor_variation_charge=charge,
+        outward_tensor_variation_allowance=allowance,
+        remaining_outward_allowance=remaining,
+        cover_ledger_closed=cover_ledger_closed,
+        every_retained_leaf_enclosed=every_leaf_enclosed,
+        p246_ball_budget_positive=budget_positive,
+        p246_ball_tensor_tube_enclosed=tube_enclosed,
+        source_specific_p246_ball_certified=False,
+        finite_angular_interval_certified=False,
+        finite_low_tensor_certified=False,
+        finite_low_block_certified=False,
+        low_projection_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_arb_p246_ball_tube_enclosed"
+            if tube_enclosed
+            else "chapter6_arb_p246_ball_tube_not_enclosed"
         ),
     )

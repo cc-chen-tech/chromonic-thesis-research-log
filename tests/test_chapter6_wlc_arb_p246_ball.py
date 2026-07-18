@@ -9,7 +9,12 @@ import numpy as np
 from chromonic.chapter6_wlc_arb_block_jet import chapter6_arb_backend_available
 from chromonic.chapter6_wlc_arb_p246_ball import (
     Chapter6ArbP246BoxCell,
+    _box_intersects_closed_ball,
+    evaluate_chapter6_arb_p246_ball_tube,
     evaluate_chapter6_arb_p246_box_cell,
+)
+from chromonic.chapter6_wlc_arb_p246_center import (
+    evaluate_chapter6_arb_p246_center_tensor,
 )
 
 
@@ -126,6 +131,134 @@ class Chapter6ArbP246BoxCellTests(unittest.TestCase):
                 reference_spectral_gap=0.79,
                 source_lambda=0.8,
             )
+
+    def test_exact_box_ball_intersection_geometry(self):
+        radius = 1.0
+        self.assertTrue(
+            _box_intersects_closed_ball(((-0.1, 0.1),) * 3, radius)
+        )
+        self.assertTrue(
+            _box_intersects_closed_ball(((1.0, 1.1), (0.0, 0.1), (0.0, 0.1)), radius)
+        )
+        self.assertFalse(
+            _box_intersects_closed_ball(((1.01, 1.1), (0.1, 0.2), (0.1, 0.2)), radius)
+        )
+        for signs in (
+            (-1, -1, -1),
+            (-1, -1, 1),
+            (-1, 1, -1),
+            (-1, 1, 1),
+            (1, -1, -1),
+            (1, -1, 1),
+            (1, 1, -1),
+            (1, 1, 1),
+        ):
+            bounds = tuple(
+                (0.2 * sign, 0.4 * sign)
+                if sign > 0
+                else (0.4 * sign, 0.2 * sign)
+                for sign in signs
+            )
+            self.assertTrue(_box_intersects_closed_ball(bounds, radius))
+
+    def test_scalar_ball_cover_closes_without_source_promotion(self):
+        activity = 0.7
+        source_lambda = 0.8
+        ratio = math.exp(-source_lambda)
+        target = activity * ratio / (1.0 - ratio) ** 2
+        generator = np.array([[0.0]])
+        gaunts = (
+            np.array([[1.0]]),
+            np.array([[0.5]]),
+            np.array([[-0.25]]),
+        )
+        weights = (0.04, 0.01, 0.0025)
+        center = evaluate_chapter6_arb_p246_center_tensor(
+            generator=generator,
+            gaunt_matrices=gaunts,
+            interaction_weights=weights,
+            lambda_effective=source_lambda,
+            activity_prefactor=activity,
+            target_molecular_density=target,
+            spectral_gap_lower=0.79,
+            working_energy_radius=0.001,
+            outward_tensor_variation_allowance=1.0,
+            length_cutoff=40,
+            precision_bits=128,
+        )
+        result = evaluate_chapter6_arb_p246_ball_tube(
+            center=center,
+            generator=generator,
+            gaunt_matrices=gaunts,
+            interaction_weights=weights,
+            activity_prefactor=activity,
+            target_molecular_density=target,
+            physical_energy_radius=0.001,
+            reference_spectral_gap=0.79,
+            source_lambda=source_lambda,
+            outward_tensor_variation_allowance=1.0,
+            initial_counts=(1, 1, 1),
+            maximum_depth=2,
+            length_cutoff=40,
+            precision_bits=128,
+        )
+
+        self.assertTrue(result.cover_ledger_closed)
+        self.assertTrue(result.every_retained_leaf_enclosed)
+        self.assertEqual(len(result.failed_leaves), 0)
+        self.assertGreaterEqual(len(result.cells), 1)
+        self.assertTrue(result.p246_ball_tensor_tube_enclosed)
+        self.assertTrue(result.closed)
+        self.assertFalse(result.source_specific_p246_ball_certified)
+        self.assertFalse(result.finite_low_tensor_certified)
+
+    def test_budget_failure_remains_in_leaf_ledger(self):
+        activity = 0.7
+        source_lambda = 0.8
+        ratio = math.exp(-source_lambda)
+        target = activity * ratio / (1.0 - ratio) ** 2
+        generator = np.array([[0.0]])
+        gaunts = (
+            np.array([[1.0]]),
+            np.array([[0.5]]),
+            np.array([[-0.25]]),
+        )
+        weights = (0.04, 0.01, 0.0025)
+        center = evaluate_chapter6_arb_p246_center_tensor(
+            generator=generator,
+            gaunt_matrices=gaunts,
+            interaction_weights=weights,
+            lambda_effective=source_lambda,
+            activity_prefactor=activity,
+            target_molecular_density=target,
+            spectral_gap_lower=0.79,
+            working_energy_radius=0.001,
+            outward_tensor_variation_allowance=1.0,
+            length_cutoff=40,
+            precision_bits=128,
+        )
+        result = evaluate_chapter6_arb_p246_ball_tube(
+            center=center,
+            generator=generator,
+            gaunt_matrices=gaunts,
+            interaction_weights=weights,
+            activity_prefactor=activity,
+            target_molecular_density=target,
+            physical_energy_radius=0.001,
+            reference_spectral_gap=0.79,
+            source_lambda=source_lambda,
+            outward_tensor_variation_allowance=1e-30,
+            initial_counts=(1, 1, 1),
+            maximum_depth=0,
+            length_cutoff=40,
+            precision_bits=128,
+        )
+
+        self.assertEqual(len(result.failed_leaves), 1)
+        self.assertEqual(result.failed_leaves[0].failure_reason, "tensor_budget")
+        self.assertFalse(result.every_retained_leaf_enclosed)
+        self.assertFalse(result.p246_ball_tensor_tube_enclosed)
+        self.assertFalse(result.closed)
 
 
 if __name__ == "__main__":
