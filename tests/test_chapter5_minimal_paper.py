@@ -9,6 +9,7 @@ from scripts.build_chapter5_minimal_paper import (
     parse_fractionation_output,
     parse_rigid_output,
     render_paper_artifacts,
+    validate_common_tangent_output,
 )
 
 
@@ -67,10 +68,27 @@ check=passed: exponents converged; prefactors remain preasymptotic
 """
 
 
+COMMON_TANGENT_OUTPUT = """\
+stable_jacobian_min_singular_value=0.2
+stable_jacobian_condition_number=12
+constrained_p2_mode_response=-0.3
+constrained_modes_closed=true
+stable_jacobian_invertible=true
+constrained_p2_response_nonzero=true
+amplitude_stationary=true
+multiplier_equal=true
+pressure_equal=true
+common_tangent_closed=true
+tails_normalizable=true
+check=passed
+"""
+
+
 def test_parse_authoritative_chapter5_outputs():
     spinodal = parse_bifurcation_output(BIFURCATION_OUTPUT)
     fractionation = parse_fractionation_output(FRACTIONATION_OUTPUT)
     rigid = parse_rigid_output(RIGID_OUTPUT)
+    validate_common_tangent_output(COMMON_TANGENT_OUTPUT)
 
     assert [row.persistence_length for row in spinodal] == [3.0, 10.0]
     assert all(row.leading_degree == 2 for row in spinodal)
@@ -82,6 +100,28 @@ def test_parse_authoritative_chapter5_outputs():
         (30.0, 28),
     ]
     assert all(row.tail_gap > 0.0 for row in rigid)
+
+
+@pytest.mark.parametrize(
+    "broken",
+    (
+        COMMON_TANGENT_OUTPUT.replace(
+            "stable_jacobian_invertible=true\n",
+            "",
+        ),
+        COMMON_TANGENT_OUTPUT.replace(
+            "stable_jacobian_min_singular_value=0.2",
+            "stable_jacobian_min_singular_value=0",
+        ),
+        COMMON_TANGENT_OUTPUT.replace(
+            "constrained_p2_mode_response=-0.3",
+            "constrained_p2_mode_response=0",
+        ),
+    ),
+)
+def test_common_tangent_gate_fails_closed(broken):
+    with pytest.raises(ValueError):
+        validate_common_tangent_output(broken)
 
 
 @pytest.mark.parametrize(
@@ -168,6 +208,7 @@ def test_parse_authoritative_outputs_reject_nonphysical_crossing(parser, text):
         "scripts.check_chapter5_wlc_bifurcation",
         "scripts.check_chapter5_wlc_infinite_fractionation",
         "scripts.check_chapter5_wlc_infinite_rigid_limit",
+        "scripts.check_chapter5_wlc_infinite_common_tangent",
     ),
 )
 def test_authoritative_checker_dependencies_import_from_tracked_package(module):
@@ -224,12 +265,14 @@ def test_minimal_manuscript_contract_and_local_links():
         "the controlled rigid-limit balance recovers singular growth."
     )
     assert central_sentence in manuscript
-    assert manuscript.count("## Proposition ") == 3
+    assert manuscript.count("## Proposition ") == 4
     assert "## Proposition A: Flexibility-Renormalized Ordering Threshold" in manuscript
+    assert "## Proposition D: Finite-Amplitude Common-Tangent Reduction" in manuscript
     assert "## Proposition B: Exact-in-Length Fractionation Law" in manuscript
     assert "## Proposition C: Pointwise Regularization and Singular Rigid Limit" in manuscript
     assert "beta=1, J=0, d=1, U=0" in manuscript
     assert "The spinodal is not the binodal" in manuscript
+    assert "partial_w Fbar_N" in manuscript
     assert "Chapter 6" in manuscript
 
     forbidden = (

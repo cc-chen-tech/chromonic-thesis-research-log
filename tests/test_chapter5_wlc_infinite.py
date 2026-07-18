@@ -34,6 +34,29 @@ def _explicit_population(propagator, lambda_effective, beta, stacking_energy):
     )
 
 
+def test_high_modal_tensor_transforms_are_warning_clean():
+    basis = even_legendre_wlc_basis(62, 192)
+    field = np.zeros(len(basis.degrees) - 1, dtype=float)
+    field[:4] = (-1.2, 0.1, -0.02, 0.004)
+
+    with np.errstate(all="raise"):
+        propagator = evaluate_chapter5_wlc_propagator(
+            basis=basis,
+            lengths=np.array([1.0]),
+            field_coefficients=field,
+            persistence_length=300.0,
+        )
+        population = evaluate_chapter5_wlc_spectral_population(
+            propagator=propagator,
+            lambda_effective=2.5,
+            beta=1.0,
+            stacking_energy=0.0,
+        )
+
+    assert np.all(np.isfinite(propagator.segment_odf_coefficients))
+    assert np.all(np.isfinite(population.molecular_mode_densities))
+
+
 def test_spectral_population_reproduces_explicit_long_sum_and_all_modes():
     basis = even_legendre_wlc_basis(12, 96)
     propagator = evaluate_chapter5_wlc_propagator(

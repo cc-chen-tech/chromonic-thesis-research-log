@@ -10,9 +10,13 @@ basis.
 | A1 | `chi_n(a)=2/a-2[1-exp(-an)]/(a^2 n)` is the isotropic WLC `P2` susceptibility. | Exact analytic | WLC tangent propagator and isotropic `P2` projection | `check_chapter5_wlc_bifurcation.py` | All chain lengths and finite `l_p` in the fixed axisymmetric second-virial model | A nonlinear binodal formula |
 | A2 | `(d pi/16) sum_n n rho_n chi_n(3/l_p)=1` is the isotropic `P2` spinodal. | Exact local stability | Diagonal even-Legendre spectrum | Leading-mode, residual, cutoff, rigid-equation, and Jacobian gates | Isotropic state on the fixed model line | Equality with first-order coexistence densities |
 | A3 | Long-WLC response saturates at `2 l_p/3`. | Controlled analytic limit | Expansion of `chi_n` for `n/l_p -> infinity` | Eight endpoint all-length table | Single-chain linear response | Uniform saturation of nonlinear nematic order |
+| D1 | At fixed `rho,w_2`, mass and `P4,P6,...` can be locally eliminated when their Jacobian is invertible and the spectral tail is normalizable. | Conditional exact finite-modal theorem | Implicit-function theorem applied to the exact spectral residual | `check_chapter5_wlc_infinite_common_tangent.py` stable-residual gate | A neighborhood of each nondegenerate finite-basis state | Global elimination across folds or tail poles |
+| D2 | Stationarity of `Fbar(rho,w_2)` is equivalent to the remaining `P2` field equation when the constrained `P2` response is nonzero. | Conditional exact finite-amplitude theorem | Legendre correction and constrained differentiation | Leading residual and centered derivative gates | Exact in aggregate length at fixed angular basis | Elementary closed-form binodal densities |
+| D3 | `partial_w Fbar_N=0`, `mu_I=mu_N`, and `Pi_I=Pi_N` are equivalent to the complete nonlinear binodal residuals. | Conditional exact implicit theorem | `mu=-lambda_phys`, `Pi=rho mu-Fbar`, and D2 | Multiplier, pressure, tangent, and tail gates | Locally nondegenerate, normalizable endpoints | Existence or uniqueness for arbitrary parameters |
+| D4 | The baseline `l_p=10` endpoint closes the finite-amplitude common tangent. | Reproducible numerical identity | D1-D3 | All common-tangent checker markers under warnings-as-errors | `beta=1,J=0,d=1,U=0`, retained `P12` basis | A continuum angular or material-specific theorem |
 | B1 | `L_n=log[sum_i a_i exp(n t_i)]-n t_I`. | Exact finite-modal, exact-in-length identity | Spectral WLC population at a stationary endpoint | Fractionation reconstruction and spectral residual gates | Every `n>=1` at each validated finite angular basis | Continuum angular theorem |
 | B2 | Normalizable tails and `Delta t>0` imply eventual nematic enrichment. | Exact implication | Dominant spectral exponent in B1 | Positive relative tail at 9/9 endpoints | Sufficiently long chains, not every chain length | Universal short-chain enrichment |
-| B3 | The mean-length ratio grows from `1.42952` to `6.22599` on the checked branch. | Numerical branch evidence | None beyond B1 | Physical roots, pressure direction, and paired-modal errors | The nine endpoints `l_p=10,...,300` | Monotonicity for all parameters or materials |
+| B3 | The mean-length ratio grows from `1.42952` to `6.23737` on the checked branch. | Numerical branch evidence | None beyond B1 | Physical roots, pressure direction, and paired-modal errors | The nine endpoints `l_p=10,...,300` | Monotonicity for all parameters or materials |
 | C1 | `tau>0` implies a normalizable all-length nematic population and finite mean length. | Exact finite-modal implication | Spectral radius below one | Positive tail gap at 9/9 endpoints | Every validated finite-persistence endpoint | Existence for every finite `l_p` |
 | C2 | `rho_N~l_p^(1/5)`, `<n>_N~l_p^(1/2)`, `tau~l_p^(-1/2)`, `1-S_N~l_p^(-4/5)`. | Conditional controlled asymptotic | Harmonic polar boundary layer, pressure equality, annealed balance | Predetermined high-window exponent intervals and paired-modal continuation | Leading powers if the tracked branch enters the derived high-rigidity regime | Converged prefactors or uniform nonlinear remainder |
 | C3 | Finite flexibility regularizes pointwise, while the rigid limit is singular. | Exact endpoint fact plus conditional asymptotic | C1 and C2 | Positive finite gaps and closing high-window trend | Tracked axisymmetric branch | Uniform regularization as `l_p->infinity` |
@@ -26,14 +30,17 @@ basis.
 - Full derivation record: [main theorem package](../../research_log/2026-07-14-chapter5-wlc-main-theorem-package.md)
 - Exact all-length closure: [infinite-length record](../../research_log/2026-07-14-chapter5-wlc-infinite-length.md)
 - Rigid-limit derivation: [rigid-limit record](../../research_log/2026-07-14-chapter5-wlc-infinite-rigid-limit.md)
+- Finite-amplitude binodal reduction: [common-tangent record](../../research_log/2026-07-18-chapter5-wlc-infinite-common-tangent.md)
 
 ## Fixed Prohibitions
 
-The paper does not establish a **uniform nonlinear binodal theorem**,
+The paper does not establish a **uniform nonlinear binodal theorem** or
+**global existence of the implicit binodal**,
 **uniqueness for every persistence length**, **converged rigid-limit
 prefactors**, a **continuum full-sphere theorem**, a **specific chromonic
 material prediction**, or **solvent/salt/counterion/crowding physics**.
 
-The paper also does not identify the spinodal with the binodal, prove global
+The paper also does not claim elementary closed-form coexistence densities,
+identify the spinodal with the binodal, prove global
 phase selection, prove uniform angular convergence as `l_p->infinity`, or fit
 any experimental chromonic data.

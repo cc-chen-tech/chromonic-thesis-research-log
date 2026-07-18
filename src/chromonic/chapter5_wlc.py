@@ -195,6 +195,15 @@ class Chapter5WLCRefinementScan:
     status: str
 
 
+def _orthogonal_similarity_transform(
+    eigenvectors: np.ndarray,
+    tensor: np.ndarray,
+) -> np.ndarray:
+    """Return ``V.T @ tensor @ V`` without the macOS Accelerate matmul path."""
+
+    return np.dot(np.dot(eigenvectors.T, tensor), eigenvectors)
+
+
 def even_legendre_wlc_basis(
     maximum_degree: int,
     quadrature_points: int,
@@ -305,11 +314,11 @@ def evaluate_chapter5_wlc_propagator(
     eigenvalues, eigenvectors = np.linalg.eigh(generator)
     initial = np.zeros(len(basis.degrees), dtype=float)
     initial[0] = 1.0
-    projection = eigenvectors.T @ initial
+    projection = np.dot(eigenvectors.T, initial)
     dominant = float(eigenvalues[-1])
     transformed_perturbations = np.array(
         [
-            eigenvectors.T @ (-tensor) @ eigenvectors
+            _orthogonal_similarity_transform(eigenvectors, -tensor)
             for tensor in basis.gaunt_tensors
         ]
     )
@@ -333,9 +342,8 @@ def evaluate_chapter5_wlc_propagator(
             dominant,
         )
         for mode, perturbation in enumerate(transformed_perturbations):
-            derivative = float(
-                projection @ ((divided * perturbation) @ projection)
-            )
+            contracted = np.dot(divided * perturbation, projection)
+            derivative = float(np.dot(projection, contracted))
             segment_modes[row, mode] = (
                 -derivative / (scaled_partition * contour_length)
             )

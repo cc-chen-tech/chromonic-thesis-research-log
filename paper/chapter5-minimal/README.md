@@ -2,18 +2,18 @@
 
 This directory is the stable, minimal evidence package for
 [manuscript.md](manuscript.md). It contains generated data and figures for the
-three central propositions, plus the fixed [claim ledger](claim-ledger.md).
+four central propositions, plus the fixed [claim ledger](claim-ledger.md).
 
 ## Full Build
 
 From the repository root:
 
 ```bash
-PYTHONPATH=src:. python scripts/build_chapter5_minimal_paper.py \
+PYTHONPATH=src:. python3 scripts/build_chapter5_minimal_paper.py \
   --output-root paper/chapter5-minimal
 ```
 
-The builder freshly runs the three authoritative Chapter 5 checkers. On the
+The builder freshly runs the four authoritative Chapter 5 checkers. On the
 reference workstation the full build takes several minutes, dominated by the
 high-rigidity continuation. Expected terminal summary:
 
@@ -24,7 +24,7 @@ built=6 spinodal_rows=8 fractionation_rows=9 rigid_rows=9
 ## Deterministic Check
 
 ```bash
-PYTHONPATH=src:. python scripts/build_chapter5_minimal_paper.py \
+PYTHONPATH=src:. python3 scripts/build_chapter5_minimal_paper.py \
   --output-root paper/chapter5-minimal --check
 ```
 
@@ -38,7 +38,7 @@ check=passed: Chapter 5 paper artifacts are deterministic and current
 ## Fast Tests
 
 ```bash
-python -m pytest -q tests/test_chapter5_minimal_paper.py
+python3 -m pytest -q tests/test_chapter5_minimal_paper.py
 ```
 
 The fast tests inject compact checker transcripts. They test strict marker
@@ -51,14 +51,27 @@ continuation.
 Run the scientific gates separately when diagnosing a failed full build:
 
 ```bash
-PYTHONPATH=src:. python scripts/check_chapter5_wlc_bifurcation.py
-PYTHONPATH=src:. python scripts/check_chapter5_wlc_infinite_fractionation.py
-PYTHONPATH=src:. python scripts/check_chapter5_wlc_infinite_rigid_limit.py
+PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_bifurcation.py
+PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_infinite_common_tangent.py
+PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_infinite_fractionation.py
+PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_infinite_rigid_limit.py
 ```
 
 Each checker must print its complete set of Boolean success markers and its
 final `check=passed` line. The builder rejects partial or manually shortened
 output.
+
+The finite-amplitude theorem checker can also be run independently:
+
+```bash
+PYTHONWARNINGS=error PYTHONPATH=src:. python3 \
+  scripts/check_chapter5_wlc_infinite_common_tangent.py
+```
+
+It does not generate a fourth data table: it verifies that constrained
+free-energy stationarity, the full nonlinear field residual, multiplier
+equality, pressure equality, and the common-tangent identity close at the same
+infinite-length coexistence endpoint.
 
 ## Artifact Ownership
 
