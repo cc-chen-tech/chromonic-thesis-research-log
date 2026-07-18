@@ -363,9 +363,10 @@ def evaluate_chapter6_shifted_occupation_radius(
         - base.transfer_propagator.dominant_eigenvalue
     )
     normalizability_radius = float(max(0.0, zero_error_margin - source_tail))
-    search_ceiling = float(min(maximum_error, normalizability_radius))
-    if search_ceiling == normalizability_radius and search_ceiling > 0.0:
-        search_ceiling = float(np.nextafter(search_ceiling, 0.0))
+    safe_normalizability_radius = float(
+        max(0.0, normalizability_radius - tolerance)
+    )
+    search_ceiling = float(min(maximum_error, safe_normalizability_radius))
 
     lower_error = 0.0
     upper_error = 0.0

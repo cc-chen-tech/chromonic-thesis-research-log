@@ -137,14 +137,14 @@ git commit -m "feat: compute Chapter 6 occupation radius"
 - Produces: `Chapter6WLCShiftedOccupationRow`.
 - Produces: smoke `L=60` and full `L=20,40,60` checker schedules.
 
-- [ ] **Step 1: Write failing checker tests**
+- [x] **Step 1: Write failing checker tests**
 
 Build a formula-consistent synthetic row and inject failures in source-tail
 identity, shifted-margin identity, cap identity, contraction threshold,
 monotonic transfer schedule, radius bracket, generator-radius minimum, expected
 L20/L60 crossing, root provenance, and every claim-boundary flag.
 
-- [ ] **Step 2: Run checker tests and observe RED**
+- [x] **Step 2: Run checker tests and observe RED**
 
 ```bash
 PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
@@ -153,7 +153,7 @@ PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
 
 Require import failure because the checker is absent.
 
-- [ ] **Step 3: Implement authoritative L20/L40/L60 continuation**
+- [x] **Step 3: Implement authoritative L20/L40/L60 continuation**
 
 Regenerate L12 and continue through `16,20,24,32,40,48,60`, retaining only
 the declared production rows.  At each row evaluate transfer degrees
@@ -161,14 +161,14 @@ the declared production rows.  At each row evaluate transfer degrees
 the shifted occupation radius with maximum low error equal to the smaller of
 the generator radii.
 
-- [ ] **Step 4: Implement crossing and claim gates**
+- [x] **Step 4: Implement crossing and claim gates**
 
 Require L20 finite projected contraction above one, L40 and L60 below one,
 strictly positive L60 finite occupation radius, finite transfer schedule
 stability, and all five continuum flags false.  Print the unresolved projected
 transfer-tail enclosure separately.
 
-- [ ] **Step 5: Run smoke/full checker and tests, then commit**
+- [x] **Step 5: Run smoke/full checker and tests, then commit**
 
 ```bash
 PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 \

@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from scripts import check_chapter6_wlc_source_tail as source_checker
+from scripts import check_chapter6_wlc_shifted_occupation as shifted_checker
 from chromonic.chapter6_wlc_shifted_occupation import (
     evaluate_chapter6_projected_shifted_occupation,
     evaluate_chapter6_shifted_occupation_radius,
@@ -303,6 +304,26 @@ def test_shifted_occupation_radius_reports_search_ceiling(
     assert result.upper_contraction == pytest.approx(result.lower_contraction)
 
 
+def test_shifted_occupation_radius_keeps_tolerance_below_spectral_pole(
+    degree_twenty_root,
+) -> None:
+    result = evaluate_chapter6_shifted_occupation_radius(
+        degree_twenty_root,
+        source_tail_linf_bound=0.0,
+        angular_excluded_scale=0.7,
+        transfer_maximum_degree=20,
+        maximum_low_mode_error=1.0,
+        radius_tolerance=1e-7,
+    )
+
+    assert result.positive_radius
+    assert result.upper_total_field_error < (
+        result.base_occupation.shifted_spectral_margin
+    )
+    assert result.upper_low_mode_error - result.lower_low_mode_error <= 1e-7
+    assert result.lower_contraction < 1.0 <= result.upper_contraction
+
+
 @pytest.mark.parametrize(
     ("replacement", "error"),
     [
@@ -330,3 +351,168 @@ def test_shifted_occupation_radius_rejects_invalid_inputs(
     arguments.update(replacement)
     with pytest.raises(error):
         evaluate_chapter6_shifted_occupation_radius(**arguments)
+
+
+def _closed_checker_row(
+    maximum_degree: int,
+    *,
+    base_contractive: bool,
+) -> shifted_checker.Chapter6WLCShiftedOccupationRow:
+    molecular_density = 2.7
+    second_moment = 21.0
+    excluded_scale = 0.7
+    source = shifted_checker.chapter6_axisymmetric_source_tail_bound(
+        maximum_degree,
+        molecular_density,
+        excluded_scale,
+    )
+    next_eigenvalue = -shifted_checker.chapter6_onsager_even_eigenvalue_closed_form(
+        maximum_degree + 2
+    )
+    threshold = 1.0 / (
+        2.0 * excluded_scale * second_moment * next_eigenvalue
+    )
+    base_ratio = 0.1 if base_contractive else 2.0
+    finest_cap = base_ratio * threshold
+    transfer_degrees = (
+        maximum_degree,
+        maximum_degree + 20,
+        maximum_degree + 40,
+        maximum_degree + 60,
+    )
+    caps = tuple(finest_cap * (1.0 - 1e-5 * index) for index in (3, 2, 1, 0))
+    spread = max(abs(value - caps[-1]) for value in caps) / caps[-1]
+    if base_contractive:
+        radius_lower = 0.12
+        radius_upper = 0.12000005
+        lower_cap = 0.999 * threshold
+        upper_cap = 1.001 * threshold
+        lower_contraction = 0.999
+        upper_contraction = 1.001
+        combined = min(radius_lower, 0.20, 0.18)
+    else:
+        radius_lower = 0.0
+        radius_upper = 0.0
+        lower_cap = finest_cap
+        upper_cap = finest_cap
+        lower_contraction = base_ratio
+        upper_contraction = base_ratio
+        combined = 0.0
+    zero_margin = 0.25
+    return shifted_checker.Chapter6WLCShiftedOccupationRow(
+        maximum_degree=maximum_degree,
+        molecular_density=molecular_density,
+        second_length_moment=second_moment,
+        lambda_effective=1.9,
+        root_max_abs_residual=1e-12,
+        order_parameter=0.7,
+        dominant_tail_exponent=-0.25,
+        source_linf_tail_bound=source.field_linf_tail_bound,
+        zero_error_spectral_margin=zero_margin,
+        base_shifted_spectral_margin=zero_margin - source.field_linf_tail_bound,
+        transfer_degrees=transfer_degrees,
+        transfer_caps=caps,
+        transfer_relative_spread=spread,
+        finest_transfer_cap=finest_cap,
+        contraction_p2_threshold=threshold,
+        base_contraction=base_ratio,
+        occupation_radius_lower_bound=radius_lower,
+        occupation_radius_upper_bound=radius_upper,
+        radius_lower_cap=lower_cap,
+        radius_upper_cap=upper_cap,
+        radius_lower_contraction=lower_contraction,
+        radius_upper_contraction=upper_contraction,
+        generator_gap_radius=0.20,
+        generator_tail_radius=0.18,
+        combined_conditional_radius=combined,
+        root_converged=True,
+        ordered_branch=True,
+        finite_tails_normalizable=True,
+        source_tail_closed=True,
+        projected_generator_closed=True,
+        finite_transfer_schedule_closed=True,
+        finite_radius_closed=True,
+        low_projection_certified=False,
+        reference_transfer_enclosed=False,
+        source_specific_p2_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status="closed",
+    )
+
+
+@pytest.mark.parametrize(
+    ("maximum_degree", "expected"),
+    [(20, False), (40, True), (60, True)],
+)
+def test_shifted_occupation_checker_accepts_formula_rows(
+    maximum_degree: int,
+    expected: bool,
+) -> None:
+    row = _closed_checker_row(
+        maximum_degree,
+        base_contractive=expected,
+    )
+    assert shifted_checker._failed_gate(
+        row,
+        expected_maximum_degree=maximum_degree,
+        expected_base_contractive=expected,
+    ) is None
+
+
+@pytest.mark.parametrize(
+    ("replacement", "gate"),
+    [
+        ({"source_linf_tail_bound": 9.0}, "source_tail_identity"),
+        ({"base_shifted_spectral_margin": 9.0}, "shifted_margin_identity"),
+        ({"finest_transfer_cap": 9.0}, "finite_cap_identity"),
+        ({"contraction_p2_threshold": 9.0}, "contraction_threshold"),
+        ({"transfer_degrees": (60, 80, 100, 118)}, "transfer_schedule"),
+        ({"occupation_radius_upper_bound": 0.2}, "radius_bracket"),
+        ({"combined_conditional_radius": 0.5}, "combined_radius"),
+        ({"root_converged": False}, "root"),
+        ({"low_projection_certified": True}, "claim_boundary"),
+        ({"reference_transfer_enclosed": True}, "claim_boundary"),
+        ({"source_specific_p2_certified": True}, "claim_boundary"),
+        ({"continuum_source_enclosed": True}, "claim_boundary"),
+        ({"continuum_coercivity": True}, "claim_boundary"),
+    ],
+)
+def test_shifted_occupation_checker_fails_closed_on_corruption(
+    replacement: dict[str, object],
+    gate: str,
+) -> None:
+    row = replace(
+        _closed_checker_row(60, base_contractive=True),
+        **replacement,
+    )
+    assert shifted_checker._failed_gate(
+        row,
+        expected_maximum_degree=60,
+        expected_base_contractive=True,
+    ) == gate
+
+
+def test_shifted_occupation_checker_rejects_wrong_crossing() -> None:
+    row = _closed_checker_row(60, base_contractive=True)
+    assert shifted_checker._failed_gate(
+        row,
+        expected_maximum_degree=60,
+        expected_base_contractive=False,
+    ) == "refinement_crossing"
+
+
+def test_shifted_occupation_checker_smoke_accepts_injected_row(capsys) -> None:
+    def evaluator(maximum_degree):
+        assert maximum_degree == 60
+        return _closed_checker_row(60, base_contractive=True)
+
+    assert shifted_checker.main(
+        ["--mode", "smoke"],
+        row_evaluator=evaluator,
+    ) == 0
+    output = capsys.readouterr().out
+    assert "reference_transfer_enclosed=0" in output
+    assert "source_specific_p2_certified=0" in output
+    assert "continuum_coercivity=0" in output
+    assert "check=passed" in output
