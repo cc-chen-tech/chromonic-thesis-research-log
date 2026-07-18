@@ -171,7 +171,7 @@ git commit -m "test: rebaseline Chapter 6 WLC sources"
 - Consumes: full rebaseline checker and shifted-occupation checker outputs.
 - Produces: corrected spectrum table, source-lift table, production crossing, and next-proof routing.
 
-- [ ] **Step 1: Record the defect and corrected evidence**
+- [x] **Step 1: Record the defect and corrected evidence**
 
 State equations (1)-(3), the catastrophic-cancellation mechanism, old versus
 corrected high-degree values, regenerated L20/L40/L60 roots and contraction
@@ -179,7 +179,7 @@ rows, L60 lift residuals, and the unchanged five-flag claim boundary.  Mark
 the earlier shifted-occupation production table as finite evidence that has
 now been numerically superseded by this corrected table.
 
-- [ ] **Step 2: Run adjacent regressions**
+- [x] **Step 2: Run adjacent regressions**
 
 ```bash
 PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
@@ -190,7 +190,7 @@ PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
   tests/test_chapter5_wlc_infinite.py
 ```
 
-- [ ] **Step 3: Commit the corrected theorem record**
+- [x] **Step 3: Commit the corrected theorem record**
 
 ```bash
 git add research_log/2026-07-18-chapter5-6-stable-onsager-spectrum.md \
