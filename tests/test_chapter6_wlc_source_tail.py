@@ -6,13 +6,23 @@ import math
 import numpy as np
 import pytest
 
+from scripts import check_chapter6_spherical_wlc_axisymmetric_stability as raw_checker
 from chromonic.chapter6_terminal_theorem import (
     chapter6_onsager_even_eigenvalue_closed_form,
 )
 from chromonic.chapter6_wlc_source_tail import (
     chapter6_axisymmetric_source_tail_bound,
+    evaluate_chapter6_axisymmetric_second_moment_marginal,
     evaluate_chapter6_projected_generator_isolation,
+    evaluate_chapter6_wlc_source_lift_diagnostic,
 )
+
+
+@pytest.fixture(scope="module")
+def degree_twelve_axisymmetric_root():
+    config = raw_checker.CHAPTER6_WLC_STABILITY_REFINEMENT[-1]
+    axisymmetric, _, _ = raw_checker._solve_authoritative_source(config)
+    return axisymmetric.result.nematic
 
 
 def test_axisymmetric_source_tail_matches_independent_exact_sums() -> None:
@@ -278,3 +288,193 @@ def test_projected_generator_rejects_invalid_inputs(
     arguments.update(replacement)
     with pytest.raises(error):
         evaluate_chapter6_projected_generator_isolation(**arguments)
+
+
+def test_axisymmetric_second_moment_marginal_matches_direct_length_sum(
+    degree_twelve_axisymmetric_root,
+) -> None:
+    root = degree_twelve_axisymmetric_root
+    result = evaluate_chapter6_axisymmetric_second_moment_marginal(root)
+    population = root.result.state.spectral_population
+    propagator = root.result.state.propagator
+    exponents = propagator.eigenvalues - root.result.lambda_effective
+    eigenvectors = propagator.eigenvectors
+    projections = eigenvectors[0, :]
+    transformed = np.einsum(
+        "ia,cij,jb->cab",
+        eigenvectors,
+        propagator.basis.gaunt_tensors,
+        eigenvectors,
+        optimize=True,
+    )
+    direct = np.zeros(len(propagator.basis.degrees))
+    gaps = exponents[:, None] - exponents[None, :]
+    for length in range(1, 201):
+        exponential = np.exp(length * exponents)
+        divided = np.empty_like(gaps)
+        nonzero = gaps != 0.0
+        np.divide(
+            exponential[:, None] - exponential[None, :],
+            gaps,
+            out=divided,
+            where=nonzero,
+        )
+        diagonal = np.diag_indices_from(divided)
+        divided[diagonal] = length * exponential
+        direct += length * math.exp(-0.3) * np.einsum(
+            "i,j,ij,cij->c",
+            projections,
+            projections,
+            divided,
+            transformed,
+            optimize=True,
+        )
+
+    assert np.allclose(
+        result.weighted_harmonic_densities,
+        direct,
+        rtol=2e-11,
+        atol=2e-12,
+    )
+    assert result.weighted_harmonic_densities[0] == pytest.approx(
+        population.second_length_moment,
+        rel=5e-12,
+    )
+    assert result.second_moment_reconstruction_error < 5e-10
+    assert result.normalized_harmonic_coefficients[0] == pytest.approx(1.0)
+    assert result.algebraically_closed
+
+
+def test_axisymmetric_second_moment_marginal_separates_global_polynomial_cap(
+    degree_twelve_axisymmetric_root,
+) -> None:
+    result = evaluate_chapter6_axisymmetric_second_moment_marginal(
+        degree_twelve_axisymmetric_root,
+        diagnostic_grid_points=20001,
+    )
+    degrees = degree_twelve_axisymmetric_root.result.state.basis.degrees
+    coefficients = result.normalized_harmonic_coefficients
+    expected_cap = float(
+        np.sum(np.abs(coefficients) * np.sqrt(2.0 * degrees + 1.0))
+    )
+    expected_endpoint = float(
+        np.sum(coefficients * np.sqrt(2.0 * degrees + 1.0))
+    )
+
+    assert result.polynomial_global_cap == pytest.approx(expected_cap)
+    assert result.parallel_endpoint_value == pytest.approx(expected_endpoint)
+    assert result.sampled_maximum <= result.polynomial_global_cap + 1e-12
+    assert result.sampled_minimum < 0.0
+    assert result.coefficients_nonnegative
+    assert not result.diagnostic_nodes.flags.writeable
+    assert not result.diagnostic_values.flags.writeable
+    assert result.status == "chapter6_axisymmetric_second_moment_marginal_closed"
+
+
+@pytest.mark.parametrize("grid_points", [True, 2, 10.5])
+def test_axisymmetric_second_moment_marginal_rejects_invalid_grid(
+    degree_twelve_axisymmetric_root,
+    grid_points,
+) -> None:
+    error = TypeError if isinstance(grid_points, (bool, float)) else ValueError
+    with pytest.raises(error):
+        evaluate_chapter6_axisymmetric_second_moment_marginal(
+            degree_twelve_axisymmetric_root,
+            diagnostic_grid_points=grid_points,
+        )
+
+
+def test_wlc_source_lift_diagnostic_closes_finite_budget(
+    degree_twelve_axisymmetric_root,
+) -> None:
+    root = degree_twelve_axisymmetric_root
+    result = evaluate_chapter6_wlc_source_lift_diagnostic(
+        root,
+        lift_degrees=(16, 20, 28),
+        beta_stacking_energy=0.3,
+        angular_excluded_scale=0.7,
+        maier_saupe_strength=0.4,
+        jacobian_step=1e-6,
+    )
+    singular_values = np.linalg.svd(result.finite_jacobian, compute_uv=False)
+    expected_condition = float(singular_values[0] / singular_values[-1])
+
+    assert np.array_equal(result.lift_degrees, np.array([16, 20, 28]))
+    assert np.allclose(result.jacobian_singular_values, singular_values)
+    assert result.jacobian_inverse_norm == pytest.approx(
+        1.0 / singular_values[-1]
+    )
+    assert result.jacobian_condition_number == pytest.approx(expected_condition)
+    for index, residual in enumerate(result.lift_residual_vectors):
+        assert result.total_residual_norms[index] == pytest.approx(
+            np.linalg.norm(residual)
+        )
+        assert result.total_residual_norms[index] ** 2 == pytest.approx(
+            result.low_field_residual_norms[index] ** 2
+            + result.high_field_residual_norms[index] ** 2
+            + result.mass_residuals[index] ** 2
+        )
+    assert result.newton_correction_indicator == pytest.approx(
+        result.jacobian_inverse_norm * result.total_residual_norms[-1]
+    )
+    assert result.rigorous_tail_correction_indicator == pytest.approx(
+        result.jacobian_inverse_norm * result.source_tail.field_l2_tail_bound
+    )
+    assert result.observed_high_sector_contraction < 1.0
+    assert result.universal_harnack_high_sector_contraction > 1.0
+    assert result.observed_high_sector_contractive
+    assert not result.universal_harnack_high_sector_contractive
+    assert not result.low_projection_certified
+    assert not result.source_specific_p2_certified
+    assert not result.newton_lipschitz_certified
+    assert not result.continuum_source_enclosed
+    assert result.finite_diagnostic_closed
+    assert result.status == "chapter6_wlc_source_lift_diagnostic_closed"
+
+
+@pytest.mark.parametrize(
+    "lift_degrees",
+    [(), (12,), (15,), (20, 16), (16, 16)],
+)
+def test_wlc_source_lift_rejects_invalid_degree_schedule(
+    degree_twelve_axisymmetric_root,
+    lift_degrees,
+) -> None:
+    with pytest.raises((TypeError, ValueError)):
+        evaluate_chapter6_wlc_source_lift_diagnostic(
+            degree_twelve_axisymmetric_root,
+            lift_degrees=lift_degrees,
+            beta_stacking_energy=0.3,
+            angular_excluded_scale=0.7,
+            maier_saupe_strength=0.4,
+        )
+
+
+def test_wlc_source_lift_rejects_invalid_root_and_step(
+    degree_twelve_axisymmetric_root,
+) -> None:
+    with pytest.raises(TypeError, match="root"):
+        evaluate_chapter6_wlc_source_lift_diagnostic(
+            object(),
+            lift_degrees=(16,),
+            beta_stacking_energy=0.3,
+            angular_excluded_scale=0.7,
+            maier_saupe_strength=0.4,
+        )
+    with pytest.raises(ValueError, match="converged"):
+        evaluate_chapter6_wlc_source_lift_diagnostic(
+            replace(degree_twelve_axisymmetric_root, converged=False),
+            lift_degrees=(16,),
+            beta_stacking_energy=0.3,
+            angular_excluded_scale=0.7,
+            maier_saupe_strength=0.4,
+        )
+    with pytest.raises(ValueError, match="jacobian_step"):
+        evaluate_chapter6_wlc_source_lift_diagnostic(
+            degree_twelve_axisymmetric_root,
+            lift_degrees=(16,),
+            beta_stacking_energy=0.3,
+            angular_excluded_scale=0.7,
+            maier_saupe_strength=0.4,
+            jacobian_step=0.0,
+        )

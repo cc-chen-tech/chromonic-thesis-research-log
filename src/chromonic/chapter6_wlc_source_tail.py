@@ -9,8 +9,16 @@ from numbers import Integral, Real
 import numpy as np
 
 from chromonic.chapter5_wlc import even_legendre_wlc_basis
+from chromonic.chapter5_wlc_infinite import (
+    Chapter5WLCInfinitePhaseRoot,
+    evaluate_chapter5_wlc_infinite_phase_residual,
+)
 from chromonic.chapter6_terminal_theorem import (
     chapter6_onsager_even_eigenvalue_closed_form,
+)
+from chromonic.chapter6_wlc_harnack_cap import (
+    chapter6_self_consistent_field_oscillation_bound,
+    evaluate_chapter6_wlc_harnack_schedule,
 )
 
 
@@ -73,6 +81,62 @@ class Chapter6ProjectedGeneratorIsolation:
     conditional_only: bool
     continuum_source_enclosed: bool
     closed: bool
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter6AxisymmetricSecondMomentMarginal:
+    """Finite axisymmetric reconstruction of the length-weighted marginal."""
+
+    source: Chapter5WLCInfinitePhaseRoot
+    spectral_exponents: np.ndarray
+    weighted_harmonic_densities: np.ndarray
+    normalized_harmonic_coefficients: np.ndarray
+    diagnostic_nodes: np.ndarray
+    diagnostic_values: np.ndarray
+    second_moment_reconstruction_error: float
+    normalization_error: float
+    sampled_minimum: float
+    sampled_maximum: float
+    parallel_endpoint_value: float
+    polynomial_global_cap: float
+    coefficients_nonnegative: bool
+    algebraically_closed: bool
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter6WLCSourceLiftDiagnostic:
+    """Finite Newton and source-lift budget without continuum promotion."""
+
+    source: Chapter5WLCInfinitePhaseRoot
+    beta_stacking_energy: float
+    angular_excluded_scale: float
+    maier_saupe_strength: float
+    lift_degrees: np.ndarray
+    lift_residual_vectors: tuple[np.ndarray, ...]
+    low_field_residual_norms: np.ndarray
+    high_field_residual_norms: np.ndarray
+    mass_residuals: np.ndarray
+    total_residual_norms: np.ndarray
+    finite_jacobian: np.ndarray
+    jacobian_singular_values: np.ndarray
+    jacobian_inverse_norm: float
+    jacobian_condition_number: float
+    newton_correction_indicator: float
+    rigorous_tail_correction_indicator: float
+    marginal: Chapter6AxisymmetricSecondMomentMarginal
+    source_tail: Chapter6AxisymmetricSourceTailBound
+    observed_high_sector_contraction: float
+    universal_harnack_density_cap: float
+    universal_harnack_high_sector_contraction: float
+    observed_high_sector_contractive: bool
+    universal_harnack_high_sector_contractive: bool
+    low_projection_certified: bool
+    source_specific_p2_certified: bool
+    newton_lipschitz_certified: bool
+    continuum_source_enclosed: bool
+    finite_diagnostic_closed: bool
     status: str
 
 
@@ -444,5 +508,364 @@ def evaluate_chapter6_projected_generator_isolation(
             "chapter6_projected_generator_isolation_conditional"
             if closed
             else "chapter6_projected_generator_isolation_not_closed"
+        ),
+    )
+
+
+def _geometric_mass_and_second(
+    exponents: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    ratios = np.exp(exponents)
+    denominators = -np.expm1(exponents)
+    with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
+        masses = ratios / denominators**2
+        second = ratios * (1.0 + ratios) / denominators**3
+    if np.any(~np.isfinite(masses)) or np.any(~np.isfinite(second)):
+        raise ValueError("annealed spectral moments must be finite")
+    return masses, second
+
+
+def evaluate_chapter6_axisymmetric_second_moment_marginal(
+    root: Chapter5WLCInfinitePhaseRoot,
+    diagnostic_grid_points: int = 20001,
+) -> Chapter6AxisymmetricSecondMomentMarginal:
+    """Reconstruct the finite axisymmetric second-moment marginal."""
+
+    if not isinstance(root, Chapter5WLCInfinitePhaseRoot):
+        raise TypeError("root must be a Chapter5WLCInfinitePhaseRoot")
+    if not root.converged:
+        raise ValueError("root must be converged")
+    if isinstance(diagnostic_grid_points, (bool, np.bool_)) or not isinstance(
+        diagnostic_grid_points,
+        (Integral, np.integer),
+    ):
+        raise TypeError("diagnostic_grid_points must be an integer")
+    point_count = int(diagnostic_grid_points)
+    if point_count < 3:
+        raise ValueError("diagnostic_grid_points must be at least three")
+
+    state = root.result.state
+    population = state.spectral_population
+    propagator = state.propagator
+    exponents = np.asarray(
+        propagator.eigenvalues - root.result.lambda_effective,
+        dtype=float,
+    )
+    if np.any(~np.isfinite(exponents)) or float(np.max(exponents)) >= 0.0:
+        raise ValueError("axisymmetric marginal spectrum must be normalizable")
+    masses, _ = _geometric_mass_and_second(exponents)
+    gaps = exponents[:, None] - exponents[None, :]
+    pole_distance = np.minimum(
+        np.abs(exponents[:, None]),
+        np.abs(exponents[None, :]),
+    )
+    near = np.abs(gaps) <= np.sqrt(np.finfo(float).eps) * np.maximum(
+        pole_distance,
+        np.finfo(float).tiny,
+    )
+    divided_mass = np.empty_like(gaps)
+    np.divide(
+        masses[:, None] - masses[None, :],
+        gaps,
+        out=divided_mass,
+        where=~near,
+    )
+    midpoint = 0.5 * (exponents[:, None] + exponents[None, :])
+    _, midpoint_second = _geometric_mass_and_second(midpoint[near])
+    divided_mass[near] = midpoint_second
+
+    eigenvectors = np.asarray(propagator.eigenvectors, dtype=float)
+    projections = eigenvectors[0, :]
+    transformed = np.einsum(
+        "ia,cij,jb->cab",
+        eigenvectors,
+        propagator.basis.gaunt_tensors,
+        eigenvectors,
+        optimize=True,
+    )
+    raw_modes = np.einsum(
+        "i,j,ij,cij->c",
+        projections,
+        projections,
+        divided_mass,
+        transformed,
+        optimize=True,
+    )
+    second_moment = _positive_real(
+        population.second_length_moment,
+        "population second_length_moment",
+    )
+    if not math.isfinite(float(raw_modes[0])) or raw_modes[0] <= 0.0:
+        raise ValueError("raw marginal second moment must be positive")
+    weighted_modes = raw_modes * (second_moment / raw_modes[0])
+    normalized = weighted_modes / second_moment
+    degrees = np.asarray(propagator.basis.degrees, dtype=int)
+    nodes = np.linspace(0.0, 1.0, point_count)
+    values = np.zeros(point_count)
+    for coefficient, degree in zip(normalized, degrees):
+        legendre = np.zeros(int(degree) + 1)
+        legendre[int(degree)] = 1.0
+        values += (
+            coefficient
+            * math.sqrt(2.0 * degree + 1.0)
+            * np.polynomial.legendre.legval(nodes, legendre)
+        )
+    reconstruction_error = float(abs(weighted_modes[0] - second_moment))
+    normalization_error = float(abs(normalized[0] - 1.0))
+    sampled_minimum = float(np.min(values))
+    sampled_maximum = float(np.max(values))
+    endpoint = float(np.sum(normalized * np.sqrt(2.0 * degrees + 1.0)))
+    polynomial_cap = float(
+        np.sum(np.abs(normalized) * np.sqrt(2.0 * degrees + 1.0))
+    )
+    coefficient_allowance = float(
+        512.0
+        * np.finfo(float).eps
+        * max(1.0, float(np.max(np.abs(normalized))))
+    )
+    coefficients_nonnegative = bool(
+        float(np.min(normalized)) >= -coefficient_allowance
+    )
+    tolerance = float(5e-10 * max(1.0, second_moment))
+    algebraically_closed = bool(
+        reconstruction_error <= tolerance
+        and normalization_error <= 5e-10
+        and math.isfinite(sampled_minimum)
+        and math.isfinite(sampled_maximum)
+        and math.isfinite(endpoint)
+        and math.isfinite(polynomial_cap)
+        and polynomial_cap >= sampled_maximum - coefficient_allowance
+    )
+    return Chapter6AxisymmetricSecondMomentMarginal(
+        source=root,
+        spectral_exponents=_readonly(exponents),
+        weighted_harmonic_densities=_readonly(weighted_modes),
+        normalized_harmonic_coefficients=_readonly(normalized),
+        diagnostic_nodes=_readonly(nodes),
+        diagnostic_values=_readonly(values),
+        second_moment_reconstruction_error=reconstruction_error,
+        normalization_error=normalization_error,
+        sampled_minimum=sampled_minimum,
+        sampled_maximum=sampled_maximum,
+        parallel_endpoint_value=endpoint,
+        polynomial_global_cap=polynomial_cap,
+        coefficients_nonnegative=coefficients_nonnegative,
+        algebraically_closed=algebraically_closed,
+        status=(
+            "chapter6_axisymmetric_second_moment_marginal_closed"
+            if algebraically_closed
+            else "chapter6_axisymmetric_second_moment_marginal_not_closed"
+        ),
+    )
+
+
+def evaluate_chapter6_wlc_source_lift_diagnostic(
+    root: Chapter5WLCInfinitePhaseRoot,
+    lift_degrees: object,
+    beta_stacking_energy: float,
+    angular_excluded_scale: float,
+    maier_saupe_strength: float,
+    jacobian_step: float = 1e-6,
+) -> Chapter6WLCSourceLiftDiagnostic:
+    """Measure finite source lift and Newton scales without certifying them."""
+
+    if not isinstance(root, Chapter5WLCInfinitePhaseRoot):
+        raise TypeError("root must be a Chapter5WLCInfinitePhaseRoot")
+    if not root.converged:
+        raise ValueError("root must be converged")
+    stacking = _finite_real(beta_stacking_energy, "beta_stacking_energy")
+    excluded_scale = _positive_real(
+        angular_excluded_scale,
+        "angular_excluded_scale",
+    )
+    meanfield = _nonnegative_real(
+        maier_saupe_strength,
+        "maier_saupe_strength",
+    )
+    step = _positive_real(jacobian_step, "jacobian_step")
+    if isinstance(lift_degrees, (str, bytes)):
+        raise TypeError("lift_degrees must be a finite degree sequence")
+    try:
+        raw_lifts = tuple(lift_degrees)  # type: ignore[arg-type]
+    except TypeError as error:
+        raise TypeError("lift_degrees must be a finite degree sequence") from error
+    if not raw_lifts:
+        raise ValueError("lift_degrees must not be empty")
+    lifts = np.array(
+        [_even_degree(value, "lift degree") for value in raw_lifts],
+        dtype=int,
+    )
+    base_degree = int(root.result.state.basis.maximum_degree)
+    if np.any(lifts <= base_degree) or np.any(np.diff(lifts) <= 0):
+        raise ValueError(
+            "lift_degrees must be strictly increasing above the base degree"
+        )
+
+    state = root.result.state
+    density = _positive_real(state.target_molecular_density, "target density")
+    persistence = _positive_real(
+        state.propagator.persistence_length,
+        "persistence_length",
+    )
+    base_field = np.asarray(state.field_coefficients, dtype=float)
+    base_vector = np.concatenate([base_field, [root.result.lambda_effective]])
+
+    def evaluate(vector: np.ndarray, basis) -> np.ndarray:
+        return evaluate_chapter5_wlc_infinite_phase_residual(
+            basis=basis,
+            molecular_density=density,
+            field_coefficients=vector[:-1],
+            lambda_effective=float(vector[-1]),
+            beta=1.0,
+            stacking_energy=stacking,
+            excluded_volume_scale=excluded_scale,
+            persistence_length=persistence,
+            maier_saupe_strength=meanfield,
+        ).residual_vector
+
+    base_basis = state.basis
+    dimension = len(base_vector)
+    jacobian = np.empty((dimension, dimension))
+    for column in range(dimension):
+        direction = np.zeros(dimension)
+        direction[column] = step
+        jacobian[:, column] = (
+            evaluate(base_vector + direction, base_basis)
+            - evaluate(base_vector - direction, base_basis)
+        ) / (2.0 * step)
+    singular_values = np.linalg.svd(jacobian, compute_uv=False)
+    if np.any(~np.isfinite(singular_values)) or singular_values[-1] <= 0.0:
+        raise ValueError("finite source Jacobian must be invertible")
+    inverse_norm = float(1.0 / singular_values[-1])
+    condition_number = float(singular_values[0] / singular_values[-1])
+
+    residual_vectors: list[np.ndarray] = []
+    low_norms: list[float] = []
+    high_norms: list[float] = []
+    mass_residuals: list[float] = []
+    total_norms: list[float] = []
+    base_field_count = len(base_field)
+    for lift in lifts:
+        basis = even_legendre_wlc_basis(
+            int(lift),
+            max(64, 4 * int(lift) + 8),
+        )
+        vector = np.zeros(len(basis.degrees))
+        vector[:base_field_count] = base_field
+        vector[-1] = root.result.lambda_effective
+        residual = np.asarray(evaluate(vector, basis), dtype=float)
+        residual_vectors.append(_readonly(residual))
+        low_norms.append(float(np.linalg.norm(residual[:base_field_count])))
+        high_norms.append(
+            float(np.linalg.norm(residual[base_field_count:-1]))
+        )
+        mass_residuals.append(float(abs(residual[-1])))
+        total_norms.append(float(np.linalg.norm(residual)))
+
+    marginal = evaluate_chapter6_axisymmetric_second_moment_marginal(root)
+    source_tail = chapter6_axisymmetric_source_tail_bound(
+        maximum_degree=base_degree,
+        molecular_density=density,
+        angular_excluded_scale=excluded_scale,
+    )
+    next_eigenvalue = float(
+        -chapter6_onsager_even_eigenvalue_closed_form(base_degree + 2)
+    )
+    second_moment = _positive_real(
+        state.second_length_moment,
+        "source second_length_moment",
+    )
+    observed_contraction = float(
+        2.0
+        * excluded_scale
+        * second_moment
+        * marginal.polynomial_global_cap
+        * next_eigenvalue
+    )
+    field_bound = chapter6_self_consistent_field_oscillation_bound(
+        density,
+        excluded_scale,
+        meanfield,
+    )
+    contour_times = tuple(
+        float(value) for value in np.round(np.arange(1.20, 2.2001, 0.05), 10)
+    )
+    harnack = evaluate_chapter6_wlc_harnack_schedule(
+        field_oscillation_bound=field_bound,
+        persistence_length=persistence,
+        contour_times=contour_times,
+        terminal_degree=40,
+        grid_points=65537,
+    )
+    universal_cap = float(harnack.best.marginal_density_cap)
+    universal_contraction = float(
+        2.0
+        * excluded_scale
+        * second_moment
+        * universal_cap
+        * next_eigenvalue
+    )
+    low_values = np.asarray(low_norms)
+    high_values = np.asarray(high_norms)
+    mass_values = np.asarray(mass_residuals)
+    total_values = np.asarray(total_norms)
+    newton_indicator = float(inverse_norm * total_values[-1])
+    tail_indicator = float(inverse_norm * source_tail.field_l2_tail_bound)
+    diagnostics = (
+        *singular_values,
+        inverse_norm,
+        condition_number,
+        *low_values,
+        *high_values,
+        *mass_values,
+        *total_values,
+        newton_indicator,
+        tail_indicator,
+        observed_contraction,
+        universal_cap,
+        universal_contraction,
+    )
+    finite_closed = bool(
+        marginal.algebraically_closed
+        and source_tail.closed
+        and harnack.closed
+        and all(math.isfinite(float(value)) and value >= 0.0 for value in diagnostics)
+        and len(residual_vectors) == len(lifts)
+    )
+    return Chapter6WLCSourceLiftDiagnostic(
+        source=root,
+        beta_stacking_energy=stacking,
+        angular_excluded_scale=excluded_scale,
+        maier_saupe_strength=meanfield,
+        lift_degrees=_readonly(lifts),
+        lift_residual_vectors=tuple(residual_vectors),
+        low_field_residual_norms=_readonly(low_values),
+        high_field_residual_norms=_readonly(high_values),
+        mass_residuals=_readonly(mass_values),
+        total_residual_norms=_readonly(total_values),
+        finite_jacobian=_readonly(jacobian),
+        jacobian_singular_values=_readonly(singular_values),
+        jacobian_inverse_norm=inverse_norm,
+        jacobian_condition_number=condition_number,
+        newton_correction_indicator=newton_indicator,
+        rigorous_tail_correction_indicator=tail_indicator,
+        marginal=marginal,
+        source_tail=source_tail,
+        observed_high_sector_contraction=observed_contraction,
+        universal_harnack_density_cap=universal_cap,
+        universal_harnack_high_sector_contraction=universal_contraction,
+        observed_high_sector_contractive=bool(observed_contraction < 1.0),
+        universal_harnack_high_sector_contractive=bool(
+            universal_contraction < 1.0
+        ),
+        low_projection_certified=False,
+        source_specific_p2_certified=False,
+        newton_lipschitz_certified=False,
+        continuum_source_enclosed=False,
+        finite_diagnostic_closed=finite_closed,
+        status=(
+            "chapter6_wlc_source_lift_diagnostic_closed"
+            if finite_closed
+            else "chapter6_wlc_source_lift_diagnostic_not_closed"
         ),
     )

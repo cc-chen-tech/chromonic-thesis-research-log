@@ -129,9 +129,9 @@ git commit -m "feat: enclose Chapter 6 projected transfer generator"
 - Produces: `Chapter6AxisymmetricSecondMomentMarginal`.
 - Produces: `evaluate_chapter6_axisymmetric_second_moment_marginal(root)`.
 - Produces: `Chapter6WLCSourceLiftDiagnostic`.
-- Produces: `evaluate_chapter6_wlc_source_lift_diagnostic(root, lift_degrees, jacobian_step=1e-6)`.
+- Produces: `evaluate_chapter6_wlc_source_lift_diagnostic(root, lift_degrees, beta_stacking_energy, angular_excluded_scale, maier_saupe_strength, jacobian_step=1e-6)`.
 
-- [ ] **Step 1: Write failing marginal reconstruction tests**
+- [x] **Step 1: Write failing marginal reconstruction tests**
 
 On a converged finite root, independently reconstruct the divided-mass
 formula.  Require the constant mode to recover `M_2`, the finite polynomial
@@ -139,17 +139,17 @@ cap to equal `sum(abs(q_l)*sqrt(2l+1))`, and the endpoint value to equal
 `sum(q_l*sqrt(2l+1))`.  Record, never clip, a negative finite-polynomial
 minimum.
 
-- [ ] **Step 2: Run marginal tests and observe RED**
+- [x] **Step 2: Run marginal tests and observe RED**
 
 Run `-k second_moment_marginal` and require a missing-API failure.
 
-- [ ] **Step 3: Implement the axisymmetric finite marginal**
+- [x] **Step 3: Implement the axisymmetric finite marginal**
 
 Reuse the stable geometric divided-mass formulas, transform all Gaunt tensors,
 and evaluate the polynomial on a declared dense diagnostic grid.  Keep the
 coefficient absolute-sum cap separate from sampled extrema.
 
-- [ ] **Step 4: Write failing lift/Jacobian tests**
+- [x] **Step 4: Write failing lift/Jacobian tests**
 
 Require strictly increasing even lift degrees, centered finite Jacobian
 identity, singular values, inverse norm, condition number, low/high/mass
@@ -157,14 +157,14 @@ residual decomposition, finite Newton indicator, observed polynomial-cap
 contraction, and universal Harnack contraction.  Require all continuum flags
 to remain false.
 
-- [ ] **Step 5: Implement the source-lift diagnostic**
+- [x] **Step 5: Implement the source-lift diagnostic**
 
 Pad the base field with zeros in each lifted basis and evaluate the exact
 length-summed residual at fixed density and multiplier.  Build the centered
 base Jacobian.  Combine the finite marginal with the exact next Onsager
 eigenvalue and the Harnack schedule without changing any claim flags.
 
-- [ ] **Step 6: Run Task 3 tests and commit**
+- [x] **Step 6: Run Task 3 tests and commit**
 
 ```bash
 PYTHONPATH=src /usr/bin/python3 -m pytest -q \
