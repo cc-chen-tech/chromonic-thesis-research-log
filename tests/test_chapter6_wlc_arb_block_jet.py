@@ -10,6 +10,7 @@ from chromonic.chapter6_wlc_arb_block_jet import (
     chapter6_arb_block_toeplitz_matrix,
     chapter6_enclose_binary64,
     evaluate_chapter6_arb_matrix_exponential_jet,
+    evaluate_chapter6_arb_matrix_exponential_jet_balls,
 )
 
 
@@ -167,6 +168,46 @@ class Chapter6ArbBlockJetTests(unittest.TestCase):
             + 0.5 * (contour * linear) ** 2
         )
         self.assertTrue(result.coefficient_blocks[2][0, 0].contains(expected_second))
+
+    @unittest.skipUnless(
+        chapter6_arb_backend_available(),
+        "python-flint is not installed",
+    )
+    def test_pre_enclosed_coefficient_balls_preserve_input_width(self) -> None:
+        from flint import arb, arb_mat
+
+        base = arb_mat([[arb("0.2 +/- 0.01")]])
+        direction = arb_mat([[arb("-0.3 +/- 0.02")]])
+        contour = arb("1.0 +/- 0.005")
+
+        result = evaluate_chapter6_arb_matrix_exponential_jet_balls(
+            (base, direction),
+            contour_length_ball=contour,
+            precision_bits=128,
+        )
+
+        self.assertGreaterEqual(result.maximum_input_radius, 0.02)
+        for base_endpoint in (0.19, 0.21):
+            for direction_endpoint in (-0.32, -0.28):
+                for contour_endpoint in (0.995, 1.005):
+                    expected_zero = math.exp(contour_endpoint * base_endpoint)
+                    expected_one = (
+                        expected_zero
+                        * contour_endpoint
+                        * direction_endpoint
+                    )
+                    self.assertTrue(
+                        result.coefficient_blocks[0][0, 0].contains(
+                            expected_zero
+                        )
+                    )
+                    self.assertTrue(
+                        result.coefficient_blocks[1][0, 0].contains(
+                            expected_one
+                        )
+                    )
+        self.assertTrue(result.binary64_inputs_enclosed)
+        self.assertTrue(result.closed)
 
 
 @unittest.skipUnless(

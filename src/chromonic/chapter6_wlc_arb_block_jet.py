@@ -231,6 +231,140 @@ def _extract_block(
     return block
 
 
+def _validated_arb_coefficient_blocks(
+    coefficient_blocks: object,
+    arb_mat: Any,
+) -> tuple[Any, ...]:
+    if isinstance(coefficient_blocks, (str, bytes)):
+        raise TypeError("coefficient_blocks must be Arb square matrices")
+    try:
+        blocks = tuple(coefficient_blocks)  # type: ignore[arg-type]
+    except TypeError as error:
+        raise TypeError(
+            "coefficient_blocks must be Arb square matrices"
+        ) from error
+    if len(blocks) == 0:
+        raise ValueError("coefficient_blocks must not be empty")
+    if len(blocks) > 5:
+        raise ValueError("jet order cannot exceed four")
+    if not all(isinstance(block, arb_mat) for block in blocks):
+        raise TypeError("coefficient_blocks must be Arb square matrices")
+    block_size = blocks[0].nrows()
+    if block_size <= 0:
+        raise ValueError("coefficient blocks must not be empty")
+    if any(
+        block.nrows() != block_size or block.ncols() != block_size
+        for block in blocks
+    ):
+        raise ValueError("coefficient blocks must have the same square shape")
+    if any(
+        not block[row, column].is_finite()
+        for block in blocks
+        for row in range(block_size)
+        for column in range(block_size)
+    ):
+        raise ValueError("coefficient block entries must be finite")
+    return blocks
+
+
+def _build_block_toeplitz_balls(
+    blocks: tuple[Any, ...],
+    arb_mat: Any,
+) -> Any:
+    order = len(blocks) - 1
+    block_size = blocks[0].nrows()
+    matrix = arb_mat((order + 1) * block_size, (order + 1) * block_size)
+    for block_offset, block in enumerate(blocks):
+        for block_row in range(order + 1 - block_offset):
+            block_column = block_row + block_offset
+            for row in range(block_size):
+                for column in range(block_size):
+                    matrix[
+                        block_row * block_size + row,
+                        block_column * block_size + column,
+                    ] = block[row, column]
+    return matrix
+
+
+def evaluate_chapter6_arb_matrix_exponential_jet_balls(
+    coefficient_blocks: object,
+    contour_length_ball: object,
+    precision_bits: int = 128,
+) -> Chapter6ArbMatrixExponentialJet:
+    """Evaluate a block jet while preserving already enclosed Arb inputs."""
+
+    precision = _precision_bits(precision_bits)
+    arb, arb_mat, ctx = _load_flint()
+    blocks = _validated_arb_coefficient_blocks(coefficient_blocks, arb_mat)
+    if not isinstance(contour_length_ball, arb):
+        raise TypeError("contour_length_ball must be an Arb scalar")
+    if (
+        not contour_length_ball.is_finite()
+        or float(contour_length_ball.lower()) <= 0.0
+    ):
+        raise ValueError("contour_length_ball must be finite and positive")
+    previous = ctx.prec
+    try:
+        ctx.prec = precision
+        toeplitz = _build_block_toeplitz_balls(blocks, arb_mat)
+        exponential = (toeplitz * contour_length_ball).exp()
+        block_size = blocks[0].nrows()
+        outputs = tuple(
+            _extract_block(exponential, order, block_size, arb_mat)
+            for order in range(len(blocks))
+        )
+        input_entries = tuple(
+            block[row, column]
+            for block in blocks
+            for row in range(block_size)
+            for column in range(block_size)
+        ) + (contour_length_ball,)
+        output_entries = tuple(
+            block[row, column]
+            for block in outputs
+            for row in range(block_size)
+            for column in range(block_size)
+        )
+        inputs_closed = all(entry.is_finite() for entry in input_entries)
+        outputs_closed = all(entry.is_finite() for entry in output_entries)
+        maximum_input_radius = max(
+            float(entry.rad()) for entry in input_entries
+        )
+        maximum_output_radius = max(
+            float(entry.rad()) for entry in output_entries
+        )
+        contour_midpoint = float(contour_length_ball.mid())
+    finally:
+        ctx.prec = previous
+    closed = bool(inputs_closed and outputs_closed)
+    return Chapter6ArbMatrixExponentialJet(
+        order=len(blocks) - 1,
+        block_size=block_size,
+        contour_length=contour_midpoint,
+        precision_bits=precision,
+        toeplitz_dimension=len(blocks) * block_size,
+        coefficient_blocks=outputs,
+        maximum_input_radius=maximum_input_radius,
+        maximum_output_radius=maximum_output_radius,
+        arb_backend_available=True,
+        binary64_inputs_enclosed=inputs_closed,
+        block_jet_arithmetic_closed=outputs_closed,
+        finite_length_interval_certified=False,
+        finite_angular_interval_certified=False,
+        finite_low_tensor_certified=False,
+        finite_low_block_certified=False,
+        low_projection_certified=False,
+        source_specific_p2_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_arb_matrix_exponential_jet_closed"
+            if closed
+            else "chapter6_arb_matrix_exponential_jet_not_closed"
+        ),
+    )
+
+
 def evaluate_chapter6_arb_matrix_exponential_jet(
     coefficients: object,
     contour_length: float,
