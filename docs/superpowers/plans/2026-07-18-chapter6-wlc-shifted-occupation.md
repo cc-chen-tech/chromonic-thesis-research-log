@@ -211,7 +211,7 @@ PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
   tests/test_chapter5_wlc_infinite.py
 ```
 
-- [ ] **Step 3: Commit the theorem record**
+- [x] **Step 3: Commit the theorem record**
 
 ```bash
 git add docs/superpowers/plans/2026-07-18-chapter6-wlc-shifted-occupation.md \
@@ -219,7 +219,7 @@ git add docs/superpowers/plans/2026-07-18-chapter6-wlc-shifted-occupation.md \
 git commit -m "docs: record Chapter 6 shifted occupation theorem"
 ```
 
-- [ ] **Step 4: Push and verify**
+- [x] **Step 4: Push and verify**
 
 ```bash
 git push origin feat/chapter5-annealed-coexistence
