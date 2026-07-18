@@ -240,7 +240,7 @@ git add research_log/2026-07-18-chapter6-wlc-continuum-occupation.md \
 git commit -m "docs: record Chapter 6 continuum occupation theorem"
 ```
 
-- [ ] **Step 4: Push and verify**
+- [x] **Step 4: Push and verify**
 
 ```bash
 git push origin feat/chapter5-annealed-coexistence
