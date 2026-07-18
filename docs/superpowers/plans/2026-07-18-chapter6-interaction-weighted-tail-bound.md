@@ -29,7 +29,7 @@
 - Produces: `Chapter6OnsagerWeightedTailBound`, `chapter6_onsager_weighted_tail_bound(maximum_degree, terminal_degree=4096)`.
 - Produces: `Chapter6AnnealedSecondMomentBound`, `chapter6_annealed_second_moment_bound(molecular_density, tail_exponent)`.
 
-- [ ] **Step 1: Write failing exact-tail tests**
+- [x] **Step 1: Write failing exact-tail tests**
 
 Add tests that independently sum the closed-form spectrum and require:
 
@@ -49,7 +49,7 @@ assert tail.closed
 
 For every even degree `4..200`, require `0 < -kappa_l <= l**-3`.  Reject booleans, odd degrees, `maximum_degree<2`, and terminal degrees not even and strictly above the cutoff.
 
-- [ ] **Step 2: Run the exact-tail subset and observe RED**
+- [x] **Step 2: Run the exact-tail subset and observe RED**
 
 ```bash
 /usr/bin/python3 -m pytest -q tests/test_chapter6_interaction_tail.py -k onsager
@@ -57,7 +57,7 @@ For every even degree `4..200`, require `0 < -kappa_l <= l**-3`.  Reject boolean
 
 Expected: collection fails because `chromonic.chapter6_interaction_tail` does not exist.
 
-- [ ] **Step 3: Implement the exact weighted-tail enclosure**
+- [x] **Step 3: Implement the exact weighted-tail enclosure**
 
 Use:
 
@@ -80,7 +80,7 @@ Freeze all arrays.  `closed` requires positive terms, positive remainder,
 `partial < recurrence_upper`, and `recurrence_upper <= universal_upper` within
 a binary64 allowance derived from the sum length and scale.
 
-- [ ] **Step 4: Write failing annealed-moment tests**
+- [x] **Step 4: Write failing annealed-moment tests**
 
 Use a positive three-component geometric mixture:
 
@@ -102,7 +102,7 @@ Also require the returned ratio to equal `exp(tail_exponent)` and reject
 nonpositive/nonfinite density, booleans, nonnegative/NaN/infinite tail
 exponents, and any nonfinite derived bound.
 
-- [ ] **Step 5: Implement the annealed second-moment envelope**
+- [x] **Step 5: Implement the annealed second-moment envelope**
 
 Compute exactly:
 
@@ -114,7 +114,7 @@ second_upper = molecular_density * (1.0 + ratio) / (1.0 - ratio)
 Return only finite positive values with status
 `chapter6_annealed_second_moment_bound_closed`.
 
-- [ ] **Step 6: Run Task 1 tests and commit**
+- [x] **Step 6: Run Task 1 tests and commit**
 
 ```bash
 /usr/bin/python3 -m pytest -q tests/test_chapter6_interaction_tail.py
