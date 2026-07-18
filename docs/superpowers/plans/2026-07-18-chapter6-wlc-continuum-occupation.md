@@ -214,14 +214,14 @@ git commit -m "test: certify Chapter 6 continuum occupation cap"
 - Consumes: full checker and adjacent regression outputs.
 - Produces: continuum theorem, production table, conditional radius, and low-source Newton routing.
 
-- [ ] **Step 1: Record equations and production evidence**
+- [x] **Step 1: Record equations and production evidence**
 
 State equations (1)-(19), the Barta and heat-tail assumptions, grid/smoothing
 refinement tables, continuum cap and contraction, radius bracket, and exact
 claim boundary.  Explain why this replaces finite transfer-cutoff agreement
 as the reference cap proof.
 
-- [ ] **Step 2: Run adjacent regressions**
+- [x] **Step 2: Run adjacent regressions**
 
 ```bash
 PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
@@ -232,7 +232,7 @@ PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
   tests/test_chapter5_wlc_infinite.py
 ```
 
-- [ ] **Step 3: Commit the theorem record**
+- [x] **Step 3: Commit the theorem record**
 
 ```bash
 git add research_log/2026-07-18-chapter6-wlc-continuum-occupation.md \
