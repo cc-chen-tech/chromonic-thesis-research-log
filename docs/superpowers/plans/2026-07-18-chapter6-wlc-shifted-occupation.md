@@ -195,13 +195,13 @@ git commit -m "test: gate Chapter 6 shifted occupation radius"
 - Consumes: full checker rows and focused/adjacent tests.
 - Produces: exact comparison theorem, L20/L40/L60 crossing table, conditional radius table, and next-proof routing.
 
-- [ ] **Step 1: Record equations and production evidence**
+- [x] **Step 1: Record equations and production evidence**
 
 State equations (1)-(20), separate exact comparison from finite projected
 evidence, and record the source-tail/cap/threshold/radius crossing.  Route the
 next package to a continuum projected-transfer tail plus low-source enclosure.
 
-- [ ] **Step 2: Run adjacent regressions**
+- [x] **Step 2: Run adjacent regressions**
 
 ```bash
 PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
