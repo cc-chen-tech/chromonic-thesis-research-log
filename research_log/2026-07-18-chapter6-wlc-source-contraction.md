@@ -71,8 +71,8 @@ density `M=2.74598432547`.
 The exact full interaction embedding is cutoff independent:
 
 ```text
-E^2 = 2 d M kappa_0 + u M = 4.117569...
-E = 2.02917938833.                                  (5)
+E^2 = 2 d M kappa_0 + u M = 4.11776119450
+E = 2.02922674793.                                  (5)
 ```
 
 The production checker records the following corrected values.

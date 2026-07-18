@@ -76,12 +76,12 @@ def test_low_tensor_remainder_target_uses_energy_radius(
     target = evaluate_chapter6_wlc_low_tensor_remainder_target(
         four_direction_tensor,
         working_field_radius=0.07,
-        total_interaction_embedding=2.02917938833,
+        total_interaction_embedding=2.02922674793,
         low_response_variation_budget=0.345773256870,
     )
 
     assert target.working_energy_radius == pytest.approx(
-        0.07 / 2.02917938833
+        0.07 / 2.02922674793
     )
     assert target.linear_variation_diagnostic == pytest.approx(
         four_direction_tensor.finite_tensor_norm_upper_diagnostic
