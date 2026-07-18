@@ -154,7 +154,7 @@ git commit -m "feat: sum Chapter 6 continuum WLC occupation"
 - Produces: `Chapter6WLCContinuumOccupationRow`.
 - Produces: smoke production row and full Barta-grid/smoothing schedule.
 
-- [ ] **Step 1: Write failing checker tests**
+- [x] **Step 1: Write failing checker tests**
 
 Construct a formula-consistent synthetic row and inject failures in Barta
 monotonicity, positive decay, heat-trace ordering, convolution identity,
@@ -162,7 +162,7 @@ geometric-tail identity, cap normalization, contraction threshold, radius
 bracket, corrected-root provenance, and every claim flag.  Require the checker
 to fail at the first named gate.
 
-- [ ] **Step 2: Run checker tests and observe RED**
+- [x] **Step 2: Run checker tests and observe RED**
 
 ```bash
 PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
@@ -171,7 +171,7 @@ PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
 
 Collection must fail because the checker is absent.
 
-- [ ] **Step 3: Implement smoke/full schedules**
+- [x] **Step 3: Implement smoke/full schedules**
 
 Smoke evaluates the production L60 row.  Full evaluates Barta grids
 `5001,10001,20001` at smoothing time `0.6` and smoothing times
@@ -179,7 +179,7 @@ Smoke evaluates the production L60 row.  Full evaluates Barta grids
 with grid refinement, every heat trace closed, production contraction below
 `0.5`, and a strictly positive continuum low-error radius.
 
-- [ ] **Step 4: Implement claim gates and run production checks**
+- [x] **Step 4: Implement claim gates and run production checks**
 
 Require `reference_transfer_enclosed=True`, the other four flags false, and
 print the finite shifted cap only as a diagnostic comparison.  Run:
@@ -193,7 +193,7 @@ PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
   tests/test_chapter6_wlc_continuum_occupation.py
 ```
 
-- [ ] **Step 5: Commit the checker**
+- [x] **Step 5: Commit the checker**
 
 ```bash
 git add scripts/check_chapter6_wlc_continuum_occupation.py \

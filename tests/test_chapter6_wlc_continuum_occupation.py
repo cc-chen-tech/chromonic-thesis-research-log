@@ -3,6 +3,7 @@ import math
 import numpy as np
 import pytest
 
+from scripts import check_chapter6_wlc_continuum_occupation as checker
 from scripts.check_chapter6_wlc_shifted_occupation import _authoritative_roots
 from chromonic.chapter6_wlc_continuum_occupation import (
     evaluate_chapter6_barta_eigenvalue_bound,
@@ -397,3 +398,123 @@ def test_continuum_occupation_rejects_invalid_controls(
 
     with pytest.raises(error):
         evaluate_chapter6_continuum_occupation_bound(**arguments)
+
+
+def _synthetic_checker_row() -> checker.Chapter6WLCContinuumOccupationRow:
+    degree = 60
+    density = 2.75
+    second_moment = 21.0
+    source = chapter6_axisymmetric_source_tail_bound(
+        degree,
+        density,
+        checker.CHAPTER6_CONTINUUM_ANGULAR_EXCLUDED_SCALE,
+    )
+    threshold = 1.0 / (
+        2.0
+        * checker.CHAPTER6_CONTINUUM_ANGULAR_EXCLUDED_SCALE
+        * second_moment
+        * -checker.onsager_legendre_eigenvalue(degree + 2)
+    )
+    raw = 0.3 * threshold * density
+    return checker.Chapter6WLCContinuumOccupationRow(
+        maximum_degree=degree,
+        molecular_density=density,
+        second_length_moment=second_moment,
+        lambda_effective=1.9,
+        root_max_abs_residual=1e-12,
+        source_linf_tail_bound=source.field_linf_tail_bound,
+        trial_parameter=4.5,
+        barta_grid_points=(5001, 10001, 20001),
+        barta_upper_bounds=(1.67, 1.668, 1.667),
+        smoothing_times=(0.4, 0.5, 0.6, 0.8),
+        heat_trace_bounds=(12.0, 10.0, 8.5, 6.5),
+        smoothing_contractions=(0.4, 0.35, 0.3, 0.36),
+        shifted_spectral_margin=0.17,
+        potential_upper_exponent=0.72,
+        switch_time=1.8,
+        tail_start_length=4,
+        finite_length_contribution=50.0,
+        infinite_tail_contribution=raw - 50.0,
+        raw_occupation_cap=raw,
+        p2_density_cap=raw / density,
+        contraction_threshold=threshold,
+        contraction_ratio=0.3,
+        continuum_radius_lower_bound=0.05,
+        continuum_radius_upper_bound=0.05000005,
+        radius_lower_contraction=0.999,
+        radius_upper_contraction=1.001,
+        finite_shifted_p2_cap=290.0,
+        root_converged=True,
+        barta_schedule_closed=True,
+        heat_schedule_closed=True,
+        exact_annealed_sum_closed=True,
+        continuum_radius_closed=True,
+        reference_transfer_enclosed=True,
+        low_projection_certified=False,
+        source_specific_p2_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status="closed",
+    )
+
+
+def test_continuum_checker_accepts_formula_consistent_row() -> None:
+    row = _synthetic_checker_row()
+
+    assert checker._failed_gate(row) is None
+
+
+@pytest.mark.parametrize(
+    ("replacement", "gate"),
+    [
+        ({"root_converged": False}, "root"),
+        ({"root_max_abs_residual": 1e-3}, "root"),
+        ({"barta_grid_points": (5001, 20001)}, "barta_schedule"),
+        ({"barta_upper_bounds": (1.67, 1.68, 1.667)}, "barta_schedule"),
+        ({"barta_schedule_closed": False}, "barta_schedule"),
+        ({"smoothing_times": (0.4, 0.6, 0.8)}, "heat_schedule"),
+        ({"heat_trace_bounds": (12.0, 13.0, 8.5, 6.5)}, "heat_schedule"),
+        ({"heat_schedule_closed": False}, "heat_schedule"),
+        ({"shifted_spectral_margin": -0.1}, "spectral_decay"),
+        ({"tail_start_length": 5}, "switch_identity"),
+        ({"raw_occupation_cap": 100.0}, "annealed_sum_identity"),
+        ({"exact_annealed_sum_closed": False}, "annealed_sum_identity"),
+        ({"p2_density_cap": 1.0}, "cap_normalization"),
+        ({"contraction_threshold": 1.0}, "contraction_threshold"),
+        ({"contraction_ratio": 2.0}, "contraction_identity"),
+        ({"smoothing_contractions": (0.4, 0.35, 0.7, 0.36)}, "production"),
+        ({"continuum_radius_lower_bound": 0.0}, "radius"),
+        ({"radius_lower_contraction": 1.1}, "radius"),
+        ({"continuum_radius_closed": False}, "radius"),
+        ({"finite_shifted_p2_cap": -1.0}, "finite_diagnostic"),
+        ({"reference_transfer_enclosed": False}, "claim_boundary"),
+        ({"low_projection_certified": True}, "claim_boundary"),
+        ({"source_specific_p2_certified": True}, "claim_boundary"),
+        ({"continuum_source_enclosed": True}, "claim_boundary"),
+        ({"continuum_coercivity": True}, "claim_boundary"),
+        ({"status": "not_closed"}, "status"),
+    ],
+)
+def test_continuum_checker_rejects_injected_failures(
+    replacement,
+    gate,
+) -> None:
+    from dataclasses import replace
+
+    row = replace(_synthetic_checker_row(), **replacement)
+
+    assert checker._failed_gate(row) == gate
+
+
+def test_continuum_checker_smoke_fails_closed(capsys) -> None:
+    from dataclasses import replace
+
+    bad = replace(_synthetic_checker_row(), shifted_spectral_margin=-0.1)
+
+    assert checker.main(
+        ["--mode", "smoke"],
+        row_evaluator=lambda: bad,
+    ) == 1
+    output = capsys.readouterr().out
+    assert "first_failed_gate=spectral_decay" in output
+    assert "check=failed" in output
