@@ -98,7 +98,7 @@ git commit -m "feat: enclose Chapter 6 continuum transfer spectrum"
 - Produces: `evaluate_chapter6_continuum_occupation_bound(root, field_error_bound, angular_excluded_scale, trial_parameter=4.5, barta_grid_points=20001, smoothing_time=0.6, heat_terminal_degree=80, decimal_precision=50)`.
 - Produces: `evaluate_chapter6_continuum_occupation_radius(root, source_tail_linf_bound, angular_excluded_scale, maximum_low_mode_error, radius_tolerance=1e-7, ...)`.
 
-- [ ] **Step 1: Write failing convolution, infinite-sum, and radius tests**
+- [x] **Step 1: Write failing convolution, infinite-sum, and radius tests**
 
 Independently integrate `b(s)b(n-s)` by 256-point Gauss-Legendre quadrature
 for every finite term `n<N`.  Compare the geometric `S1,S2` tail against a
@@ -106,7 +106,7 @@ direct sum through `n=1000`.  Require field-error monotonicity, positive
 spectral decay, a continuum L60 contraction below one, and a positive radius
 whose lower contraction is below one and upper contraction is at least one.
 
-- [ ] **Step 2: Run the new tests and observe RED**
+- [x] **Step 2: Run the new tests and observe RED**
 
 ```bash
 PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
@@ -115,14 +115,14 @@ PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
 
 Require missing-interface failures.
 
-- [ ] **Step 3: Implement exact piecewise convolution and geometric tail**
+- [x] **Step 3: Implement exact piecewise convolution and geometric tail**
 
 Split each finite integral at `t_star` and `n-t_star`; integrate the
 resulting exponentials in closed form.  For `n>=ceil(2t_star)`, use equations
 (17)-(19).  Store finite terms, finite contribution, infinite contribution,
 raw cap, normalized P2 cap, threshold, and contraction.
 
-- [ ] **Step 4: Implement monotone continuum radius bisection**
+- [x] **Step 4: Implement monotone continuum radius bisection**
 
 Reuse the field-independent Barta and heat bounds across bisection.  Restrict
 the search below the Barta normalizability pole and the supplied maximum low
@@ -130,7 +130,7 @@ error.  Return a zero radius if the base point is noncontractive; otherwise
 store both bracket endpoints and contractions with width at most the supplied
 tolerance.
 
-- [ ] **Step 5: Run tests and commit**
+- [x] **Step 5: Run tests and commit**
 
 ```bash
 PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
