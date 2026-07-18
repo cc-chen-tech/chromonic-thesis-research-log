@@ -1,0 +1,178 @@
+from __future__ import annotations
+
+from fractions import Fraction
+import math
+from types import SimpleNamespace
+import unittest
+
+from chromonic.chapter6_wlc_arb_block_jet import (
+    _load_flint,
+    chapter6_arb_backend_available,
+)
+from chromonic.chapter6_wlc_arb_multiplier_taylor import (
+    chapter6_p246_multi_indices,
+    evaluate_chapter6_arb_homogeneous_polynomial,
+    evaluate_chapter6_arb_multiplier_taylor,
+    evaluate_chapter6_arb_multiplier_taylor_direction_expansion,
+    evaluate_chapter6_arb_polynomial_direction_expansion,
+)
+from chromonic.chapter6_wlc_arb_symmetric_tensor import (
+    CHAPTER6_P246_TENSOR_DIRECTIONS,
+)
+
+
+def _directional_balls(order, components):
+    arb, _, _ = _load_flint()
+    values = []
+    for direction in CHAPTER6_P246_TENSOR_DIRECTIONS:
+        homogeneous = sum(
+            (
+                coefficient
+                * math.prod(
+                    entry**power
+                    for entry, power in zip(direction, alpha)
+                )
+                for alpha, coefficient in components.items()
+            ),
+            Fraction(0),
+        )
+        norm_squared = sum(entry * entry for entry in direction)
+        norm_power = arb(norm_squared).sqrt() ** order
+        values.append(
+            arb(homogeneous.numerator)
+            / arb(homogeneous.denominator)
+            / norm_power
+        )
+    return tuple(values)
+
+
+@unittest.skipUnless(
+    chapter6_arb_backend_available(),
+    "python-flint is not installed",
+)
+class Chapter6ArbMultiplierTaylorTests(unittest.TestCase):
+    def test_reconstructs_every_order_one_through_four(self):
+        for order in range(1, 5):
+            indices = chapter6_p246_multi_indices(order)
+            components = {
+                alpha: Fraction((-1) ** index * (index + 1), index + 3)
+                for index, alpha in enumerate(indices)
+            }
+            result = evaluate_chapter6_arb_homogeneous_polynomial(
+                order,
+                _directional_balls(order, components),
+            )
+
+            self.assertTrue(result.closed)
+            self.assertEqual(tuple(result.coefficient_balls), indices)
+            for alpha, expected in components.items():
+                self.assertTrue(
+                    result.coefficient_balls[alpha].contains(
+                        expected.numerator / expected.denominator
+                    )
+                )
+
+    def test_direction_expansion_matches_direct_polynomial(self):
+        arb, _, _ = _load_flint()
+        components = {
+            (4, 0, 0): Fraction(2, 3),
+            (2, 1, 1): Fraction(-3, 5),
+            (0, 2, 2): Fraction(7, 11),
+            (1, 0, 3): Fraction(5, 13),
+        }
+        polynomial = evaluate_chapter6_arb_homogeneous_polynomial(
+            4,
+            _directional_balls(4, components),
+        )
+        base_exact = (Fraction(1, 10), Fraction(-1, 20), Fraction(1, 30))
+        direction_exact = (Fraction(3, 5), Fraction(4, 5), Fraction(0))
+        base = tuple(
+            arb(value.numerator) / arb(value.denominator) for value in base_exact
+        )
+        direction = tuple(
+            arb(value.numerator) / arb(value.denominator)
+            for value in direction_exact
+        )
+        expansion = evaluate_chapter6_arb_polynomial_direction_expansion(
+            polynomial,
+            base,
+            direction,
+        )
+
+        for sample in (Fraction(-1, 7), Fraction(0), Fraction(2, 9)):
+            direct = sum(
+                (
+                    coefficient
+                    * math.prod(
+                        (
+                            value + sample * step
+                        )
+                        ** power
+                        for value, step, power in zip(
+                            base_exact,
+                            direction_exact,
+                            alpha,
+                        )
+                    )
+                    for alpha, coefficient in components.items()
+                ),
+                Fraction(0),
+            )
+            evaluated = sum(
+                coefficient
+                * arb(sample.numerator) ** power
+                / arb(sample.denominator) ** power
+                for power, coefficient in enumerate(expansion)
+            )
+            self.assertTrue(evaluated.contains(float(direct)))
+
+    def test_rejects_wrong_order_or_direction_count(self):
+        balls = _directional_balls(2, {(2, 0, 0): Fraction(1)})
+        with self.assertRaisesRegex(ValueError, "one through four"):
+            evaluate_chapter6_arb_homogeneous_polynomial(0, balls)
+        with self.assertRaisesRegex(ValueError, "15 directional"):
+            evaluate_chapter6_arb_homogeneous_polynomial(2, balls[:-1])
+
+    def test_combined_multiplier_taylor_reproduces_directional_jets(self):
+        arb, _, _ = _load_flint()
+        directional_by_order = {
+            order: _directional_balls(
+                order,
+                {
+                    alpha: Fraction(index + 1, index + order + 2)
+                    for index, alpha in enumerate(
+                        chapter6_p246_multi_indices(order)
+                    )
+                },
+            )
+            for order in range(1, 5)
+        }
+        jets = tuple(
+            SimpleNamespace(
+                closed=True,
+                multiplier_coefficient_balls=(
+                    arb(0),
+                    *(directional_by_order[order][index] for order in range(1, 5)),
+                ),
+            )
+            for index in range(15)
+        )
+        taylor = evaluate_chapter6_arb_multiplier_taylor(jets)
+        self.assertTrue(taylor.closed)
+
+        direction = CHAPTER6_P246_TENSOR_DIRECTIONS[12]
+        norm = arb(sum(entry * entry for entry in direction)).sqrt()
+        normalized = tuple(arb(entry) / norm for entry in direction)
+        expansion = evaluate_chapter6_arb_multiplier_taylor_direction_expansion(
+            taylor,
+            (arb(0), arb(0), arb(0)),
+            normalized,
+        )
+        for order in range(1, 5):
+            self.assertTrue(
+                expansion[order].overlaps(directional_by_order[order][12])
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
