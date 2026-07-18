@@ -9,6 +9,7 @@ import pytest
 from scripts import check_chapter6_wlc_source_tail as source_checker
 from chromonic.chapter6_wlc_shifted_occupation import (
     evaluate_chapter6_projected_shifted_occupation,
+    evaluate_chapter6_shifted_occupation_radius,
 )
 
 
@@ -193,3 +194,139 @@ def test_projected_shifted_occupation_rejects_bad_root_and_pole(
             field_error_bound=margin,
             transfer_maximum_degree=20,
         )
+
+
+def test_shifted_occupation_cap_is_monotone_in_field_error(
+    degree_twenty_root,
+) -> None:
+    results = [
+        evaluate_chapter6_projected_shifted_occupation(
+            degree_twenty_root,
+            field_error_bound=error,
+            transfer_maximum_degree=20,
+        )
+        for error in (0.0, 0.05, 0.10)
+    ]
+
+    assert results[0].shifted_spectral_margin > results[1].shifted_spectral_margin
+    assert results[1].shifted_spectral_margin > results[2].shifted_spectral_margin
+    assert results[0].finite_projected_p2_cap < results[1].finite_projected_p2_cap
+    assert results[1].finite_projected_p2_cap < results[2].finite_projected_p2_cap
+    assert results[0].raw_second_length_moment < results[1].raw_second_length_moment
+    assert results[1].raw_second_length_moment < results[2].raw_second_length_moment
+
+
+def test_shifted_occupation_radius_brackets_contraction_crossing(
+    degree_twenty_root,
+) -> None:
+    result = evaluate_chapter6_shifted_occupation_radius(
+        degree_twenty_root,
+        source_tail_linf_bound=0.0,
+        angular_excluded_scale=0.7,
+        transfer_maximum_degree=20,
+        maximum_low_mode_error=0.20,
+        radius_tolerance=1e-7,
+    )
+    lower = evaluate_chapter6_projected_shifted_occupation(
+        degree_twenty_root,
+        field_error_bound=result.lower_total_field_error,
+        transfer_maximum_degree=20,
+    )
+    upper = evaluate_chapter6_projected_shifted_occupation(
+        degree_twenty_root,
+        field_error_bound=result.upper_total_field_error,
+        transfer_maximum_degree=20,
+    )
+
+    assert result.base_contractive
+    assert result.positive_radius
+    assert not result.radius_limited_by_search_ceiling
+    assert result.lower_contraction < 1.0
+    assert result.upper_contraction >= 1.0
+    assert result.upper_low_mode_error - result.lower_low_mode_error <= 1e-7
+    assert result.lower_contraction == pytest.approx(
+        lower.finite_projected_p2_cap / result.contraction_p2_threshold
+    )
+    assert result.upper_contraction == pytest.approx(
+        upper.finite_projected_p2_cap / result.contraction_p2_threshold
+    )
+    assert result.occupation_radius_lower_bound == pytest.approx(
+        result.lower_low_mode_error
+    )
+    assert 0.05 < result.occupation_radius_lower_bound < 0.10
+    assert result.finite_radius_closed
+    assert not result.low_projection_certified
+    assert not result.reference_transfer_enclosed
+    assert not result.source_specific_p2_certified
+    assert result.status == "chapter6_shifted_occupation_radius_finite"
+
+
+def test_shifted_occupation_radius_is_zero_when_base_is_noncontractive(
+    degree_twenty_root,
+) -> None:
+    result = evaluate_chapter6_shifted_occupation_radius(
+        degree_twenty_root,
+        source_tail_linf_bound=0.18,
+        angular_excluded_scale=0.7,
+        transfer_maximum_degree=20,
+        maximum_low_mode_error=0.05,
+        radius_tolerance=1e-7,
+    )
+
+    assert result.base_contraction > 1.0
+    assert not result.base_contractive
+    assert result.occupation_radius_lower_bound == 0.0
+    assert result.lower_low_mode_error == 0.0
+    assert result.upper_low_mode_error == 0.0
+    assert not result.positive_radius
+    assert result.finite_radius_closed
+
+
+def test_shifted_occupation_radius_reports_search_ceiling(
+    degree_twenty_root,
+) -> None:
+    result = evaluate_chapter6_shifted_occupation_radius(
+        degree_twenty_root,
+        source_tail_linf_bound=0.0,
+        angular_excluded_scale=0.7,
+        transfer_maximum_degree=20,
+        maximum_low_mode_error=0.01,
+        radius_tolerance=1e-7,
+    )
+
+    assert result.base_contractive
+    assert result.radius_limited_by_search_ceiling
+    assert result.occupation_radius_lower_bound == pytest.approx(0.01)
+    assert result.lower_low_mode_error == pytest.approx(0.01)
+    assert result.upper_low_mode_error == pytest.approx(0.01)
+    assert result.lower_contraction < 1.0
+    assert result.upper_contraction == pytest.approx(result.lower_contraction)
+
+
+@pytest.mark.parametrize(
+    ("replacement", "error"),
+    [
+        ({"source_tail_linf_bound": True}, TypeError),
+        ({"source_tail_linf_bound": -0.1}, ValueError),
+        ({"angular_excluded_scale": 0.0}, ValueError),
+        ({"maximum_low_mode_error": -0.1}, ValueError),
+        ({"radius_tolerance": 0.0}, ValueError),
+        ({"radius_tolerance": False}, TypeError),
+    ],
+)
+def test_shifted_occupation_radius_rejects_invalid_inputs(
+    degree_twenty_root,
+    replacement: dict[str, object],
+    error: type[Exception],
+) -> None:
+    arguments: dict[str, object] = {
+        "root": degree_twenty_root,
+        "source_tail_linf_bound": 0.0,
+        "angular_excluded_scale": 0.7,
+        "transfer_maximum_degree": 20,
+        "maximum_low_mode_error": 0.2,
+        "radius_tolerance": 1e-7,
+    }
+    arguments.update(replacement)
+    with pytest.raises(error):
+        evaluate_chapter6_shifted_occupation_radius(**arguments)

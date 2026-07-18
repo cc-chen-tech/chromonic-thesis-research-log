@@ -84,7 +84,7 @@ git commit -m "feat: derive Chapter 6 shifted occupation bound"
 - Produces: `Chapter6ShiftedOccupationRadius`.
 - Produces: `evaluate_chapter6_shifted_occupation_radius(root, source_tail_linf_bound, angular_excluded_scale, transfer_maximum_degree, maximum_low_mode_error, radius_tolerance=1e-8)`.
 
-- [ ] **Step 1: Write failing monotonicity and radius tests**
+- [x] **Step 1: Write failing monotonicity and radius tests**
 
 Require increasing field error to decrease the shifted spectral margin and
 increase the finite cap and contraction.  Check the exact contraction
@@ -97,7 +97,7 @@ threshold
 and independently bisect the largest low-mode error whose finite contraction
 is below one.  Require a zero radius when the base row is noncontractive.
 
-- [ ] **Step 2: Run the radius tests and observe RED**
+- [x] **Step 2: Run the radius tests and observe RED**
 
 ```bash
 PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
@@ -106,7 +106,7 @@ PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
 
 Require missing-API failures.
 
-- [ ] **Step 3: Implement fail-closed bisection**
+- [x] **Step 3: Implement fail-closed bisection**
 
 Evaluate the base point first.  Restrict the search by the supplied maximum
 error and the shifted normalizability margin.  Use monotone bisection until the
@@ -114,7 +114,7 @@ bracket width is at most `radius_tolerance`.  Store both bracket endpoints,
 their contractions, the occupation radius lower bound, and all continuum flags
 as false.
 
-- [ ] **Step 4: Run tests and commit**
+- [x] **Step 4: Run tests and commit**
 
 ```bash
 PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \

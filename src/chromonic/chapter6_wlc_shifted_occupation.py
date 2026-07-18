@@ -14,6 +14,9 @@ from chromonic.chapter5_wlc import (
     even_legendre_wlc_basis,
 )
 from chromonic.chapter5_wlc_infinite import Chapter5WLCInfinitePhaseRoot
+from chromonic.chapter6_terminal_theorem import (
+    chapter6_onsager_even_eigenvalue_closed_form,
+)
 
 
 @dataclass(frozen=True)
@@ -44,6 +47,39 @@ class Chapter6ProjectedShiftedOccupation:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter6ShiftedOccupationRadius:
+    """Finite projected contraction radius from shifted activity."""
+
+    source: Chapter5WLCInfinitePhaseRoot
+    source_tail_linf_bound: float
+    angular_excluded_scale: float
+    transfer_maximum_degree: int
+    maximum_low_mode_error: float
+    radius_tolerance: float
+    contraction_p2_threshold: float
+    normalizability_radius: float
+    base_occupation: Chapter6ProjectedShiftedOccupation
+    base_contraction: float
+    lower_low_mode_error: float
+    upper_low_mode_error: float
+    lower_total_field_error: float
+    upper_total_field_error: float
+    lower_occupation_cap: float
+    upper_occupation_cap: float
+    lower_contraction: float
+    upper_contraction: float
+    occupation_radius_lower_bound: float
+    base_contractive: bool
+    positive_radius: bool
+    radius_limited_by_search_ceiling: bool
+    finite_radius_closed: bool
+    low_projection_certified: bool
+    reference_transfer_enclosed: bool
+    source_specific_p2_certified: bool
+    status: str
+
+
 def _readonly(values: np.ndarray) -> np.ndarray:
     result = np.asarray(values).copy()
     result.setflags(write=False)
@@ -59,6 +95,13 @@ def _nonnegative_real(value: object, name: str) -> float:
     scalar = float(value)
     if not math.isfinite(scalar) or scalar < 0.0:
         raise ValueError(f"{name} must be a finite nonnegative real scalar")
+    return scalar
+
+
+def _positive_real(value: object, name: str) -> float:
+    scalar = _nonnegative_real(value, name)
+    if scalar <= 0.0:
+        raise ValueError(f"{name} must be a finite positive real scalar")
     return scalar
 
 
@@ -261,5 +304,177 @@ def evaluate_chapter6_projected_shifted_occupation(
             "chapter6_projected_shifted_occupation_finite"
             if comparison_closed and finite_closed
             else "chapter6_projected_shifted_occupation_not_closed"
+        ),
+    )
+
+
+def evaluate_chapter6_shifted_occupation_radius(
+    root: Chapter5WLCInfinitePhaseRoot,
+    source_tail_linf_bound: float,
+    angular_excluded_scale: float,
+    transfer_maximum_degree: int,
+    maximum_low_mode_error: float,
+    radius_tolerance: float = 1e-8,
+) -> Chapter6ShiftedOccupationRadius:
+    """Bisect the finite projected high-sector contraction radius."""
+
+    if not isinstance(root, Chapter5WLCInfinitePhaseRoot):
+        raise TypeError("root must be a Chapter5WLCInfinitePhaseRoot")
+    if not root.converged:
+        raise ValueError("root must be converged")
+    source_tail = _nonnegative_real(
+        source_tail_linf_bound,
+        "source_tail_linf_bound",
+    )
+    excluded_scale = _positive_real(
+        angular_excluded_scale,
+        "angular_excluded_scale",
+    )
+    maximum_error = _nonnegative_real(
+        maximum_low_mode_error,
+        "maximum_low_mode_error",
+    )
+    tolerance = _positive_real(radius_tolerance, "radius_tolerance")
+    transfer_degree = _even_degree(
+        transfer_maximum_degree,
+        "transfer_maximum_degree",
+    )
+    state = root.result.state
+    source_degree = int(state.basis.maximum_degree)
+    if transfer_degree < source_degree:
+        raise ValueError(
+            "transfer_maximum_degree must not be below the source degree"
+        )
+    second_moment = float(state.second_length_moment)
+    next_eigenvalue = float(
+        -chapter6_onsager_even_eigenvalue_closed_form(source_degree + 2)
+    )
+    threshold = float(
+        1.0 / (2.0 * excluded_scale * second_moment * next_eigenvalue)
+    )
+    base = evaluate_chapter6_projected_shifted_occupation(
+        root,
+        field_error_bound=source_tail,
+        transfer_maximum_degree=transfer_degree,
+    )
+    base_contraction = float(base.finite_projected_p2_cap / threshold)
+    zero_error_margin = float(
+        root.result.lambda_effective
+        - base.transfer_propagator.dominant_eigenvalue
+    )
+    normalizability_radius = float(max(0.0, zero_error_margin - source_tail))
+    search_ceiling = float(min(maximum_error, normalizability_radius))
+    if search_ceiling == normalizability_radius and search_ceiling > 0.0:
+        search_ceiling = float(np.nextafter(search_ceiling, 0.0))
+
+    lower_error = 0.0
+    upper_error = 0.0
+    lower_cap = float(base.finite_projected_p2_cap)
+    upper_cap = lower_cap
+    lower_contraction = base_contraction
+    upper_contraction = base_contraction
+    limited = False
+    if base_contraction < 1.0 and search_ceiling > 0.0:
+        ceiling = evaluate_chapter6_projected_shifted_occupation(
+            root,
+            field_error_bound=source_tail + search_ceiling,
+            transfer_maximum_degree=transfer_degree,
+        )
+        ceiling_contraction = float(
+            ceiling.finite_projected_p2_cap / threshold
+        )
+        if ceiling_contraction < 1.0:
+            lower_error = search_ceiling
+            upper_error = search_ceiling
+            lower_cap = float(ceiling.finite_projected_p2_cap)
+            upper_cap = lower_cap
+            lower_contraction = ceiling_contraction
+            upper_contraction = ceiling_contraction
+            limited = True
+        else:
+            lower_error = 0.0
+            upper_error = search_ceiling
+            upper_cap = float(ceiling.finite_projected_p2_cap)
+            upper_contraction = ceiling_contraction
+            while upper_error - lower_error > tolerance:
+                midpoint = 0.5 * (lower_error + upper_error)
+                candidate = evaluate_chapter6_projected_shifted_occupation(
+                    root,
+                    field_error_bound=source_tail + midpoint,
+                    transfer_maximum_degree=transfer_degree,
+                )
+                contraction = float(
+                    candidate.finite_projected_p2_cap / threshold
+                )
+                if contraction < 1.0:
+                    lower_error = midpoint
+                    lower_cap = float(candidate.finite_projected_p2_cap)
+                    lower_contraction = contraction
+                else:
+                    upper_error = midpoint
+                    upper_cap = float(candidate.finite_projected_p2_cap)
+                    upper_contraction = contraction
+
+    diagnostics = (
+        threshold,
+        normalizability_radius,
+        base_contraction,
+        lower_error,
+        upper_error,
+        lower_cap,
+        upper_cap,
+        lower_contraction,
+        upper_contraction,
+    )
+    base_contractive = bool(base_contraction < 1.0)
+    positive_radius = bool(base_contractive and lower_error > 0.0)
+    finite_closed = bool(
+        base.comparison_theorem_closed
+        and base.finite_projected_algebra_closed
+        and all(math.isfinite(value) and value >= 0.0 for value in diagnostics)
+        and upper_error >= lower_error
+        and lower_error <= maximum_error
+        and upper_error <= max(maximum_error, normalizability_radius)
+        and (
+            (not base_contractive and lower_error == upper_error == 0.0)
+            or limited
+            or (
+                lower_contraction < 1.0
+                and upper_contraction >= 1.0
+                and upper_error - lower_error <= tolerance
+            )
+        )
+    )
+    return Chapter6ShiftedOccupationRadius(
+        source=root,
+        source_tail_linf_bound=source_tail,
+        angular_excluded_scale=excluded_scale,
+        transfer_maximum_degree=transfer_degree,
+        maximum_low_mode_error=maximum_error,
+        radius_tolerance=tolerance,
+        contraction_p2_threshold=threshold,
+        normalizability_radius=normalizability_radius,
+        base_occupation=base,
+        base_contraction=base_contraction,
+        lower_low_mode_error=lower_error,
+        upper_low_mode_error=upper_error,
+        lower_total_field_error=float(source_tail + lower_error),
+        upper_total_field_error=float(source_tail + upper_error),
+        lower_occupation_cap=lower_cap,
+        upper_occupation_cap=upper_cap,
+        lower_contraction=lower_contraction,
+        upper_contraction=upper_contraction,
+        occupation_radius_lower_bound=lower_error,
+        base_contractive=base_contractive,
+        positive_radius=positive_radius,
+        radius_limited_by_search_ceiling=limited,
+        finite_radius_closed=finite_closed,
+        low_projection_certified=False,
+        reference_transfer_enclosed=False,
+        source_specific_p2_certified=False,
+        status=(
+            "chapter6_shifted_occupation_radius_finite"
+            if finite_closed
+            else "chapter6_shifted_occupation_radius_not_closed"
         ),
     )
