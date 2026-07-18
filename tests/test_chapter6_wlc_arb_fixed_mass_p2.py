@@ -12,9 +12,11 @@ from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
     Chapter6ArbFiniteLengthMassJet,
     Chapter6ArbFixedMassP2Jet,
     Chapter6ArbMassJetTail,
+    Chapter6ArbP2CenterFourthResponse,
     evaluate_chapter6_arb_finite_length_mass_jet,
     evaluate_chapter6_arb_fixed_mass_p2_jet,
     evaluate_chapter6_arb_mass_jet_tail,
+    evaluate_chapter6_arb_p2_center_fourth_response,
 )
 
 
@@ -57,6 +59,18 @@ class Chapter6ArbFiniteLengthMassJetTests(unittest.TestCase):
                 for n in range(1, maximum_length + 1)
             )
             self.assertTrue(coefficient.contains(expected))
+            expected_aggregate = sum(
+                activity
+                * math.exp(n * base)
+                * (n * direction) ** order
+                / math.factorial(order)
+                for n in range(1, maximum_length + 1)
+            )
+            self.assertTrue(
+                result.aggregate_coefficient_balls[order].contains(
+                    expected_aggregate
+                )
+            )
         expected_susceptibility = sum(
             activity * n**2 * math.exp(n * base)
             for n in range(1, maximum_length + 1)
@@ -147,6 +161,7 @@ class Chapter6ArbMassJetTailTests(unittest.TestCase):
 
         self.assertIsInstance(result, Chapter6ArbMassJetTail)
         direct = [0.0 for _ in range(5)]
+        direct_aggregate = [0.0 for _ in range(5)]
         susceptibility = 0.0
         for n in range(cutoff + 1, 10000):
             qn = math.exp(-gap * n)
@@ -163,11 +178,20 @@ class Chapter6ArbMassJetTailTests(unittest.TestCase):
             )
             for order in range(5):
                 direct[order] += activity * n * qn * coefficients[order]
+                direct_aggregate[order] += (
+                    activity * qn * coefficients[order]
+                )
             susceptibility += activity * n**2 * qn
 
         for order, bound in enumerate(result.mass_coefficient_tail_bounds):
             self.assertGreaterEqual(float(bound.lower()), 0.0)
             self.assertGreaterEqual(float(bound.upper()), direct[order])
+            aggregate_bound = result.aggregate_coefficient_tail_bounds[order]
+            self.assertGreaterEqual(float(aggregate_bound.lower()), 0.0)
+            self.assertGreaterEqual(
+                float(aggregate_bound.upper()),
+                direct_aggregate[order],
+            )
         self.assertGreaterEqual(
             float(result.susceptibility_tail_bound.upper()),
             susceptibility,
@@ -237,6 +261,11 @@ class Chapter6ArbFixedMassP2JetTests(unittest.TestCase):
             length_cutoff=200,
             precision_bits=128,
         )
+        cls.response = evaluate_chapter6_arb_p2_center_fourth_response(
+            cls.result,
+            working_energy_radius=0.012319963762320953,
+            outward_tensor_variation_allowance=28.3361150295,
+        )
 
     def test_authoritative_multiplier_coefficients_are_enclosed(self) -> None:
         result = self.result
@@ -299,6 +328,25 @@ class Chapter6ArbFixedMassP2JetTests(unittest.TestCase):
         self.assertFalse(
             replace(result, finite_low_tensor_certified=True).closed
         )
+
+    def test_center_p2_fourth_response_fits_outward_budget(self) -> None:
+        response = self.response
+        self.assertIsInstance(response, Chapter6ArbP2CenterFourthResponse)
+        self.assertTrue(response.normalized_fourth_derivative_ball.is_finite())
+        self.assertGreater(
+            response.diagonal_fourth_derivative_upper_bound,
+            0.0,
+        )
+        self.assertGreater(response.p2_tensor_variation_charge, 0.0)
+        self.assertLess(
+            response.p2_tensor_variation_charge,
+            response.outward_tensor_variation_allowance,
+        )
+        self.assertTrue(response.p2_center_fourth_response_enclosed)
+        self.assertTrue(response.p2_outward_budget_positive)
+        self.assertTrue(response.closed)
+        self.assertFalse(response.source_specific_p2_certified)
+        self.assertFalse(response.finite_low_tensor_certified)
 
     def test_nonsymmetric_transfer_inputs_are_rejected(self) -> None:
         state = self.root.result.state

@@ -183,15 +183,14 @@ continuum_source_enclosed=0
 continuum_coercivity=0
 ```
 
-The first false flag is intentional: although the all-length mass constraint is
-enclosed, the finite-length fourth response has not yet been evaluated with
-the multiplier jet.  This package cannot be used to claim the P2 response or
-the full Chapter 6 theorem.
+The first false flag is intentional: this package encloses the all-length mass
+constraint, not the full finite low tensor or a whole-ball response bound.
+The follow-up center-response package evaluates the fourth P2 derivative but
+does not promote these broader flags.
 
 ## Next step
 
-Use the enclosed `lambda0,...,lambda4` balls in the P2 transfer jet, extract the
-fourth directional response, multiply by the polarization and energy-radius
-factors, and compare its interval upper bound with the remaining outward
-tensor-variation allowance `28.3361150295`.  Only that comparison can promote
-the source-specific P2 response flag.
+The enclosed `lambda0,...,lambda4` balls have now been used to obtain the
+center P2 fourth-response interval and its budget charge; see
+`2026-07-18-chapter6-wlc-arb-p2-center-fourth-response.md`.  The next unresolved
+step is an interval implicit-function tube across the complete P2 segment.

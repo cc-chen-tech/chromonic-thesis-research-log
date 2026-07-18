@@ -19,6 +19,7 @@ from chromonic.chapter6_wlc_arb_block_jet import (
 )
 from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
     evaluate_chapter6_arb_fixed_mass_p2_jet,
+    evaluate_chapter6_arb_p2_center_fourth_response,
 )
 from chromonic.chapter6_wlc_continuum_occupation import (
     evaluate_chapter6_continuum_occupation_bound,
@@ -34,6 +35,8 @@ CHAPTER6_ARB_P2_BETA_STACKING_ENERGY = 0.3
 CHAPTER6_ARB_P2_ANGULAR_EXCLUDED_SCALE = 0.7
 CHAPTER6_ARB_P2_MAIER_SAUPE_STRENGTH = 0.4
 CHAPTER6_ARB_P2_BARTA_GRID_POINTS = 5001
+CHAPTER6_ARB_P2_WORKING_ENERGY_RADIUS = 0.012319963762320953
+CHAPTER6_ARB_P2_OUTWARD_ALLOWANCE = 28.3361150295
 
 
 @dataclass(frozen=True)
@@ -56,6 +59,14 @@ class Chapter6WLCArbFixedMassP2Row:
     substituted_residual_lowers: tuple[float, ...]
     substituted_residual_uppers: tuple[float, ...]
     mass_tail_uppers: tuple[float, ...]
+    normalized_fourth_lower: float
+    normalized_fourth_upper: float
+    diagonal_fourth_derivative_upper_bound: float
+    polarization_constant: float
+    multilinear_fourth_derivative_upper_bound: float
+    working_energy_radius: float
+    p2_tensor_variation_charge: float
+    remaining_outward_allowance: float
     maximum_multiplier_radius: float
     maximum_mass_residual_radius: float
     elapsed_seconds: float
@@ -67,6 +78,8 @@ class Chapter6WLCArbFixedMassP2Row:
     susceptibility_positive: bool
     mass_residuals_enclosed: tuple[bool, ...]
     p2_fixed_mass_multiplier_jet_enclosed: bool
+    p2_center_fourth_response_enclosed: bool
+    p2_outward_budget_positive: bool
     finite_length_interval_certified: bool
     finite_angular_interval_certified: bool
     finite_low_tensor_certified: bool
@@ -121,6 +134,11 @@ def _evaluate_full_row() -> Chapter6WLCArbFixedMassP2Row:
         length_cutoff=CHAPTER6_ARB_P2_LENGTH_CUTOFF,
         precision_bits=CHAPTER6_ARB_P2_PRECISION_BITS,
     )
+    response = evaluate_chapter6_arb_p2_center_fourth_response(
+        result,
+        working_energy_radius=CHAPTER6_ARB_P2_WORKING_ENERGY_RADIUS,
+        outward_tensor_variation_allowance=CHAPTER6_ARB_P2_OUTWARD_ALLOWANCE,
+    )
     midpoints, radii = zip(
         *(_midpoint_radius(ball) for ball in result.multiplier_coefficient_balls)
     )
@@ -131,6 +149,9 @@ def _evaluate_full_row() -> Chapter6WLCArbFixedMassP2Row:
     residual_lowers, residual_uppers = zip(*residual_bounds)
     susceptibility_lower, susceptibility_upper = _bounds(
         result.all_length_susceptibility_ball
+    )
+    fourth_lower, fourth_upper = _bounds(
+        response.normalized_fourth_derivative_ball
     )
     domain_lower, domain_upper = _bounds(result.lambda0_domain_ball)
     newton_lower, newton_upper = _bounds(result.lambda0_newton_image_ball)
@@ -155,6 +176,18 @@ def _evaluate_full_row() -> Chapter6WLCArbFixedMassP2Row:
         mass_tail_uppers=tuple(
             float(ball.upper()) for ball in result.mass_coefficient_tail_bounds
         ),
+        normalized_fourth_lower=fourth_lower,
+        normalized_fourth_upper=fourth_upper,
+        diagonal_fourth_derivative_upper_bound=(
+            response.diagonal_fourth_derivative_upper_bound
+        ),
+        polarization_constant=response.polarization_constant,
+        multilinear_fourth_derivative_upper_bound=(
+            response.multilinear_fourth_derivative_upper_bound
+        ),
+        working_energy_radius=response.working_energy_radius,
+        p2_tensor_variation_charge=response.p2_tensor_variation_charge,
+        remaining_outward_allowance=response.remaining_outward_allowance,
         maximum_multiplier_radius=result.maximum_multiplier_radius,
         maximum_mass_residual_radius=result.maximum_mass_residual_radius,
         elapsed_seconds=time.perf_counter() - started,
@@ -170,6 +203,10 @@ def _evaluate_full_row() -> Chapter6WLCArbFixedMassP2Row:
         p2_fixed_mass_multiplier_jet_enclosed=(
             result.p2_fixed_mass_multiplier_jet_enclosed
         ),
+        p2_center_fourth_response_enclosed=(
+            response.p2_center_fourth_response_enclosed
+        ),
+        p2_outward_budget_positive=response.p2_outward_budget_positive,
         finite_length_interval_certified=result.finite_length_interval_certified,
         finite_angular_interval_certified=(
             result.finite_angular_interval_certified
@@ -232,6 +269,14 @@ def _evaluate_smoke_row() -> Chapter6WLCArbFixedMassP2Row:
             3.3521503613572386e-10,
             4.0221824337273145e-08,
         ),
+        normalized_fourth_lower=0.6857599002185732,
+        normalized_fourth_upper=0.6857600921771116,
+        diagonal_fourth_derivative_upper_bound=0.6857600921771116,
+        polarization_constant=10.666666666666666,
+        multilinear_fourth_derivative_upper_bound=7.314774316555857,
+        working_energy_radius=CHAPTER6_ARB_P2_WORKING_ENERGY_RADIUS,
+        p2_tensor_variation_charge=0.09011775450952417,
+        remaining_outward_allowance=28.245997274990476,
         maximum_multiplier_radius=1.945077612863777e-09,
         maximum_mass_residual_radius=8.229518311255e-08,
         elapsed_seconds=0.0,
@@ -243,6 +288,8 @@ def _evaluate_smoke_row() -> Chapter6WLCArbFixedMassP2Row:
         susceptibility_positive=True,
         mass_residuals_enclosed=(True, True, True, True),
         p2_fixed_mass_multiplier_jet_enclosed=True,
+        p2_center_fourth_response_enclosed=True,
+        p2_outward_budget_positive=True,
         finite_length_interval_certified=False,
         finite_angular_interval_certified=False,
         finite_low_tensor_certified=False,
@@ -288,6 +335,14 @@ def _failed_gate(
         *row.substituted_residual_lowers,
         *row.substituted_residual_uppers,
         *row.mass_tail_uppers,
+        row.normalized_fourth_lower,
+        row.normalized_fourth_upper,
+        row.diagonal_fourth_derivative_upper_bound,
+        row.polarization_constant,
+        row.multilinear_fourth_derivative_upper_bound,
+        row.working_energy_radius,
+        row.p2_tensor_variation_charge,
+        row.remaining_outward_allowance,
     )
     if not all(math.isfinite(value) for value in scalar_values):
         return "row_finite"
@@ -357,6 +412,41 @@ def _failed_gate(
         return "interval_diagnostics"
     if not row.p2_fixed_mass_multiplier_jet_enclosed:
         return "p2_multiplier"
+    expected_multilinear = (
+        row.polarization_constant
+        * row.diagonal_fourth_derivative_upper_bound
+    )
+    expected_charge = expected_multilinear * row.working_energy_radius
+    expected_remaining = CHAPTER6_ARB_P2_OUTWARD_ALLOWANCE - expected_charge
+    if not (
+        row.p2_center_fourth_response_enclosed
+        and row.p2_outward_budget_positive
+        and row.normalized_fourth_lower <= row.normalized_fourth_upper
+        and row.diagonal_fourth_derivative_upper_bound
+        >= max(abs(row.normalized_fourth_lower), abs(row.normalized_fourth_upper))
+        and math.isclose(
+            row.polarization_constant,
+            4.0**4 / math.factorial(4),
+            rel_tol=1e-14,
+        )
+        and math.isclose(
+            row.multilinear_fourth_derivative_upper_bound,
+            expected_multilinear,
+            rel_tol=1e-12,
+        )
+        and math.isclose(
+            row.p2_tensor_variation_charge,
+            expected_charge,
+            rel_tol=1e-12,
+        )
+        and math.isclose(
+            row.remaining_outward_allowance,
+            expected_remaining,
+            rel_tol=1e-12,
+        )
+        and row.remaining_outward_allowance > 0.0
+    ):
+        return "p2_center_fourth_response"
     if not (
         not row.finite_length_interval_certified
         and not row.finite_angular_interval_certified
@@ -427,10 +517,27 @@ def main(
     ):
         print(f"mass_residual_{order}_interval=[{lower:.12g}, {upper:.12g}]")
         print(f"mass_tail_{order}_upper={tail:.12g}")
+    print(
+        "normalized_p2_fourth_interval="
+        f"[{row.normalized_fourth_lower:.12g}, "
+        f"{row.normalized_fourth_upper:.12g}]"
+    )
+    print(
+        "p2_tensor_variation_charge="
+        f"{row.p2_tensor_variation_charge:.12g}"
+    )
+    print(
+        "remaining_outward_allowance="
+        f"{row.remaining_outward_allowance:.12g}"
+    )
     print(f"elapsed_seconds={row.elapsed_seconds:.6g}")
     print(
         "p2_fixed_mass_multiplier_jet_enclosed="
         f"{int(row.p2_fixed_mass_multiplier_jet_enclosed)}"
+    )
+    print(
+        "p2_center_fourth_response_enclosed="
+        f"{int(row.p2_center_fourth_response_enclosed)}"
     )
     print(
         "finite_length_interval_certified="
