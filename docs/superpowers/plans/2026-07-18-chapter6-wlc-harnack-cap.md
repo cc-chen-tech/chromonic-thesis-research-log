@@ -284,7 +284,7 @@ git commit -m "test: gate Chapter 6 WLC Harnack cap"
 - Consumes: full checker output and all package tests.
 - Produces: reviewer-facing theorem statement, production table, and next-gap routing.
 
-- [ ] **Step 1: Run the full production checker**
+- [x] **Step 1: Run the full production checker**
 
 ```bash
 PYTHONPATH=src /usr/bin/python3 scripts/check_chapter6_wlc_harnack_cap.py \
@@ -293,14 +293,14 @@ PYTHONPATH=src /usr/bin/python3 scripts/check_chapter6_wlc_harnack_cap.py \
 
 Record exact `L=4,8,12` values and the rigid-trend verdict.
 
-- [ ] **Step 2: Write the theorem log**
+- [x] **Step 2: Write the theorem log**
 
 State equations (1)-(17), explain why the proof avoids an `RP^2` monotonicity
 assumption, report the production cap and insufficiency for coercivity, and
 route the next package to a posteriori stationary-source plus low-block and
 Goldstone-quotient enclosure.
 
-- [ ] **Step 3: Run package and adjacent regression tests**
+- [x] **Step 3: Run package and adjacent regression tests**
 
 ```bash
 PYTHONPATH=src /usr/bin/python3 -m pytest -q \
@@ -311,9 +311,9 @@ PYTHONPATH=src /usr/bin/python3 -m pytest -q \
 
 Require zero failures.
 
-- [ ] **Step 4: Mark this plan complete and commit**
+- [x] **Step 4: Mark the implementation and theorem log complete and commit**
 
-Change every checkbox in this file to `[x]`, then:
+After Steps 1-3 are verified, commit the implementation record:
 
 ```bash
 git add docs/superpowers/specs/2026-07-18-chapter6-wlc-harnack-cap-design.md \
