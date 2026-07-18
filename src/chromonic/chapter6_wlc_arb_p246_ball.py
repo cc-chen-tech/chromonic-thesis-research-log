@@ -1,0 +1,583 @@
+"""Parameterized Arb boxes for the Chapter 6 P2/P4/P6 response."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+from numbers import Integral, Real
+from typing import Any
+
+import numpy as np
+
+from chromonic.chapter6_wlc_arb_block_jet import (
+    _load_flint,
+    chapter6_enclose_binary64,
+)
+from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
+    Chapter6ArbFixedMassDirectionJet,
+    _arb_matrix_from_binary64,
+    _arb_row_sum_norm_bound,
+    _finite_mass_from_generator_blocks,
+    _generator_coefficient_blocks,
+    _lower_triangle_symmetric_projection,
+    _outward_float_upper,
+    _positive_tail_interval,
+    _strictly_inside,
+    _symmetric_tail_interval,
+    evaluate_chapter6_arb_mass_jet_tail,
+)
+from chromonic.chapter6_wlc_arb_p2_segment import _closed_float_ball
+from chromonic.chapter6_wlc_arb_symmetric_tensor import (
+    CHAPTER6_P246_TENSOR_DIRECTIONS,
+    Chapter6ArbSymmetricFourthTensor,
+    evaluate_chapter6_arb_symmetric_fourth_tensor,
+)
+
+
+@dataclass(frozen=True)
+class Chapter6ArbP246BoxCell:
+    """One parameterized interval-Newton box on the P246 base space."""
+
+    coordinate_bounds: tuple[tuple[float, float], ...]
+    coordinate_balls: tuple[Any, ...]
+    lambda_predictor: float
+    lambda_domain_ball: Any
+    lambda_newton_image_ball: Any
+    generator_displacement_upper_bound: float
+    lambda_domain_displacement_upper_bound: float
+    spectral_gap_lower: float
+    susceptibility_ball: Any
+    directional_jets: tuple[Chapter6ArbFixedMassDirectionJet, ...]
+    tensor: Chapter6ArbSymmetricFourthTensor
+    frobenius_norm_upper_bound: float
+    lambda_interval_newton_enclosed: bool
+    susceptibility_positive: bool
+    every_directional_jet_enclosed: bool
+    p246_box_cell_enclosed: bool
+    p246_ball_tensor_tube_enclosed: bool
+    source_specific_p246_ball_certified: bool
+    finite_angular_interval_certified: bool
+    finite_low_tensor_certified: bool
+    finite_low_block_certified: bool
+    low_projection_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.lambda_interval_newton_enclosed
+            and self.susceptibility_positive
+            and self.every_directional_jet_enclosed
+            and self.tensor.closed
+            and self.p246_box_cell_enclosed
+            and not self.p246_ball_tensor_tube_enclosed
+            and not self.source_specific_p246_ball_certified
+            and not self.finite_angular_interval_certified
+            and not self.finite_low_tensor_certified
+            and not self.finite_low_block_certified
+            and not self.low_projection_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status == "chapter6_arb_p246_box_cell_enclosed"
+        )
+
+
+def _positive_real(value: object, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, Real):
+        raise TypeError(f"{name} must be a finite positive real scalar")
+    scalar = float(value)
+    if not math.isfinite(scalar) or scalar <= 0.0:
+        raise ValueError(f"{name} must be a finite positive real scalar")
+    return scalar
+
+
+def _positive_integer(value: object, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, Integral):
+        raise TypeError(f"{name} must be a positive integer")
+    integer = int(value)
+    if integer <= 0:
+        raise ValueError(f"{name} must be a positive integer")
+    return integer
+
+
+def _validated_coordinate_bounds(
+    coordinate_bounds: object,
+) -> tuple[tuple[float, float], ...]:
+    try:
+        raw_bounds = tuple(coordinate_bounds)
+    except TypeError as error:
+        raise TypeError("coordinate_bounds must be a sequence") from error
+    if len(raw_bounds) != 3:
+        raise ValueError("coordinate_bounds must contain three positive-width boxes")
+    bounds = []
+    for raw_bound in raw_bounds:
+        try:
+            lower_value, upper_value = tuple(raw_bound)
+        except (TypeError, ValueError) as error:
+            raise ValueError(
+                "coordinate_bounds must contain three positive-width boxes"
+            ) from error
+        lower = float(lower_value)
+        upper = float(upper_value)
+        if not math.isfinite(lower) or not math.isfinite(upper) or lower >= upper:
+            raise ValueError(
+                "coordinate_bounds must contain three positive-width boxes"
+            )
+        bounds.append((lower, upper))
+    return tuple(bounds)
+
+
+def _evaluate_box_direction_jet(
+    *,
+    direction: tuple[int, int, int],
+    parameter_generator: Any,
+    direction_matrices: tuple[Any, ...],
+    lambda_domain: Any,
+    lambda_newton: Any,
+    activity_ball: Any,
+    target_ball: Any,
+    base_tail: Any,
+    base_finite: Any,
+    base_residual: Any,
+    susceptibility: Any,
+    spectral_gap_lower: float,
+    length_cutoff: int,
+    precision_bits: int,
+    arb: Any,
+    arb_mat: Any,
+) -> Chapter6ArbFixedMassDirectionJet:
+    norm_ball = arb(sum(entry * entry for entry in direction)).sqrt()
+    normalized_coordinate_balls = tuple(
+        arb(entry) / norm_ball for entry in direction
+    )
+    direction_ball = arb_mat(parameter_generator.nrows(), parameter_generator.ncols())
+    for coordinate_ball, matrix in zip(
+        normalized_coordinate_balls,
+        direction_matrices,
+    ):
+        direction_ball += matrix * coordinate_ball
+
+    multiplier_coefficients = [lambda_newton]
+    residuals = []
+    residual_gates = []
+    final_finite = base_finite
+    final_tail = base_tail
+    for order in range(1, 5):
+        trial_coefficients = tuple(
+            [
+                *multiplier_coefficients,
+                *[arb(0)] * (order + 1 - len(multiplier_coefficients)),
+            ]
+        )
+        trial_blocks = _generator_coefficient_blocks(
+            parameter_generator,
+            direction_ball,
+            trial_coefficients,
+            order,
+            arb_mat,
+        )
+        trial_finite = _finite_mass_from_generator_blocks(
+            trial_blocks,
+            activity_ball,
+            length_cutoff,
+            precision_bits,
+            arb,
+        )
+        trial_norms = tuple(
+            _arb_row_sum_norm_bound(block, arb)
+            for block in trial_blocks[1:]
+        )
+        trial_tail = evaluate_chapter6_arb_mass_jet_tail(
+            activity_ball=activity_ball,
+            spectral_gap_lower=spectral_gap_lower,
+            generator_coefficient_norm_bounds=trial_norms,
+            length_cutoff=length_cutoff,
+        )
+        known = (
+            trial_finite.mass_coefficient_balls[order]
+            + _symmetric_tail_interval(
+                trial_tail.mass_coefficient_tail_bounds[order],
+                arb,
+            )
+        )
+        multiplier_coefficients.append(known / susceptibility)
+
+        final_blocks = _generator_coefficient_blocks(
+            parameter_generator,
+            direction_ball,
+            tuple(multiplier_coefficients),
+            order,
+            arb_mat,
+        )
+        final_finite = _finite_mass_from_generator_blocks(
+            final_blocks,
+            activity_ball,
+            length_cutoff,
+            precision_bits,
+            arb,
+        )
+        final_norms = tuple(
+            _arb_row_sum_norm_bound(block, arb)
+            for block in final_blocks[1:]
+        )
+        final_tail = evaluate_chapter6_arb_mass_jet_tail(
+            activity_ball=activity_ball,
+            spectral_gap_lower=spectral_gap_lower,
+            generator_coefficient_norm_bounds=final_norms,
+            length_cutoff=length_cutoff,
+        )
+        residual = (
+            final_finite.mass_coefficient_balls[order]
+            + _symmetric_tail_interval(
+                final_tail.mass_coefficient_tail_bounds[order],
+                arb,
+            )
+        )
+        residuals.append(residual)
+        residual_gates.append(bool(residual.contains(0)))
+
+    aggregate_fourth = (
+        final_finite.aggregate_coefficient_balls[4]
+        + _symmetric_tail_interval(
+            final_tail.aggregate_coefficient_tail_bounds[4],
+            arb,
+        )
+    )
+    transformed = (
+        aggregate_fourth + target_ball * multiplier_coefficients[4]
+    )
+    normalized_fourth = math.factorial(4) * transformed / target_ball
+    multiplier_derivatives = tuple(
+        math.factorial(order) * coefficient
+        for order, coefficient in enumerate(multiplier_coefficients)
+    )
+    base_mass_enclosed = bool(base_residual.contains(0))
+    susceptibility_positive = bool(float(susceptibility.lower()) > 0.0)
+    enclosed = bool(
+        base_mass_enclosed
+        and susceptibility_positive
+        and all(residual_gates)
+        and normalized_fourth.is_finite()
+    )
+    maximum_multiplier_radius = max(
+        float(value.rad()) for value in multiplier_coefficients
+    )
+    maximum_residual_radius = max(
+        float(value.rad()) for value in (base_residual, *residuals)
+    )
+    direction_norm = math.sqrt(sum(entry * entry for entry in direction))
+    return Chapter6ArbFixedMassDirectionJet(
+        direction_coordinates=tuple(entry / direction_norm for entry in direction),
+        length_cutoff=length_cutoff,
+        precision_bits=precision_bits,
+        spectral_gap_lower=final_tail.spectral_gap_lower,
+        lambda0_domain_ball=lambda_domain,
+        lambda0_newton_image_ball=lambda_newton,
+        target_molecular_density_ball=target_ball,
+        multiplier_coefficient_balls=tuple(multiplier_coefficients),
+        multiplier_derivative_balls=multiplier_derivatives,
+        finite_aggregate_coefficient_balls=(
+            final_finite.aggregate_coefficient_balls
+        ),
+        aggregate_coefficient_tail_bounds=(
+            final_tail.aggregate_coefficient_tail_bounds
+        ),
+        finite_mass_coefficient_balls=final_finite.mass_coefficient_balls,
+        mass_coefficient_tail_bounds=final_tail.mass_coefficient_tail_bounds,
+        base_mass_residual_ball=base_residual,
+        substituted_mass_residual_balls=tuple(residuals),
+        all_length_susceptibility_ball=susceptibility,
+        normalized_fourth_derivative_ball=normalized_fourth,
+        mass_residuals_enclosed=tuple(residual_gates),
+        maximum_multiplier_radius=maximum_multiplier_radius,
+        maximum_mass_residual_radius=maximum_residual_radius,
+        lambda0_interval_newton_enclosed=True,
+        base_mass_enclosed=base_mass_enclosed,
+        susceptibility_positive=susceptibility_positive,
+        fixed_mass_direction_jet_enclosed=enclosed,
+        finite_length_interval_certified=False,
+        finite_angular_interval_certified=False,
+        finite_low_tensor_certified=False,
+        finite_low_block_certified=False,
+        low_projection_certified=False,
+        source_specific_direction_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_arb_fixed_mass_direction_jet_closed"
+            if enclosed
+            else "chapter6_arb_fixed_mass_direction_jet_not_closed"
+        ),
+    )
+
+
+def evaluate_chapter6_arb_p246_box_cell(
+    generator: object,
+    gaunt_matrices: object,
+    interaction_weights: object,
+    activity_prefactor: float,
+    target_molecular_density: float,
+    coordinate_bounds: object,
+    lambda_predictor: float,
+    lambda_domain_radius: float,
+    reference_spectral_gap: float,
+    source_lambda: float,
+    length_cutoff: int = 200,
+    precision_bits: int = 128,
+) -> Chapter6ArbP246BoxCell:
+    """Enclose one fixed-mass P246 response box and all fourth derivatives."""
+
+    bounds = _validated_coordinate_bounds(coordinate_bounds)
+    activity = _positive_real(activity_prefactor, "activity_prefactor")
+    target = _positive_real(target_molecular_density, "target_molecular_density")
+    domain_radius = _positive_real(lambda_domain_radius, "lambda_domain_radius")
+    reference_gap = _positive_real(
+        reference_spectral_gap,
+        "reference_spectral_gap",
+    )
+    cutoff = _positive_integer(length_cutoff, "length_cutoff")
+    precision = _positive_integer(precision_bits, "precision_bits")
+    if precision < 64:
+        raise ValueError("precision_bits must be at least 64")
+    predictor = float(lambda_predictor)
+    source_multiplier = float(source_lambda)
+    if not math.isfinite(predictor) or not math.isfinite(source_multiplier):
+        raise ValueError("lambda_predictor and source_lambda must be finite")
+
+    gaunt_sequence = tuple(gaunt_matrices)
+    weight_sequence = tuple(interaction_weights)
+    if len(gaunt_sequence) != 3 or len(weight_sequence) != 3:
+        raise ValueError("P246 box evaluation requires exactly three modes")
+    weights = tuple(
+        _positive_real(value, f"interaction_weights[{index}]")
+        for index, value in enumerate(weight_sequence)
+    )
+    generator_values = np.asarray(generator, dtype=float)
+    if (
+        generator_values.ndim != 2
+        or generator_values.shape[0] != generator_values.shape[1]
+        or np.any(~np.isfinite(generator_values))
+    ):
+        raise ValueError("generator must be finite and square")
+    generator_values = _lower_triangle_symmetric_projection(
+        generator_values,
+        "generator",
+    )
+    projected_gaunts = []
+    for index, gaunt_matrix in enumerate(gaunt_sequence):
+        values = np.asarray(gaunt_matrix, dtype=float)
+        if values.shape != generator_values.shape or np.any(~np.isfinite(values)):
+            raise ValueError("every Gaunt matrix must match the finite generator")
+        projected_gaunts.append(
+            _lower_triangle_symmetric_projection(
+                values,
+                f"gaunt_matrices[{index}]",
+            )
+        )
+
+    arb, arb_mat, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = precision
+        coordinate_balls = tuple(
+            _closed_float_ball(lower, upper, arb) for lower, upper in bounds
+        )
+        generator_ball = _arb_matrix_from_binary64(generator_values, arb_mat)
+        direction_matrices = tuple(
+            _arb_matrix_from_binary64(values, arb_mat)
+            * (-chapter6_enclose_binary64(weight).sqrt())
+            for values, weight in zip(projected_gaunts, weights)
+        )
+        parameter_shift = arb_mat(
+            generator_values.shape[0],
+            generator_values.shape[1],
+        )
+        for coordinate_ball, direction_matrix in zip(
+            coordinate_balls,
+            direction_matrices,
+        ):
+            parameter_shift += direction_matrix * coordinate_ball
+        parameter_generator = generator_ball + parameter_shift
+        generator_shift_upper = _outward_float_upper(
+            _arb_row_sum_norm_bound(parameter_shift, arb)
+        )
+
+        predictor_ball = chapter6_enclose_binary64(predictor)
+        lambda_domain = predictor_ball + arb(0, repr(domain_radius))
+        source_lambda_ball = chapter6_enclose_binary64(source_multiplier)
+        lambda_shift_upper = _outward_float_upper(
+            abs(lambda_domain - source_lambda_ball)
+        )
+        cell_gap = math.nextafter(
+            reference_gap - generator_shift_upper - lambda_shift_upper,
+            -math.inf,
+        )
+        if cell_gap <= 0.0:
+            raise RuntimeError("P246 box exhausts the reference gap")
+
+        activity_ball = chapter6_enclose_binary64(activity)
+        target_ball = chapter6_enclose_binary64(target)
+        base_tail = evaluate_chapter6_arb_mass_jet_tail(
+            activity_ball=activity_ball,
+            spectral_gap_lower=cell_gap,
+            generator_coefficient_norm_bounds=(),
+            length_cutoff=cutoff,
+        )
+        zero_direction = arb_mat(
+            generator_values.shape[0],
+            generator_values.shape[1],
+        )
+        domain_blocks = _generator_coefficient_blocks(
+            parameter_generator,
+            zero_direction,
+            (lambda_domain,),
+            0,
+            arb_mat,
+        )
+        domain_finite = _finite_mass_from_generator_blocks(
+            domain_blocks,
+            activity_ball,
+            cutoff,
+            precision,
+            arb,
+        )
+        domain_susceptibility = (
+            domain_finite.susceptibility_ball
+            + _positive_tail_interval(base_tail.susceptibility_tail_bound, arb)
+        )
+        susceptibility_positive = bool(
+            float(domain_susceptibility.lower()) > 0.0
+        )
+        if not susceptibility_positive:
+            raise RuntimeError("P246 box susceptibility interval contains zero")
+
+        predictor_blocks = _generator_coefficient_blocks(
+            parameter_generator,
+            zero_direction,
+            (predictor_ball,),
+            0,
+            arb_mat,
+        )
+        predictor_finite = _finite_mass_from_generator_blocks(
+            predictor_blocks,
+            activity_ball,
+            cutoff,
+            precision,
+            arb,
+        )
+        predictor_residual = (
+            predictor_finite.mass_coefficient_balls[0]
+            + _positive_tail_interval(
+                base_tail.mass_coefficient_tail_bounds[0],
+                arb,
+            )
+            - target_ball
+        )
+        lambda_newton = (
+            predictor_ball + predictor_residual / domain_susceptibility
+        )
+        newton_enclosed = _strictly_inside(lambda_newton, lambda_domain)
+        if not newton_enclosed:
+            raise RuntimeError("P246 box lambda Newton image left its domain")
+
+        base_blocks = _generator_coefficient_blocks(
+            parameter_generator,
+            zero_direction,
+            (lambda_newton,),
+            0,
+            arb_mat,
+        )
+        base_finite = _finite_mass_from_generator_blocks(
+            base_blocks,
+            activity_ball,
+            cutoff,
+            precision,
+            arb,
+        )
+        susceptibility = (
+            base_finite.susceptibility_ball
+            + _positive_tail_interval(base_tail.susceptibility_tail_bound, arb)
+        )
+        base_residual = (
+            base_finite.mass_coefficient_balls[0]
+            + _positive_tail_interval(
+                base_tail.mass_coefficient_tail_bounds[0],
+                arb,
+            )
+            - target_ball
+        )
+        directional_jets = tuple(
+            _evaluate_box_direction_jet(
+                direction=direction,
+                parameter_generator=parameter_generator,
+                direction_matrices=direction_matrices,
+                lambda_domain=lambda_domain,
+                lambda_newton=lambda_newton,
+                activity_ball=activity_ball,
+                target_ball=target_ball,
+                base_tail=base_tail,
+                base_finite=base_finite,
+                base_residual=base_residual,
+                susceptibility=susceptibility,
+                spectral_gap_lower=cell_gap,
+                length_cutoff=cutoff,
+                precision_bits=precision,
+                arb=arb,
+                arb_mat=arb_mat,
+            )
+            for direction in CHAPTER6_P246_TENSOR_DIRECTIONS
+        )
+        every_jet_enclosed = bool(
+            len(directional_jets) == 15
+            and all(jet.closed for jet in directional_jets)
+        )
+        if not every_jet_enclosed:
+            raise RuntimeError("at least one P246 box directional jet did not close")
+        tensor = evaluate_chapter6_arb_symmetric_fourth_tensor(
+            tuple(
+                jet.normalized_fourth_derivative_ball
+                for jet in directional_jets
+            )
+        )
+        cell_enclosed = bool(
+            newton_enclosed
+            and susceptibility_positive
+            and every_jet_enclosed
+            and tensor.closed
+        )
+    finally:
+        ctx.prec = previous
+
+    return Chapter6ArbP246BoxCell(
+        coordinate_bounds=bounds,
+        coordinate_balls=coordinate_balls,
+        lambda_predictor=predictor,
+        lambda_domain_ball=lambda_domain,
+        lambda_newton_image_ball=lambda_newton,
+        generator_displacement_upper_bound=generator_shift_upper,
+        lambda_domain_displacement_upper_bound=lambda_shift_upper,
+        spectral_gap_lower=cell_gap,
+        susceptibility_ball=susceptibility,
+        directional_jets=directional_jets,
+        tensor=tensor,
+        frobenius_norm_upper_bound=tensor.frobenius_norm_upper_bound,
+        lambda_interval_newton_enclosed=newton_enclosed,
+        susceptibility_positive=susceptibility_positive,
+        every_directional_jet_enclosed=every_jet_enclosed,
+        p246_box_cell_enclosed=cell_enclosed,
+        p246_ball_tensor_tube_enclosed=False,
+        source_specific_p246_ball_certified=False,
+        finite_angular_interval_certified=False,
+        finite_low_tensor_certified=False,
+        finite_low_block_certified=False,
+        low_projection_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_arb_p246_box_cell_enclosed"
+            if cell_enclosed
+            else "chapter6_arb_p246_box_cell_not_enclosed"
+        ),
+    )

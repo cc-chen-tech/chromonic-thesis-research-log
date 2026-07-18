@@ -290,7 +290,7 @@ git push origin feat/chapter5-annealed-coexistence
   fixed-mass parameters, coordinate box, multiplier domain, reference gap,
   cutoff, and precision arguments.
 
-- [ ] **Step 1: Write failing scalar three-coordinate cell tests**
+- [x] **Step 1: Write failing scalar three-coordinate cell tests**
 
 Use a scalar generator with three affine coefficients and an analytic
 fixed-mass solution.  Require strict Newton inclusion, positive susceptibility,
@@ -298,14 +298,14 @@ fixed-mass solution.  Require strict Newton inclusion, positive susceptibility,
 tensor containment, and a positive cell spectral gap.  Mutate each gate
 independently.
 
-- [ ] **Step 2: Verify red**
+- [x] **Step 2: Verify red**
 
 ```bash
 PYTHONPATH=src /tmp/chromonic-arb-venv/bin/python -m unittest \
   tests.test_chapter6_wlc_arb_p246_ball.Chapter6ArbP246BoxCellTests -v
 ```
 
-- [ ] **Step 3: Implement full-box source and gap enclosure**
+- [x] **Step 3: Implement full-box source and gap enclosure**
 
 Build
 
@@ -326,13 +326,13 @@ cell_gap = nextafter(
 and reject a nonpositive gap.  Use this same gap for the Newton denominator,
 base residual, every directional derivative, and every length tail.
 
-- [ ] **Step 4: Implement one Newton graph plus 15 derivative jets**
+- [x] **Step 4: Implement one Newton graph plus 15 derivative jets**
 
 The base root is solved once per box.  Reuse its Newton image and susceptibility
 for each normalized direction.  Reconstruct the cell tensor and expose only
 `p246_box_cell_enclosed=1`.
 
-- [ ] **Step 5: Verify cell tests and adjacent P2 regression**
+- [x] **Step 5: Verify cell tests and adjacent P2 regression**
 
 ```bash
 PYTHONPATH=src /tmp/chromonic-arb-venv/bin/python -m unittest \
@@ -341,7 +341,7 @@ PYTHONPATH=src /tmp/chromonic-arb-venv/bin/python -m unittest \
   tests.test_chapter6_wlc_arb_fixed_mass_p2 -v
 ```
 
-- [ ] **Step 6: Commit Task 4 exact files**
+- [x] **Step 6: Commit Task 4 exact files**
 
 ```bash
 git add src/chromonic/chapter6_wlc_arb_p246_ball.py \
