@@ -11,6 +11,9 @@ import numpy as np
 from chromonic.chapter6_terminal_theorem import (
     chapter6_onsager_even_eigenvalue_closed_form,
 )
+from chromonic.chapter6_continuum_fredholm import (
+    Chapter6FredholmFactorization,
+)
 
 
 @dataclass(frozen=True)
@@ -41,6 +44,41 @@ class Chapter6AnnealedSecondMomentBound:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter6PositiveBlockCompletion:
+    """Algebraic coercivity consequence for one exact positive block split."""
+
+    molecular_density: float
+    low_sector_upper_bound: float
+    high_sector_upper_bound: float
+    total_spectral_upper_bound: float
+    lower_curvature_ratio: float
+    lower_curvature: float
+    algebraically_coercive: bool
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter6InteractionTailDiagnostic:
+    """Finite-source evaluation of the universal continuum tail inequality."""
+
+    source: Chapter6FredholmFactorization
+    onsager_tail: Chapter6OnsagerWeightedTailBound
+    annealed_moment_bound: Chapter6AnnealedSecondMomentBound
+    observed_second_length_moment: float
+    observed_moment_tail_bound: float
+    scalar_envelope_tail_bound: float
+    finite_physical_margin: float
+    observed_bound_to_margin: float
+    envelope_bound_to_margin: float
+    first_even_envelope_cutoff: int
+    low_block_continuum_certified: bool
+    source_continuum_certified: bool
+    quotient_continuum_certified: bool
+    continuum_coercive: bool
+    status: str
+
+
 def _readonly(values: np.ndarray) -> np.ndarray:
     result = np.asarray(values).copy()
     result.setflags(write=False)
@@ -65,6 +103,18 @@ def _positive_real(value: object, name: str) -> float:
     scalar = float(value)
     if not math.isfinite(scalar) or scalar <= 0.0:
         raise ValueError(f"{name} must be a finite positive real scalar")
+    return scalar
+
+
+def _nonnegative_real(value: object, name: str) -> float:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(
+        value,
+        (Real, np.integer, np.floating),
+    ):
+        raise TypeError(f"{name} must be a finite nonnegative real scalar")
+    scalar = float(value)
+    if not math.isfinite(scalar) or scalar < 0.0:
+        raise ValueError(f"{name} must be a finite nonnegative real scalar")
     return scalar
 
 
@@ -163,4 +213,178 @@ def chapter6_annealed_second_moment_bound(
         dominant_ratio=ratio,
         second_length_moment_upper_bound=second_upper,
         status="chapter6_annealed_second_moment_bound_closed",
+    )
+
+
+def evaluate_chapter6_positive_block_completion(
+    molecular_density: float,
+    low_sector_upper_bound: float,
+    high_sector_upper_bound: float,
+) -> Chapter6PositiveBlockCompletion:
+    """Apply ``||D|| <= alpha + delta`` for an exact positive block split."""
+
+    density = _positive_real(molecular_density, "molecular_density")
+    low = _nonnegative_real(low_sector_upper_bound, "low_sector_upper_bound")
+    high = _nonnegative_real(
+        high_sector_upper_bound,
+        "high_sector_upper_bound",
+    )
+    total = float(low + high)
+    lower_ratio = float(1.0 - total)
+    lower_curvature = float(density * lower_ratio)
+    if any(
+        not math.isfinite(value)
+        for value in (total, lower_ratio, lower_curvature)
+    ):
+        raise ValueError("derived positive-block bounds must be finite")
+    coercive = bool(lower_ratio > 0.0)
+    return Chapter6PositiveBlockCompletion(
+        molecular_density=density,
+        low_sector_upper_bound=low,
+        high_sector_upper_bound=high,
+        total_spectral_upper_bound=total,
+        lower_curvature_ratio=lower_ratio,
+        lower_curvature=lower_curvature,
+        algebraically_coercive=coercive,
+        status=(
+            "chapter6_block_completion_algebraically_coercive"
+            if coercive
+            else "chapter6_block_completion_not_coercive"
+        ),
+    )
+
+
+def _first_even_envelope_cutoff(prefactor: float, margin: float) -> int:
+    discriminant = float(prefactor**2 + prefactor * margin)
+    if not math.isfinite(discriminant) or discriminant < 0.0:
+        raise ValueError("derived cutoff discriminant must be finite")
+    root = float((prefactor + math.sqrt(discriminant)) / (2.0 * margin))
+    if not math.isfinite(root):
+        raise ValueError("derived cutoff root must be finite")
+    cutoff = max(2, 2 * int(math.ceil(root / 2.0)))
+    while prefactor * (1.0 / cutoff + 1.0 / (4.0 * cutoff**2)) >= margin:
+        cutoff += 2
+    return cutoff
+
+
+def evaluate_chapter6_interaction_tail_diagnostic(
+    factorization: Chapter6FredholmFactorization,
+    terminal_degree: int = 4096,
+) -> Chapter6InteractionTailDiagnostic:
+    """Evaluate the theorem with a finite source without certifying its limit."""
+
+    if not isinstance(factorization, Chapter6FredholmFactorization):
+        raise TypeError("factorization must be a Chapter6FredholmFactorization")
+    if not factorization.closed:
+        raise ValueError("factorization must be closed")
+
+    generalized = factorization.source
+    phase = generalized.source.reduced_hessian.source
+    state = phase.state
+    population = state.population
+    maximum_degree = int(state.basis.maximum_degree)
+    if maximum_degree < 2 or maximum_degree % 2:
+        raise ValueError("source maximum degree must be positive and even")
+    tail_exponent = float(population.tail_exponent)
+    if not math.isfinite(tail_exponent) or tail_exponent >= 0.0:
+        raise ValueError("source tail exponent must be finite and negative")
+
+    tail = chapter6_onsager_weighted_tail_bound(
+        maximum_degree,
+        terminal_degree=terminal_degree,
+    )
+    if not tail.closed:
+        raise ValueError("Onsager weighted tail bound must be closed")
+    density = _positive_real(
+        factorization.molecular_density,
+        "molecular_density",
+    )
+    state_density = _positive_real(
+        state.target_molecular_density,
+        "source molecular density",
+    )
+    density_tolerance = float(
+        256.0
+        * np.finfo(float).eps
+        * max(1.0, abs(density), abs(state_density))
+    )
+    if abs(density - state_density) > density_tolerance:
+        raise ValueError("source and factorization molecular densities must agree")
+    excluded_scale = _positive_real(
+        state.geometry.angular_excluded_scale,
+        "angular_excluded_scale",
+    )
+    observed_second = _positive_real(
+        population.second_length_moment,
+        "observed second length moment",
+    )
+    moment_bound = chapter6_annealed_second_moment_bound(
+        density,
+        tail_exponent,
+    )
+    moment_allowance = float(
+        512.0
+        * np.finfo(float).eps
+        * max(
+            1.0,
+            observed_second,
+            moment_bound.second_length_moment_upper_bound,
+        )
+    )
+    if (
+        observed_second
+        > moment_bound.second_length_moment_upper_bound + moment_allowance
+    ):
+        raise ValueError("observed second length moment exceeds its envelope")
+
+    margin = _positive_real(
+        factorization.finite_physical_ratio,
+        "finite physical margin",
+    )
+    interaction_scale = float(2.0 * excluded_scale * density)
+    observed_tail = float(
+        interaction_scale
+        * observed_second
+        * tail.recurrence_tail_upper_bound
+    )
+    envelope_tail = float(
+        interaction_scale
+        * moment_bound.second_length_moment_upper_bound
+        * tail.recurrence_tail_upper_bound
+    )
+    observed_ratio = float(observed_tail / margin)
+    envelope_ratio = float(envelope_tail / margin)
+    envelope_prefactor = float(
+        interaction_scale * moment_bound.second_length_moment_upper_bound
+    )
+    first_even = _first_even_envelope_cutoff(envelope_prefactor, margin)
+    diagnostics = (
+        interaction_scale,
+        observed_tail,
+        envelope_tail,
+        observed_ratio,
+        envelope_ratio,
+        envelope_prefactor,
+    )
+    if any(not math.isfinite(value) or value <= 0.0 for value in diagnostics):
+        raise ValueError("derived interaction tail diagnostics must be finite")
+    if envelope_tail + moment_allowance < observed_tail:
+        raise ValueError("scalar envelope must dominate the observed-moment bound")
+
+    return Chapter6InteractionTailDiagnostic(
+        source=factorization,
+        onsager_tail=tail,
+        annealed_moment_bound=moment_bound,
+        observed_second_length_moment=observed_second,
+        observed_moment_tail_bound=observed_tail,
+        scalar_envelope_tail_bound=envelope_tail,
+        finite_physical_margin=margin,
+        observed_bound_to_margin=observed_ratio,
+        envelope_bound_to_margin=envelope_ratio,
+        first_even_envelope_cutoff=first_even,
+        low_block_continuum_certified=False,
+        source_continuum_certified=False,
+        quotient_continuum_certified=False,
+        continuum_coercive=False,
+        status="chapter6_interaction_tail_finite_source_diagnostic",
     )

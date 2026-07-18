@@ -136,7 +136,7 @@ Expected: all Task 1 tests pass.
 - Produces: `Chapter6PositiveBlockCompletion`, `evaluate_chapter6_positive_block_completion(molecular_density, low_sector_upper_bound, high_sector_upper_bound)`.
 - Produces: `Chapter6InteractionTailDiagnostic`, `evaluate_chapter6_interaction_tail_diagnostic(factorization, terminal_degree=4096)`.
 
-- [ ] **Step 1: Write failing positive-block tests**
+- [x] **Step 1: Write failing positive-block tests**
 
 Construct synthetic positive blocks from `X.T @ X`, split them into low/high
 sectors, and require the direct maximum eigenvalue to obey:
@@ -157,7 +157,7 @@ At a sum equal to or above one, require `algebraically_coercive=False` without
 clamping the negative lower bound.  Reject booleans, nonpositive density,
 negative sector bounds, and nonfinite inputs.
 
-- [ ] **Step 2: Run the block subset and observe RED**
+- [x] **Step 2: Run the block subset and observe RED**
 
 ```bash
 /usr/bin/python3 -m pytest -q tests/test_chapter6_interaction_tail.py -k block
@@ -165,7 +165,7 @@ negative sector bounds, and nonfinite inputs.
 
 Expected: import fails because the block API is absent.
 
-- [ ] **Step 3: Implement equation (11)**
+- [x] **Step 3: Implement equation (11)**
 
 Compute:
 
@@ -179,7 +179,7 @@ algebraically_coercive = lower_ratio > 0.0
 The result name and status must say `algebraically`, not `continuum`, because
 the function does not validate source provenance or the rotational quotient.
 
-- [ ] **Step 4: Write failing production-diagnostic tests**
+- [x] **Step 4: Write failing production-diagnostic tests**
 
 Build the authoritative degree-4 Fredholm factorization and require:
 
@@ -205,7 +205,7 @@ Replace the source tail exponent by zero, the observed second moment by a value
 above its analytic envelope, and the factorization by an open source; each
 case must raise a specific `ValueError`.
 
-- [ ] **Step 5: Implement the finite-source diagnostic**
+- [x] **Step 5: Implement the finite-source diagnostic**
 
 Read `M`, `d`, `M_2`, `tail_exponent`, and `L` from the embedded authoritative
 state.  Compute:
@@ -227,7 +227,7 @@ and verify the strict inequality after rounding.  Set all continuum flags and
 `continuum_coercive` to false unconditionally.  Status is
 `chapter6_interaction_tail_finite_source_diagnostic`.
 
-- [ ] **Step 6: Run Task 2 and adjacent theorem tests, then commit**
+- [x] **Step 6: Run Task 2 and adjacent theorem tests, then commit**
 
 ```bash
 /usr/bin/python3 -m pytest -q \
