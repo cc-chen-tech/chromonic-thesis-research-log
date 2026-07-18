@@ -14,6 +14,9 @@ from chromonic.chapter6_terminal_theorem import (
 from chromonic.chapter6_spherical_wlc import (
     Chapter6SphericalWLCPopulation,
 )
+from chromonic.chapter6_continuum_fredholm import (
+    Chapter6FredholmFactorization,
+)
 
 
 @dataclass(frozen=True)
@@ -67,6 +70,26 @@ class Chapter6SecondMomentMarginal:
     pointwise_nonnegative: bool
     algebraically_closed: bool
     reconstruction_tolerance: float
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter6MarginalSmoothingDiagnostic:
+    """Finite-source use of the marginal theorem without continuum promotion."""
+
+    source: Chapter6FredholmFactorization
+    marginal: Chapter6SecondMomentMarginal
+    ordered_tail: Chapter6OrderedMarginalTailBound
+    isotropic_baseline: Chapter6IsotropicWLCTailBound
+    finite_physical_margin: float
+    exact_bound_to_margin: float
+    inverse_cube_bound_to_margin: float
+    finite_tail_submargin: bool
+    source_continuum_certified: bool
+    marginal_cap_continuum_certified: bool
+    low_block_continuum_certified: bool
+    quotient_continuum_certified: bool
+    continuum_coercive: bool
     status: str
 
 
@@ -395,4 +418,118 @@ def evaluate_chapter6_second_moment_marginal(
             if algebraically_closed
             else "chapter6_second_moment_marginal_reconstruction_failed"
         ),
+    )
+
+
+def evaluate_chapter6_marginal_smoothing_diagnostic(
+    factorization: Chapter6FredholmFactorization,
+) -> Chapter6MarginalSmoothingDiagnostic:
+    """Evaluate the WLC smoothing theorem on one finite authoritative source."""
+
+    if not isinstance(factorization, Chapter6FredholmFactorization):
+        raise TypeError("factorization must be a Chapter6FredholmFactorization")
+    if not factorization.closed:
+        raise ValueError("factorization must be closed")
+
+    generalized = factorization.source
+    phase = generalized.source.reduced_hessian.source
+    state = phase.state
+    population = state.population
+    phase_residual = float(phase.max_abs_residual)
+    pressure_error = float(state.pressure_identity_error)
+    tail_exponent = float(population.tail_exponent)
+    source_diagnostics = (phase_residual, pressure_error, tail_exponent)
+    if any(not math.isfinite(value) for value in source_diagnostics):
+        raise ValueError("finite-source phase diagnostics must be finite")
+    if phase_residual > 1e-7:
+        raise ValueError("finite-source phase must be stationary")
+    if abs(pressure_error) > 1e-8:
+        raise ValueError("finite-source pressure identity must be closed")
+    if tail_exponent >= 0.0:
+        raise ValueError("finite-source annealed spectrum must be normalizable")
+
+    density = _positive_real(
+        factorization.molecular_density,
+        "factorization molecular_density",
+    )
+    state_density = _positive_real(
+        state.target_molecular_density,
+        "source molecular_density",
+    )
+    density_allowance = float(
+        256.0
+        * np.finfo(float).eps
+        * max(1.0, density, state_density)
+    )
+    if abs(density - state_density) > density_allowance:
+        raise ValueError("factorization and source densities must agree")
+    maximum_degree = _even_degree(
+        state.basis.maximum_degree,
+        "source maximum_degree",
+    )
+    excluded_scale = _positive_real(
+        state.geometry.angular_excluded_scale,
+        "source angular_excluded_scale",
+    )
+    second_moment = _positive_real(
+        population.second_length_moment,
+        "source second_length_moment",
+    )
+    persistence = _positive_real(
+        population.propagator.persistence_length,
+        "source persistence_length",
+    )
+    margin = _positive_real(
+        factorization.finite_physical_ratio,
+        "finite physical margin",
+    )
+
+    marginal = evaluate_chapter6_second_moment_marginal(population)
+    if not marginal.algebraically_closed:
+        raise ValueError("finite-source marginal reconstruction must close")
+    ordered = chapter6_ordered_marginal_tail_bound(
+        maximum_degree,
+        density,
+        excluded_scale,
+        second_moment,
+        marginal.observed_density_cap,
+    )
+    isotropic = chapter6_isotropic_wlc_tail_bound(
+        maximum_degree,
+        density,
+        excluded_scale,
+        persistence,
+    )
+    if not ordered.closed or not isotropic.closed:
+        raise ValueError("WLC marginal smoothing tail theorems must close")
+    exact_ratio = float(ordered.exact_spectrum_tail_bound / margin)
+    inverse_cube_ratio = float(ordered.inverse_cube_tail_bound / margin)
+    if any(
+        not math.isfinite(value) or value <= 0.0
+        for value in (exact_ratio, inverse_cube_ratio)
+    ):
+        raise ValueError("derived marginal smoothing ratios must be finite")
+    ratio_allowance = float(
+        128.0
+        * np.finfo(float).eps
+        * max(1.0, exact_ratio, inverse_cube_ratio)
+    )
+    if exact_ratio > inverse_cube_ratio + ratio_allowance:
+        raise ValueError("exact marginal tail must obey its inverse-cube bound")
+
+    return Chapter6MarginalSmoothingDiagnostic(
+        source=factorization,
+        marginal=marginal,
+        ordered_tail=ordered,
+        isotropic_baseline=isotropic,
+        finite_physical_margin=margin,
+        exact_bound_to_margin=exact_ratio,
+        inverse_cube_bound_to_margin=inverse_cube_ratio,
+        finite_tail_submargin=bool(inverse_cube_ratio < 1.0),
+        source_continuum_certified=False,
+        marginal_cap_continuum_certified=False,
+        low_block_continuum_certified=False,
+        quotient_continuum_certified=False,
+        continuum_coercive=False,
+        status="chapter6_marginal_smoothing_finite_source_diagnostic",
     )

@@ -12,14 +12,22 @@ from chromonic.chapter6_spherical_entropy import (
 )
 from chromonic.chapter6_spherical_wlc import (
     chapter6_real_apolar_wlc_basis,
+    evaluate_chapter6_spherical_wlc_axisymmetric_stability,
+    evaluate_chapter6_spherical_wlc_generalized_stability,
     evaluate_chapter6_spherical_wlc_population,
     evaluate_chapter6_spherical_wlc_propagator,
+)
+from chromonic.chapter6_continuum_fredholm import (
+    evaluate_chapter6_fredholm_factorization,
 )
 from chromonic.chapter6_wlc_marginal_smoothing import (
     chapter6_isotropic_wlc_tail_bound,
     chapter6_ordered_marginal_tail_bound,
+    evaluate_chapter6_marginal_smoothing_diagnostic,
     evaluate_chapter6_second_moment_marginal,
 )
+from scripts import check_chapter6_spherical_wlc_axisymmetric_stability as raw_checker
+from scripts import check_chapter6_wlc_marginal_smoothing as smoothing_checker
 
 
 @pytest.fixture(scope="module")
@@ -40,6 +48,18 @@ def degree_two_ordered_population():
         molecular_density=1.3,
         lambda_effective=1.8,
     )
+
+
+@pytest.fixture(scope="module")
+def degree_four_factorization():
+    config = raw_checker.CHAPTER6_WLC_STABILITY_REFINEMENT[0]
+    _, phase, _ = raw_checker._solve_authoritative_source(config)
+    raw = evaluate_chapter6_spherical_wlc_axisymmetric_stability(
+        phase,
+        perturbation_size=2e-4,
+    )
+    generalized = evaluate_chapter6_spherical_wlc_generalized_stability(raw)
+    return evaluate_chapter6_fredholm_factorization(generalized)
 
 
 def test_ordered_marginal_tail_uses_first_unresolved_onsager_mode():
@@ -340,3 +360,230 @@ def test_second_moment_marginal_rejects_invalid_population_source(
     )
     with pytest.raises(ValueError, match="finite"):
         evaluate_chapter6_second_moment_marginal(nonfinite)
+
+
+def test_marginal_smoothing_diagnostic_preserves_continuum_boundary(
+    degree_four_factorization,
+):
+    factorization = degree_four_factorization
+    result = evaluate_chapter6_marginal_smoothing_diagnostic(factorization)
+
+    assert result.source is factorization
+    assert result.marginal.algebraically_closed
+    assert result.ordered_tail.closed
+    assert result.isotropic_baseline.closed
+    assert result.finite_physical_margin == pytest.approx(
+        factorization.finite_physical_ratio
+    )
+    assert result.exact_bound_to_margin > 1.0
+    assert result.inverse_cube_bound_to_margin > result.exact_bound_to_margin
+    assert not result.finite_tail_submargin
+    assert not result.marginal.pointwise_nonnegative
+    assert not result.source_continuum_certified
+    assert not result.marginal_cap_continuum_certified
+    assert not result.low_block_continuum_certified
+    assert not result.quotient_continuum_certified
+    assert not result.continuum_coercive
+    assert result.status == (
+        "chapter6_marginal_smoothing_finite_source_diagnostic"
+    )
+
+
+def test_marginal_smoothing_diagnostic_matches_pure_theorems(
+    degree_four_factorization,
+):
+    result = evaluate_chapter6_marginal_smoothing_diagnostic(
+        degree_four_factorization
+    )
+    phase = degree_four_factorization.source.source.reduced_hessian.source
+    state = phase.state
+    population = state.population
+    expected_ordered = chapter6_ordered_marginal_tail_bound(
+        state.basis.maximum_degree,
+        state.target_molecular_density,
+        state.geometry.angular_excluded_scale,
+        population.second_length_moment,
+        result.marginal.observed_density_cap,
+    )
+    expected_isotropic = chapter6_isotropic_wlc_tail_bound(
+        state.basis.maximum_degree,
+        state.target_molecular_density,
+        state.geometry.angular_excluded_scale,
+        population.propagator.persistence_length,
+    )
+
+    assert result.ordered_tail == expected_ordered
+    assert result.isotropic_baseline == expected_isotropic
+    assert result.exact_bound_to_margin == pytest.approx(
+        expected_ordered.exact_spectrum_tail_bound
+        / result.finite_physical_margin
+    )
+    assert result.inverse_cube_bound_to_margin == pytest.approx(
+        expected_ordered.inverse_cube_tail_bound
+        / result.finite_physical_margin
+    )
+
+
+def test_marginal_smoothing_diagnostic_rejects_invalid_factorization(
+    degree_four_factorization,
+):
+    with pytest.raises(TypeError):
+        evaluate_chapter6_marginal_smoothing_diagnostic(object())
+
+    with pytest.raises(ValueError, match="closed"):
+        evaluate_chapter6_marginal_smoothing_diagnostic(
+            replace(degree_four_factorization, closed=False)
+        )
+
+    with pytest.raises(ValueError, match="densities must agree"):
+        evaluate_chapter6_marginal_smoothing_diagnostic(
+            replace(
+                degree_four_factorization,
+                molecular_density=1.01
+                * degree_four_factorization.molecular_density,
+            )
+        )
+
+
+def _closed_checker_row(maximum_degree, pointwise_nonnegative=False):
+    molecular_density = 2.0
+    angular_excluded_scale = 0.7
+    persistence_length = 10.0
+    second_length_moment = 9.0
+    density_cap = 3.0
+    ordered = chapter6_ordered_marginal_tail_bound(
+        maximum_degree,
+        molecular_density,
+        angular_excluded_scale,
+        second_length_moment,
+        density_cap,
+    )
+    isotropic = chapter6_isotropic_wlc_tail_bound(
+        maximum_degree,
+        molecular_density,
+        angular_excluded_scale,
+        persistence_length,
+    )
+    margin = 0.5
+    exact_ratio = ordered.exact_spectrum_tail_bound / margin
+    inverse_cube_ratio = ordered.inverse_cube_tail_bound / margin
+    return smoothing_checker.Chapter6MarginalSmoothingRow(
+        maximum_degree=maximum_degree,
+        molecular_density=molecular_density,
+        angular_excluded_scale=angular_excluded_scale,
+        persistence_length=persistence_length,
+        second_length_moment=second_length_moment,
+        minimum_marginal_density=(-0.1 if not pointwise_nonnegative else 0.1),
+        observed_density_cap=density_cap,
+        second_moment_reconstruction_error=1e-13,
+        normalization_error=2e-14,
+        exact_spectrum_tail_bound=ordered.exact_spectrum_tail_bound,
+        inverse_cube_tail_bound=ordered.inverse_cube_tail_bound,
+        isotropic_inverse_cube_tail_bound=(
+            isotropic.inverse_cube_tail_bound
+        ),
+        finite_physical_margin=margin,
+        exact_bound_to_margin=exact_ratio,
+        inverse_cube_bound_to_margin=inverse_cube_ratio,
+        pointwise_nonnegative=pointwise_nonnegative,
+        finite_tail_submargin=inverse_cube_ratio < 1.0,
+        phase_closed=True,
+        factorization_closed=True,
+        marginal_closed=True,
+        ordered_tail_closed=True,
+        isotropic_tail_closed=True,
+        finite_source_only=True,
+        source_continuum_certified=False,
+        marginal_cap_continuum_certified=False,
+        low_block_continuum_certified=False,
+        quotient_continuum_certified=False,
+        continuum_coercive=False,
+        status="closed",
+    )
+
+
+def test_marginal_smoothing_checker_uses_smoke_and_full_schedules(capsys):
+    calls = []
+
+    def evaluator(config, initial_field):
+        calls.append((config.maximum_degree, initial_field))
+        row = _closed_checker_row(config.maximum_degree)
+        return row, np.zeros(config.maximum_degree // 2)
+
+    assert smoothing_checker.main(
+        ["--mode", "smoke"],
+        row_evaluator=evaluator,
+    ) == 0
+    assert [degree for degree, _ in calls] == [4]
+    smoke_output = capsys.readouterr().out
+    assert "complete_refinement=SKIPPED/NOT RUN" in smoke_output
+    assert "continuum_coercivity=OPEN/" in smoke_output
+
+    calls.clear()
+    assert smoothing_checker.main(
+        ["--mode", "full"],
+        row_evaluator=evaluator,
+    ) == 0
+    assert [degree for degree, _ in calls] == [4, 8, 12]
+    assert calls[0][1] is None
+    assert calls[1][1].shape == (4,)
+    assert calls[2][1].shape == (6,)
+
+
+def test_marginal_smoothing_checker_allows_finite_negative_ringing():
+    row = _closed_checker_row(4, pointwise_nonnegative=False)
+
+    assert smoothing_checker._failed_gate(
+        row,
+        expected_maximum_degree=4,
+    ) is None
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected_gate"),
+    [
+        ({"observed_density_cap": np.nan}, "row_finite"),
+        ({"maximum_degree": 6}, "degree"),
+        ({"phase_closed": False}, "phase_closed"),
+        ({"factorization_closed": False}, "factorization_closed"),
+        ({"marginal_closed": False}, "marginal_reconstruction"),
+        ({"exact_spectrum_tail_bound": 9.0}, "ordered_tail_formula"),
+        ({"inverse_cube_tail_bound": 9.0}, "ordered_tail_formula"),
+        ({"isotropic_inverse_cube_tail_bound": 9.0}, "isotropic_tail_formula"),
+        ({"exact_bound_to_margin": 9.0}, "ratio_identity"),
+        ({"inverse_cube_bound_to_margin": 9.0}, "ratio_identity"),
+        ({"finite_tail_submargin": False}, "ratio_identity"),
+        ({"finite_source_only": False}, "finite_source_boundary"),
+        ({"source_continuum_certified": True}, "finite_source_boundary"),
+        ({"marginal_cap_continuum_certified": True}, "finite_source_boundary"),
+        ({"low_block_continuum_certified": True}, "finite_source_boundary"),
+        ({"quotient_continuum_certified": True}, "finite_source_boundary"),
+        ({"continuum_coercive": True}, "finite_source_boundary"),
+    ],
+)
+def test_marginal_smoothing_checker_fails_closed_by_gate(
+    changes,
+    expected_gate,
+):
+    row = replace(_closed_checker_row(4), **changes)
+
+    assert smoothing_checker._failed_gate(
+        row,
+        expected_maximum_degree=4,
+    ) == expected_gate
+
+
+def test_marginal_smoothing_checker_reports_first_failed_gate(capsys):
+    def evaluator(config, initial_field):
+        return (
+            replace(_closed_checker_row(config.maximum_degree), phase_closed=False),
+            np.zeros(config.maximum_degree // 2),
+        )
+
+    assert smoothing_checker.main(
+        ["--mode", "smoke"],
+        row_evaluator=evaluator,
+    ) == 1
+    output = capsys.readouterr().out
+    assert "first_failed_gate=phase_closed" in output
+    assert "check=failed" in output
