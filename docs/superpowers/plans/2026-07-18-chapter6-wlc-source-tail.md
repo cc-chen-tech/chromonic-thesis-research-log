@@ -30,7 +30,7 @@
 - Produces: `Chapter6AxisymmetricSourceTailBound`.
 - Produces: `chapter6_axisymmetric_source_tail_bound(maximum_degree, molecular_density, angular_excluded_scale, summation_terminal_degree=2000)`.
 
-- [ ] **Step 1: Write failing source-tail tests**
+- [x] **Step 1: Write failing source-tail tests**
 
 Independently sum exact eigenvalues from `L+2` through `T`, add the analytic
 remainders, and require exact equality with the returned coefficient, `L^2`,
@@ -43,7 +43,7 @@ and `L^infinity` bounds.  Require the first omitted coefficient bound
 and reject booleans, odd cutoffs, nonpositive `M,d`, odd or insufficient
 terminal degrees, and nonfinite inputs.
 
-- [ ] **Step 2: Run source-tail tests and observe RED**
+- [x] **Step 2: Run source-tail tests and observe RED**
 
 ```bash
 PYTHONPATH=src /usr/bin/python3 -m pytest -q \
@@ -52,14 +52,14 @@ PYTHONPATH=src /usr/bin/python3 -m pytest -q \
 
 Expected: collection fails because the module does not exist.
 
-- [ ] **Step 3: Implement equations (4)-(8)**
+- [x] **Step 3: Implement equations (4)-(8)**
 
 Use `chapter6_onsager_even_eigenvalue_closed_form` for the finite sum and the
 closed even-tail integrals from the design.  Return immutable degree and
 eigenvalue arrays and close only when exact sums are below their inverse-cube
 envelopes within binary64 allowance.
 
-- [ ] **Step 4: Run Task 1 tests and commit**
+- [x] **Step 4: Run Task 1 tests and commit**
 
 ```bash
 git add src/chromonic/chapter6_wlc_source_tail.py \
