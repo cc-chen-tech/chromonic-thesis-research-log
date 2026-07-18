@@ -34,6 +34,21 @@ class Chapter6FredholmFactorization:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter6ContinuumCoercivityCertificate:
+    """Min-max lower bound from independently certified continuum errors."""
+
+    source: Chapter6FredholmFactorization
+    normalized_tail_bound: float
+    normalized_quotient_bound: float
+    total_normalized_error_bound: float
+    finite_augmented_ratio: float
+    continuum_lower_ratio: float
+    continuum_lower_curvature: float
+    coercive: bool
+    status: str
+
+
 def _readonly(values: np.ndarray) -> np.ndarray:
     result = np.asarray(values).copy()
     result.setflags(write=False)
@@ -164,5 +179,53 @@ def evaluate_chapter6_fredholm_factorization(
             "chapter6_fredholm_factorization_closed"
             if closed
             else "chapter6_fredholm_factorization_not_closed"
+        ),
+    )
+
+
+def evaluate_chapter6_continuum_coercivity_certificate(
+    factorization: Chapter6FredholmFactorization,
+    normalized_tail_bound: float,
+    normalized_quotient_bound: float = 0.0,
+) -> Chapter6ContinuumCoercivityCertificate:
+    """Apply the finite-plus-tail min-max lower bound without estimating it."""
+
+    if not isinstance(factorization, Chapter6FredholmFactorization):
+        raise TypeError(
+            "factorization must be a Chapter6FredholmFactorization"
+        )
+    if not factorization.closed:
+        raise ValueError("factorization must be closed")
+    bounds = (normalized_tail_bound, normalized_quotient_bound)
+    if any(isinstance(value, (bool, np.bool_)) for value in bounds):
+        raise TypeError("continuum error bounds must be real scalars")
+    tail, quotient = (float(value) for value in bounds)
+    if any(not math.isfinite(value) or value < 0.0 for value in (tail, quotient)):
+        raise ValueError("continuum error bounds must be finite and nonnegative")
+
+    finite_ratio = float(factorization.finite_physical_ratio)
+    density = float(factorization.molecular_density)
+    if not math.isfinite(finite_ratio) or finite_ratio <= 0.0:
+        raise ValueError("finite physical ratio must be finite and positive")
+    if not math.isfinite(density) or density <= 0.0:
+        raise ValueError("factorization density must be finite and positive")
+    finite_augmented = min(1.0, finite_ratio)
+    total_error = tail + quotient
+    lower_ratio = finite_augmented - total_error
+    lower_curvature = density * lower_ratio
+    coercive = bool(lower_ratio > 0.0)
+    return Chapter6ContinuumCoercivityCertificate(
+        source=factorization,
+        normalized_tail_bound=tail,
+        normalized_quotient_bound=quotient,
+        total_normalized_error_bound=total_error,
+        finite_augmented_ratio=finite_augmented,
+        continuum_lower_ratio=lower_ratio,
+        continuum_lower_curvature=lower_curvature,
+        coercive=coercive,
+        status=(
+            "chapter6_continuum_coercivity_certified"
+            if coercive
+            else "chapter6_continuum_coercivity_not_certified"
         ),
     )
