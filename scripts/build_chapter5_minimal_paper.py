@@ -140,6 +140,38 @@ def _metadata_float(text: str, key: str) -> float:
     return value
 
 
+def validate_q0_continuum_output(text: str) -> None:
+    """Require finite closure and the deliberately open continuum verdict."""
+
+    _require_markers(
+        text,
+        (
+            "finite_q0_rows_closed=true",
+            "missing_enclosures=finite_interval,source,high_tail,low_block,goldstone_quotient",
+            "continuum_q0_coercivity=false",
+            "continuum_status=continuum_coercivity_open",
+            "check=passed: Chapter 5 q=0 finite Fredholm rows closed; continuum open",
+        ),
+    )
+
+
+def validate_wavevector_identifiability_output(text: str) -> None:
+    """Require both spatial completions and the fail-closed model verdict."""
+
+    _require_markers(
+        text,
+        (
+            "same_q_zero_hessian=true",
+            "gaussian_extension_stable_all_q=true",
+            "slab_extension_negative_mode=true",
+            "parallel_perpendicular_oblique_scanned=true",
+            "missing_kernel_fails_closed=true",
+            "finite_q_stability_identified=false",
+            "check=passed: finite-q stability is not identified by the homogeneous model",
+        ),
+    )
+
+
 def parse_bifurcation_output(text: str) -> tuple[SpinodalRow, ...]:
     _require_markers(
         text,
@@ -681,6 +713,8 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--rigid-output", type=Path)
     parser.add_argument("--common-tangent-output", type=Path)
     parser.add_argument("--branch-certificate-output", type=Path)
+    parser.add_argument("--q0-continuum-output", type=Path)
+    parser.add_argument("--wavevector-output", type=Path)
     return parser.parse_args(argv)
 
 
@@ -696,11 +730,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         arguments.rigid_output,
         arguments.common_tangent_output,
         arguments.branch_certificate_output,
+        arguments.q0_continuum_output,
+        arguments.wavevector_output,
     )
     if any(value is not None for value in supplied) and not all(
         value is not None for value in supplied
     ):
-        raise ValueError("all five injected checker outputs must be supplied")
+        raise ValueError("all seven injected checker outputs must be supplied")
     spinodal = parse_bifurcation_output(
         _read_or_run(
             arguments.bifurcation_output,
@@ -731,7 +767,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             "check_chapter5_wlc_branch_certificates.py",
         )
     )
-    if supplied == (None, None, None, None, None):
+    validate_q0_continuum_output(
+        _read_or_run(
+            arguments.q0_continuum_output,
+            "check_chapter5_wlc_q0_fredholm.py",
+        )
+    )
+    validate_wavevector_identifiability_output(
+        _read_or_run(
+            arguments.wavevector_output,
+            "check_chapter5_wlc_wavevector_identifiability.py",
+        )
+    )
+    if supplied == (None, None, None, None, None, None, None):
         if (
             len(spinodal) != 8
             or len(fractionation) != 9

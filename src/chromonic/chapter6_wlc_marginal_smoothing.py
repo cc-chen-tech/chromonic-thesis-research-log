@@ -380,7 +380,7 @@ def evaluate_chapter6_second_moment_marginal(
     if reconstruction_error > reconstruction_allowance:
         raise RuntimeError("the constant-mode second moment did not close")
     normalized = weighted_modes / second_moment
-    values = normalized @ basis_values
+    values = np.dot(normalized, basis_values)
     normalization_error = float(abs(np.dot(values, weights) - 1.0))
     minimum = float(np.min(values))
     cap = float(np.max(values))

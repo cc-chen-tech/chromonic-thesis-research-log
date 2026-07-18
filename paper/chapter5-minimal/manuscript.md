@@ -213,6 +213,44 @@ the distinction between pointwise evidence, geometric coverage, and a true
 interval certificate are recorded in the
 [branch-certificate record](../../research_log/2026-07-18-chapter5-wlc-branch-certificates.md).
 
+## Proposition F: Angular-Continuum Gate and Spatial-Kernel No-Go
+
+At zero wavevector, response normalization writes the full-sphere Hessian as
+
+```text
+G=M(I+C),
+```
+
+with `C` a compact self-adjoint interaction correction.  This reduces a
+continuum proof to a finite physical quotient plus an outward operator-error
+bound, but it does not make finite Galerkin stability a continuum theorem.  A
+valid positive certificate must supply
+
+```text
+||G_phys/M-G_L,aug/M|| <= epsilon_L < m_L,
+```
+
+where `m_L` is an interval-certified finite quotient lower bound and
+`epsilon_L` encloses the stationary source, angular tail, low-block transfer,
+and rotational Goldstone projector.  The baseline degree-12 calculation has
+positive finite curvature and a conditional numerical margin after its
+finite-source high-tail estimate, but none of those four continuum transfer
+errors is presently enclosed.  The checker therefore reports the angular
+continuum verdict as open rather than inferring it from convergence.
+
+The finite-wavevector question has a stronger negative conclusion.  The
+homogeneous theory contains only the spatially integrated excluded-volume
+kernel and therefore specifies its Fourier transform at `q=0`, not at
+`q>0`.  Explicit positive normalized Gaussian and slab real-space kernels can
+be chosen to agree on the same homogeneous Hessian while giving respectively
+a positive all-q scalar curvature and a negative finite-q scalar mode.  The
+current model consequently cannot exclude continuous smectic- or
+columnar-type instabilities without an additional spatial kernel.  This is an
+identifiability theorem, not a claim that either completion describes DSCG,
+and it says nothing about disconnected first-order competing phases.  The
+construction and exact claim boundary are recorded in the
+[continuum-competitor record](../../research_log/2026-07-19-chapter5-wlc-continuum-competitors.md).
+
 ## Proposition B: Exact-in-Length Fractionation Law
 
 At a finite-modal nematic coexistence endpoint, let `gamma_i` be eigenvalues

@@ -25,6 +25,8 @@ basis.
 | C2 | `rho_N~l_p^(1/5)`, `<n>_N~l_p^(1/2)`, `tau~l_p^(-1/2)`, `1-S_N~l_p^(-4/5)`. | Conditional controlled asymptotic | Harmonic polar boundary layer, pressure equality, annealed balance | Predetermined high-window exponent intervals and paired-modal continuation | Leading powers if the tracked branch enters the derived high-rigidity regime | Converged prefactors or uniform nonlinear remainder |
 | C3 | Finite flexibility regularizes pointwise, while the rigid limit is singular. | Exact endpoint fact plus conditional asymptotic | C1 and C2 | Positive finite gaps and closing high-window trend | Tracked axisymmetric branch | Uniform regularization as `l_p->infinity` |
 | S1 | The axisymmetric endpoint is locally stable to retained full-sphere modes through degree 12. | Finite-modal local theorem | Reduced Hessian with analytic rotational tangent projection | `check_chapter6_spherical_wlc_axisymmetric_stability.py --mode full` | Zero-endcap, homogeneous endpoint, retained real harmonics | Continuum or global Chapter 6 phase selection |
+| S2 | A continuum angular verdict requires an interval finite quotient bound plus outward source, high-tail, low-block, and Goldstone-projector enclosures. | Exact conditional min--max theorem and fail-closed implementation | Fredholm compact correction and physical quotient | `check_chapter5_wlc_q0_fredholm.py` reports all missing enclosures | Baseline `l_p=10` finite rows and the stated sufficient condition | Treating positive `L=4,8,12` trends as continuum coercivity |
+| S3 | The homogeneous free energy does not identify finite-wavevector stability because distinct positive normalized spatial kernels can share `H(0)` and give opposite `H(q)` verdicts. | Exact model-identifiability counterexample | Gaussian and slab spatial completions with equal zero-wavevector normalization | `check_chapter5_wlc_wavevector_identifiability.py` | The absence of a spatial Fourier kernel in the homogeneous model | A prediction of actual smectic or columnar instability |
 
 ## Evidence Files
 
@@ -36,6 +38,7 @@ basis.
 - Rigid-limit derivation: [rigid-limit record](../../research_log/2026-07-14-chapter5-wlc-infinite-rigid-limit.md)
 - Finite-amplitude binodal reduction: [common-tangent record](../../research_log/2026-07-18-chapter5-wlc-infinite-common-tangent.md)
 - Local and bounded branch certificates: [branch-certificate record](../../research_log/2026-07-18-chapter5-wlc-branch-certificates.md)
+- Continuum and finite-wavevector stability boundary: [continuum-competitor record](../../research_log/2026-07-19-chapter5-wlc-continuum-competitors.md)
 
 ## Fixed Prohibitions
 

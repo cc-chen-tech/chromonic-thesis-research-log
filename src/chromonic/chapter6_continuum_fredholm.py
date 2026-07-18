@@ -7,6 +7,7 @@ import math
 
 import numpy as np
 
+from chromonic.chapter5_wlc import _orthogonal_similarity_transform
 from chromonic.chapter6_spherical_wlc import (
     Chapter6SphericalWLCGeneralizedStability,
 )
@@ -103,10 +104,11 @@ def evaluate_chapter6_fredholm_factorization(
     )
     if float(np.min(susceptibility_eigenvalues)) <= 0.0:
         raise ValueError("Fredholm susceptibility must be positive definite")
-    susceptibility_half = (
+    susceptibility_half = np.dot(
         susceptibility_eigenvectors
-        * np.sqrt(susceptibility_eigenvalues)[None, :]
-    ) @ susceptibility_eigenvectors.T
+        * np.sqrt(susceptibility_eigenvalues)[None, :],
+        susceptibility_eigenvectors.T,
+    )
 
     excluded_scale = float(state.geometry.angular_excluded_scale)
     meanfield = float(state.maier_saupe_strength)
@@ -115,7 +117,10 @@ def evaluate_chapter6_fredholm_factorization(
     interaction_diagonal = 2.0 * excluded_scale * density * eigenvalues
     interaction_diagonal[degrees == 2] -= meanfield * density / 5.0
     interaction = np.diag(interaction_diagonal)
-    correction = susceptibility_half @ interaction @ susceptibility_half
+    correction = _orthogonal_similarity_transform(
+        susceptibility_half,
+        interaction,
+    )
     symmetry_error = float(np.max(np.abs(correction - correction.T)))
     correction = 0.5 * (correction + correction.T)
     predicted = density * (np.eye(dimension) + correction)
@@ -124,7 +129,7 @@ def evaluate_chapter6_fredholm_factorization(
     operator_error = float(np.linalg.norm(difference, ord=2))
     correction_eigenvalues = np.linalg.eigvalsh(correction)
 
-    mapped_tangents = susceptibility_half @ tangents.T
+    mapped_tangents = np.dot(susceptibility_half, tangents.T)
     tangent_singular_values = np.linalg.svd(mapped_tangents, compute_uv=False)
     rank_tolerance = float(
         max(mapped_tangents.shape)
@@ -135,7 +140,7 @@ def evaluate_chapter6_fredholm_factorization(
         raise ValueError("Fredholm rotation tangents must be independent")
     rotation_basis = np.linalg.qr(mapped_tangents, mode="reduced")[0]
     goldstone_residuals = np.linalg.norm(
-        correction @ rotation_basis + rotation_basis,
+        np.dot(correction, rotation_basis) + rotation_basis,
         axis=0,
     )
 

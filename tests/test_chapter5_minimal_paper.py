@@ -11,6 +11,8 @@ from scripts.build_chapter5_minimal_paper import (
     render_paper_artifacts,
     validate_branch_certificate_output,
     validate_common_tangent_output,
+    validate_q0_continuum_output,
+    validate_wavevector_identifiability_output,
 )
 
 
@@ -112,12 +114,34 @@ check=passed: sampled local roots certified; uniform and bounded claims fail clo
 """
 
 
+Q0_CONTINUUM_OUTPUT = """\
+finite_q0_rows_closed=true
+missing_enclosures=finite_interval,source,high_tail,low_block,goldstone_quotient
+continuum_q0_coercivity=false
+continuum_status=continuum_coercivity_open
+check=passed: Chapter 5 q=0 finite Fredholm rows closed; continuum open
+"""
+
+
+WAVEVECTOR_OUTPUT = """\
+same_q_zero_hessian=true
+gaussian_extension_stable_all_q=true
+slab_extension_negative_mode=true
+parallel_perpendicular_oblique_scanned=true
+missing_kernel_fails_closed=true
+finite_q_stability_identified=false
+check=passed: finite-q stability is not identified by the homogeneous model
+"""
+
+
 def test_parse_authoritative_chapter5_outputs():
     spinodal = parse_bifurcation_output(BIFURCATION_OUTPUT)
     fractionation = parse_fractionation_output(FRACTIONATION_OUTPUT)
     rigid = parse_rigid_output(RIGID_OUTPUT)
     validate_common_tangent_output(COMMON_TANGENT_OUTPUT)
     validate_branch_certificate_output(BRANCH_CERTIFICATE_OUTPUT)
+    validate_q0_continuum_output(Q0_CONTINUUM_OUTPUT)
+    validate_wavevector_identifiability_output(WAVEVECTOR_OUTPUT)
 
     assert [row.persistence_length for row in spinodal] == [3.0, 10.0]
     assert all(row.leading_degree == 2 for row in spinodal)
@@ -168,6 +192,26 @@ def test_common_tangent_gate_fails_closed(broken):
 def test_branch_certificate_gate_fails_closed(broken):
     with pytest.raises(ValueError):
         validate_branch_certificate_output(broken)
+
+
+@pytest.mark.parametrize(
+    ("validator", "text", "marker"),
+    (
+        (
+            validate_q0_continuum_output,
+            Q0_CONTINUUM_OUTPUT,
+            "continuum_q0_coercivity=false",
+        ),
+        (
+            validate_wavevector_identifiability_output,
+            WAVEVECTOR_OUTPUT,
+            "finite_q_stability_identified=false",
+        ),
+    ),
+)
+def test_new_stability_gates_fail_closed(validator, text, marker):
+    with pytest.raises(ValueError, match="pass gate"):
+        validator(text.replace(marker + "\n", ""))
 
 
 @pytest.mark.parametrize(
@@ -256,6 +300,8 @@ def test_parse_authoritative_outputs_reject_nonphysical_crossing(parser, text):
         "scripts.check_chapter5_wlc_infinite_rigid_limit",
         "scripts.check_chapter5_wlc_infinite_common_tangent",
         "scripts.check_chapter5_wlc_branch_certificates",
+        "scripts.check_chapter5_wlc_q0_fredholm",
+        "scripts.check_chapter5_wlc_wavevector_identifiability",
     ),
 )
 def test_authoritative_checker_dependencies_import_from_tracked_package(module):
@@ -312,11 +358,15 @@ def test_minimal_manuscript_contract_and_local_links():
         "the controlled rigid-limit balance recovers singular growth."
     )
     assert central_sentence in manuscript
-    assert manuscript.count("## Proposition ") == 5
+    assert manuscript.count("## Proposition ") == 6
     assert "## Proposition A: Flexibility-Renormalized Ordering Threshold" in manuscript
     assert "## Proposition D: Finite-Amplitude Common-Tangent Reduction" in manuscript
     assert (
         "## Proposition E: Pointwise Nondegeneracy and Global-Certificate No-Go"
+        in manuscript
+    )
+    assert (
+        "## Proposition F: Angular-Continuum Gate and Spatial-Kernel No-Go"
         in manuscript
     )
     assert "## Proposition B: Exact-in-Length Fractionation Law" in manuscript

@@ -1,0 +1,114 @@
+import pytest
+
+from chromonic.chapter5_wlc_continuum_stability import (
+    evaluate_chapter5_wlc_continuum_coercivity,
+)
+
+
+def test_positive_continuum_certificate_requires_all_outward_enclosures():
+    certificate = evaluate_chapter5_wlc_continuum_coercivity(
+        maximum_degree=12,
+        molecular_density=2.36,
+        finite_physical_ratio_lower_bound=0.42,
+        finite_physical_ratio_upper_bound=0.43,
+        source_error_bound=0.03,
+        high_tail_bound=0.22,
+        low_block_error_bound=0.04,
+        goldstone_quotient_error_bound=0.02,
+        finite_interval_certified=True,
+        source_enclosed=True,
+        high_tail_enclosed=True,
+        low_block_enclosed=True,
+        goldstone_quotient_enclosed=True,
+    )
+
+    assert certificate.continuum_identified
+    assert certificate.coercive
+    assert not certificate.negative_discrete_mode
+    assert certificate.continuum_lower_ratio == pytest.approx(0.11)
+    assert certificate.status == "continuum_coercivity_certified"
+
+
+def test_negative_discrete_mode_is_decisive_only_for_enclosed_source():
+    certificate = evaluate_chapter5_wlc_continuum_coercivity(
+        maximum_degree=12,
+        molecular_density=2.36,
+        finite_physical_ratio_lower_bound=-0.08,
+        finite_physical_ratio_upper_bound=-0.04,
+        source_error_bound=0.0,
+        high_tail_bound=0.0,
+        low_block_error_bound=0.0,
+        goldstone_quotient_error_bound=0.0,
+        finite_interval_certified=True,
+        source_enclosed=True,
+        high_tail_enclosed=False,
+        low_block_enclosed=False,
+        goldstone_quotient_enclosed=True,
+    )
+
+    assert certificate.continuum_identified
+    assert not certificate.coercive
+    assert certificate.negative_discrete_mode
+    assert certificate.status == "negative_discrete_mode_certified"
+
+
+def test_floating_galerkin_diagnostic_fails_closed():
+    certificate = evaluate_chapter5_wlc_continuum_coercivity(
+        maximum_degree=12,
+        molecular_density=2.36551231444,
+        finite_physical_ratio_lower_bound=0.424474538284,
+        finite_physical_ratio_upper_bound=0.424474538284,
+        source_error_bound=0.0,
+        high_tail_bound=0.22414572,
+        low_block_error_bound=0.0,
+        goldstone_quotient_error_bound=0.0,
+        finite_interval_certified=False,
+        source_enclosed=False,
+        high_tail_enclosed=False,
+        low_block_enclosed=False,
+        goldstone_quotient_enclosed=False,
+    )
+
+    assert not certificate.continuum_identified
+    assert not certificate.coercive
+    assert not certificate.negative_discrete_mode
+    assert certificate.status == "continuum_coercivity_open"
+    assert set(certificate.missing_enclosures) == {
+        "finite_interval",
+        "source",
+        "high_tail",
+        "low_block",
+        "goldstone_quotient",
+    }
+
+
+@pytest.mark.parametrize(
+    "name,value",
+    [
+        ("maximum_degree", 11),
+        ("molecular_density", 0.0),
+        ("source_error_bound", -1.0),
+        ("finite_physical_ratio_lower_bound", 0.5),
+    ],
+)
+def test_invalid_certificate_inputs_are_rejected(name, value):
+    arguments = dict(
+        maximum_degree=12,
+        molecular_density=2.36,
+        finite_physical_ratio_lower_bound=0.42,
+        finite_physical_ratio_upper_bound=0.43,
+        source_error_bound=0.03,
+        high_tail_bound=0.22,
+        low_block_error_bound=0.04,
+        goldstone_quotient_error_bound=0.02,
+        finite_interval_certified=True,
+        source_enclosed=True,
+        high_tail_enclosed=True,
+        low_block_enclosed=True,
+        goldstone_quotient_enclosed=True,
+    )
+    if name == "finite_physical_ratio_lower_bound":
+        arguments["finite_physical_ratio_upper_bound"] = 0.4
+    arguments[name] = value
+    with pytest.raises((TypeError, ValueError)):
+        evaluate_chapter5_wlc_continuum_coercivity(**arguments)

@@ -7,6 +7,7 @@ import math
 
 import numpy as np
 
+from chromonic.chapter5_wlc import _orthogonal_similarity_transform
 from chromonic.chapter6_spherical_entropy import (
     Chapter6SphereQuadrature,
     validate_chapter6_sphere_quadrature,
@@ -515,11 +516,11 @@ def evaluate_chapter6_spherical_wlc_propagator(
     eigenvalues, eigenvectors = np.linalg.eigh(generator)
     initial = np.zeros(len(basis.mode_degrees), dtype=float)
     initial[0] = 1.0
-    projections = eigenvectors.T @ initial
+    projections = np.dot(eigenvectors.T, initial)
     dominant = float(eigenvalues[-1])
     transformed_perturbations = np.array(
         [
-            eigenvectors.T @ (-tensor) @ eigenvectors
+            _orthogonal_similarity_transform(eigenvectors, -tensor)
             for tensor in basis.gaunt_tensors
         ]
     )
@@ -543,7 +544,10 @@ def evaluate_chapter6_spherical_wlc_propagator(
         )
         for mode, perturbation in enumerate(transformed_perturbations):
             derivative = float(
-                projections @ ((divided * perturbation) @ projections)
+                np.dot(
+                    projections,
+                    np.dot(divided * perturbation, projections),
+                )
             )
             segment_modes[row, mode] = (
                 -derivative / (scaled_partition * contour_length)
@@ -650,8 +654,9 @@ def evaluate_chapter6_spherical_wlc_population(
         dtype=float,
     )
     for mode, tensor in enumerate(propagator.basis.gaunt_tensors):
-        transformed = (
-            propagator.eigenvectors.T @ tensor @ propagator.eigenvectors
+        transformed = _orthogonal_similarity_transform(
+            propagator.eigenvectors,
+            tensor,
         )
         molecular_modes[mode] = amplitude * np.einsum(
             "i,j,ij,ij->",
@@ -1220,10 +1225,9 @@ def evaluate_chapter6_spherical_wlc_reduced_hessian(
             plus.result.field_residuals - minus.result.field_residuals
         ) / (2.0 * perturbation)
 
-    raw_hessian = (
-        -state.target_molecular_density
-        * segment_response.T
-        @ residual_jacobian
+    raw_hessian = -state.target_molecular_density * np.dot(
+        segment_response.T,
+        residual_jacobian,
     )
     symmetry_error = float(
         np.max(np.abs(raw_hessian - raw_hessian.T))
@@ -1349,7 +1353,7 @@ def evaluate_chapter6_spherical_wlc_axisymmetric_stability(
             raise ValueError("rotational Goldstone tangent must be nonzero")
         goldstone_tangents[row] /= norm
 
-    tangent_images = goldstone_tangents @ hessian
+    tangent_images = np.dot(goldstone_tangents, hessian)
     goldstone = np.einsum(
         "ai,ai->a",
         tangent_images,
@@ -1366,14 +1370,22 @@ def evaluate_chapter6_spherical_wlc_axisymmetric_stability(
         np.argsort(np.abs(certificate.eigenvalues))[:2],
     ]
     goldstone_subspace_overlap = float(
-        np.min(np.linalg.svd(goldstone_tangents @ near_zero, compute_uv=False))
+        np.min(
+            np.linalg.svd(
+                np.dot(goldstone_tangents, near_zero),
+                compute_uv=False,
+            )
+        )
     )
 
     tangent_basis, _ = np.linalg.qr(goldstone_tangents.T, mode="complete")
     physical_basis = tangent_basis[:, 2:]
     if not physical_basis.shape[1]:
         raise ValueError("physical curvature sector is incomplete")
-    physical_hessian = physical_basis.T @ hessian @ physical_basis
+    physical_hessian = _orthogonal_similarity_transform(
+        physical_basis,
+        hessian,
+    )
     minimum_nongoldstone = float(np.min(np.linalg.eigvalsh(physical_hessian)))
     block_minima = np.array(
         [float(np.min(values)) for values in block_spectra],
@@ -1482,18 +1494,23 @@ def evaluate_chapter6_spherical_wlc_generalized_stability(
         raise ValueError("WLC susceptibility metric must be positive definite")
     square_roots = np.sqrt(susceptibility_eigenvalues)
     inverse_square_roots = 1.0 / square_roots
-    susceptibility_half = (
+    susceptibility_half = np.dot(
         susceptibility_eigenvectors
-        * square_roots[None, :]
-    ) @ susceptibility_eigenvectors.T
-    susceptibility_inverse_half = (
+        * square_roots[None, :],
+        susceptibility_eigenvectors.T,
+    )
+    susceptibility_inverse_half = np.dot(
         susceptibility_eigenvectors
-        * inverse_square_roots[None, :]
-    ) @ susceptibility_eigenvectors.T
-    whitened = susceptibility_inverse_half @ hessian @ susceptibility_inverse_half
+        * inverse_square_roots[None, :],
+        susceptibility_eigenvectors.T,
+    )
+    whitened = _orthogonal_similarity_transform(
+        susceptibility_inverse_half,
+        hessian,
+    )
     whitened = 0.5 * (whitened + whitened.T)
 
-    mapped_tangents = susceptibility_half @ tangents.T
+    mapped_tangents = np.dot(susceptibility_half, tangents.T)
     tangent_singular_values = np.linalg.svd(
         mapped_tangents,
         compute_uv=False,
@@ -1510,12 +1527,15 @@ def evaluate_chapter6_spherical_wlc_generalized_stability(
     physical_basis = tangent_basis[:, 2:]
     if not physical_basis.shape[1]:
         raise ValueError("generalized physical curvature sector is incomplete")
-    physical_hessian = physical_basis.T @ whitened @ physical_basis
+    physical_hessian = _orthogonal_similarity_transform(
+        physical_basis,
+        whitened,
+    )
     physical_hessian = 0.5 * (physical_hessian + physical_hessian.T)
     physical_eigenvalues = np.linalg.eigvalsh(physical_hessian)
     minimum_physical = float(np.min(physical_eigenvalues))
 
-    tangent_images = whitened @ normalized_tangents
+    tangent_images = np.dot(whitened, normalized_tangents)
     goldstone_curvatures = np.einsum(
         "ia,ia->a",
         normalized_tangents,
@@ -1532,14 +1552,18 @@ def evaluate_chapter6_spherical_wlc_generalized_stability(
         np.argsort(np.abs(full_eigenvalues))[:2],
     ]
     goldstone_overlap = float(
-        np.min(np.linalg.svd(normalized_tangents.T @ near_zero, compute_uv=False))
+        np.min(
+            np.linalg.svd(
+                np.dot(normalized_tangents.T, near_zero),
+                compute_uv=False,
+            )
+        )
     )
 
     susceptibility_reconstruction_error = float(
         np.max(
             np.abs(
-                susceptibility
-                - susceptibility_half @ susceptibility_half
+                susceptibility - np.dot(susceptibility_half, susceptibility_half)
             )
         )
     )
@@ -1547,7 +1571,10 @@ def evaluate_chapter6_spherical_wlc_generalized_stability(
         np.max(
             np.abs(
                 hessian
-                - susceptibility_half @ whitened @ susceptibility_half
+                - np.dot(
+                    np.dot(susceptibility_half, whitened),
+                    susceptibility_half,
+                )
             )
         )
     )
@@ -1756,7 +1783,7 @@ def _spherical_wlc_seed_fields(
         seeds.append(
             _project_spherical_wlc_seed(
                 basis,
-                (directions @ unit) ** 2,
+                np.dot(directions, unit) ** 2,
                 concentration,
             )
         )
