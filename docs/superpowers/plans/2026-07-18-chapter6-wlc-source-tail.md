@@ -245,7 +245,7 @@ git commit -m "test: gate Chapter 6 projected source tail"
 - Consumes: full checker output and package tests.
 - Produces: exact theorem statement, production radius table, and next-proof routing.
 
-- [ ] **Step 1: Run the full production checker**
+- [x] **Step 1: Run the full production checker**
 
 ```bash
 PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 \
@@ -254,14 +254,14 @@ PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 \
 
 Record all `L=12,16,20` values and verdicts.
 
-- [ ] **Step 2: Write the theorem log**
+- [x] **Step 2: Write the theorem log**
 
 State equations (1)-(24), distinguish unconditional, conditional, and finite
 diagnostic claims, and route the next package to a certified low projection,
 source-specific marginal cap below the printed contraction threshold, and
 Jacobian Lipschitz enclosure.
 
-- [ ] **Step 3: Run adjacent regression tests**
+- [x] **Step 3: Run adjacent regression tests**
 
 ```bash
 PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
@@ -271,7 +271,7 @@ PYTHONWARNINGS=ignore PYTHONPATH=src /usr/bin/python3 -m pytest -q \
   tests/test_chapter5_wlc_infinite.py
 ```
 
-- [ ] **Step 4: Commit the theorem record**
+- [x] **Step 4: Commit the theorem record**
 
 ```bash
 git add docs/superpowers/specs/2026-07-18-chapter6-wlc-source-tail-design.md \
