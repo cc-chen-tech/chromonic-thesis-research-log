@@ -91,3 +91,33 @@ def test_preconditioned_source_rejects_rectangle_outside_certified_ball():
     assert not result.rectangle_inside_certified_ball
     assert not result.algebraic_radii_closed
     assert not result.source_enclosed
+
+
+def test_l400_retained_p100_trial_closes_only_the_algebraic_target():
+    result = certify_chapter5_wlc_preconditioned_source(
+        center_low_response_bound=0.5755273180532774,
+        low_response_variation_bound=0.09649177431506893,
+        high_response_on_ball=0.07145226978107604,
+        low_residual_bound=0.0,
+        high_residual_bound=0.0011068426335804976,
+        proposed_low_radius=0.001145,
+        proposed_high_radius=0.001570,
+        certified_working_radius=0.004 / 1.9276254511878403,
+        center_low_block_certified=False,
+        low_variation_certified=False,
+        high_block_certified=True,
+        residual_certified=True,
+        positive_block_structure_certified=True,
+    )
+
+    assert result.weighted_contraction_bound == pytest.approx(
+        0.9351747849558965
+    )
+    assert result.invariance_slacks == pytest.approx(
+        (7.42248712e-5, 1.00075197e-4),
+        rel=2e-8,
+    )
+    assert result.algebraic_radii_closed
+    assert not result.low_variation_certified
+    assert not result.center_low_block_certified
+    assert not result.source_enclosed

@@ -114,6 +114,65 @@ certificate.  In production the center low block and the full low variation
 still require rigorous enclosures.  In particular the four-direction finite
 tensor cannot set `low_variation_certified=true`.
 
+## Real `L=400` retained-cutoff scan
+
+The authoritative continuation was rerun with warnings as errors and saved at
+
+```text
+source maximum degree = 400
+nematic density       = 2.365513476625477
+source residual       = 3.175534216499042e-12
+Sobolev tail residual = 0.0011068426335804976
+interaction embedding = 1.9276254511878403.
+```
+
+The same continuum occupation enclosure was rescaled to each retained cutoff
+using the exact rational recurrence of the Onsager even eigenvalues.  This
+does not truncate or otherwise modify the `L=400` stationary source.
+
+At field radius `0.004` and retained degree 100, the high-sector response
+bound is
+
+```text
+h_100 <= 0.0714522697811.
+```
+
+To measure the remaining low-variation target, assign the deliberately
+conservative trial value
+
+```text
+delta_trial = 0.0964917743151.
+```
+
+This is about 2.5 times the four-direction center linear charge at the same
+energy radius.  It is not yet a certified full-direction bound.  Even with
+this trial charge, the directed two-block certificate closes for
+
+```text
+r_L = 0.001145,
+r_H = 0.001570,
+R   = 0.00207509192075,
+
+weighted contraction upper = 0.935174784956,
+low invariance slack lower  = 7.42249e-5,
+high invariance slack lower = 1.00075e-4,
+ball-radius slack lower     = 1.31918e-4.
+```
+
+Equivalently, the present proof would still close if a complete low-direction
+variation theorem supplied a coefficient of roughly `46.5` multiplying the
+energy radius.  After the standard fourth-order polarization factor
+`4^4/4! = 10.6667`, this reduces the missing analytic target to a uniform
+diagonal fourth-response bound below about `4.36`; a looser optimized radii
+choice permits a diagonal bound up to roughly `7.5`.  These are target
+constants, not established interval bounds.
+
+For comparison, the same prospective scan at `L=240` found no invariant
+rectangle through retained degree 80 because its Sobolev tail residual was
+still `0.00392850056667`.  The source-tail refinement from 240 to 400 is
+therefore essential, while blind continuation beyond 400 is not yet
+justified.
+
 ## Current claim boundary
 
 Established:
@@ -135,7 +194,9 @@ continuum_coercivity=false
 ```
 
 The next production step is a higher-cutoff source ball paired with a complete
-low-variation enclosure.  Only then may the two input flags above be changed.
+low-variation enclosure.  The real `L=400` scan shows that the immediate target
+is now the uniform diagonal fourth-response bound stated above; only after it
+is enclosed may the two input flags above be changed.
 
 ## Reproduction
 
