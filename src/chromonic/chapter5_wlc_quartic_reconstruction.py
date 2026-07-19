@@ -21,6 +21,14 @@ class Chapter5WLCQuarticDirectionDesign:
     exact_inverse_closed: bool
 
 
+@dataclass(frozen=True)
+class Chapter5WLCQuarticCoefficientIntervals:
+    direction_intervals: tuple[tuple[Fraction, Fraction], ...]
+    coefficient_intervals: tuple[tuple[Fraction, Fraction], ...]
+    direction_intervals_closed: bool
+    coefficient_intervals_closed: bool
+
+
 def _quartic_exponents() -> tuple[tuple[int, ...], ...]:
     exponents = []
     for first in range(5):
@@ -152,4 +160,42 @@ def reconstruct_chapter5_wlc_quartic_coefficients(
             for inverse_entry, value in zip(inverse_row, values)
         )
         for inverse_row in design.inverse_matrix
+    )
+
+
+def reconstruct_chapter5_wlc_quartic_coefficient_intervals(
+    direction_intervals: Iterable[tuple[Fraction, Fraction]],
+) -> Chapter5WLCQuarticCoefficientIntervals:
+    """Propagate 35 direction intervals through the exact rational inverse."""
+
+    intervals = tuple(
+        (Fraction(lower), Fraction(upper))
+        for lower, upper in direction_intervals
+    )
+    design = chapter5_wlc_quartic_direction_design()
+    if len(intervals) != len(design.directions):
+        raise ValueError("direction_intervals must contain exactly 35 values")
+    if any(lower > upper for lower, upper in intervals):
+        raise ValueError("every lower endpoint must not exceed its upper endpoint")
+
+    coefficient_intervals = []
+    for inverse_row in design.inverse_matrix:
+        lower_sum = Fraction(0)
+        upper_sum = Fraction(0)
+        for multiplier, (lower, upper) in zip(inverse_row, intervals):
+            if multiplier >= 0:
+                lower_sum += multiplier * lower
+                upper_sum += multiplier * upper
+            else:
+                lower_sum += multiplier * upper
+                upper_sum += multiplier * lower
+        coefficient_intervals.append((lower_sum, upper_sum))
+    closed = bool(
+        all(lower <= upper for lower, upper in coefficient_intervals)
+    )
+    return Chapter5WLCQuarticCoefficientIntervals(
+        direction_intervals=intervals,
+        coefficient_intervals=tuple(coefficient_intervals),
+        direction_intervals_closed=True,
+        coefficient_intervals_closed=closed,
     )

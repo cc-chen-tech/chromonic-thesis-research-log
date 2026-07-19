@@ -4,6 +4,7 @@ import pytest
 
 from chromonic.chapter5_wlc_quartic_reconstruction import (
     chapter5_wlc_quartic_direction_design,
+    reconstruct_chapter5_wlc_quartic_coefficient_intervals,
     reconstruct_chapter5_wlc_quartic_coefficients,
 )
 
@@ -43,3 +44,41 @@ def test_four_mode_quartic_design_reconstructs_synthetic_coefficients_exactly():
 def test_four_mode_quartic_reconstruction_fails_closed_on_missing_direction():
     with pytest.raises(ValueError, match="exactly 35"):
         reconstruct_chapter5_wlc_quartic_coefficients([Fraction(0)] * 34)
+
+
+def test_four_mode_quartic_interval_reconstruction_contains_true_coefficients():
+    design = chapter5_wlc_quartic_direction_design()
+    coefficients = tuple(
+        Fraction((-1) ** index * (index + 1), index + 2)
+        for index in range(35)
+    )
+    values = tuple(
+        sum(
+            Fraction(entry) * coefficient
+            for entry, coefficient in zip(row, coefficients)
+        )
+        for row in design.design_matrix
+    )
+    width = Fraction(1, 1000)
+
+    enclosure = reconstruct_chapter5_wlc_quartic_coefficient_intervals(
+        tuple((value - width, value + width) for value in values)
+    )
+
+    assert enclosure.direction_intervals_closed
+    assert enclosure.coefficient_intervals_closed
+    assert all(
+        lower <= coefficient <= upper
+        for coefficient, (lower, upper) in zip(
+            coefficients,
+            enclosure.coefficient_intervals,
+        )
+    )
+
+
+def test_four_mode_quartic_interval_reconstruction_rejects_reversed_interval():
+    intervals = [(Fraction(0), Fraction(0)) for _ in range(35)]
+    intervals[7] = (Fraction(1), Fraction(-1))
+
+    with pytest.raises(ValueError, match="lower endpoint"):
+        reconstruct_chapter5_wlc_quartic_coefficient_intervals(intervals)
