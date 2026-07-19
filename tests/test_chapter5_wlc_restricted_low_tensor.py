@@ -45,6 +45,8 @@ def test_restricted_tensor_matches_full_tensor_principal_cube(baseline_l12_phase
     )
     assert restricted.maximum_mass_residual < 1e-10
     assert restricted.finite_tensor_diagnostic_closed
+    assert restricted.center_model_residual_closed
+    assert not restricted.higher_direction_variation_included
     assert not restricted.finite_low_tensor_certified
 
 
@@ -93,4 +95,20 @@ def test_restricted_tensor_rejects_invalid_controls(
         evaluate_chapter5_wlc_restricted_fixed_mass_response_tensor(
             baseline_l12_phase,
             **arguments,
+        )
+
+
+def test_restricted_tensor_rejects_source_model_parameter_mismatch(
+    baseline_l12_phase,
+):
+    with pytest.raises(ValueError, match="source does not solve supplied model"):
+        evaluate_chapter5_wlc_restricted_fixed_mass_response_tensor(
+            baseline_l12_phase,
+            retained_maximum_degree=6,
+            beta_stacking_energy=0.1,
+            angular_excluded_scale=1.0,
+            maier_saupe_strength=0.0,
+            direction_count=2,
+            tensor_steps=(3e-4, 1e-4),
+            response_jacobian_steps=(3e-6, 1e-6),
         )
