@@ -19,7 +19,8 @@ class Chapter5WLCContinuumCoercivityCertificate:
     interval, exact stationary source, unresolved tail, low-block transfer,
     and continuum Goldstone quotient have all been enclosed.  Conversely, a
     negative finite mode transfers to the continuum only when its interval,
-    source, and quotient are enclosed.
+    source, low block, and quotient are enclosed and its upper bound remains
+    negative after those error budgets are added.
     """
 
     maximum_degree: int
@@ -33,6 +34,8 @@ class Chapter5WLCContinuumCoercivityCertificate:
     total_normalized_error_bound: float
     continuum_lower_ratio: float
     continuum_lower_curvature: float
+    continuum_upper_ratio: float
+    continuum_upper_curvature: float
     finite_interval_certified: bool
     source_enclosed: bool
     high_tail_enclosed: bool
@@ -206,9 +209,16 @@ def evaluate_chapter5_wlc_continuum_coercivity(
     total_error = float(source_error + high_tail + low_block + quotient_error)
     lower_ratio = float(lower - total_error)
     lower_curvature = float(density * lower_ratio)
+    negative_error = float(source_error + low_block + quotient_error)
+    upper_ratio = float(upper + negative_error)
+    upper_curvature = float(density * upper_ratio)
 
     negative = bool(
-        interval_flag and source_flag and quotient_flag and upper < 0.0
+        interval_flag
+        and source_flag
+        and low_flag
+        and quotient_flag
+        and upper_ratio < 0.0
     )
     positive = bool(not negative and not missing and lower_ratio > 0.0)
     identified = bool(negative or positive)
@@ -230,6 +240,8 @@ def evaluate_chapter5_wlc_continuum_coercivity(
         total_normalized_error_bound=total_error,
         continuum_lower_ratio=lower_ratio,
         continuum_lower_curvature=lower_curvature,
+        continuum_upper_ratio=upper_ratio,
+        continuum_upper_curvature=upper_curvature,
         finite_interval_certified=interval_flag,
         source_enclosed=source_flag,
         high_tail_enclosed=tail_flag,
