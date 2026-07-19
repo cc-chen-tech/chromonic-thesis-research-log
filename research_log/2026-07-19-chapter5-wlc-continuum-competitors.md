@@ -63,6 +63,12 @@ outward low-susceptibility derivative has not yet been enclosed, so this does
 not change the continuum verdict.  See the
 [source-Sobolev record](2026-07-19-chapter5-wlc-source-sobolev.md).
 
+The first Arb low-block audit encloses the fixed-mass `P2` diagonal fourth
+response.  Its direct charge `0.0358787` fits the available variation budget,
+but the generic polarization charge `0.382706` does not.  The result rules out
+that coarse proof route without implying a negative mixed mode.  See the
+[Arb low-block record](2026-07-19-chapter5-wlc-arb-low-block.md).
+
 The exact sufficient condition is the min--max inequality
 
 ```text

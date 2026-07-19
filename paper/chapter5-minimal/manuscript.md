@@ -249,6 +249,12 @@ occupation radius is `0.12586`, and the remaining low-response variation
 budget is `0.05657`.  The last number is a budget for a future outward
 low-block derivative enclosure, not an existing enclosure; the continuum
 stationary source therefore remains open.
+An Arb fixed-mass jet sharpens this boundary.  Along the whitened `P2`
+direction the fourth response lies in `[1.57574,1.72902]`, so its direct
+variation charge `0.03588` fits the `0.05657` budget.  The generic
+four-linear polarization factor raises the charge to `0.38271`; hence a
+one-direction bound cannot certify the mixed low tensor.  This is a no-go for
+that proof route, not a negative physical mode.
 
 The finite-wavevector question has a stronger negative conclusion.  The
 homogeneous theory contains only the spatially integrated excluded-volume
