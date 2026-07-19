@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal, ROUND_CEILING, localcontext
 from fractions import Fraction
 from functools import lru_cache
 import itertools
+import math
 from typing import Iterable
 
 
@@ -27,6 +29,15 @@ class Chapter5WLCQuarticCoefficientIntervals:
     coefficient_intervals: tuple[tuple[Fraction, Fraction], ...]
     direction_intervals_closed: bool
     coefficient_intervals_closed: bool
+
+
+@dataclass(frozen=True)
+class Chapter5WLCQuarticUnitSphereBound:
+    coefficient_absolute_upper_bounds: tuple[float, ...]
+    monomial_sphere_factor_upper_bounds: tuple[float, ...]
+    contribution_upper_bounds: tuple[float, ...]
+    unit_sphere_absolute_upper_bound: float
+    directed_rounding_closed: bool
 
 
 def _quartic_exponents() -> tuple[tuple[int, ...], ...]:
@@ -198,4 +209,81 @@ def reconstruct_chapter5_wlc_quartic_coefficient_intervals(
         coefficient_intervals=tuple(coefficient_intervals),
         direction_intervals_closed=True,
         coefficient_intervals_closed=closed,
+    )
+
+
+def _decimal_fraction(value: Fraction) -> Decimal:
+    return Decimal(value.numerator) / Decimal(value.denominator)
+
+
+def _upper_float(value: Decimal) -> float:
+    if value == 0:
+        return 0.0
+    return math.nextafter(float(value), math.inf)
+
+
+def bound_chapter5_wlc_quartic_unit_sphere(
+    enclosure: Chapter5WLCQuarticCoefficientIntervals,
+) -> Chapter5WLCQuarticUnitSphereBound:
+    """Bound an enclosed quartic on the Euclidean unit sphere.
+
+    For a monomial with multi-index ``alpha`` and total degree four,
+    weighted AM-GM gives the sharp absolute monomial maximum
+    ``prod((alpha_i/4)**(alpha_i/2))``.
+    """
+
+    if not isinstance(enclosure, Chapter5WLCQuarticCoefficientIntervals):
+        raise TypeError("enclosure must be quartic coefficient intervals")
+    if not (
+        enclosure.direction_intervals_closed
+        and enclosure.coefficient_intervals_closed
+    ):
+        raise ValueError("coefficient intervals must be closed")
+    design = chapter5_wlc_quartic_direction_design()
+    if len(enclosure.coefficient_intervals) != len(design.exponents):
+        raise ValueError("coefficient enclosure must contain exactly 35 values")
+
+    with localcontext() as context:
+        context.prec = 80
+        context.rounding = ROUND_CEILING
+        coefficient_bounds = []
+        monomial_factors = []
+        contributions = []
+        total = Decimal(0)
+        for (lower, upper), exponent in zip(
+            enclosure.coefficient_intervals,
+            design.exponents,
+        ):
+            coefficient = _decimal_fraction(max(abs(lower), abs(upper)))
+            factor = Decimal(1)
+            for power in exponent:
+                if power == 0:
+                    continue
+                base = Decimal(power) / Decimal(4)
+                factor *= base ** (power // 2)
+                if power % 2:
+                    factor *= base.sqrt()
+            contribution = coefficient * factor
+            coefficient_bounds.append(coefficient)
+            monomial_factors.append(factor)
+            contributions.append(contribution)
+            total += contribution
+
+    coefficient_values = tuple(_upper_float(value) for value in coefficient_bounds)
+    factor_values = tuple(_upper_float(value) for value in monomial_factors)
+    contribution_values = tuple(_upper_float(value) for value in contributions)
+    total_value = _upper_float(total)
+    closed = bool(
+        math.isfinite(total_value)
+        and total_value >= 0.0
+        and all(math.isfinite(value) and value >= 0.0 for value in coefficient_values)
+        and all(math.isfinite(value) and value >= 0.0 for value in factor_values)
+        and all(math.isfinite(value) and value >= 0.0 for value in contribution_values)
+    )
+    return Chapter5WLCQuarticUnitSphereBound(
+        coefficient_absolute_upper_bounds=coefficient_values,
+        monomial_sphere_factor_upper_bounds=factor_values,
+        contribution_upper_bounds=contribution_values,
+        unit_sphere_absolute_upper_bound=total_value,
+        directed_rounding_closed=closed,
     )

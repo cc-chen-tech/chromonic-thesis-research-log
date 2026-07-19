@@ -3,6 +3,7 @@ from fractions import Fraction
 import pytest
 
 from chromonic.chapter5_wlc_quartic_reconstruction import (
+    bound_chapter5_wlc_quartic_unit_sphere,
     chapter5_wlc_quartic_direction_design,
     reconstruct_chapter5_wlc_quartic_coefficient_intervals,
     reconstruct_chapter5_wlc_quartic_coefficients,
@@ -82,3 +83,28 @@ def test_four_mode_quartic_interval_reconstruction_rejects_reversed_interval():
 
     with pytest.raises(ValueError, match="lower endpoint"):
         reconstruct_chapter5_wlc_quartic_coefficient_intervals(intervals)
+
+
+def test_quartic_unit_sphere_bound_uses_sharp_monomial_factor():
+    design = chapter5_wlc_quartic_direction_design()
+    target = design.exponents.index((2, 2, 0, 0))
+    coefficients = [Fraction(0) for _ in range(35)]
+    coefficients[target] = Fraction(1)
+    values = tuple(
+        sum(
+            Fraction(entry) * coefficient
+            for entry, coefficient in zip(row, coefficients)
+        )
+        for row in design.design_matrix
+    )
+    enclosure = reconstruct_chapter5_wlc_quartic_coefficient_intervals(
+        tuple((value, value) for value in values)
+    )
+
+    bound = bound_chapter5_wlc_quartic_unit_sphere(enclosure)
+
+    assert bound.directed_rounding_closed
+    assert bound.monomial_sphere_factor_upper_bounds[target] >= 0.25
+    assert bound.monomial_sphere_factor_upper_bounds[target] < 0.2500000001
+    assert bound.unit_sphere_absolute_upper_bound >= 0.25
+    assert bound.unit_sphere_absolute_upper_bound < 0.2500000001
