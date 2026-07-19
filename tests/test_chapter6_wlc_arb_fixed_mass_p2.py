@@ -13,6 +13,7 @@ from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
     Chapter6ArbFixedMassP2Jet,
     Chapter6ArbMassJetTail,
     Chapter6ArbP2CenterFourthResponse,
+    _arb_row_sum_norm_bound,
     evaluate_chapter6_arb_finite_length_mass_jet,
     evaluate_chapter6_arb_fixed_mass_p2_jet,
     evaluate_chapter6_arb_mass_jet_tail,
@@ -145,6 +146,23 @@ class Chapter6ArbFiniteLengthMassJetTests(unittest.TestCase):
     "python-flint is not installed",
 )
 class Chapter6ArbMassJetTailTests(unittest.TestCase):
+    def test_row_sum_norm_is_explicitly_nonnegative_when_entries_contain_zero(
+        self,
+    ) -> None:
+        from flint import arb, arb_mat
+
+        matrix = arb_mat(
+            [
+                [arb(0, "1e-30"), arb(0, "1e-30")],
+                [arb(0), arb(0, "2e-30")],
+            ]
+        )
+
+        bound = _arb_row_sum_norm_bound(matrix, arb)
+
+        self.assertGreaterEqual(float(bound.lower()), 0.0)
+        self.assertGreaterEqual(float(bound.upper()), 2e-30)
+
     def test_order_four_tail_majorant_contains_direct_long_sum(self) -> None:
         from flint import arb
 

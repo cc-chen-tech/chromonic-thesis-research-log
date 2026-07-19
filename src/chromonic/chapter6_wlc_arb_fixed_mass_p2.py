@@ -451,7 +451,8 @@ def _arb_row_sum_norm_bound(matrix: Any, arb: Any) -> Any:
         for column in range(matrix.ncols()):
             total += abs(matrix[row, column])
         row_sums.append(total)
-    return max(row_sums, key=lambda value: float(value.upper()))
+    maximum = max(row_sums, key=lambda value: float(value.upper()))
+    return maximum.upper()
 
 
 def _generator_coefficient_blocks(
