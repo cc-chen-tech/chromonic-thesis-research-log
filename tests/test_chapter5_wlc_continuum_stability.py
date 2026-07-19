@@ -1,6 +1,8 @@
+import numpy as np
 import pytest
 
 from chromonic.chapter5_wlc_continuum_stability import (
+    chapter5_wlc_physical_quotient_matrix,
     evaluate_chapter5_wlc_continuum_coercivity,
 )
 
@@ -27,6 +29,24 @@ def test_positive_continuum_certificate_requires_all_outward_enclosures():
     assert not certificate.negative_discrete_mode
     assert certificate.continuum_lower_ratio == pytest.approx(0.11)
     assert certificate.status == "continuum_coercivity_certified"
+
+
+def test_physical_quotient_removes_susceptibility_mapped_rotations():
+    susceptibility = np.eye(4)
+    whitened = np.diag([0.0, 0.0, 0.42, 1.10])
+    tangents = np.array(
+        [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0]],
+        dtype=float,
+    )
+
+    quotient = chapter5_wlc_physical_quotient_matrix(
+        susceptibility_metric=susceptibility,
+        whitened_hessian=whitened,
+        goldstone_tangents=tangents,
+    )
+
+    assert np.array_equal(quotient, np.diag([0.42, 1.10]))
+    assert not quotient.flags.writeable
 
 
 def test_negative_discrete_mode_is_decisive_only_for_enclosed_source():

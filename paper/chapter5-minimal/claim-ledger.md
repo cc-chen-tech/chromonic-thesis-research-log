@@ -27,6 +27,7 @@ basis.
 | S1 | The axisymmetric endpoint is locally stable to retained full-sphere modes through degree 12. | Finite-modal local theorem | Reduced Hessian with analytic rotational tangent projection | `check_chapter6_spherical_wlc_axisymmetric_stability.py --mode full` | Zero-endcap, homogeneous endpoint, retained real harmonics | Continuum or global Chapter 6 phase selection |
 | S2 | A continuum angular verdict requires an interval finite quotient bound plus outward source, high-tail, low-block, and Goldstone-projector enclosures. | Exact conditional min--max theorem and fail-closed implementation | Fredholm compact correction and physical quotient | `check_chapter5_wlc_q0_fredholm.py` reports all missing enclosures | Baseline `l_p=10` finite rows and the stated sufficient condition | Treating positive `L=4,8,12` trends as continuum coercivity |
 | S3 | The homogeneous free energy does not identify finite-wavevector stability because distinct positive normalized spatial kernels can share `H(0)` and give opposite `H(q)` verdicts. | Exact model-identifiability counterexample | Gaussian and slab spatial completions with equal zero-wavevector normalization | `check_chapter5_wlc_wavevector_identifiability.py` | The absence of a spatial Fourier kernel in the homogeneous model | A prediction of actual smectic or columnar instability |
+| S4 | The displayed normalized degree-12 physical quotient matrix has an Arb-certified binary64-entry-box lower bound of `0.42`. | Rigorous finite-matrix arithmetic certificate | Symmetric two-ULP entry enclosure and 192-bit interval `LDL^T` | `check_chapter5_wlc_arb_quotient.py` | The 88-dimensional reconstructed binary64 matrix | An interval enclosure of the upstream WLC source, finite-difference Hessian, exact Goldstone quotient, or continuum operator |
 
 ## Evidence Files
 
@@ -39,6 +40,7 @@ basis.
 - Finite-amplitude binodal reduction: [common-tangent record](../../research_log/2026-07-18-chapter5-wlc-infinite-common-tangent.md)
 - Local and bounded branch certificates: [branch-certificate record](../../research_log/2026-07-18-chapter5-wlc-branch-certificates.md)
 - Continuum and finite-wavevector stability boundary: [continuum-competitor record](../../research_log/2026-07-19-chapter5-wlc-continuum-competitors.md)
+- Arb finite-quotient lower bound: [Arb quotient record](../../research_log/2026-07-19-chapter5-wlc-arb-q0-quotient.md)
 
 ## Fixed Prohibitions
 

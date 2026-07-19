@@ -48,9 +48,12 @@ remaining normalized budget   = 0.20032920 approximately.
 
 The word `conditional` is essential.  The finite-source marginal cap used in
 the high-tail number is not an enclosure of the exact continuum stationary
-source.  The finite minimum is produced by binary64 diagonalization rather
-than an outward interval eigenvalue bound.  The rotation quotient is likewise
-constructed only in the finite Galerkin space.
+source.  A follow-up Arb checker now proves a `0.42` lower bound for the
+displayed binary64 quotient inside a two-ULP entry box.  It does not enclose
+the upstream construction of that matrix from the WLC root, finite-difference
+Hessian, and rotation basis.  The rotation quotient is still constructed only
+in the finite Galerkin space.  See the
+[Arb quotient record](2026-07-19-chapter5-wlc-arb-q0-quotient.md).
 
 The exact sufficient condition is the min--max inequality
 

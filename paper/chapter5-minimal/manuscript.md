@@ -237,6 +237,11 @@ positive finite curvature and a conditional numerical margin after its
 finite-source high-tail estimate, but none of those four continuum transfer
 errors is presently enclosed.  The checker therefore reports the angular
 continuum verdict as open rather than inferring it from convergence.
+The reconstructed 88-dimensional binary64 quotient has separately passed a
+192-bit Arb interval `LDL^T` test with lower bound `0.42` and two ulps around
+every displayed entry.  This closes the arithmetic of that displayed matrix,
+not its upstream construction from the stationary source or its transfer to
+the continuum Goldstone quotient.
 
 The finite-wavevector question has a stronger negative conclusion.  The
 homogeneous theory contains only the spatially integrated excluded-volume

@@ -8,6 +8,8 @@ from numbers import Integral, Real
 
 import numpy as np
 
+from chromonic.chapter5_wlc import _orthogonal_similarity_transform
+
 
 @dataclass(frozen=True)
 class Chapter5WLCContinuumCoercivityCertificate:
@@ -60,6 +62,60 @@ def _flag(value: object, name: str) -> bool:
     if not isinstance(value, (bool, np.bool_)):
         raise TypeError(f"{name} must be boolean")
     return bool(value)
+
+
+def chapter5_wlc_physical_quotient_matrix(
+    *,
+    susceptibility_metric: object,
+    whitened_hessian: object,
+    goldstone_tangents: object,
+) -> np.ndarray:
+    """Rebuild the finite susceptibility-mapped rotational quotient matrix."""
+
+    susceptibility = np.asarray(susceptibility_metric, dtype=float)
+    whitened = np.asarray(whitened_hessian, dtype=float)
+    tangents = np.asarray(goldstone_tangents, dtype=float)
+    if (
+        susceptibility.ndim != 2
+        or susceptibility.shape[0] != susceptibility.shape[1]
+    ):
+        raise ValueError("susceptibility_metric must be a square matrix")
+    dimension = susceptibility.shape[0]
+    if whitened.shape != (dimension, dimension):
+        raise ValueError("whitened_hessian must match susceptibility_metric")
+    if tangents.shape != (2, dimension):
+        raise ValueError("goldstone_tangents must contain two full vectors")
+    if any(
+        np.any(~np.isfinite(values))
+        for values in (susceptibility, whitened, tangents)
+    ):
+        raise ValueError("physical quotient inputs must be finite")
+    susceptibility = 0.5 * (susceptibility + susceptibility.T)
+    whitened = 0.5 * (whitened + whitened.T)
+    eigenvalues, eigenvectors = np.linalg.eigh(susceptibility)
+    if float(np.min(eigenvalues)) <= 0.0:
+        raise ValueError("susceptibility_metric must be positive definite")
+    half = np.dot(
+        eigenvectors * np.sqrt(eigenvalues)[None, :],
+        eigenvectors.T,
+    )
+    mapped = np.dot(half, tangents.T)
+    singular_values = np.linalg.svd(mapped, compute_uv=False)
+    rank_tolerance = float(
+        max(mapped.shape)
+        * np.finfo(float).eps
+        * max(1.0, float(np.max(singular_values)))
+    )
+    if float(np.min(singular_values)) <= rank_tolerance:
+        raise ValueError("goldstone_tangents must be linearly independent")
+    tangent_basis = np.linalg.qr(mapped, mode="complete")[0]
+    physical_basis = tangent_basis[:, 2:]
+    if not physical_basis.shape[1]:
+        raise ValueError("physical quotient must contain at least one direction")
+    quotient = _orthogonal_similarity_transform(physical_basis, whitened)
+    quotient = np.asarray(0.5 * (quotient + quotient.T), dtype=float)
+    quotient.setflags(write=False)
+    return quotient
 
 
 def evaluate_chapter5_wlc_continuum_coercivity(
