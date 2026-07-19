@@ -173,6 +173,40 @@ still `0.00392850056667`.  The source-tail refinement from 240 to 400 is
 therefore essential, while blind continuation beyond 400 is not yet
 justified.
 
+## Source-specific Arb `P2` gate at `L=400`
+
+The sensitive `P2` direction was then recomputed on the real `L=400` source,
+not transferred from the earlier `L=200` calculation.  The rigorous runtime
+used Python 3.11, NumPy 2.4.6, python-flint 0.9.0, 128-bit Arb arithmetic, and
+`PYTHONWARNINGS=error`.
+
+An adaptive length-cutoff audit found
+
+```text
+cutoff 40,60,80,100,120,140,160:
+    lambda0 interval Newton image left its domain;
+cutoff 180:
+    fixed-mass Arb jet closed.
+```
+
+Thus `160 < n_max <= 180` is the actual cutoff threshold for this declared
+interval-Newton domain.  At cutoff 180 the result is
+
+```text
+root residual                         = 3.03642272644e-12
+maximum multiplier radius             = 0.0228342681075
+normalized P2 fourth-response interval =
+    [0.527696033940, 2.777058789507]
+P2 diagonal variation charge           = 0.0614682907474
+remaining trial allowance              = 0.0350234835677
+```
+
+The upper endpoint `2.77706` is below the conservative diagonal target
+`4.359375`, so the dominant `P2` direction closes with room to spare.  This is
+a rigorous source-specific one-direction result.  It does not establish that
+every mixed direction through `P100` is bounded by `P2`, so the full low
+variation and continuum source flags remain false.
+
 ## Current claim boundary
 
 Established:
@@ -188,19 +222,27 @@ Not established:
 
 ```text
 center_low_block_certified=false
-low_variation_certified=false
+P2_diagonal_variation_certified=true
+full_low_variation_certified=false
 continuum_source_enclosed=false
 continuum_coercivity=false
 ```
 
 The next production step is a higher-cutoff source ball paired with a complete
-low-variation enclosure.  The real `L=400` scan shows that the immediate target
-is now the uniform diagonal fourth-response bound stated above; only after it
-is enclosed may the two input flags above be changed.
+low-variation enclosure.  The `P2` diagonal gate now closes, so the immediate
+target is no longer the dominant direction itself but the mixed-direction
+completion through retained `P100`; only after that completion may the two
+input flags above be changed.
 
 ## Reproduction
 
 ```bash
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTHONWARNINGS=error \
-  python3 -m pytest -q tests/test_chapter5_wlc_preconditioned_source.py
+  python3 -m pytest -q \
+  tests/test_chapter5_wlc_preconditioned_source.py \
+  tests/test_check_chapter5_wlc_arb_p2_l400.py
+
+PYTHONPATH=src PYTHONWARNINGS=error \
+  /path/to/python-with-flint \
+  scripts/check_chapter5_wlc_arb_p2_l400.py --mode full
 ```

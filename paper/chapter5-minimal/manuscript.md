@@ -266,6 +266,11 @@ diagnostic currently contains only four retained directions and is not an
 interval enclosure.  We therefore record the
 [preconditioned-source reduction](../../research_log/2026-07-19-chapter5-wlc-preconditioned-source.md)
 while keeping the continuum stationary-source and coercivity claims open.
+On that same real `L=400` source, a 128-bit Arb calculation now encloses the
+fixed-mass `P2` fourth response in `[0.52770,2.77706]`.  Its polarized charge
+`0.06147` fits inside the declared `0.09649` trial allowance.  This closes the
+dominant diagonal direction but not the mixed-direction tensor through
+`P100`; accordingly the full low-variation and continuum flags remain open.
 
 The finite-wavevector question has a stronger negative conclusion.  The
 homogeneous theory contains only the spatially integrated excluded-volume
