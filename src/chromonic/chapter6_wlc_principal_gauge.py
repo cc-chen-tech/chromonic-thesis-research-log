@@ -24,9 +24,14 @@ class Chapter6WLCPrincipalEigenJet:
     eigenvalue_derivatives: tuple[float, ...]
     eigenvector_coefficient_norms: tuple[float, ...]
     derivative_upper_bounds: tuple[float, ...]
+    projector_derivative_norms: tuple[float, ...]
+    projector_derivative_upper_bounds: tuple[float, ...]
     maximum_coefficient_residual: float
     transverse_gauge_error: float
+    projector_identity_residual: float
+    projector_eigen_residual: float
     coefficients_within_resolvent_bounds: bool
+    projector_within_resolvent_bounds: bool
     principal_eigenjet_closed: bool
     status: str
 
@@ -34,6 +39,7 @@ class Chapter6WLCPrincipalEigenJet:
     def closed(self) -> bool:
         return bool(
             self.coefficients_within_resolvent_bounds
+            and self.projector_within_resolvent_bounds
             and self.principal_eigenjet_closed
             and self.status == "chapter6_wlc_principal_eigenjet_closed"
         )
@@ -54,6 +60,7 @@ class Chapter6WLCPrincipalGauge:
     uniform_angular_gap_lower: float
     reduced_resolvent_norm_upper: float
     principal_derivative_upper_bounds: tuple[float, ...]
+    principal_projector_derivative_upper_bounds: tuple[float, ...]
     normalized_principal_eigenvalue_error: float
     gauge_identity_error: float
     principal_gauge_identity_closed: bool
@@ -125,6 +132,19 @@ def _principal_derivative_bounds(
     )
 
 
+def _projector_derivative_bounds(
+    direction_norm: float,
+    spectral_gap: float,
+) -> tuple[float, float, float, float]:
+    ratio = direction_norm / spectral_gap
+    return (
+        2.0 * ratio,
+        12.0 * ratio**2,
+        120.0 * ratio**3,
+        1680.0 * ratio**4,
+    )
+
+
 def evaluate_chapter6_wlc_principal_eigenjet(
     generator: object,
     direction: object,
@@ -183,6 +203,85 @@ def evaluate_chapter6_wlc_principal_eigenjet(
         math.factorial(order) * eigenvalue_coefficients[order]
         for order in range(1, 5)
     )
+    norm_coefficients = [
+        sum(
+            float(vector_coefficients[index] @ vector_coefficients[order - index])
+            for index in range(order + 1)
+        )
+        for order in range(5)
+    ]
+    inverse_norm_coefficients = [1.0]
+    for order in range(1, 5):
+        inverse_norm_coefficients.append(
+            -sum(
+                norm_coefficients[index]
+                * inverse_norm_coefficients[order - index]
+                for index in range(1, order + 1)
+            )
+        )
+    numerator_coefficients = [
+        sum(
+            np.outer(
+                vector_coefficients[index],
+                vector_coefficients[order - index],
+            )
+            for index in range(order + 1)
+        )
+        for order in range(5)
+    ]
+    projector_coefficients = [
+        sum(
+            inverse_norm_coefficients[index]
+            * numerator_coefficients[order - index]
+            for index in range(order + 1)
+        )
+        for order in range(5)
+    ]
+    projector_derivative_norms = tuple(
+        math.factorial(order)
+        * float(np.linalg.norm(projector_coefficients[order], ord=2))
+        for order in range(1, 5)
+    )
+    projector_bounds = _projector_derivative_bounds(direction_norm, gap)
+    projector_within_bounds = bool(
+        all(
+            value <= math.nextafter(bound, math.inf)
+            for value, bound in zip(projector_derivative_norms, projector_bounds)
+        )
+    )
+    projector_identity_residual = max(
+        float(
+            np.linalg.norm(
+                sum(
+                    projector_coefficients[index]
+                    @ projector_coefficients[order - index]
+                    for index in range(order + 1)
+                )
+                - projector_coefficients[order],
+                ord=2,
+            )
+        )
+        for order in range(5)
+    )
+    projector_eigen_residual = max(
+        float(
+            np.linalg.norm(
+                matrix @ projector_coefficients[order]
+                + (
+                    perturbation @ projector_coefficients[order - 1]
+                    if order >= 1
+                    else 0.0
+                )
+                - sum(
+                    eigenvalue_coefficients[index]
+                    * projector_coefficients[order - index]
+                    for index in range(order + 1)
+                ),
+                ord=2,
+            )
+        )
+        for order in range(5)
+    )
     tolerance = 1e-11 * max(1.0, float(np.linalg.norm(matrix, ord=2)))
     within_bounds = bool(
         all(
@@ -192,8 +291,11 @@ def evaluate_chapter6_wlc_principal_eigenjet(
     )
     closed = bool(
         within_bounds
+        and projector_within_bounds
         and max(residuals, default=0.0) <= tolerance
         and max(gauge_errors, default=0.0) <= tolerance
+        and projector_identity_residual <= tolerance
+        and projector_eigen_residual <= tolerance
     )
     return Chapter6WLCPrincipalEigenJet(
         dimension=len(matrix),
@@ -206,9 +308,14 @@ def evaluate_chapter6_wlc_principal_eigenjet(
             float(np.linalg.norm(vector)) for vector in vector_coefficients
         ),
         derivative_upper_bounds=derivative_bounds,
+        projector_derivative_norms=projector_derivative_norms,
+        projector_derivative_upper_bounds=projector_bounds,
         maximum_coefficient_residual=max(residuals, default=0.0),
         transverse_gauge_error=max(gauge_errors, default=0.0),
+        projector_identity_residual=projector_identity_residual,
+        projector_eigen_residual=projector_eigen_residual,
         coefficients_within_resolvent_bounds=within_bounds,
+        projector_within_resolvent_bounds=projector_within_bounds,
         principal_eigenjet_closed=closed,
         status=(
             "chapter6_wlc_principal_eigenjet_closed"
@@ -263,10 +370,12 @@ def evaluate_chapter6_wlc_principal_gauge(
     )
     resolvent_upper = float(1.0 / uniform_gap)
     derivative_bounds = _principal_derivative_bounds(embedding, uniform_gap)
+    projector_bounds = _projector_derivative_bounds(embedding, uniform_gap)
     resolvent_closed = bool(
         math.isfinite(resolvent_upper)
         and resolvent_upper > 0.0
         and all(math.isfinite(value) and value > 0.0 for value in derivative_bounds)
+        and all(math.isfinite(value) and value > 0.0 for value in projector_bounds)
     )
     closed = bool(gauge_closed and uniform_gap > 0.0 and resolvent_closed)
     return Chapter6WLCPrincipalGauge(
@@ -281,6 +390,7 @@ def evaluate_chapter6_wlc_principal_gauge(
         uniform_angular_gap_lower=uniform_gap,
         reduced_resolvent_norm_upper=resolvent_upper,
         principal_derivative_upper_bounds=derivative_bounds,
+        principal_projector_derivative_upper_bounds=projector_bounds,
         normalized_principal_eigenvalue_error=normalized_principal_error,
         gauge_identity_error=gauge_error,
         principal_gauge_identity_closed=gauge_closed,

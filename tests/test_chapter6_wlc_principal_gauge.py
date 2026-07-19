@@ -69,12 +69,35 @@ def test_principal_eigenjet_matches_exact_two_by_two_second_order():
     )
     assert result.maximum_coefficient_residual < 1e-12
     assert result.transverse_gauge_error < 1e-12
+    assert result.projector_identity_residual < 1e-12
+    assert result.projector_eigen_residual < 1e-12
     assert all(
         abs(value) <= bound
         for value, bound in zip(
             result.eigenvalue_derivatives,
             result.derivative_upper_bounds,
         )
+    )
+    assert all(
+        value <= bound
+        for value, bound in zip(
+            result.projector_derivative_norms,
+            result.projector_derivative_upper_bounds,
+        )
+    )
+
+
+def test_projector_bounds_follow_transverse_resolvent_recursion():
+    result = evaluate_chapter6_wlc_principal_gauge(
+        np.diag([0.0, 2.0]),
+        lambda_effective=3.0,
+        interaction_embedding=0.5,
+        energy_radius=0.1,
+    )
+    ratio = 0.5 / 1.9
+
+    assert result.principal_projector_derivative_upper_bounds == pytest.approx(
+        (2 * ratio, 12 * ratio**2, 120 * ratio**3, 1680 * ratio**4)
     )
 
 

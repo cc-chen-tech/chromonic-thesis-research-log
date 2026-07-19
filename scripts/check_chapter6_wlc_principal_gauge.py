@@ -38,9 +38,12 @@ class Chapter6WLCPrincipalGaugeRow:
     uniform_angular_gap_lower: float
     reduced_resolvent_norm_upper: float
     principal_derivative_upper_bounds: tuple[float, ...]
+    principal_projector_derivative_upper_bounds: tuple[float, ...]
     p2_direction_operator_norm: float
     p2_principal_derivatives: tuple[float, ...]
     p2_principal_derivative_bounds: tuple[float, ...]
+    p2_projector_derivative_norms: tuple[float, ...]
+    p2_projector_derivative_bounds: tuple[float, ...]
     p2_eigenjet_maximum_residual: float
     authoritative_source_evaluated: bool
     principal_gauge_identity_closed: bool
@@ -112,9 +115,16 @@ def _evaluate_full_row() -> Chapter6WLCPrincipalGaugeRow:
         principal_derivative_upper_bounds=(
             gauge.principal_derivative_upper_bounds
         ),
+        principal_projector_derivative_upper_bounds=(
+            gauge.principal_projector_derivative_upper_bounds
+        ),
         p2_direction_operator_norm=p2.direction_operator_norm,
         p2_principal_derivatives=p2.eigenvalue_derivatives,
         p2_principal_derivative_bounds=p2.derivative_upper_bounds,
+        p2_projector_derivative_norms=p2.projector_derivative_norms,
+        p2_projector_derivative_bounds=(
+            p2.projector_derivative_upper_bounds
+        ),
         p2_eigenjet_maximum_residual=p2.maximum_coefficient_residual,
         authoritative_source_evaluated=True,
         principal_gauge_identity_closed=gauge.principal_gauge_identity_closed,
@@ -148,6 +158,12 @@ def _evaluate_smoke_row() -> Chapter6WLCPrincipalGaugeRow:
             44.84481598435149,
             608.5726871653651,
         ),
+        principal_projector_derivative_upper_bounds=(
+            2.71412725778,
+            22.0994603142,
+            299.903738105,
+            5697.83837209,
+        ),
         p2_direction_operator_norm=1.724024326147647,
         p2_principal_derivatives=(
             -1.446289968720073,
@@ -160,6 +176,18 @@ def _evaluate_smoke_row() -> Chapter6WLCPrincipalGaugeRow:
             3.8468212092322576,
             25.750274850585516,
             287.28336931340107,
+        ),
+        p2_projector_derivative_norms=(
+            0.172019120892,
+            0.158943346514,
+            0.265526289021,
+            0.66460716388,
+        ),
+        p2_projector_derivative_bounds=(
+            2.2313033237924347,
+            14.9361435683015,
+            166.63533394296067,
+            2602.697821417333,
         ),
         p2_eigenjet_maximum_residual=6.084604380671559e-16,
         authoritative_source_evaluated=False,
@@ -213,8 +241,11 @@ def _failed_gate(
         return "gauge"
     if not (
         len(row.principal_derivative_upper_bounds) == 4
+        and len(row.principal_projector_derivative_upper_bounds) == 4
         and len(row.p2_principal_derivatives) == 4
         and len(row.p2_principal_derivative_bounds) == 4
+        and len(row.p2_projector_derivative_norms) == 4
+        and len(row.p2_projector_derivative_bounds) == 4
         and row.p2_principal_eigenjet_closed
         and row.p2_eigenjet_maximum_residual < 1e-12
         and all(
@@ -222,6 +253,13 @@ def _failed_gate(
             for value, bound in zip(
                 row.p2_principal_derivatives,
                 row.p2_principal_derivative_bounds,
+            )
+        )
+        and all(
+            value <= bound
+            for value, bound in zip(
+                row.p2_projector_derivative_norms,
+                row.p2_projector_derivative_bounds,
             )
         )
     ):
@@ -265,6 +303,17 @@ def main(
     print(
         "p2_principal_derivatives="
         + ",".join(f"{value:.12g}" for value in row.p2_principal_derivatives)
+    )
+    print(
+        "principal_projector_derivative_upper_bounds="
+        + ",".join(
+            f"{value:.12g}"
+            for value in row.principal_projector_derivative_upper_bounds
+        )
+    )
+    print(
+        "p2_projector_derivative_norms="
+        + ",".join(f"{value:.12g}" for value in row.p2_projector_derivative_norms)
     )
     print(f"principal_gauge_identity_closed={int(row.principal_gauge_identity_closed)}")
     print(f"uniform_angular_gap_positive={int(row.uniform_angular_gap_positive)}")

@@ -96,6 +96,38 @@ which evaluate on the full ball to
 These are bounds on the part that cancels through (1), not a bound on the
 remaining fixed-mass tensor.
 
+The same transverse recursion also bounds the derivatives of the normalized
+principal projector.  Writing `x=E/Delta`, the implemented bounds are
+
+```text
+||P'||     <= 2 x,
+||P''||    <= 12 x^2,
+||P'''||   <= 120 x^3,
+||P''''||  <= 1680 x^4.                            (4)
+```
+
+On the complete ball these are
+
+```text
+(2.71412725778, 22.0994603142, 299.903738105, 5697.83837209).
+```
+
+The checker constructs the projector Taylor polynomial explicitly from the
+transverse eigenvector coefficients and verifies, coefficient by coefficient,
+both `P(t)^2=P(t)` and `G(t)P(t)=kappa(t)P(t)` through fourth order.  Hence the
+nondecaying part of the normalized semigroup is now controlled independently
+of chain length.
+
+For the source P2 direction, the directly reconstructed projector derivative
+norms are
+
+```text
+(0.172019120892, 0.158943346514,
+ 0.265526289021, 0.664607163880),
+```
+
+showing that the universal resolvent constants are deliberately conservative.
+
 For the source P2 direction, the exact finite-modal principal derivatives are
 
 ```text
