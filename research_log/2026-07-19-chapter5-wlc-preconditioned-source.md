@@ -234,6 +234,13 @@ target is no longer the dominant direction itself but the mixed-direction
 completion through retained `P100`; only after that completion may the two
 input flags above be changed.
 
+The subsequent cutoff-180 Arb audit also closes the pure `P4`, `P6`, `P8`
+axes and the leading finite-response mixture through `P8`; see the
+[sampled low-direction record](2026-07-19-chapter5-wlc-arb-low-directions-l400.md).
+This removes the known candidate directions as immediate obstructions, but it
+does not complete the uniform sphere through retained `P100`, so the same two
+input flags remain false.
+
 ## Reproduction
 
 ```bash

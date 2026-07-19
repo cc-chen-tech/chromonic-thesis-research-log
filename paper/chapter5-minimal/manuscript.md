@@ -271,6 +271,14 @@ fixed-mass `P2` fourth response in `[0.52770,2.77706]`.  Its polarized charge
 `0.06147` fits inside the declared `0.09649` trial allowance.  This closes the
 dominant diagonal direction but not the mixed-direction tensor through
 `P100`; accordingly the full low-variation and continuum flags remain open.
+The same cutoff-180 calculation also closes the pure `P4`, `P6`, and `P8`
+axes and the leading four-mode mixture selected by the finite response
+matrix. The mixed interval is `[-0.68173,2.46145]`, giving polarized charge
+`0.05448`. These are rigorous sampled-direction certificates, not a covering
+of the retained low-mode unit sphere; the uniform low tensor and continuum
+source therefore remain unproved. The numerical values and absolute-interval
+bookkeeping are recorded in the
+[sampled low-direction record](../../research_log/2026-07-19-chapter5-wlc-arb-low-directions-l400.md).
 
 The finite-wavevector question has a stronger negative conclusion.  The
 homogeneous theory contains only the spatially integrated excluded-volume
