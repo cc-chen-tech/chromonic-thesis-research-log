@@ -86,6 +86,43 @@ class Chapter6WLCPrincipalGauge:
         )
 
 
+@dataclass(frozen=True)
+class Chapter6WLCTransverseSemigroupBound:
+    """Uniform fourth-order Riesz bound for the normalized transverse semigroup."""
+
+    dimension: int
+    angular_spectral_gap: float
+    interaction_embedding: float
+    energy_radius: float
+    field_radius: float
+    uniform_angular_gap_lower: float
+    analytic_fraction: float
+    contour_fraction: float
+    analytic_parameter_radius: float
+    contour_radius: float
+    resolvent_margin: float
+    transient_decay_rate: float
+    contour_prefactor: float
+    derivative_prefactors: tuple[float, ...]
+    transverse_semigroup_bound_closed: bool
+    fixed_mass_tensor_certified: bool
+    finite_low_tensor_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.transverse_semigroup_bound_closed
+            and not self.fixed_mass_tensor_certified
+            and not self.finite_low_tensor_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status == "chapter6_wlc_transverse_semigroup_bound_closed"
+        )
+
+
 def _finite_real(value: object, name: str) -> float:
     if isinstance(value, bool) or not isinstance(value, Real):
         raise TypeError(f"{name} must be a finite real scalar")
@@ -99,6 +136,13 @@ def _positive_real(value: object, name: str) -> float:
     scalar = _finite_real(value, name)
     if scalar <= 0.0:
         raise ValueError(f"{name} must be a finite positive real scalar")
+    return scalar
+
+
+def _open_unit_fraction(value: object, name: str) -> float:
+    scalar = _finite_real(value, name)
+    if not 0.0 < scalar < 1.0:
+        raise ValueError(f"{name} must lie strictly between zero and one")
     return scalar
 
 
@@ -322,6 +366,124 @@ def evaluate_chapter6_wlc_principal_eigenjet(
             if closed
             else "chapter6_wlc_principal_eigenjet_not_closed"
         ),
+    )
+
+
+def evaluate_chapter6_wlc_transverse_semigroup_bound(
+    generator: object,
+    interaction_embedding: float,
+    energy_radius: float,
+    analytic_fraction: float = 0.2,
+    contour_fraction: float = 0.6,
+) -> Chapter6WLCTransverseSemigroupBound:
+    """Bound normalized transverse semigroup derivatives through order four.
+
+    ``analytic_fraction`` sets the complex parameter radius in units of
+    ``Delta / E``.  The Riesz contour has radius
+    ``contour_fraction * Delta`` around every transverse source eigenvalue.
+    The strict geometry ``2 * analytic_fraction < contour_fraction < 1``
+    keeps the perturbed transverse cluster inside the contour and the
+    normalized principal eigenvalue outside it.
+    """
+
+    matrix = _symmetric_matrix(generator, "generator")
+    embedding = _positive_real(interaction_embedding, "interaction_embedding")
+    radius = _positive_real(energy_radius, "energy_radius")
+    analytic = _open_unit_fraction(analytic_fraction, "analytic_fraction")
+    contour = _open_unit_fraction(contour_fraction, "contour_fraction")
+    if contour <= 2.0 * analytic:
+        raise ValueError(
+            "contour_fraction must exceed twice analytic_fraction"
+        )
+
+    eigenvalues = np.linalg.eigvalsh(matrix)
+    angular_gap = float(eigenvalues[-1] - eigenvalues[-2])
+    if angular_gap <= 0.0:
+        raise ValueError("generator must have a simple principal eigenvalue")
+    field_radius = float(embedding * radius)
+    uniform_gap = float(angular_gap - 2.0 * field_radius)
+    if uniform_gap <= 0.0:
+        raise ValueError("operator ball exhausts the angular spectral gap")
+
+    analytic_radius = float(analytic * uniform_gap / embedding)
+    contour_radius = float(contour * uniform_gap)
+    resolvent_margin = float((contour - 2.0 * analytic) * uniform_gap)
+    decay_rate = float((1.0 - contour) * uniform_gap)
+    contour_prefactor = float(
+        (len(matrix) - 1) * contour / (contour - 2.0 * analytic)
+    )
+    derivative_prefactors = tuple(
+        float(
+            math.factorial(order)
+            * contour_prefactor
+            / analytic_radius**order
+        )
+        for order in range(5)
+    )
+    diagnostics = (
+        analytic_radius,
+        contour_radius,
+        resolvent_margin,
+        decay_rate,
+        contour_prefactor,
+        *derivative_prefactors,
+    )
+    closed = bool(
+        0.0 < 2.0 * analytic < contour < 1.0
+        and all(math.isfinite(value) and value > 0.0 for value in diagnostics)
+    )
+    return Chapter6WLCTransverseSemigroupBound(
+        dimension=len(matrix),
+        angular_spectral_gap=angular_gap,
+        interaction_embedding=embedding,
+        energy_radius=radius,
+        field_radius=field_radius,
+        uniform_angular_gap_lower=uniform_gap,
+        analytic_fraction=analytic,
+        contour_fraction=contour,
+        analytic_parameter_radius=analytic_radius,
+        contour_radius=contour_radius,
+        resolvent_margin=resolvent_margin,
+        transient_decay_rate=decay_rate,
+        contour_prefactor=contour_prefactor,
+        derivative_prefactors=derivative_prefactors,
+        transverse_semigroup_bound_closed=closed,
+        fixed_mass_tensor_certified=False,
+        finite_low_tensor_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_wlc_transverse_semigroup_bound_closed"
+            if closed
+            else "chapter6_wlc_transverse_semigroup_bound_not_closed"
+        ),
+    )
+
+
+def chapter6_transverse_semigroup_derivative_bound(
+    certificate: Chapter6WLCTransverseSemigroupBound,
+    chain_length: int,
+    order: int,
+) -> float:
+    """Evaluate the certified ``S_n`` derivative bound at one chain length."""
+
+    if not isinstance(certificate, Chapter6WLCTransverseSemigroupBound):
+        raise TypeError(
+            "certificate must be a Chapter6WLCTransverseSemigroupBound"
+        )
+    if not certificate.closed:
+        raise ValueError("certificate must be closed")
+    if isinstance(chain_length, bool) or not isinstance(chain_length, int):
+        raise TypeError("chain_length must be a positive integer")
+    if chain_length <= 0:
+        raise ValueError("chain_length must be a positive integer")
+    if isinstance(order, bool) or not isinstance(order, int):
+        raise TypeError("order must be an integer from zero through four")
+    if order < 0 or order > 4:
+        raise ValueError("order must be an integer from zero through four")
+    return float(
+        certificate.derivative_prefactors[order]
+        * math.exp(-certificate.transient_decay_rate * chain_length)
     )
 
 

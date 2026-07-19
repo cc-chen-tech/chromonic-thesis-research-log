@@ -94,7 +94,7 @@ class Chapter6ArbFixedMassDirectionalJetTests(unittest.TestCase):
         )
         self.assertTrue(
             generic.normalized_fourth_derivative_ball.contains(
-                0.6857600921771116
+                0.6857599961978424
             )
         )
         self.assertFalse(generic.source_specific_direction_certified)

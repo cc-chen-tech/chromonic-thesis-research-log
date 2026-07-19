@@ -18,14 +18,13 @@ from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
     Chapter6ArbFixedMassDirectionJet,
     _arb_matrix_from_binary64,
     _arb_row_sum_norm_bound,
-    _finite_mass_from_generator_blocks,
     _generator_coefficient_blocks,
     _lower_triangle_symmetric_projection,
+    _mass_from_generator_blocks_with_tail,
     _outward_float_upper,
     _positive_tail_interval,
     _strictly_inside,
     _symmetric_tail_interval,
-    evaluate_chapter6_arb_mass_jet_tail,
 )
 from chromonic.chapter6_wlc_arb_p2_segment import _closed_float_ball
 from chromonic.chapter6_wlc_arb_p246_center import Chapter6ArbP246CenterTensor
@@ -55,6 +54,7 @@ class Chapter6ArbP246BoxCell:
     generator_displacement_upper_bound: float
     lambda_domain_displacement_upper_bound: float
     spectral_gap_lower: float
+    infinite_geometric_split_length: int
     susceptibility_ball: Any
     directional_jets: tuple[Chapter6ArbFixedMassDirectionJet, ...]
     tensor: Chapter6ArbSymmetricFourthTensor
@@ -63,6 +63,8 @@ class Chapter6ArbP246BoxCell:
     susceptibility_positive: bool
     every_directional_jet_enclosed: bool
     p246_box_cell_enclosed: bool
+    infinite_length_sum_certified: bool
+    length_cutoff_removed: bool
     p246_ball_tensor_tube_enclosed: bool
     source_specific_p246_ball_certified: bool
     finite_angular_interval_certified: bool
@@ -81,6 +83,7 @@ class Chapter6ArbP246BoxCell:
             and self.every_directional_jet_enclosed
             and self.tensor.closed
             and self.p246_box_cell_enclosed
+            and self.infinite_length_sum_certified == self.length_cutoff_removed
             and not self.p246_ball_tensor_tube_enclosed
             and not self.source_specific_p246_ball_certified
             and not self.finite_angular_interval_certified
@@ -108,6 +111,9 @@ class Chapter6ArbP246BallTube:
     """Adaptive box cover of one closed P246 physical energy ball."""
 
     physical_energy_radius: float
+    lambda_domain_radius: float
+    exact_infinite_length: bool
+    infinite_geometric_split_length: int
     initial_counts: tuple[int, int, int]
     maximum_depth: int
     initial_retained_box_count: int
@@ -124,6 +130,8 @@ class Chapter6ArbP246BallTube:
     every_retained_leaf_enclosed: bool
     p246_ball_budget_positive: bool
     p246_ball_tensor_tube_enclosed: bool
+    infinite_length_sum_certified: bool
+    length_cutoff_removed: bool
     source_specific_p246_ball_certified: bool
     finite_angular_interval_certified: bool
     finite_low_tensor_certified: bool
@@ -140,6 +148,7 @@ class Chapter6ArbP246BallTube:
             and self.every_retained_leaf_enclosed
             and self.p246_ball_budget_positive
             and self.p246_ball_tensor_tube_enclosed
+            and self.infinite_length_sum_certified == self.length_cutoff_removed
             and not self.source_specific_p246_ball_certified
             and not self.finite_angular_interval_certified
             and not self.finite_low_tensor_certified
@@ -166,6 +175,15 @@ def _positive_integer(value: object, name: str) -> int:
     integer = int(value)
     if integer <= 0:
         raise ValueError(f"{name} must be a positive integer")
+    return integer
+
+
+def _nonnegative_integer(value: object, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, Integral):
+        raise TypeError(f"{name} must be a nonnegative integer")
+    integer = int(value)
+    if integer < 0:
+        raise ValueError(f"{name} must be a nonnegative integer")
     return integer
 
 
@@ -237,6 +255,8 @@ def _evaluate_box_direction_jet(
     spectral_gap_lower: float,
     length_cutoff: int,
     precision_bits: int,
+    exact_infinite_length: bool,
+    infinite_geometric_split_length: int,
     arb: Any,
     arb_mat: Any,
 ) -> Chapter6ArbFixedMassDirectionJet:
@@ -283,22 +303,15 @@ def _evaluate_box_direction_jet(
             order,
             arb_mat,
         )
-        trial_finite = _finite_mass_from_generator_blocks(
+        trial_finite, trial_tail = _mass_from_generator_blocks_with_tail(
             trial_blocks,
             activity_ball,
+            spectral_gap_lower,
             length_cutoff,
             precision_bits,
             arb,
-        )
-        trial_norms = tuple(
-            _arb_row_sum_norm_bound(block, arb)
-            for block in trial_blocks[1:]
-        )
-        trial_tail = evaluate_chapter6_arb_mass_jet_tail(
-            activity_ball=activity_ball,
-            spectral_gap_lower=spectral_gap_lower,
-            generator_coefficient_norm_bounds=trial_norms,
-            length_cutoff=length_cutoff,
+            exact_infinite_length,
+            infinite_geometric_split_length,
         )
         known = (
             trial_finite.mass_coefficient_balls[order]
@@ -316,22 +329,15 @@ def _evaluate_box_direction_jet(
             order,
             arb_mat,
         )
-        final_finite = _finite_mass_from_generator_blocks(
+        final_finite, final_tail = _mass_from_generator_blocks_with_tail(
             final_blocks,
             activity_ball,
+            spectral_gap_lower,
             length_cutoff,
             precision_bits,
             arb,
-        )
-        final_norms = tuple(
-            _arb_row_sum_norm_bound(block, arb)
-            for block in final_blocks[1:]
-        )
-        final_tail = evaluate_chapter6_arb_mass_jet_tail(
-            activity_ball=activity_ball,
-            spectral_gap_lower=spectral_gap_lower,
-            generator_coefficient_norm_bounds=final_norms,
-            length_cutoff=length_cutoff,
+            exact_infinite_length,
+            infinite_geometric_split_length,
         )
         residual = (
             final_finite.mass_coefficient_balls[order]
@@ -383,6 +389,7 @@ def _evaluate_box_direction_jet(
         length_cutoff=length_cutoff,
         precision_bits=precision_bits,
         spectral_gap_lower=final_tail.spectral_gap_lower,
+        infinite_geometric_split_length=infinite_geometric_split_length,
         lambda0_domain_ball=lambda_domain,
         lambda0_newton_image_ball=lambda_newton,
         target_molecular_density_ball=target_ball,
@@ -407,6 +414,8 @@ def _evaluate_box_direction_jet(
         base_mass_enclosed=base_mass_enclosed,
         susceptibility_positive=susceptibility_positive,
         fixed_mass_direction_jet_enclosed=enclosed,
+        infinite_length_sum_certified=exact_infinite_length,
+        length_cutoff_removed=exact_infinite_length,
         finite_length_interval_certified=False,
         finite_angular_interval_certified=False,
         finite_low_tensor_certified=False,
@@ -438,6 +447,8 @@ def evaluate_chapter6_arb_p246_box_cell(
     precision_bits: int = 128,
     affine_multiplier_slopes: object = (0.0, 0.0, 0.0),
     multiplier_taylor: Chapter6ArbMultiplierTaylor | None = None,
+    exact_infinite_length: bool = False,
+    infinite_geometric_split_length: int = 0,
 ) -> Chapter6ArbP246BoxCell:
     """Enclose one fixed-mass P246 response box and all fourth derivatives."""
 
@@ -471,6 +482,12 @@ def evaluate_chapter6_arb_p246_box_cell(
             raise TypeError("multiplier_taylor has the wrong type")
         if not multiplier_taylor.closed:
             raise ValueError("multiplier_taylor must be closed")
+    if not isinstance(exact_infinite_length, bool):
+        raise TypeError("exact_infinite_length must be a boolean")
+    geometric_split = _nonnegative_integer(
+        infinite_geometric_split_length,
+        "infinite_geometric_split_length",
+    )
 
     gaunt_sequence = tuple(gaunt_matrices)
     weight_sequence = tuple(interaction_weights)
@@ -570,12 +587,6 @@ def evaluate_chapter6_arb_p246_box_cell(
 
         activity_ball = chapter6_enclose_binary64(activity)
         target_ball = chapter6_enclose_binary64(target)
-        base_tail = evaluate_chapter6_arb_mass_jet_tail(
-            activity_ball=activity_ball,
-            spectral_gap_lower=cell_gap,
-            generator_coefficient_norm_bounds=(),
-            length_cutoff=cutoff,
-        )
         zero_direction_matrix = arb_mat(
             generator_values.shape[0],
             generator_values.shape[1],
@@ -587,12 +598,15 @@ def evaluate_chapter6_arb_p246_box_cell(
             0,
             arb_mat,
         )
-        domain_finite = _finite_mass_from_generator_blocks(
+        domain_finite, base_tail = _mass_from_generator_blocks_with_tail(
             domain_blocks,
             activity_ball,
+            cell_gap,
             cutoff,
             precision,
             arb,
+            exact_infinite_length,
+            geometric_split,
         )
         domain_susceptibility = (
             domain_finite.susceptibility_ball
@@ -611,12 +625,15 @@ def evaluate_chapter6_arb_p246_box_cell(
             0,
             arb_mat,
         )
-        predictor_finite = _finite_mass_from_generator_blocks(
+        predictor_finite, _ = _mass_from_generator_blocks_with_tail(
             predictor_blocks,
             activity_ball,
+            cell_gap,
             cutoff,
             precision,
             arb,
+            exact_infinite_length,
+            geometric_split,
         )
         predictor_residual = (
             predictor_finite.mass_coefficient_balls[0]
@@ -645,12 +662,15 @@ def evaluate_chapter6_arb_p246_box_cell(
             0,
             arb_mat,
         )
-        base_finite = _finite_mass_from_generator_blocks(
+        base_finite, _ = _mass_from_generator_blocks_with_tail(
             base_blocks,
             activity_ball,
+            cell_gap,
             cutoff,
             precision,
             arb,
+            exact_infinite_length,
+            geometric_split,
         )
         susceptibility = (
             base_finite.susceptibility_ball
@@ -698,6 +718,8 @@ def evaluate_chapter6_arb_p246_box_cell(
                 spectral_gap_lower=cell_gap,
                 length_cutoff=cutoff,
                 precision_bits=precision,
+                exact_infinite_length=exact_infinite_length,
+                infinite_geometric_split_length=geometric_split,
                 arb=arb,
                 arb_mat=arb_mat,
             ))
@@ -736,6 +758,7 @@ def evaluate_chapter6_arb_p246_box_cell(
         generator_displacement_upper_bound=generator_shift_upper,
         lambda_domain_displacement_upper_bound=lambda_shift_upper,
         spectral_gap_lower=cell_gap,
+        infinite_geometric_split_length=geometric_split,
         susceptibility_ball=susceptibility,
         directional_jets=directional_jets,
         tensor=tensor,
@@ -744,6 +767,8 @@ def evaluate_chapter6_arb_p246_box_cell(
         susceptibility_positive=susceptibility_positive,
         every_directional_jet_enclosed=every_jet_enclosed,
         p246_box_cell_enclosed=cell_enclosed,
+        infinite_length_sum_certified=exact_infinite_length,
+        length_cutoff_removed=exact_infinite_length,
         p246_ball_tensor_tube_enclosed=False,
         source_specific_p246_ball_certified=False,
         finite_angular_interval_certified=False,
@@ -824,9 +849,10 @@ def _predict_cell_lambda(
     center: Chapter6ArbP246CenterTensor,
     bounds: tuple[tuple[float, float], ...],
     source_lambda: float,
+    lambda_domain_radius: float,
 ) -> tuple[float, float]:
     del center, bounds
-    return source_lambda, math.nextafter(0.002, math.inf)
+    return source_lambda, lambda_domain_radius
 
 
 def evaluate_chapter6_arb_p246_ball_tube(
@@ -844,6 +870,9 @@ def evaluate_chapter6_arb_p246_ball_tube(
     maximum_depth: int = 4,
     length_cutoff: int = 200,
     precision_bits: int = 128,
+    lambda_domain_radius: float = 0.005,
+    exact_infinite_length: bool = False,
+    infinite_geometric_split_length: int = 0,
 ) -> Chapter6ArbP246BallTube:
     """Adaptively cover the physical P246 ball by certified box cells."""
 
@@ -871,6 +900,16 @@ def evaluate_chapter6_arb_p246_ball_tube(
     source_multiplier = float(source_lambda)
     if not math.isfinite(source_multiplier):
         raise ValueError("source_lambda must be finite")
+    domain_radius = _positive_real(
+        lambda_domain_radius,
+        "lambda_domain_radius",
+    )
+    if not isinstance(exact_infinite_length, bool):
+        raise TypeError("exact_infinite_length must be a boolean")
+    geometric_split = _nonnegative_integer(
+        infinite_geometric_split_length,
+        "infinite_geometric_split_length",
+    )
     if (
         len(initial_counts) != 3
         or any(
@@ -933,6 +972,7 @@ def evaluate_chapter6_arb_p246_ball_tube(
             center,
             bounds,
             source_multiplier,
+            domain_radius,
         )
         failure_reason = None
         try:
@@ -951,6 +991,8 @@ def evaluate_chapter6_arb_p246_ball_tube(
                 precision_bits=precision,
                 affine_multiplier_slopes=affine_slopes,
                 multiplier_taylor=multiplier_taylor,
+                exact_infinite_length=exact_infinite_length,
+                infinite_geometric_split_length=geometric_split,
             )
             prospective_charge = math.nextafter(
                 cell.frobenius_norm_upper_bound * radius,
@@ -1027,6 +1069,9 @@ def evaluate_chapter6_arb_p246_ball_tube(
     )
     return Chapter6ArbP246BallTube(
         physical_energy_radius=radius,
+        lambda_domain_radius=domain_radius,
+        exact_infinite_length=exact_infinite_length,
+        infinite_geometric_split_length=geometric_split,
         initial_counts=counts,
         maximum_depth=depth_limit,
         initial_retained_box_count=len(initial_leaves),
@@ -1043,6 +1088,8 @@ def evaluate_chapter6_arb_p246_ball_tube(
         every_retained_leaf_enclosed=every_leaf_enclosed,
         p246_ball_budget_positive=budget_positive,
         p246_ball_tensor_tube_enclosed=tube_enclosed,
+        infinite_length_sum_certified=exact_infinite_length,
+        length_cutoff_removed=exact_infinite_length,
         source_specific_p246_ball_certified=False,
         finite_angular_interval_certified=False,
         finite_low_tensor_certified=False,

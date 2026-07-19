@@ -67,6 +67,50 @@ class Chapter6ArbFiniteLengthMassJet:
 
 
 @dataclass(frozen=True)
+class Chapter6ArbInfiniteLengthMassJet:
+    """Exact finite-modal sum over every annealed chain length."""
+
+    order: int
+    block_size: int
+    spectral_gap_lower: float
+    spectral_radius_upper_bound: float
+    geometric_split_length: int
+    aggregate_coefficient_balls: tuple[Any, ...]
+    mass_coefficient_balls: tuple[Any, ...]
+    susceptibility_ball: Any
+    maximum_mass_radius: float
+    resolvent_entries_finite: bool
+    susceptibility_positive: bool
+    infinite_length_sum_certified: bool
+    fixed_mass_multiplier_jet_enclosed: bool
+    finite_angular_interval_certified: bool
+    finite_low_tensor_certified: bool
+    finite_low_block_certified: bool
+    low_projection_certified: bool
+    source_specific_p2_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.resolvent_entries_finite
+            and self.susceptibility_positive
+            and self.infinite_length_sum_certified
+            and not self.fixed_mass_multiplier_jet_enclosed
+            and not self.finite_angular_interval_certified
+            and not self.finite_low_tensor_certified
+            and not self.finite_low_block_certified
+            and not self.low_projection_certified
+            and not self.source_specific_p2_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status == "chapter6_arb_infinite_length_mass_jet_closed"
+        )
+
+
+@dataclass(frozen=True)
 class Chapter6ArbMassJetTail:
     """Positive upper bounds for every omitted mass-jet coefficient."""
 
@@ -115,6 +159,7 @@ class Chapter6ArbFixedMassDirectionJet:
     length_cutoff: int
     precision_bits: int
     spectral_gap_lower: float
+    infinite_geometric_split_length: int
     lambda0_domain_ball: Any
     lambda0_newton_image_ball: Any
     target_molecular_density_ball: Any
@@ -135,6 +180,8 @@ class Chapter6ArbFixedMassDirectionJet:
     base_mass_enclosed: bool
     susceptibility_positive: bool
     fixed_mass_direction_jet_enclosed: bool
+    infinite_length_sum_certified: bool
+    length_cutoff_removed: bool
     finite_length_interval_certified: bool
     finite_angular_interval_certified: bool
     finite_low_tensor_certified: bool
@@ -153,6 +200,7 @@ class Chapter6ArbFixedMassDirectionJet:
             and self.susceptibility_positive
             and all(self.mass_residuals_enclosed)
             and self.fixed_mass_direction_jet_enclosed
+            and self.infinite_length_sum_certified == self.length_cutoff_removed
             and not self.finite_length_interval_certified
             and not self.finite_angular_interval_certified
             and not self.finite_low_tensor_certified
@@ -269,6 +317,15 @@ def _positive_integer(value: object, name: str) -> int:
     integer = int(value)
     if integer <= 0:
         raise ValueError(f"{name} must be a positive integer")
+    return integer
+
+
+def _nonnegative_integer(value: object, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, Integral):
+        raise TypeError(f"{name} must be a nonnegative integer")
+    integer = int(value)
+    if integer < 0:
+        raise ValueError(f"{name} must be a nonnegative integer")
     return integer
 
 
@@ -623,11 +680,91 @@ def _finite_mass_from_generator_blocks(
         contour_length_ball=arb(1),
         precision_bits=precision_bits,
     )
-    return evaluate_chapter6_arb_finite_length_mass_jet(
+    return evaluate_chapter6_arb_finite_length_mass_jet_binary(
         unit.coefficient_blocks,
         activity_ball=activity_ball,
         maximum_length=length_cutoff,
+        base_transfer_positive_definite=True,
     )
+
+
+def _zero_mass_jet_tail(
+    order: int,
+    spectral_gap_lower: float,
+    length_cutoff: int,
+    arb: Any,
+) -> Chapter6ArbMassJetTail:
+    zero = arb(0)
+    ratio = arb(repr(-spectral_gap_lower)).exp()
+    return Chapter6ArbMassJetTail(
+        order=order,
+        length_cutoff=length_cutoff,
+        spectral_gap_lower=spectral_gap_lower,
+        geometric_ratio_ball=ratio,
+        generator_coefficient_norm_bounds=tuple(zero for _ in range(order)),
+        geometric_moment_balls=tuple(zero for _ in range(6)),
+        aggregate_coefficient_tail_bounds=tuple(zero for _ in range(order + 1)),
+        mass_coefficient_tail_bounds=tuple(zero for _ in range(order + 1)),
+        susceptibility_tail_bound=zero,
+        maximum_tail_upper_bound=0.0,
+        geometric_tail_closed=True,
+        finite_length_interval_certified=False,
+        finite_angular_interval_certified=False,
+        finite_low_tensor_certified=False,
+        finite_low_block_certified=False,
+        low_projection_certified=False,
+        source_specific_p2_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status="chapter6_arb_mass_jet_tail_closed",
+    )
+
+
+def _mass_from_generator_blocks_with_tail(
+    blocks: tuple[Any, ...],
+    activity_ball: Any,
+    spectral_gap_lower: float,
+    length_cutoff: int,
+    precision_bits: int,
+    arb: Any,
+    exact_infinite_length: bool,
+    infinite_geometric_split_length: int,
+) -> tuple[Chapter6ArbFiniteLengthMassJet | Chapter6ArbInfiniteLengthMassJet, Chapter6ArbMassJetTail]:
+    if exact_infinite_length:
+        unit = evaluate_chapter6_arb_matrix_exponential_jet_balls(
+            blocks,
+            contour_length_ball=arb(1),
+            precision_bits=precision_bits,
+        )
+        mass = evaluate_chapter6_arb_infinite_length_mass_jet(
+            unit.coefficient_blocks,
+            activity_ball=activity_ball,
+            spectral_gap_lower=spectral_gap_lower,
+            geometric_split_length=infinite_geometric_split_length,
+        )
+        return mass, _zero_mass_jet_tail(
+            len(blocks) - 1,
+            spectral_gap_lower,
+            length_cutoff,
+            arb,
+        )
+    mass = _finite_mass_from_generator_blocks(
+        blocks,
+        activity_ball,
+        length_cutoff,
+        precision_bits,
+        arb,
+    )
+    norms = tuple(
+        _arb_row_sum_norm_bound(block, arb) for block in blocks[1:]
+    )
+    tail = evaluate_chapter6_arb_mass_jet_tail(
+        activity_ball=activity_ball,
+        spectral_gap_lower=spectral_gap_lower,
+        generator_coefficient_norm_bounds=norms,
+        length_cutoff=length_cutoff,
+    )
+    return mass, tail
 
 
 def evaluate_chapter6_arb_fixed_mass_direction_jet(
@@ -642,6 +779,8 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
     length_cutoff: int = 200,
     precision_bits: int = 128,
     normalize_direction_coordinates: bool = False,
+    exact_infinite_length: bool = False,
+    infinite_geometric_split_length: int = 0,
 ) -> Chapter6ArbFixedMassDirectionJet:
     """Enclose the fixed-mass jet along a normalized low-mode direction."""
 
@@ -682,6 +821,12 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
     )
     if not isinstance(normalize_direction_coordinates, bool):
         raise TypeError("normalize_direction_coordinates must be a boolean")
+    if not isinstance(exact_infinite_length, bool):
+        raise TypeError("exact_infinite_length must be a boolean")
+    geometric_split = _nonnegative_integer(
+        infinite_geometric_split_length,
+        "infinite_geometric_split_length",
+    )
     if any(
         isinstance(value, bool) or not isinstance(value, Real)
         for value in coordinate_sequence
@@ -777,12 +922,6 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
             lambda_center,
             lambda_domain,
         )
-        domain_tail = evaluate_chapter6_arb_mass_jet_tail(
-            activity_ball=activity_ball,
-            spectral_gap_lower=domain_gap,
-            generator_coefficient_norm_bounds=(),
-            length_cutoff=cutoff,
-        )
         domain_blocks = _generator_coefficient_blocks(
             generator_ball,
             direction_ball,
@@ -790,12 +929,15 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
             0,
             arb_mat,
         )
-        domain_finite = _finite_mass_from_generator_blocks(
+        domain_finite, domain_tail = _mass_from_generator_blocks_with_tail(
             domain_blocks,
             activity_ball,
+            domain_gap,
             cutoff,
             precision,
             arb,
+            exact_infinite_length,
+            geometric_split,
         )
         domain_susceptibility = (
             domain_finite.susceptibility_ball
@@ -813,12 +955,15 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
             0,
             arb_mat,
         )
-        center_finite = _finite_mass_from_generator_blocks(
+        center_finite, _ = _mass_from_generator_blocks_with_tail(
             center_blocks,
             activity_ball,
+            domain_gap,
             cutoff,
             precision,
             arb,
+            exact_infinite_length,
+            geometric_split,
         )
         center_residual = (
             center_finite.mass_coefficient_balls[0]
@@ -843,12 +988,6 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
             lambda_center,
             lambda_zero,
         )
-        base_tail = evaluate_chapter6_arb_mass_jet_tail(
-            activity_ball=activity_ball,
-            spectral_gap_lower=base_gap,
-            generator_coefficient_norm_bounds=(),
-            length_cutoff=cutoff,
-        )
         base_blocks = _generator_coefficient_blocks(
             generator_ball,
             direction_ball,
@@ -856,12 +995,15 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
             0,
             arb_mat,
         )
-        base_finite = _finite_mass_from_generator_blocks(
+        base_finite, base_tail = _mass_from_generator_blocks_with_tail(
             base_blocks,
             activity_ball,
+            base_gap,
             cutoff,
             precision,
             arb,
+            exact_infinite_length,
+            geometric_split,
         )
         susceptibility = (
             base_finite.susceptibility_ball
@@ -899,22 +1041,15 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
                 order,
                 arb_mat,
             )
-            trial_finite = _finite_mass_from_generator_blocks(
+            trial_finite, trial_tail = _mass_from_generator_blocks_with_tail(
                 trial_blocks,
                 activity_ball,
+                base_gap,
                 cutoff,
                 precision,
                 arb,
-            )
-            trial_norms = tuple(
-                _arb_row_sum_norm_bound(block, arb)
-                for block in trial_blocks[1:]
-            )
-            trial_tail = evaluate_chapter6_arb_mass_jet_tail(
-                activity_ball=activity_ball,
-                spectral_gap_lower=base_gap,
-                generator_coefficient_norm_bounds=trial_norms,
-                length_cutoff=cutoff,
+                exact_infinite_length,
+                geometric_split,
             )
             known_coefficient = (
                 trial_finite.mass_coefficient_balls[order]
@@ -934,22 +1069,15 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
                 order,
                 arb_mat,
             )
-            final_finite = _finite_mass_from_generator_blocks(
+            final_finite, final_tail = _mass_from_generator_blocks_with_tail(
                 final_blocks,
                 activity_ball,
+                base_gap,
                 cutoff,
                 precision,
                 arb,
-            )
-            final_norms = tuple(
-                _arb_row_sum_norm_bound(block, arb)
-                for block in final_blocks[1:]
-            )
-            final_tail = evaluate_chapter6_arb_mass_jet_tail(
-                activity_ball=activity_ball,
-                spectral_gap_lower=base_gap,
-                generator_coefficient_norm_bounds=final_norms,
-                length_cutoff=cutoff,
+                exact_infinite_length,
+                geometric_split,
             )
             residual = (
                 final_finite.mass_coefficient_balls[order]
@@ -1001,6 +1129,7 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
         length_cutoff=cutoff,
         precision_bits=precision,
         spectral_gap_lower=final_tail.spectral_gap_lower,
+        infinite_geometric_split_length=geometric_split,
         lambda0_domain_ball=lambda_domain,
         lambda0_newton_image_ball=lambda_newton_image,
         target_molecular_density_ball=target_ball,
@@ -1025,6 +1154,8 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
         base_mass_enclosed=base_mass_enclosed,
         susceptibility_positive=susceptibility_positive,
         fixed_mass_direction_jet_enclosed=direction_enclosed,
+        infinite_length_sum_certified=exact_infinite_length,
+        length_cutoff_removed=exact_infinite_length,
         finite_length_interval_certified=False,
         finite_angular_interval_certified=False,
         finite_low_tensor_certified=False,
@@ -1203,6 +1334,364 @@ def _identity_matrix(block_size: int, arb_mat: Any) -> Any:
     for index in range(block_size):
         identity[index, index] = 1
     return identity
+
+
+def _arb_matrix_series_product(
+    left: tuple[Any, ...],
+    right: tuple[Any, ...],
+    arb_mat: Any,
+) -> tuple[Any, ...]:
+    order = min(len(left), len(right)) - 1
+    block_size = left[0].nrows()
+    result = []
+    for coefficient_order in range(order + 1):
+        coefficient = _zero_matrix(block_size, arb_mat)
+        for left_order in range(coefficient_order + 1):
+            coefficient += left[left_order] * right[coefficient_order - left_order]
+        result.append(coefficient)
+    return tuple(result)
+
+
+def _arb_matrix_series_add(
+    left: tuple[Any, ...],
+    right: tuple[Any, ...],
+) -> tuple[Any, ...]:
+    return tuple(left_value + right_value for left_value, right_value in zip(left, right))
+
+
+def _arb_matrix_series_scale(
+    coefficients: tuple[Any, ...],
+    scalar: int,
+) -> tuple[Any, ...]:
+    return tuple(scalar * value for value in coefficients)
+
+
+def _arb_matrix_power_sums_binary(
+    blocks: tuple[Any, ...],
+    length: int,
+    arb_mat: Any,
+) -> tuple[tuple[Any, ...], tuple[Any, ...], tuple[Any, ...], tuple[Any, ...]]:
+    if length == 1:
+        return blocks, blocks, blocks, blocks
+    half = length // 2
+    power, aggregate, mass, second = _arb_matrix_power_sums_binary(
+        blocks,
+        half,
+        arb_mat,
+    )
+    power_even = _arb_matrix_series_product(power, power, arb_mat)
+    shifted_aggregate = _arb_matrix_series_product(power, aggregate, arb_mat)
+    aggregate_even = _arb_matrix_series_add(aggregate, shifted_aggregate)
+    shifted_mass = _arb_matrix_series_product(
+        power,
+        _arb_matrix_series_add(
+            _arb_matrix_series_scale(aggregate, half),
+            mass,
+        ),
+        arb_mat,
+    )
+    mass_even = _arb_matrix_series_add(mass, shifted_mass)
+    shifted_second = _arb_matrix_series_product(
+        power,
+        _arb_matrix_series_add(
+            _arb_matrix_series_add(
+                _arb_matrix_series_scale(aggregate, half**2),
+                _arb_matrix_series_scale(mass, 2 * half),
+            ),
+            second,
+        ),
+        arb_mat,
+    )
+    second_even = _arb_matrix_series_add(second, shifted_second)
+    if length % 2 == 0:
+        return power_even, aggregate_even, mass_even, second_even
+    power_odd = _arb_matrix_series_product(power_even, blocks, arb_mat)
+    aggregate_odd = _arb_matrix_series_add(aggregate_even, power_odd)
+    mass_odd = _arb_matrix_series_add(
+        mass_even,
+        _arb_matrix_series_scale(power_odd, length),
+    )
+    second_odd = _arb_matrix_series_add(
+        second_even,
+        _arb_matrix_series_scale(power_odd, length**2),
+    )
+    return power_odd, aggregate_odd, mass_odd, second_odd
+
+
+def evaluate_chapter6_arb_finite_length_mass_jet_binary(
+    unit_coefficient_blocks: object,
+    activity_ball: object,
+    maximum_length: int,
+    base_transfer_positive_definite: bool,
+) -> Chapter6ArbFiniteLengthMassJet:
+    """Evaluate the exact finite length sums by binary doubling identities."""
+
+    terminal = _positive_integer(maximum_length, "maximum_length")
+    if not isinstance(base_transfer_positive_definite, bool):
+        raise TypeError("base_transfer_positive_definite must be a boolean")
+    arb, arb_mat, _ = _load_flint()
+    blocks = _validated_arb_coefficient_blocks(
+        unit_coefficient_blocks,
+        arb_mat,
+    )
+    if not isinstance(activity_ball, arb):
+        raise TypeError("activity_ball must be an Arb scalar")
+    if not activity_ball.is_finite() or float(activity_ball.lower()) <= 0.0:
+        raise ValueError("activity_ball must be finite and positive")
+
+    _, aggregate, mass, second = _arb_matrix_power_sums_binary(
+        blocks,
+        terminal,
+        arb_mat,
+    )
+    aggregate_coefficients = tuple(
+        activity_ball * matrix[0, 0] for matrix in aggregate
+    )
+    mass_coefficients = tuple(
+        activity_ball * matrix[0, 0] for matrix in mass
+    )
+    susceptibility = activity_ball * second[0][0, 0]
+    all_balls = (*aggregate_coefficients, *mass_coefficients, susceptibility)
+    recurrence_closed = bool(all(value.is_finite() for value in all_balls))
+    susceptibility_positive = bool(
+        recurrence_closed and float(susceptibility.lower()) > 0.0
+    )
+    maximum_radius = max(float(value.rad()) for value in all_balls)
+    closed = bool(
+        recurrence_closed
+        and base_transfer_positive_definite
+        and susceptibility_positive
+    )
+    return Chapter6ArbFiniteLengthMassJet(
+        order=len(blocks) - 1,
+        block_size=blocks[0].nrows(),
+        maximum_length=terminal,
+        aggregate_coefficient_balls=aggregate_coefficients,
+        mass_coefficient_balls=mass_coefficients,
+        susceptibility_ball=susceptibility,
+        maximum_mass_radius=maximum_radius,
+        recurrence_closed=recurrence_closed,
+        base_partitions_positive=base_transfer_positive_definite,
+        susceptibility_positive=susceptibility_positive,
+        p2_fixed_mass_multiplier_jet_enclosed=False,
+        finite_length_interval_certified=False,
+        finite_angular_interval_certified=False,
+        finite_low_tensor_certified=False,
+        finite_low_block_certified=False,
+        low_projection_certified=False,
+        source_specific_p2_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_arb_finite_length_mass_jet_closed"
+            if closed
+            else "chapter6_arb_finite_length_mass_jet_not_closed"
+        ),
+    )
+
+
+def evaluate_chapter6_arb_infinite_length_mass_jet(
+    unit_coefficient_blocks: object,
+    activity_ball: object,
+    spectral_gap_lower: float,
+    geometric_split_length: int = 0,
+) -> Chapter6ArbInfiniteLengthMassJet:
+    """Sum aggregate and molecular-mass jets over ``n >= 1`` exactly.
+
+    If ``M(t)`` is the one-segment transfer jet, the finite-modal identities
+    ``sum M**n = M(I-M)**-1`` and
+    ``sum n M**n = M(I-M)**-2`` remove the chain-length cutoff.  The supplied
+    positive gap certifies ``rho(M(0)) < 1`` for the underlying self-adjoint
+    transfer operator; Arb inversion then encloses the complete coefficient
+    algebra.
+    """
+
+    gap = _positive_real(spectral_gap_lower, "spectral_gap_lower")
+    split = _nonnegative_integer(
+        geometric_split_length,
+        "geometric_split_length",
+    )
+    arb, arb_mat, _ = _load_flint()
+    blocks = _validated_arb_coefficient_blocks(
+        unit_coefficient_blocks,
+        arb_mat,
+    )
+    if not isinstance(activity_ball, arb):
+        raise TypeError("activity_ball must be an Arb scalar")
+    if not activity_ball.is_finite() or float(activity_ball.lower()) <= 0.0:
+        raise ValueError("activity_ball must be finite and positive")
+
+    order = len(blocks) - 1
+    block_size = blocks[0].nrows()
+    identity = _identity_matrix(block_size, arb_mat)
+    base_resolvent = (identity - blocks[0]).inv()
+    resolvent_coefficients = [base_resolvent]
+    for coefficient_order in range(1, order + 1):
+        forcing = _zero_matrix(block_size, arb_mat)
+        for block_order in range(1, coefficient_order + 1):
+            forcing += (
+                blocks[block_order]
+                * resolvent_coefficients[coefficient_order - block_order]
+            )
+        resolvent_coefficients.append(base_resolvent * forcing)
+    resolvent_coefficients = tuple(resolvent_coefficients)
+
+    squared_resolvent = _arb_matrix_series_product(
+        resolvent_coefficients,
+        resolvent_coefficients,
+        arb_mat,
+    )
+    if split == 0:
+        aggregate_matrices = _arb_matrix_series_product(
+            blocks,
+            resolvent_coefficients,
+            arb_mat,
+        )
+        mass_matrices = _arb_matrix_series_product(
+            blocks,
+            squared_resolvent,
+            arb_mat,
+        )
+        base_second_moment = (
+            blocks[0]
+            * (identity + blocks[0])
+            * base_resolvent
+            * base_resolvent
+            * base_resolvent
+        )
+        certificate_matrices = (
+            *resolvent_coefficients,
+            *aggregate_matrices,
+            *mass_matrices,
+            base_second_moment,
+        )
+    else:
+        zero_series = tuple(
+            _zero_matrix(block_size, arb_mat) for _ in range(order + 1)
+        )
+        identity_series = (
+            identity,
+            *tuple(_zero_matrix(block_size, arb_mat) for _ in range(order)),
+        )
+        powers = identity_series
+        finite_aggregate = list(zero_series)
+        finite_mass = list(zero_series)
+        finite_second_moment = _zero_matrix(block_size, arb_mat)
+        base_power = identity
+        for length in range(1, split + 1):
+            powers = _arb_matrix_series_product(powers, blocks, arb_mat)
+            base_power = base_power * blocks[0]
+            for coefficient_order, coefficient in enumerate(powers):
+                finite_aggregate[coefficient_order] += coefficient
+                finite_mass[coefficient_order] += length * coefficient
+            finite_second_moment += length**2 * base_power
+        next_power = _arb_matrix_series_product(powers, blocks, arb_mat)
+        aggregate_tail = _arb_matrix_series_product(
+            next_power,
+            resolvent_coefficients,
+            arb_mat,
+        )
+        mass_tail_factor = [
+            (split + 1) * identity - split * blocks[0]
+        ] + [
+            -split * block for block in blocks[1:]
+        ]
+        mass_tail = _arb_matrix_series_product(
+            _arb_matrix_series_product(
+                next_power,
+                tuple(mass_tail_factor),
+                arb_mat,
+            ),
+            squared_resolvent,
+            arb_mat,
+        )
+        aggregate_matrices = tuple(
+            finite + tail
+            for finite, tail in zip(finite_aggregate, aggregate_tail)
+        )
+        mass_matrices = tuple(
+            finite + tail for finite, tail in zip(finite_mass, mass_tail)
+        )
+        middle = -2 * split**2 - 2 * split + 1
+        tail_polynomial = (
+            (split + 1) ** 2 * identity
+            + middle * blocks[0]
+            + split**2 * blocks[0] * blocks[0]
+        )
+        next_base_power = base_power * blocks[0]
+        base_second_moment = (
+            finite_second_moment
+            + next_base_power
+            * tail_polynomial
+            * base_resolvent
+            * base_resolvent
+            * base_resolvent
+        )
+        certificate_matrices = (
+            *resolvent_coefficients,
+            *powers,
+            *next_power,
+            *aggregate_tail,
+            *mass_tail,
+            *aggregate_matrices,
+            *mass_matrices,
+            base_second_moment,
+        )
+    aggregate_coefficients = tuple(
+        activity_ball * matrix[0, 0] for matrix in aggregate_matrices
+    )
+    mass_coefficients = tuple(
+        activity_ball * matrix[0, 0] for matrix in mass_matrices
+    )
+    susceptibility = activity_ball * base_second_moment[0, 0]
+    all_entries = tuple(
+        matrix[row, column]
+        for matrix in certificate_matrices
+        for row in range(block_size)
+        for column in range(block_size)
+    ) + (*aggregate_coefficients, *mass_coefficients, susceptibility)
+    entries_finite = bool(all(entry.is_finite() for entry in all_entries))
+    susceptibility_positive = bool(
+        entries_finite and float(susceptibility.lower()) > 0.0
+    )
+    spectral_radius_upper = math.nextafter(math.exp(-gap), math.inf)
+    convergence_certified = bool(
+        entries_finite and 0.0 < spectral_radius_upper < 1.0
+    )
+    maximum_radius = max(
+        float(value.rad())
+        for value in (*aggregate_coefficients, *mass_coefficients, susceptibility)
+    )
+    closed = bool(
+        convergence_certified and susceptibility_positive
+    )
+    return Chapter6ArbInfiniteLengthMassJet(
+        order=order,
+        block_size=block_size,
+        spectral_gap_lower=gap,
+        spectral_radius_upper_bound=spectral_radius_upper,
+        geometric_split_length=split,
+        aggregate_coefficient_balls=aggregate_coefficients,
+        mass_coefficient_balls=mass_coefficients,
+        susceptibility_ball=susceptibility,
+        maximum_mass_radius=maximum_radius,
+        resolvent_entries_finite=entries_finite,
+        susceptibility_positive=susceptibility_positive,
+        infinite_length_sum_certified=convergence_certified,
+        fixed_mass_multiplier_jet_enclosed=False,
+        finite_angular_interval_certified=False,
+        finite_low_tensor_certified=False,
+        finite_low_block_certified=False,
+        low_projection_certified=False,
+        source_specific_p2_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_arb_infinite_length_mass_jet_closed"
+            if closed
+            else "chapter6_arb_infinite_length_mass_jet_not_closed"
+        ),
+    )
 
 
 def evaluate_chapter6_arb_finite_length_mass_jet(

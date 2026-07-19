@@ -176,17 +176,22 @@ def _evaluate_full_row() -> Chapter6WLCArbP246TaylorBoxRow:
 
 
 def _evaluate_smoke_row() -> Chapter6WLCArbP246TaylorBoxRow:
+    box_frobenius = 464.809438586
+    charge = math.nextafter(
+        box_frobenius * center_checker.CHAPTER6_ARB_P246_WORKING_ENERGY_RADIUS,
+        math.inf,
+    )
     return Chapter6WLCArbP246TaylorBoxRow(
         length_cutoff=200,
         precision_bits=128,
         relative_counts=CHAPTER6_ARB_P246_TAYLOR_COUNTS,
         lambda_domain_radius=CHAPTER6_ARB_P246_TAYLOR_LAMBDA_RADIUS,
-        center_frobenius_norm_upper_bound=0.774947545143,
-        box_frobenius_norm_upper_bound=1632.4940979,
-        tensor_variation_charge=20.1122681284,
+        center_frobenius_norm_upper_bound=0.774947543176,
+        box_frobenius_norm_upper_bound=box_frobenius,
+        tensor_variation_charge=charge,
         outward_tensor_variation_allowance=28.3361150295,
         spectral_gap_lower=0.206678749908,
-        elapsed_seconds=226.04,
+        elapsed_seconds=54.31,
         arb_backend_available=chapter6_arb_backend_available(),
         authoritative_source_evaluated=False,
         multiplier_taylor_enclosed=True,

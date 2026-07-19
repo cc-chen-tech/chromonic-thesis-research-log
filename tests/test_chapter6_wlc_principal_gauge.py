@@ -6,6 +6,7 @@ import math
 import numpy as np
 import pytest
 
+from chromonic import chapter6_wlc_principal_gauge as principal_gauge
 from chromonic.chapter6_wlc_principal_gauge import (
     evaluate_chapter6_wlc_principal_eigenjet,
     evaluate_chapter6_wlc_principal_gauge,
@@ -32,6 +33,63 @@ def test_principal_gauge_is_exact_under_scalar_normalization():
     )
     assert not result.fixed_mass_tensor_certified
     assert not result.continuum_source_enclosed
+
+
+def test_transverse_semigroup_bound_controls_commuting_exact_derivatives():
+    generator = np.diag([0.0, -2.0])
+    result = principal_gauge.evaluate_chapter6_wlc_transverse_semigroup_bound(
+        generator,
+        interaction_embedding=1.0,
+        energy_radius=0.1,
+    )
+
+    assert result.closed
+    assert result.uniform_angular_gap_lower == pytest.approx(1.8)
+    assert result.transient_decay_rate > 0.0
+    assert result.resolvent_margin > 0.0
+    for length in (1, 2, 10):
+        for order in range(5):
+            exact = length**order * math.exp(-2.0 * length)
+            bound = principal_gauge.chapter6_transverse_semigroup_derivative_bound(
+                result,
+                chain_length=length,
+                order=order,
+            )
+            assert exact <= bound
+
+
+def test_transverse_semigroup_bound_rejects_invalid_contour_geometry():
+    generator = np.diag([0.0, -2.0])
+
+    with pytest.raises(ValueError, match="contour_fraction"):
+        principal_gauge.evaluate_chapter6_wlc_transverse_semigroup_bound(
+            generator,
+            interaction_embedding=1.0,
+            energy_radius=0.1,
+            analytic_fraction=0.3,
+            contour_fraction=0.5,
+        )
+
+
+def test_transverse_semigroup_derivative_bound_validates_order_and_length():
+    result = principal_gauge.evaluate_chapter6_wlc_transverse_semigroup_bound(
+        np.diag([0.0, -2.0]),
+        interaction_embedding=1.0,
+        energy_radius=0.1,
+    )
+
+    with pytest.raises(ValueError, match="chain_length"):
+        principal_gauge.chapter6_transverse_semigroup_derivative_bound(
+            result,
+            chain_length=0,
+            order=1,
+        )
+    with pytest.raises(ValueError, match="order"):
+        principal_gauge.chapter6_transverse_semigroup_derivative_bound(
+            result,
+            chain_length=1,
+            order=5,
+        )
 
 
 def test_uniform_principal_derivative_bounds_have_kato_scaling():

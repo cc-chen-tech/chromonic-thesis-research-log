@@ -148,6 +148,45 @@ reduced multiplier `mu` still has nonzero derivatives.  Those residual terms,
 together with derivatives of the principal projector and endpoint amplitude,
 are the actual connected response that remains to bound.
 
+## Uniform transverse semigroup bound
+
+Write the normalized semigroup as
+
+```text
+exp[n C(x)] = P(x) + S_n(x),
+```
+
+where `P(x)` is the principal projector.  A complex-parameter Riesz contour
+separates the transverse cluster from the normalized principal eigenvalue.
+For analytic fraction `alpha=0.2` and contour fraction `beta=0.6`, the strict
+geometry is
+
+```text
+2 alpha < beta < 1.
+```
+
+With the full-ball angular gap `Delta` and interaction embedding `E`, define
+
+```text
+rho       = alpha Delta / E,
+eta       = (beta - 2 alpha) Delta,
+delta_T   = (1 - beta) Delta,
+C_contour = (d-1) beta / (beta - 2 alpha).
+```
+
+Cauchy's estimate then gives, uniformly on the physical parameter ball,
+
+```text
+||d^k S_n|| <= k! C_contour rho^(-k) exp(-n delta_T),
+0 <= k <= 4.                                      (5)
+```
+
+The important point in (5) is the exponentially decaying chain-length
+dependence.  The nondecaying projector part is already bounded by (4), while
+the transverse part can be summed against every annealed length moment.  A
+commuting 2 by 2 model checks (5) against the exact derivatives
+`n^k exp(-2n)` for several lengths and every order through four.
+
 ## Claim boundary and next lemma
 
 Established:
@@ -157,6 +196,8 @@ exact principal-gauge identity
 positive uniform angular gap on the complete P246 energy ball
 uniform reduced-resolvent bound
 fourth-order finite-modal Kato recursion and source P2 check
+fourth-order principal-projector bounds
+uniform exponentially decaying transverse-semigroup derivative bound
 ```
 
 Not established:
@@ -168,16 +209,10 @@ continuum_source_enclosed=0
 continuum_coercivity=0
 ```
 
-The next lemma must bound derivatives through order four of the normalized
-semigroup matrix element
-
-```text
-<b, exp[n C(x)] b>
-```
-
-using (2)-(3), plus the reduced multiplier `mu(x)` from the mass constraint.
-Because `C` has principal eigenvalue zero and a uniform transverse gap, its
-connected derivatives have one extensive insertion and geometrically summed
-separations, giving `O(n)` rather than `O(n^4)`.  Summing those bounds over the
-annealed length distribution is the remaining route to a one-shot full P246
-ball certificate.
+The remaining finite-low-mode task is no longer an uncontrolled `n^4`
+semigroup estimate.  It is to combine the projector and transient pieces with
+the reduced multiplier `mu(x)` and the fixed-mass implicit equation.  The
+independent Arb route performs this combination directly and is recorded in
+`2026-07-19-chapter6-wlc-length-sum-and-p246-cover.md`.  A successful P246 ball
+certificate still does not control the P8-to-L60 complement or the continuous
+orientation operator.

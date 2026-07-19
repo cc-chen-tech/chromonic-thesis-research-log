@@ -29,9 +29,12 @@ class Chapter6ArbP246CenterTensor:
     center_tensor_variation_charge: float
     outward_tensor_variation_allowance: float
     remaining_outward_allowance: float
+    infinite_geometric_split_length: int
     every_directional_jet_enclosed: bool
     p246_center_tensor_enclosed: bool
     p246_center_budget_positive: bool
+    infinite_length_sum_certified: bool
+    length_cutoff_removed: bool
     p246_ball_tensor_tube_enclosed: bool
     source_specific_p246_ball_certified: bool
     finite_angular_interval_certified: bool
@@ -49,6 +52,7 @@ class Chapter6ArbP246CenterTensor:
             and self.tensor.closed
             and self.p246_center_tensor_enclosed
             and self.p246_center_budget_positive
+            and self.infinite_length_sum_certified == self.length_cutoff_removed
             and not self.p246_ball_tensor_tube_enclosed
             and not self.source_specific_p246_ball_certified
             and not self.finite_angular_interval_certified
@@ -82,6 +86,8 @@ def evaluate_chapter6_arb_p246_center_tensor(
     outward_tensor_variation_allowance: float,
     length_cutoff: int = 200,
     precision_bits: int = 128,
+    exact_infinite_length: bool = False,
+    infinite_geometric_split_length: int = 0,
 ) -> Chapter6ArbP246CenterTensor:
     """Enclose all 15 fourth-response components at the source center."""
 
@@ -94,6 +100,16 @@ def evaluate_chapter6_arb_p246_center_tensor(
     weights = tuple(interaction_weights)
     if len(gaunts) != 3 or len(weights) != 3:
         raise ValueError("P246 center evaluation requires exactly three modes")
+    if not isinstance(exact_infinite_length, bool):
+        raise TypeError("exact_infinite_length must be a boolean")
+    if (
+        isinstance(infinite_geometric_split_length, bool)
+        or not isinstance(infinite_geometric_split_length, int)
+        or infinite_geometric_split_length < 0
+    ):
+        raise ValueError(
+            "infinite_geometric_split_length must be a nonnegative integer"
+        )
 
     jets = tuple(
         evaluate_chapter6_arb_fixed_mass_direction_jet(
@@ -108,6 +124,8 @@ def evaluate_chapter6_arb_p246_center_tensor(
             length_cutoff=length_cutoff,
             precision_bits=precision_bits,
             normalize_direction_coordinates=True,
+            exact_infinite_length=exact_infinite_length,
+            infinite_geometric_split_length=infinite_geometric_split_length,
         )
         for direction in CHAPTER6_P246_TENSOR_DIRECTIONS
     )
@@ -132,9 +150,12 @@ def evaluate_chapter6_arb_p246_center_tensor(
         center_tensor_variation_charge=charge,
         outward_tensor_variation_allowance=allowance,
         remaining_outward_allowance=remaining,
+        infinite_geometric_split_length=infinite_geometric_split_length,
         every_directional_jet_enclosed=every_jet_enclosed,
         p246_center_tensor_enclosed=center_enclosed,
         p246_center_budget_positive=budget_positive,
+        infinite_length_sum_certified=exact_infinite_length,
+        length_cutoff_removed=exact_infinite_length,
         p246_ball_tensor_tube_enclosed=False,
         source_specific_p246_ball_certified=False,
         finite_angular_interval_certified=False,

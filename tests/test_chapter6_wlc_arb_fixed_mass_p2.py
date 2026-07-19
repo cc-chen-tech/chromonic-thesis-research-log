@@ -141,6 +141,193 @@ class Chapter6ArbFiniteLengthMassJetTests(unittest.TestCase):
                         maximum_length=maximum_length,
                     )
 
+    def test_binary_finite_sum_matches_scalar_closed_form(self) -> None:
+        base = -0.3
+        direction = 0.2
+        activity = 0.7
+        maximum_length = 200
+        unit = evaluate_chapter6_arb_matrix_exponential_jet(
+            (
+                ((base,),),
+                ((direction,),),
+                ((0.0,),),
+                ((0.0,),),
+                ((0.0,),),
+            ),
+            contour_length=1.0,
+            precision_bits=128,
+        )
+        result = fixed_mass_module.evaluate_chapter6_arb_finite_length_mass_jet_binary(
+            unit.coefficient_blocks,
+            activity_ball=chapter6_enclose_binary64(activity),
+            maximum_length=maximum_length,
+            base_transfer_positive_definite=True,
+        )
+
+        for order, coefficient in enumerate(result.mass_coefficient_balls):
+            expected = sum(
+                activity
+                * n
+                * math.exp(n * base)
+                * (n * direction) ** order
+                / math.factorial(order)
+                for n in range(1, maximum_length + 1)
+            )
+            self.assertTrue(coefficient.contains(expected))
+        self.assertTrue(result.closed)
+
+    def test_binary_finite_sum_overlaps_direct_matrix_recurrence(self) -> None:
+        from flint import arb
+
+        base = ((-0.2, 0.1), (0.1, -0.4))
+        direction = ((0.05, -0.03), (-0.03, 0.02))
+        zero = ((0.0, 0.0), (0.0, 0.0))
+        unit = evaluate_chapter6_arb_matrix_exponential_jet(
+            (base, direction, zero),
+            contour_length=1.0,
+            precision_bits=128,
+        )
+        activity = arb(0.6)
+        direct = evaluate_chapter6_arb_finite_length_mass_jet(
+            unit.coefficient_blocks,
+            activity_ball=activity,
+            maximum_length=40,
+        )
+        binary = fixed_mass_module.evaluate_chapter6_arb_finite_length_mass_jet_binary(
+            unit.coefficient_blocks,
+            activity_ball=activity,
+            maximum_length=40,
+            base_transfer_positive_definite=True,
+        )
+
+        for left, right in zip(
+            binary.aggregate_coefficient_balls,
+            direct.aggregate_coefficient_balls,
+        ):
+            self.assertTrue(left.overlaps(right))
+        for left, right in zip(
+            binary.mass_coefficient_balls,
+            direct.mass_coefficient_balls,
+        ):
+            self.assertTrue(left.overlaps(right))
+        self.assertTrue(binary.susceptibility_ball.overlaps(direct.susceptibility_ball))
+
+
+@unittest.skipUnless(
+    chapter6_arb_backend_available(),
+    "python-flint is not installed",
+)
+class Chapter6ArbInfiniteLengthMassJetTests(unittest.TestCase):
+    def test_scalar_infinite_jet_matches_closed_geometric_derivatives(self) -> None:
+        from flint import arb, arb_mat
+
+        ratio = 0.7
+        direction = 0.05
+        activity = 0.6
+        base = arb_mat([[arb(ratio)]])
+        first = arb_mat([[arb(direction)]])
+        result = fixed_mass_module.evaluate_chapter6_arb_infinite_length_mass_jet(
+            (base, first),
+            activity_ball=arb(activity),
+            spectral_gap_lower=-math.log(ratio),
+        )
+
+        expected_aggregate = (
+            activity * ratio / (1.0 - ratio),
+            activity * direction / (1.0 - ratio) ** 2,
+        )
+        expected_mass = (
+            activity * ratio / (1.0 - ratio) ** 2,
+            activity * direction * (1.0 + ratio) / (1.0 - ratio) ** 3,
+        )
+        for ball, expected in zip(
+            result.aggregate_coefficient_balls,
+            expected_aggregate,
+        ):
+            self.assertTrue(ball.contains(expected))
+        for ball, expected in zip(result.mass_coefficient_balls, expected_mass):
+            self.assertTrue(ball.contains(expected))
+        expected_susceptibility = (
+            activity * ratio * (1.0 + ratio) / (1.0 - ratio) ** 3
+        )
+        self.assertTrue(result.susceptibility_ball.contains(expected_susceptibility))
+        self.assertTrue(result.closed)
+        self.assertTrue(result.infinite_length_sum_certified)
+        self.assertFalse(result.fixed_mass_multiplier_jet_enclosed)
+
+    def test_split_resolvent_tail_is_the_same_exact_infinite_sum(self) -> None:
+        from flint import arb, arb_mat
+
+        ratio = 0.7
+        direction = 0.05
+        activity = 0.6
+        result = fixed_mass_module.evaluate_chapter6_arb_infinite_length_mass_jet(
+            (
+                arb_mat([[arb(ratio)]]),
+                arb_mat([[arb(direction)]]),
+            ),
+            activity_ball=arb(activity),
+            spectral_gap_lower=-math.log(ratio),
+            geometric_split_length=8,
+        )
+
+        self.assertTrue(result.closed)
+        self.assertEqual(result.geometric_split_length, 8)
+        self.assertTrue(
+            result.aggregate_coefficient_balls[0].contains(
+                activity * ratio / (1.0 - ratio)
+            )
+        )
+        self.assertTrue(
+            result.mass_coefficient_balls[1].contains(
+                activity * direction * (1.0 + ratio) / (1.0 - ratio) ** 3
+            )
+        )
+
+    def test_infinite_jet_contains_long_finite_recurrence(self) -> None:
+        from flint import arb, arb_mat
+
+        ratio = 0.65
+        direction = 0.03
+        activity = arb(0.7)
+        blocks = (
+            arb_mat([[arb(ratio)]]),
+            arb_mat([[arb(direction)]]),
+        )
+        infinite = fixed_mass_module.evaluate_chapter6_arb_infinite_length_mass_jet(
+            blocks,
+            activity_ball=activity,
+            spectral_gap_lower=-math.log(ratio),
+        )
+        finite = evaluate_chapter6_arb_finite_length_mass_jet(
+            blocks,
+            activity_ball=activity,
+            maximum_length=200,
+        )
+
+        for infinite_ball, finite_ball in zip(
+            infinite.aggregate_coefficient_balls,
+            finite.aggregate_coefficient_balls,
+        ):
+            self.assertTrue(infinite_ball.overlaps(finite_ball))
+            self.assertLess(float(infinite_ball.rad()), float(finite_ball.rad()))
+        for infinite_ball, finite_ball in zip(
+            infinite.mass_coefficient_balls,
+            finite.mass_coefficient_balls,
+        ):
+            self.assertTrue(infinite_ball.overlaps(finite_ball))
+            self.assertLess(float(infinite_ball.rad()), float(finite_ball.rad()))
+
+    def test_infinite_jet_requires_positive_convergence_gap(self) -> None:
+        from flint import arb, arb_mat
+
+        with self.assertRaisesRegex(ValueError, "spectral_gap_lower"):
+            fixed_mass_module.evaluate_chapter6_arb_infinite_length_mass_jet(
+                (arb_mat([[arb(0.7)]]),),
+                activity_ball=arb(0.6),
+                spectral_gap_lower=0.0,
+            )
+
 
 @unittest.skipUnless(
     chapter6_arb_backend_available(),
@@ -297,6 +484,39 @@ class Chapter6ArbFixedMassP2JetTests(unittest.TestCase):
             cls.result,
             working_energy_radius=0.012319963762320953,
             outward_tensor_variation_allowance=28.3361150295,
+        )
+
+    def test_scalar_exact_infinite_length_fixed_mass_gauge_closes(self) -> None:
+        activity = 0.7
+        source_lambda = 0.8
+        ratio = math.exp(-source_lambda)
+        target = activity * ratio / (1.0 - ratio) ** 2
+        result = fixed_mass_module.evaluate_chapter6_arb_fixed_mass_direction_jet(
+            generator=((0.0,),),
+            gaunt_matrices=(((1.0,),),),
+            interaction_weights=(0.04,),
+            direction_coordinates=(1.0,),
+            lambda_effective=source_lambda,
+            activity_prefactor=activity,
+            target_molecular_density=target,
+            spectral_gap_lower=source_lambda,
+            length_cutoff=1,
+            precision_bits=128,
+            exact_infinite_length=True,
+        )
+
+        self.assertTrue(result.closed)
+        self.assertTrue(result.infinite_length_sum_certified)
+        self.assertTrue(result.length_cutoff_removed)
+        self.assertTrue(result.multiplier_derivative_balls[1].contains(-0.2))
+        for derivative in result.multiplier_derivative_balls[2:]:
+            self.assertTrue(derivative.contains(0.0))
+        self.assertTrue(result.normalized_fourth_derivative_ball.contains(0.0))
+        self.assertTrue(
+            all(
+                float(bound.upper()) == 0.0
+                for bound in result.aggregate_coefficient_tail_bounds
+            )
         )
 
     def test_authoritative_multiplier_coefficients_are_enclosed(self) -> None:

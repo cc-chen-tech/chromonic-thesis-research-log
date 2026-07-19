@@ -75,6 +75,36 @@ class Chapter6ArbP246CenterTensorTests(unittest.TestCase):
                 precision_bits=128,
             )
 
+    def test_scalar_center_removes_length_cutoff_exactly(self):
+        ratio = math.exp(-1.0)
+        activity = 0.2
+        target = activity * ratio / (1.0 - ratio) ** 2
+        result = evaluate_chapter6_arb_p246_center_tensor(
+            generator=np.array([[-1.0]]),
+            gaunt_matrices=(
+                np.array([[1.0]]),
+                np.array([[2.0]]),
+                np.array([[-0.5]]),
+            ),
+            interaction_weights=(1.0, 4.0, 0.25),
+            lambda_effective=0.0,
+            activity_prefactor=activity,
+            target_molecular_density=target,
+            spectral_gap_lower=0.9,
+            working_energy_radius=0.01,
+            outward_tensor_variation_allowance=1.0,
+            length_cutoff=1,
+            precision_bits=128,
+            exact_infinite_length=True,
+        )
+
+        self.assertTrue(result.closed)
+        self.assertTrue(result.infinite_length_sum_certified)
+        self.assertTrue(result.length_cutoff_removed)
+        self.assertTrue(
+            all(jet.length_cutoff_removed for jet in result.directional_jets)
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

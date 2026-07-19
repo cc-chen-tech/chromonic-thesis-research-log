@@ -96,6 +96,42 @@ class Chapter6ArbP246BoxCellTests(unittest.TestCase):
         self.assertFalse(result.finite_low_tensor_certified)
         self.assertFalse(result.continuum_source_enclosed)
 
+    def test_scalar_box_removes_length_cutoff_exactly(self):
+        activity = 0.7
+        source_lambda = 0.8
+        ratio = math.exp(-source_lambda)
+        target = activity * ratio / (1.0 - ratio) ** 2
+        result = evaluate_chapter6_arb_p246_box_cell(
+            generator=np.array([[0.0]]),
+            gaunt_matrices=(
+                np.array([[1.0]]),
+                np.array([[0.5]]),
+                np.array([[-0.25]]),
+            ),
+            interaction_weights=(0.04, 0.01, 0.0025),
+            activity_prefactor=activity,
+            target_molecular_density=target,
+            coordinate_bounds=(
+                (-0.001, 0.001),
+                (-0.002, 0.002),
+                (-0.004, 0.004),
+            ),
+            lambda_predictor=source_lambda,
+            lambda_domain_radius=0.01,
+            reference_spectral_gap=0.79,
+            source_lambda=source_lambda,
+            length_cutoff=1,
+            precision_bits=128,
+            exact_infinite_length=True,
+        )
+
+        self.assertTrue(result.closed)
+        self.assertTrue(result.infinite_length_sum_certified)
+        self.assertTrue(result.length_cutoff_removed)
+        self.assertTrue(
+            all(jet.length_cutoff_removed for jet in result.directional_jets)
+        )
+
     def test_closed_rejects_promoted_broader_claim(self):
         result = self._evaluate_scalar_cell()
         self.assertFalse(
@@ -212,6 +248,7 @@ class Chapter6ArbP246BoxCellTests(unittest.TestCase):
         )
 
         self.assertTrue(result.cover_ledger_closed)
+        self.assertEqual(result.lambda_domain_radius, 0.005)
         self.assertTrue(result.every_retained_leaf_enclosed)
         self.assertEqual(len(result.failed_leaves), 0)
         self.assertGreaterEqual(len(result.cells), 1)

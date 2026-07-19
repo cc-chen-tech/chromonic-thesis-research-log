@@ -19,9 +19,9 @@ with relative counts `(32,4,2)`, `lambda` domain radius `0.005`, length cutoff
 
 ```text
 center Frobenius upper       = 0.774947545143
-box Frobenius upper          = 1632.4940979
+box Frobenius upper          = 464.809438586
 physical radius              = 0.012319963762320953
-tensor variation charge      = 20.1122681284
+tensor variation charge      = 5.72643543976
 outward allowance            = 28.3361150295
 cell spectral gap lower      = 0.206678749908
 box cell enclosed            = 1
@@ -29,14 +29,15 @@ box budget positive          = 1
 ```
 
 The previous entrywise `(32,4,2)` result without the fourth-order multiplier
-predictor was `16032.4372`, with charge `197.5190`.  The predictor therefore
-reduces the Frobenius enclosure by `9.8208` and changes this box from a
-budget failure to a budget pass.
+predictor was `16032.4372`, with charge `197.5190`.  The Taylor predictor first
+reduced the Frobenius enclosure to `1632.4940979`.  Replacing the sequential
+finite-length recurrence by the exact binary matrix-polynomial identities then
+reduced it further to `464.809438586`.  Both changes reduce interval dependency;
+neither changes the represented finite sum or its strict all-length tail.
 
 The authoritative replay used Python 3.12, python-flint 0.9.0, and completed
-in `226.04` seconds.  A temporary Python 3.9 / Flint 0.6 replay gave the same
-claim with a slightly wider `1632.49410023` enclosure, but is not the recorded
-project authority.
+in `54.31` seconds.  The previous sequential replay required `226.04` seconds,
+so the binary recurrence gives a `4.16` wall-clock improvement on this gate.
 
 ## Bugs excluded
 
