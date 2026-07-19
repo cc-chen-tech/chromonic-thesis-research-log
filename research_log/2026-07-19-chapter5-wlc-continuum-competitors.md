@@ -55,6 +55,14 @@ Hessian, and rotation basis.  The rotation quotient is still constructed only
 in the finite Galerkin space.  See the
 [Arb quotient record](2026-07-19-chapter5-wlc-arb-q0-quotient.md).
 
+A baseline-specific WLC heat-semigroup/Sobolev refinement subsequently opens
+the finite stationary-source target at `L=200`.  Its candidate field error is
+`0.0285253`, inside working radius `0.04`; the occupation radius is `0.125857`
+and the remaining low-block variation budget is `0.0565651`.  The needed
+outward low-susceptibility derivative has not yet been enclosed, so this does
+not change the continuum verdict.  See the
+[source-Sobolev record](2026-07-19-chapter5-wlc-source-sobolev.md).
+
 The exact sufficient condition is the min--max inequality
 
 ```text

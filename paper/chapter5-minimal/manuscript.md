@@ -242,6 +242,13 @@ The reconstructed 88-dimensional binary64 quotient has separately passed a
 every displayed entry.  This closes the arithmetic of that displayed matrix,
 not its upstream construction from the stationary source or its transfer to
 the continuum Goldstone quotient.
+For the same baseline source, a fresh `L=80,120,160,200` heat-semigroup and
+Sobolev refinement opens the finite contraction target at `L=200`: the
+candidate field correction is `0.02853` inside a fixed radius `0.04`, the
+occupation radius is `0.12586`, and the remaining low-response variation
+budget is `0.05657`.  The last number is a budget for a future outward
+low-block derivative enclosure, not an existing enclosure; the continuum
+stationary source therefore remains open.
 
 The finite-wavevector question has a stronger negative conclusion.  The
 homogeneous theory contains only the spatially integrated excluded-volume
