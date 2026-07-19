@@ -256,6 +256,17 @@ four-linear polarization factor raises the charge to `0.38271`; hence a
 one-direction bound cannot certify the mixed low tensor.  This is a no-go for
 that proof route, not a negative physical mode.
 
+The raw contraction bottleneck can instead be removed analytically by applying
+the inverse center low-block Jacobian only to the retained low residual and
+leaving the high sector unpreconditioned.  Positivity bounds the cross response
+by the geometric mean of the two diagonal bounds, reducing source existence to
+two directed-rounding radii inequalities.  At the real `L=400` scale these
+inequalities close for the observed low-variation diagnostic, but that
+diagnostic currently contains only four retained directions and is not an
+interval enclosure.  We therefore record the
+[preconditioned-source reduction](../../research_log/2026-07-19-chapter5-wlc-preconditioned-source.md)
+while keeping the continuum stationary-source and coercivity claims open.
+
 The finite-wavevector question has a stronger negative conclusion.  The
 homogeneous theory contains only the spatially integrated excluded-volume
 kernel and therefore specifies its Fourier transform at `q=0`, not at
