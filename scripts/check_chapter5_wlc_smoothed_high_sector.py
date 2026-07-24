@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the conditional WLC-smoothed high-angular-sector theorem.
 
-The reported value ``C_WLC=305.440067`` is the finite ``L=12`` center
+The reported value ``C_WLC=380.798709`` is the finite ``L=40`` center
 diagnostic, not a continuum enclosure. It is not marked as a certified
 ordered-phase response constant, so the production verdict remains open even
 when the conditional numerical inequality is small.
@@ -30,7 +30,8 @@ except ModuleNotFoundError:
 
 MOLECULAR_DENSITY = 2.365513476625477
 ANGULAR_EXCLUDED_SCALE = 1.0
-DIAGNOSTIC_RESPONSE_SOBOLEV_BOUND = 305.440067
+DIAGNOSTIC_RESPONSE_SOBOLEV_BOUND = 380.798709
+PRODUCTION_HIGH_BLOCK_THRESHOLD = 0.1
 RETAINED_CUTOFFS = (2, 4, 6, 8, 12, 20, 40, 60, 80, 100)
 
 
@@ -55,7 +56,11 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 def _evaluate_full_finite_diagnostic() -> float:
-    phase = _solve_refined_root(12, None).result.nematic
+    seed = _solve_refined_root(12, None).result.nematic
+    phase = _solve_refined_root(
+        40,
+        seed.result.state.field_coefficients,
+    ).result.nematic
     block = evaluate_chapter6_fixed_density_susceptibility_block(
         phase,
         beta_stacking_energy=0.0,
@@ -66,7 +71,7 @@ def _evaluate_full_finite_diagnostic() -> float:
         block
     )
     if not diagnostic.finite_diagnostic_closed:
-        raise RuntimeError("finite L12 response Sobolev diagnostic did not close")
+        raise RuntimeError("finite L40 response Sobolev diagnostic did not close")
     return float(diagnostic.finite_upper_bound)
 
 
@@ -82,6 +87,7 @@ def evaluate_bundle(
             angular_excluded_scale=ANGULAR_EXCLUDED_SCALE,
             response_sobolev_bound=diagnostic_bound,
             response_sobolev_certified=False,
+            contraction_threshold=PRODUCTION_HIGH_BLOCK_THRESHOLD,
         )
         for cutoff in RETAINED_CUTOFFS
     )
@@ -139,7 +145,7 @@ def failed_gate(bundle: Chapter5WLCSmoothedHighSectorBundle) -> str | None:
         return "theorem"
     if tuple(row.retained_maximum_degree for row in bundle.rows) != RETAINED_CUTOFFS:
         return "cutoffs"
-    if bundle.conditional_lowest_cutoff != 2:
+    if bundle.conditional_lowest_cutoff != 6:
         return "conditional_scan"
     if (
         bundle.response_sobolev_certified
@@ -173,6 +179,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"maximum_C_WLC={row.maximum_admissible_response_sobolev_bound:.12g}"
         )
     print("rate=inverse_fifth")
+    print(f"production_high_block_threshold={PRODUCTION_HIGH_BLOCK_THRESHOLD}")
     print(
         "finite_diagnostic_evaluated="
         + str(bundle.finite_diagnostic_evaluated).lower()

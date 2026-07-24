@@ -121,12 +121,14 @@ the exact first-omitted interaction/Sobolev ratios are:
 | 40 | 42 | 3.41650584817e-8 | 2.92696703720e7 |
 | 100 | 102 | 4.18248392586e-10 | 2.39092371358e9 |
 
-For scale only, reconstructing the finite `L=12` center response gives the
-step- and symmetry-inflated diagnostic `C_WLC=305.440067`. This finite
-diagnostic would make the conditional
-inequality contractive already above retained `P2`, and it lies about a factor
-of 86 below the retained-`P8` allowance. It is deliberately not promoted to a
-continuum ordered-source certificate.
+For scale only, the step- and symmetry-inflated finite diagnostics are
+`305.440067`, `364.310322`, and `380.798709` at `L=12,20,40`,
+respectively. The production scan uses the last value and the declared
+high-block target `0.1`, rather than the much weaker unit contraction gate.
+It first passes above retained `P6`; retaining through `P8` gives conditional
+bound `0.01443`, about a factor of seven inside the target. These finite
+values are deliberately not promoted to a continuum ordered-source
+certificate.
 
 ## Claim boundary and next lemma
 

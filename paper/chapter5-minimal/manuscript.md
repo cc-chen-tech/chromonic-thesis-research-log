@@ -288,8 +288,11 @@ recurrence bound the sector above retained degree `L` by
 `O(L^-5)` theorem: WLC rotational smoothing supplies two inverse angular
 derivatives on top of the `O(L^-3)` Onsager spectrum. At the baseline density
 the unit-gate admissible constant is already `344.48` for retained `P2` and
-grows to `2.64e4` for retained `P8`. The current checker does not certify an
-ordered-source value of `C_WLC`, so these numbers choose a precise next lemma
+grows to `2.64e4` for retained `P8`. The finite `L=40` center diagnostic is
+`380.80`; if it transferred to the continuum, retained `P8` would give high
+block `0.01443`, inside the declared `0.1` radii target. The current checker
+does not certify a continuum ordered-source value of `C_WLC`, so these
+numbers choose a precise next lemma
 but do not yet close the production high block or continuum coercivity. The
 derivation and fail-closed scan are recorded in the
 [smoothed high-sector record](../../research_log/2026-07-24-chapter5-wlc-smoothed-high-sector.md).

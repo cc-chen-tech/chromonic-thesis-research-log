@@ -13,7 +13,7 @@ def test_smoothed_high_sector_bundle_is_fail_closed():
     assert bundle.theorem_closed
     assert not bundle.finite_diagnostic_evaluated
     assert bundle.finite_diagnostic_closed
-    assert bundle.conditional_lowest_cutoff == 2
+    assert bundle.conditional_lowest_cutoff == 6
     assert bundle.production_lowest_cutoff is None
     assert not bundle.response_sobolev_certified
     assert not bundle.production_gate_passed
@@ -33,8 +33,9 @@ def test_smoothed_high_sector_checker_prints_open_production_gate(capsys):
 
     assert "rate=inverse_fifth" in output
     assert "finite_diagnostic_evaluated=false" in output
-    assert "diagnostic_C_WLC=305.440067" in output
-    assert "conditional_lowest_cutoff=2" in output
+    assert "diagnostic_C_WLC=380.798709" in output
+    assert "production_high_block_threshold=0.1" in output
+    assert "conditional_lowest_cutoff=6" in output
     assert "response_sobolev_certified=false" in output
     assert "production_lowest_cutoff=OPEN" in output
     assert "production_gate_passed=false" in output
@@ -73,6 +74,6 @@ def test_smoothed_high_sector_full_checker_recomputes_finite_diagnostic(capsys):
     output = capsys.readouterr().out
 
     assert "finite_diagnostic_evaluated=true" in output
-    assert "diagnostic_C_WLC=305.440066686" in output
+    assert "diagnostic_C_WLC=380.798708" in output
     assert "response_sobolev_certified=false" in output
     assert "production_gate_passed=false" in output
