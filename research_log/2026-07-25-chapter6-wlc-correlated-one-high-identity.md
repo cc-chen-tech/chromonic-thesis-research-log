@@ -80,7 +80,7 @@ lambda_f, lambda_ff, lambda_fff
 
 occur.  No multiplier derivative containing `h` is required.
 
-## Computational consequence
+## Arb correlated kernel
 
 The existing P2468 Arb cells already enclose the pure-common multiplier jet.
 For each high direction, form the Fréchet derivative of the one-step
@@ -97,21 +97,52 @@ exp([[A,H],
      [0,A]]).
 ```
 
-Promote the common field and multiplier path to the existing block-Toeplitz
-Taylor algebra through order three.  Applying (2) coefficientwise then gives
-the complete correlated `D_h D_f^3 F` response over one base cell.  This is
-the required interface for a P10/P12 base-cell enclosure and later
-diffusion-localized P14-and-higher control.
+This construction is now implemented as
+
+```text
+evaluate_chapter6_arb_correlated_one_high_jet.
+```
+
+It accepts the four Arb Taylor coefficient blocks of the already substituted
+common path
+
+```text
+G(f)-lambda(f) I
+```
+
+and one Arb high-direction matrix.  It then:
+
+1. builds the doubled matrix coefficients;
+2. evaluates the block-Toeplitz exponential through common order three;
+3. extracts the Taylor series of `B` and `D_h B`;
+4. forms the Arb inverse series `R=(I-B)^(-1)`;
+5. evaluates the order-three coefficient of `R(D_hB)R`;
+6. multiplies by `3! z/rho`.
+
+The commuting exact test gives
+
+```text
+D_h D_f^3 F/rho =
+0.00993392651805793...
+```
+
+inside the returned Arb ball.  The kernel certifies the infinite finite-modal
+length sum whenever the supplied spectral-gap lower bound is positive.
+
+This is the required low-level interface for a P10/P12 base-cell enclosure
+and later diffusion-localized P14-and-higher control.
 
 ## Verification
 
 ```bash
 PYTHONPATH=src:. python3 -m pytest -q \
-  tests/test_chapter6_wlc_correlated_response.py
+  tests/test_chapter6_wlc_correlated_response.py \
+  tests/test_chapter6_wlc_arb_correlated_response.py
 ```
 
-The tests compare (2) with a direct finite difference and verify (4)
-coefficient by coefficient.
+The non-Arb tests compare (2) with a direct finite difference and verify (4)
+coefficient by coefficient.  The remote `python-flint` suite reports
+`5 passed`, including the exact commuting Arb enclosure.
 
 ## Claim boundary
 
@@ -120,6 +151,7 @@ Established:
 - the exact all-length one-high resolvent identity;
 - the exact third-order fixed-mass envelope identity;
 - zero dependence on high-direction multiplier derivatives.
+- an Arb block-Toeplitz enclosure of the correlated one-high response.
 
 Not established:
 
@@ -129,5 +161,6 @@ continuum_source_enclosed=0
 continuum_coercivity=0
 ```
 
-The Arb block-Toeplitz enclosure of (2) over the P2468 base cells is the next
-implementation gate.
+Wiring the Arb kernel to the P2468 base-cell coefficient blocks and
+reconstructing the one-high trilinear tensor are the next implementation
+gates.
