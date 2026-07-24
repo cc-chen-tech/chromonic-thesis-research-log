@@ -271,9 +271,19 @@ def chapter6_spherical_onsager_actions(
     directions = quadrature.directions
     for start in range(0, len(quadrature.weights), block):
         stop = min(start + block, len(quadrature.weights))
-        cosine = directions[start:stop] @ directions.T
+        cosine = np.einsum(
+            "ik,jk->ij",
+            directions[start:stop],
+            directions,
+            optimize=False,
+        )
         kernel = np.sqrt(np.maximum(0.0, 1.0 - cosine**2))
-        actions[:, start:stop] = weighted @ kernel.T
+        actions[:, start:stop] = np.einsum(
+            "fi,bi->fb",
+            weighted,
+            kernel,
+            optimize=False,
+        )
     return actions
 
 
@@ -322,7 +332,12 @@ def _normalized_apolar_odfs(
     values = _sphere_fields(quadrature, distributions)
     if np.any(values < 0.0):
         raise ValueError("distributions must be nonnegative")
-    normalizations = values @ quadrature.weights
+    normalizations = np.einsum(
+        "fi,i->f",
+        values,
+        quadrature.weights,
+        optimize=False,
+    )
     if np.any(normalizations <= 0.0):
         raise ValueError("each distribution must have positive support")
     normalized = values / normalizations[:, None]
@@ -356,7 +371,12 @@ def _normalized_apolar_log_odfs(
     )
     shifts = np.max(log_values, axis=1)
     shifted = np.exp(log_values - shifts[:, None])
-    shifted_normalizations = shifted @ quadrature.weights
+    shifted_normalizations = np.einsum(
+        "fi,i->f",
+        shifted,
+        quadrature.weights,
+        optimize=False,
+    )
     if np.any(shifted_normalizations <= 0.0):
         raise ValueError("log distributions have no representable support")
     return log_values - (
@@ -392,11 +412,22 @@ def chapter6_watson_odfs(
         raise ValueError("each director must have positive norm")
     axes = axes / scales[:, None]
     axes = axes / np.linalg.norm(axes, axis=1)[:, None]
-    projections = axes @ quadrature.directions.T
+    projections = np.einsum(
+        "ai,ni->an",
+        axes,
+        quadrature.directions,
+        optimize=False,
+    )
     log_values = kappas[:, None] * projections**2
     log_values -= np.max(log_values, axis=1)[:, None]
     values = np.exp(log_values)
-    return values / (values @ quadrature.weights)[:, None]
+    normalizations = np.einsum(
+        "fi,i->f",
+        values,
+        quadrature.weights,
+        optimize=False,
+    )
+    return values / normalizations[:, None]
 
 
 def evaluate_chapter6_spherical_free_energy(
@@ -458,7 +489,12 @@ def evaluate_chapter6_spherical_free_energy(
         onsager_actions,
     )
     weighted_odfs = normalized * quadrature.weights[None, :]
-    pair_angular = weighted_odfs @ onsager_actions.T
+    pair_angular = np.einsum(
+        "fi,gi->fg",
+        weighted_odfs,
+        onsager_actions,
+        optimize=False,
+    )
     pair_angular = 0.5 * (pair_angular + pair_angular.T)
     tensors = chapter6_spherical_orientation_tensors(
         quadrature,
@@ -493,6 +529,20 @@ def evaluate_chapter6_spherical_free_energy(
         quadrature.weights[None, :] * entropy_integrands,
         axis=1,
     )
+    entropy_scales = np.sum(
+        np.abs(quadrature.weights[None, :] * entropy_integrands),
+        axis=1,
+    )
+    entropy_allowances = (
+        128.0 * np.finfo(float).eps * np.maximum(1.0, entropy_scales)
+    )
+    if np.any(orientational_entropies < -entropy_allowances):
+        raise ValueError("orientational relative entropy must be nonnegative")
+    orientational_entropies = np.where(
+        np.abs(orientational_entropies) <= entropy_allowances,
+        0.0,
+        orientational_entropies,
+    )
     pair_excluded = (
         geometry.rod_pair_orientation_independent
         + geometry.angular_pair_prefactors * pair_angular
@@ -507,8 +557,27 @@ def evaluate_chapter6_spherical_free_energy(
         )
     )
     orientational = float(np.dot(densities, orientational_entropies))
-    rod_rod = float(0.5 * densities @ pair_excluded @ densities)
-    meanfield = float(-0.5 * strength * segment_weights @ pair_p2 @ segment_weights)
+    rod_rod = float(
+        0.5
+        * np.einsum(
+            "i,ij,j->",
+            densities,
+            pair_excluded,
+            densities,
+            optimize=False,
+        )
+    )
+    meanfield = float(
+        -0.5
+        * strength
+        * np.einsum(
+            "i,ij,j->",
+            segment_weights,
+            pair_p2,
+            segment_weights,
+            optimize=False,
+        )
+    )
     total = stacking_term + aggregate_mixing + orientational + rod_rod + meanfield
     return Chapter6SphericalFreeEnergyState(
         quadrature=quadrature,
@@ -658,7 +727,12 @@ def solve_chapter6_spherical_odfs(
             distributions=linear,
             **arguments,
         )
-        represented_normalizations = linear @ quadrature.weights
+        represented_normalizations = np.einsum(
+            "fi,i->f",
+            linear,
+            quadrature.weights,
+            optimize=False,
+        )
         represented_log = normalized_log - np.log(
             represented_normalizations
         )[:, None]

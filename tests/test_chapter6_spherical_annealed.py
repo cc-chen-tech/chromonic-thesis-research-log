@@ -154,7 +154,12 @@ def test_annealed_ledger_matches_explicit_fixed_length_reconstruction():
     orientation_resolved = state.population.amplitude * np.exp(
         np.outer(lengths, log_ratios)
     )
-    densities = orientation_resolved @ sphere.weights
+    densities = np.einsum(
+        "ni,i->n",
+        orientation_resolved,
+        sphere.weights,
+        optimize=False,
+    )
     distributions = orientation_resolved / densities[:, None]
     finite = evaluate_chapter6_spherical_free_energy(
         quadrature=sphere,
@@ -226,7 +231,12 @@ def test_annealed_isotropic_state_closes_exact_mass_action_ledger():
 def _watson_log_ratio_seed(sphere, isotropic_log_ratio, kappa, director):
     axis = np.asarray(director, dtype=float)
     axis /= np.linalg.norm(axis)
-    projections = sphere.directions @ axis
+    projections = np.einsum(
+        "ni,i->n",
+        sphere.directions,
+        axis,
+        optimize=False,
+    )
     return isotropic_log_ratio + kappa * (projections**2 - 1.0)
 
 

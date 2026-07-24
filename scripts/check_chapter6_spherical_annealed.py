@@ -68,7 +68,12 @@ def _fixed_length_reconstruction_error() -> float:
     populations = state.population.amplitude * np.exp(
         np.outer(lengths, logs)
     )
-    densities = populations @ sphere.weights
+    densities = np.einsum(
+        "ni,i->n",
+        populations,
+        sphere.weights,
+        optimize=False,
+    )
     finite = evaluate_chapter6_spherical_free_energy(
         quadrature=sphere,
         lengths=lengths,
