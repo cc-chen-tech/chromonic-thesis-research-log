@@ -24,6 +24,7 @@ from chromonic.chapter6_wlc_arb_multiplier_taylor import (
 from chromonic.chapter6_wlc_arb_symmetric_tensor import (
     CHAPTER6_P246_TENSOR_DIRECTIONS,
     chapter6_p2468_anchored_fourth_frame,
+    chapter6_symmetric_fourth_frame,
 )
 
 
@@ -330,6 +331,59 @@ class Chapter6ArbMultiplierTaylorTests(unittest.TestCase):
                     directional_by_order[order][-1]
                 )
             )
+
+    def test_six_dimensional_multiplier_taylor_reconstructs_every_order(self):
+        arb, _, _ = _load_flint()
+        frame = chapter6_symmetric_fourth_frame(6)
+        directional_by_order = {}
+        components_by_order = {}
+        for order in range(1, 5):
+            indices = chapter6_homogeneous_multi_indices(order, 6)
+            components = {
+                alpha: Fraction(
+                    (-1) ** index * (index + 1),
+                    index + order + 7,
+                )
+                for index, alpha in enumerate(indices)
+            }
+            components_by_order[order] = components
+            directional_by_order[order] = _directional_balls_nd(
+                order,
+                components,
+                frame.directions,
+            )
+        jets = tuple(
+            SimpleNamespace(
+                closed=True,
+                multiplier_coefficient_balls=(
+                    arb(0),
+                    *(
+                        directional_by_order[order][direction_index]
+                        for order in range(1, 5)
+                    ),
+                ),
+            )
+            for direction_index in range(frame.component_count)
+        )
+
+        taylor = evaluate_chapter6_arb_multiplier_taylor_nd(jets, frame)
+
+        self.assertTrue(taylor.closed)
+        self.assertEqual(taylor.dimension, 6)
+        for polynomial, order in zip(
+            taylor.homogeneous_polynomials,
+            range(1, 5),
+        ):
+            self.assertEqual(
+                tuple(polynomial.coefficient_balls),
+                chapter6_homogeneous_multi_indices(order, 6),
+            )
+            for alpha, expected in components_by_order[order].items():
+                self.assertTrue(
+                    polynomial.coefficient_balls[alpha].contains(
+                        expected.numerator / expected.denominator
+                    )
+                )
 
 
 if __name__ == "__main__":

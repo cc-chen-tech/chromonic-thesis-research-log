@@ -8,6 +8,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 import math
 import time
+from typing import Any
 
 try:
     from scripts import check_chapter6_wlc_arb_p246_center as center_checker
@@ -74,6 +75,23 @@ class Chapter6WLCArbP24681012InfiniteCenterRow:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter6WLCArbP24681012AuthoritativeContext:
+    """Reusable source data for P2--P12 interval checks."""
+
+    generator: Any
+    gaunt_matrices: tuple[Any, ...]
+    interaction_weights: tuple[float, ...]
+    lambda_effective: float
+    activity_prefactor: float
+    target_molecular_density: float
+    root_max_abs_residual: float
+    spectral_gap_lower: float
+    frame: Any
+    directional_jets: tuple[Any, ...]
+    mixed_fourth_tensor_target: float
+
+
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=("smoke", "full"), default="smoke")
@@ -97,10 +115,9 @@ def _sector_frobenius_upper(
     return math.nextafter(float(squared.sqrt().upper()), math.inf)
 
 
-def _evaluate_full_row() -> Chapter6WLCArbP24681012InfiniteCenterRow:
+def _authoritative_context() -> Chapter6WLCArbP24681012AuthoritativeContext:
     if not chapter6_arb_backend_available():
         raise RuntimeError("python-flint is required for the authoritative checker")
-    started = time.perf_counter()
     root = source_checker._authoritative_l60_root()
     occupation = evaluate_chapter6_continuum_occupation_bound(
         root,
@@ -154,17 +171,49 @@ def _evaluate_full_row() -> Chapter6WLCArbP24681012InfiniteCenterRow:
         )
         for direction in frame.directions
     )
+    target = evaluate_chapter6_wlc_mixed_fourth_response_target(
+        working_energy_radius=(
+            center_checker.CHAPTER6_ARB_P246_WORKING_ENERGY_RADIUS
+        ),
+        outward_tensor_variation_allowance=(
+            center_checker.CHAPTER6_ARB_P246_OUTWARD_ALLOWANCE
+        ),
+        pure_low_fourth_tensor_upper=754.80607229,
+    )
+    return Chapter6WLCArbP24681012AuthoritativeContext(
+        generator=state.propagator.generator,
+        gaunt_matrices=gaunts,
+        interaction_weights=weights,
+        lambda_effective=root.result.lambda_effective,
+        activity_prefactor=math.exp(
+            -center_checker.CHAPTER6_ARB_P246_BETA_STACKING_ENERGY
+        ),
+        target_molecular_density=state.target_molecular_density,
+        root_max_abs_residual=float(root.result.max_abs_residual),
+        spectral_gap_lower=occupation.spectral_decay_rate,
+        frame=frame,
+        directional_jets=jets,
+        mixed_fourth_tensor_target=target.mixed_fourth_tensor_target,
+    )
+
+
+def _evaluate_full_row() -> Chapter6WLCArbP24681012InfiniteCenterRow:
+    started = time.perf_counter()
+    context = _authoritative_context()
     every_jet = bool(
-        len(jets) == frame.component_count
-        and all(jet.closed for jet in jets)
+        len(context.directional_jets) == context.frame.component_count
+        and all(jet.closed for jet in context.directional_jets)
     )
     if not every_jet:
         raise RuntimeError(
             "at least one P24681012 directional jet did not close"
         )
     tensor = evaluate_chapter6_arb_symmetric_fourth_tensor_nd(
-        tuple(jet.normalized_fourth_derivative_ball for jet in jets),
-        dimension=CHAPTER6_P24681012_DIMENSION,
+        tuple(
+            jet.normalized_fourth_derivative_ball
+            for jet in context.directional_jets
+        ),
+        frame=context.frame,
     )
     pure = _sector_frobenius_upper(
         tensor.component_balls,
@@ -182,49 +231,41 @@ def _evaluate_full_row() -> Chapter6WLCArbP24681012InfiniteCenterRow:
         tensor.component_balls,
         lambda alpha: alpha[5] > 0,
     )
-    target = evaluate_chapter6_wlc_mixed_fourth_response_target(
-        working_energy_radius=(
-            center_checker.CHAPTER6_ARB_P246_WORKING_ENERGY_RADIUS
-        ),
-        outward_tensor_variation_allowance=(
-            center_checker.CHAPTER6_ARB_P246_OUTWARD_ALLOWANCE
-        ),
-        pure_low_fourth_tensor_upper=754.80607229,
-    )
     center_enclosed = bool(tensor.closed and every_jet)
     mixed_enclosed = bool(
-        center_enclosed and mixed < target.mixed_fourth_tensor_target
+        center_enclosed and mixed < context.mixed_fourth_tensor_target
     )
     return Chapter6WLCArbP24681012InfiniteCenterRow(
         precision_bits=center_checker.CHAPTER6_ARB_P246_PRECISION_BITS,
         degrees=CHAPTER6_P24681012_DEGREES,
-        direction_count=len(jets),
-        component_count=frame.component_count,
-        root_max_abs_residual=float(root.result.max_abs_residual),
-        certified_spectral_gap=float(occupation.spectral_decay_rate),
+        direction_count=len(context.directional_jets),
+        component_count=context.frame.component_count,
+        root_max_abs_residual=context.root_max_abs_residual,
+        certified_spectral_gap=context.spectral_gap_lower,
         total_frobenius_upper=tensor.frobenius_norm_upper_bound,
         pure_p2468_frobenius_upper=pure,
         mixed_p1012_frobenius_upper=mixed,
         mixed_p10_frobenius_upper=mixed_p10,
         mixed_p12_frobenius_upper=mixed_p12,
-        mixed_fourth_tensor_target=target.mixed_fourth_tensor_target,
+        mixed_fourth_tensor_target=context.mixed_fourth_tensor_target,
         mixed_target_margin_factor=float(
-            target.mixed_fourth_tensor_target / mixed
+            context.mixed_fourth_tensor_target / mixed
         ),
         susceptibility_lower_bound=min(
             float(jet.all_length_susceptibility_ball.lower())
-            for jet in jets
+            for jet in context.directional_jets
         ),
         elapsed_seconds=time.perf_counter() - started,
         arb_backend_available=True,
         authoritative_source_evaluated=True,
-        exact_frame_certified=frame.exact_frame_certified,
+        exact_frame_certified=context.frame.exact_frame_certified,
         every_directional_jet_enclosed=every_jet,
         infinite_length_sum_certified=all(
-            jet.infinite_length_sum_certified for jet in jets
+            jet.infinite_length_sum_certified
+            for jet in context.directional_jets
         ),
         length_cutoff_removed=all(
-            jet.length_cutoff_removed for jet in jets
+            jet.length_cutoff_removed for jet in context.directional_jets
         ),
         p24681012_center_tensor_enclosed=center_enclosed,
         mixed_p1012_center_tensor_enclosed=mixed_enclosed,

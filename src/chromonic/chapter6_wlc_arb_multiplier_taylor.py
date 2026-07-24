@@ -37,9 +37,9 @@ def chapter6_homogeneous_multi_indices(
         isinstance(dimension, bool)
         or not isinstance(dimension, Integral)
         or int(dimension) < 1
-        or int(dimension) > 4
+        or int(dimension) > 6
     ):
-        raise ValueError("dimension must be an integer from one through four")
+        raise ValueError("dimension must be an integer from one through six")
 
     def compositions(total: int, width: int) -> tuple[tuple[int, ...], ...]:
         if width == 1:
