@@ -1,31 +1,45 @@
 #!/usr/bin/env python3
 """Check the conditional WLC-smoothed high-angular-sector theorem.
 
-The reported value ``C_WLC=40`` is a scale diagnostic only.  It is not marked
-as a certified ordered-phase response constant, so the production verdict
-remains open even when the conditional numerical inequality is small.
+The reported value ``C_WLC=305.440067`` is the finite ``L=12`` center
+diagnostic, not a continuum enclosure. It is not marked as a certified
+ordered-phase response constant, so the production verdict remains open even
+when the conditional numerical inequality is small.
 """
 
 from __future__ import annotations
 
+import argparse
 from dataclasses import dataclass
 from typing import Sequence
 
 from chromonic.chapter5_wlc_smoothed_high_sector import (
     Chapter5WLCSmoothedHighSectorCertificate,
+    evaluate_chapter5_wlc_finite_response_sobolev_diagnostic,
     evaluate_chapter5_wlc_smoothed_high_sector,
 )
+from chromonic.chapter6_wlc_source_contraction import (
+    evaluate_chapter6_fixed_density_susceptibility_block,
+)
+
+try:
+    from scripts.check_chapter5_wlc_source_sobolev import _solve_refined_root
+except ModuleNotFoundError:
+    from check_chapter5_wlc_source_sobolev import _solve_refined_root
 
 
 MOLECULAR_DENSITY = 2.365513476625477
 ANGULAR_EXCLUDED_SCALE = 1.0
-DIAGNOSTIC_RESPONSE_SOBOLEV_BOUND = 40.0
+DIAGNOSTIC_RESPONSE_SOBOLEV_BOUND = 305.440067
 RETAINED_CUTOFFS = (2, 4, 6, 8, 12, 20, 40, 60, 80, 100)
 
 
 @dataclass(frozen=True)
 class Chapter5WLCSmoothedHighSectorBundle:
     rows: tuple[Chapter5WLCSmoothedHighSectorCertificate, ...]
+    diagnostic_response_sobolev_bound: float
+    finite_diagnostic_evaluated: bool
+    finite_diagnostic_closed: bool
     theorem_closed: bool
     response_sobolev_certified: bool
     conditional_lowest_cutoff: int | None
@@ -34,13 +48,39 @@ class Chapter5WLCSmoothedHighSectorBundle:
     status: str
 
 
-def evaluate_bundle() -> Chapter5WLCSmoothedHighSectorBundle:
+def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--mode", choices=("smoke", "full"), default="smoke")
+    return parser.parse_args(argv)
+
+
+def _evaluate_full_finite_diagnostic() -> float:
+    phase = _solve_refined_root(12, None).result.nematic
+    block = evaluate_chapter6_fixed_density_susceptibility_block(
+        phase,
+        beta_stacking_energy=0.0,
+        angular_excluded_scale=1.0,
+        maier_saupe_strength=0.0,
+    )
+    diagnostic = evaluate_chapter5_wlc_finite_response_sobolev_diagnostic(
+        block
+    )
+    if not diagnostic.finite_diagnostic_closed:
+        raise RuntimeError("finite L12 response Sobolev diagnostic did not close")
+    return float(diagnostic.finite_upper_bound)
+
+
+def evaluate_bundle(
+    *,
+    diagnostic_bound: float = DIAGNOSTIC_RESPONSE_SOBOLEV_BOUND,
+    finite_diagnostic_evaluated: bool = False,
+) -> Chapter5WLCSmoothedHighSectorBundle:
     rows = tuple(
         evaluate_chapter5_wlc_smoothed_high_sector(
             retained_maximum_degree=cutoff,
             molecular_density=MOLECULAR_DENSITY,
             angular_excluded_scale=ANGULAR_EXCLUDED_SCALE,
-            response_sobolev_bound=DIAGNOSTIC_RESPONSE_SOBOLEV_BOUND,
+            response_sobolev_bound=diagnostic_bound,
             response_sobolev_certified=False,
         )
         for cutoff in RETAINED_CUTOFFS
@@ -76,6 +116,9 @@ def evaluate_bundle() -> Chapter5WLCSmoothedHighSectorBundle:
     )
     return Chapter5WLCSmoothedHighSectorBundle(
         rows=rows,
+        diagnostic_response_sobolev_bound=float(diagnostic_bound),
+        finite_diagnostic_evaluated=bool(finite_diagnostic_evaluated),
+        finite_diagnostic_closed=True,
         theorem_closed=theorem_closed,
         response_sobolev_certified=certified,
         conditional_lowest_cutoff=conditional,
@@ -90,6 +133,8 @@ def evaluate_bundle() -> Chapter5WLCSmoothedHighSectorBundle:
 
 
 def failed_gate(bundle: Chapter5WLCSmoothedHighSectorBundle) -> str | None:
+    if not bundle.finite_diagnostic_closed:
+        return "finite_diagnostic"
     if not bundle.theorem_closed:
         return "theorem"
     if tuple(row.retained_maximum_degree for row in bundle.rows) != RETAINED_CUTOFFS:
@@ -110,8 +155,15 @@ def failed_gate(bundle: Chapter5WLCSmoothedHighSectorBundle) -> str | None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    del argv
-    bundle = evaluate_bundle()
+    arguments = _arguments(argv)
+    if arguments.mode == "full":
+        diagnostic_bound = _evaluate_full_finite_diagnostic()
+        bundle = evaluate_bundle(
+            diagnostic_bound=diagnostic_bound,
+            finite_diagnostic_evaluated=True,
+        )
+    else:
+        bundle = evaluate_bundle()
     for row in bundle.rows:
         print(
             f"L={row.retained_maximum_degree} "
@@ -121,6 +173,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"maximum_C_WLC={row.maximum_admissible_response_sobolev_bound:.12g}"
         )
     print("rate=inverse_fifth")
+    print(
+        "finite_diagnostic_evaluated="
+        + str(bundle.finite_diagnostic_evaluated).lower()
+    )
+    print(
+        "diagnostic_C_WLC="
+        f"{bundle.diagnostic_response_sobolev_bound:.12g}"
+    )
     print(
         "conditional_lowest_cutoff="
         + (

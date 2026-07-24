@@ -21,6 +21,32 @@ import numpy as np
 from chromonic.chapter6_terminal_theorem import (
     chapter6_onsager_even_eigenvalue_closed_form,
 )
+from chromonic.chapter6_wlc_source_contraction import (
+    Chapter6FixedDensitySusceptibilityBlock,
+)
+
+
+@dataclass(frozen=True)
+class Chapter5WLCFiniteResponseSobolevDiagnostic:
+    """Finite Galerkin reconstruction of the response Sobolev norm."""
+
+    source: Chapter6FixedDensitySusceptibilityBlock
+    maximum_degree: int
+    degrees: np.ndarray
+    laplacian_eigenvalues: np.ndarray
+    interaction_weights: np.ndarray
+    sobolev_congruence_scales: np.ndarray
+    weighted_response_eigenvalues: tuple[np.ndarray, ...]
+    maximum_weighted_response_eigenvalues: np.ndarray
+    minimum_weighted_response_eigenvalue: float
+    maximum_weighted_response_eigenvalue: float
+    step_spread_allowance: float
+    maximum_symmetry_error: float
+    arithmetic_allowance: float
+    finite_upper_bound: float
+    finite_diagnostic_closed: bool
+    continuum_response_sobolev_certified: bool
+    status: str
 
 
 @dataclass(frozen=True)
@@ -54,6 +80,117 @@ class Chapter5WLCSmoothedHighSectorCertificate:
             and self.production_gate_passed
             and self.status == "chapter5_wlc_smoothed_high_sector_certified"
         )
+
+
+def _readonly(values: np.ndarray) -> np.ndarray:
+    result = np.asarray(values).copy()
+    result.setflags(write=False)
+    return result
+
+
+def evaluate_chapter5_wlc_finite_response_sobolev_diagnostic(
+    block: Chapter6FixedDensitySusceptibilityBlock,
+) -> Chapter5WLCFiniteResponseSobolevDiagnostic:
+    """Reconstruct ``(-Delta)^(1/2) S (-Delta)^(1/2)`` at finite cutoff.
+
+    The source residual has derivative ``I-W S``. The existing whitened
+    response is therefore ``W^(1/2) S W^(1/2)``. A diagonal congruence by
+    ``sqrt(l(l+1)/W_l)`` reconstructs the finite response Sobolev operator.
+    This is a binary64 center diagnostic; it does not enclose the stationary
+    source, finite-difference derivative, or continuum tail.
+    """
+
+    if not isinstance(block, Chapter6FixedDensitySusceptibilityBlock):
+        raise TypeError(
+            "block must be a Chapter6FixedDensitySusceptibilityBlock"
+        )
+    state = block.source.result.state
+    degrees = np.asarray(state.basis.degrees[1:], dtype=float)
+    weights = np.asarray(block.interaction_weights, dtype=float)
+    if (
+        degrees.shape != weights.shape
+        or len(block.whitened_responses) < 2
+        or np.any(~np.isfinite(degrees))
+        or np.any(~np.isfinite(weights))
+        or np.any(weights <= 0.0)
+    ):
+        raise ValueError("finite response Sobolev inputs are inconsistent")
+    laplacian = degrees * (degrees + 1.0)
+    scales = np.sqrt(laplacian / weights)
+    eigenvalue_rows = []
+    symmetry_errors = []
+    for response in block.whitened_responses:
+        matrix = np.asarray(response, dtype=float)
+        if matrix.shape != (len(degrees), len(degrees)):
+            raise ValueError("whitened response dimension is inconsistent")
+        weighted = scales[:, None] * matrix * scales[None, :]
+        symmetry_errors.append(
+            float(np.linalg.norm(weighted - weighted.T, ord=2))
+        )
+        symmetric = 0.5 * (weighted + weighted.T)
+        eigenvalue_rows.append(np.linalg.eigvalsh(symmetric))
+    maxima = np.asarray(
+        [float(values[-1]) for values in eigenvalue_rows],
+        dtype=float,
+    )
+    minimum = float(min(float(values[0]) for values in eigenvalue_rows))
+    maximum = float(np.max(maxima))
+    spread = float(np.max(maxima) - np.min(maxima))
+    maximum_symmetry = float(np.max(symmetry_errors))
+    arithmetic = float(
+        4096.0
+        * np.finfo(float).eps
+        * max(
+            1.0,
+            abs(minimum),
+            maximum,
+            spread,
+            maximum_symmetry,
+        )
+    )
+    upper = float(maximum + spread + maximum_symmetry + arithmetic)
+    diagnostics = (
+        minimum,
+        maximum,
+        spread,
+        maximum_symmetry,
+        arithmetic,
+        upper,
+        *maxima,
+    )
+    closed = bool(
+        block.finite_block_closed
+        and all(math.isfinite(value) for value in diagnostics)
+        and minimum > -1e-5
+        and maximum > 0.0
+        and spread < 1e-2
+        and maximum_symmetry < 1e-2
+    )
+    return Chapter5WLCFiniteResponseSobolevDiagnostic(
+        source=block,
+        maximum_degree=int(state.basis.maximum_degree),
+        degrees=_readonly(degrees),
+        laplacian_eigenvalues=_readonly(laplacian),
+        interaction_weights=_readonly(weights),
+        sobolev_congruence_scales=_readonly(scales),
+        weighted_response_eigenvalues=tuple(
+            _readonly(values) for values in eigenvalue_rows
+        ),
+        maximum_weighted_response_eigenvalues=_readonly(maxima),
+        minimum_weighted_response_eigenvalue=minimum,
+        maximum_weighted_response_eigenvalue=maximum,
+        step_spread_allowance=spread,
+        maximum_symmetry_error=maximum_symmetry,
+        arithmetic_allowance=arithmetic,
+        finite_upper_bound=upper,
+        finite_diagnostic_closed=closed,
+        continuum_response_sobolev_certified=False,
+        status=(
+            "chapter5_wlc_finite_response_sobolev_diagnostic_closed"
+            if closed
+            else "chapter5_wlc_finite_response_sobolev_diagnostic_open"
+        ),
+    )
 
 
 def _positive_real(value: object, name: str) -> float:
