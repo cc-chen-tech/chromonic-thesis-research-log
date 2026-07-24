@@ -20,6 +20,7 @@ from chromonic.chapter6_terminal_theorem import (
 )
 from chromonic.chapter6_wlc_harmonic_localization import (
     evaluate_chapter6_harmonic_localized_principal_first_derivative,
+    evaluate_chapter6_harmonic_localized_principal_higher_derivative,
     evaluate_chapter6_harmonic_localized_principal_second_derivative,
     evaluate_chapter6_harmonic_localized_projector_bound,
 )
@@ -52,6 +53,10 @@ class Chapter6WLCFiniteHighLocalizationRow:
     generic_fourth_projector_bound: float
     principal_first_derivative_bound: float
     principal_second_derivative_bound: float
+    principal_third_derivative_bound: float
+    generic_principal_third_derivative_bound: float
+    principal_fourth_derivative_bound: float
+    generic_principal_fourth_derivative_bound: float
     authoritative_source_evaluated: bool
     harmonic_support_separated: bool
     projector_channel_closed: bool
@@ -148,10 +153,32 @@ def _evaluate_full_rows() -> tuple[Chapter6WLCFiniteHighLocalizationRow, ...]:
                 other_direction_norm=full_embedding,
             )
         )
+        principal_third = (
+            evaluate_chapter6_harmonic_localized_principal_higher_derivative(
+                high_bound,
+                derivative_order=3,
+                low_maximum_degree=low,
+                high_minimum_degree=degree,
+                high_direction_norm=direction_norm,
+                other_direction_norms=(full_embedding,) * 2,
+            )
+        )
+        principal_fourth = (
+            evaluate_chapter6_harmonic_localized_principal_higher_derivative(
+                high_bound,
+                derivative_order=4,
+                low_maximum_degree=low,
+                high_minimum_degree=degree,
+                high_direction_norm=direction_norm,
+                other_direction_norms=(full_embedding,) * 3,
+            )
+        )
         closed = bool(
             projector.closed
             and principal_first.closed
             and principal_second.closed
+            and principal_third.closed
+            and principal_fourth.closed
         )
         rows.append(
             Chapter6WLCFiniteHighLocalizationRow(
@@ -181,6 +208,18 @@ def _evaluate_full_rows() -> tuple[Chapter6WLCFiniteHighLocalizationRow, ...]:
                 principal_second_derivative_bound=(
                     principal_second.second_derivative_bound
                 ),
+                principal_third_derivative_bound=(
+                    principal_third.principal_derivative_bound
+                ),
+                generic_principal_third_derivative_bound=(
+                    principal_third.generic_principal_derivative_bound
+                ),
+                principal_fourth_derivative_bound=(
+                    principal_fourth.principal_derivative_bound
+                ),
+                generic_principal_fourth_derivative_bound=(
+                    principal_fourth.generic_principal_derivative_bound
+                ),
                 authoritative_source_evaluated=True,
                 harmonic_support_separated=(
                     projector.harmonic_support_separated
@@ -192,8 +231,8 @@ def _evaluate_full_rows() -> tuple[Chapter6WLCFiniteHighLocalizationRow, ...]:
                     projector.projector_derivative_bound
                     < CHAPTER6_FINITE_HIGH_QUADRATIC_CEILING
                 ),
-                principal_third_channel_closed=False,
-                principal_fourth_channel_closed=False,
+                principal_third_channel_closed=principal_third.closed,
+                principal_fourth_channel_closed=principal_fourth.closed,
                 fixed_mass_tensor_certified=False,
                 continuum_source_enclosed=False,
                 continuum_coercivity=False,
@@ -215,8 +254,8 @@ def _evaluate_smoke_rows() -> tuple[Chapter6WLCFiniteHighLocalizationRow, ...]:
         projector_channel_closed=True,
         principal_first_channel_closed=True,
         principal_second_channel_closed=True,
-        principal_third_channel_closed=False,
-        principal_fourth_channel_closed=False,
+        principal_third_channel_closed=True,
+        principal_fourth_channel_closed=True,
         fixed_mass_tensor_certified=False,
         continuum_source_enclosed=False,
         continuum_coercivity=False,
@@ -233,6 +272,10 @@ def _evaluate_smoke_rows() -> tuple[Chapter6WLCFiniteHighLocalizationRow, ...]:
             generic_fourth_projector_bound=10131.976806067272,
             principal_first_derivative_bound=0.08293527235593388,
             principal_second_derivative_bound=0.9881715540219612,
+            principal_third_derivative_bound=51.56158816052876,
+            generic_principal_third_derivative_bound=90.79281018403017,
+            principal_fourth_derivative_bound=2687.8409243826472,
+            generic_principal_fourth_derivative_bound=4732.915326280734,
             projector_quadratic_budget_positive=False,
             **common,
         ),
@@ -246,6 +289,10 @@ def _evaluate_smoke_rows() -> tuple[Chapter6WLCFiniteHighLocalizationRow, ...]:
             generic_fourth_projector_bound=3089.4668896078815,
             principal_first_derivative_bound=0.0026037541091024573,
             principal_second_derivative_bound=0.03347681453659832,
+            principal_third_derivative_bound=1.5729327330270144,
+            generic_principal_third_derivative_bound=27.68476342247877,
+            principal_fourth_derivative_bound=81.99501066508068,
+            generic_principal_fourth_derivative_bound=1443.1719961208262,
             projector_quadratic_budget_positive=True,
             **common,
         ),
@@ -276,6 +323,10 @@ def _failed_gate(
             row.generic_fourth_projector_bound,
             row.principal_first_derivative_bound,
             row.principal_second_derivative_bound,
+            row.principal_third_derivative_bound,
+            row.generic_principal_third_derivative_bound,
+            row.principal_fourth_derivative_bound,
+            row.generic_principal_fourth_derivative_bound,
         )
         if not all(math.isfinite(value) and value >= 0.0 for value in scalars):
             return "finite"
@@ -309,6 +360,12 @@ def _failed_gate(
             and row.projector_channel_closed
             and row.principal_first_channel_closed
             and row.principal_second_channel_closed
+            and row.principal_third_channel_closed
+            and row.principal_fourth_channel_closed
+            and row.principal_third_derivative_bound
+            < row.generic_principal_third_derivative_bound
+            and row.principal_fourth_derivative_bound
+            < row.generic_principal_fourth_derivative_bound
             and row.localized_fourth_projector_bound
             < row.generic_fourth_projector_bound
             and row.projector_quadratic_budget_positive
@@ -319,9 +376,7 @@ def _failed_gate(
         ):
             return "localization"
         if not (
-            not row.principal_third_channel_closed
-            and not row.principal_fourth_channel_closed
-            and not row.fixed_mass_tensor_certified
+            not row.fixed_mass_tensor_certified
             and not row.continuum_source_enclosed
             and not row.continuum_coercivity
             and row.status == "closed"
@@ -374,6 +429,14 @@ def main(
     print(
         "maximum_principal_second_derivative_bound="
         f"{max(row.principal_second_derivative_bound for row in rows):.12g}"
+    )
+    print(
+        "maximum_principal_third_derivative_bound="
+        f"{max(row.principal_third_derivative_bound for row in rows):.12g}"
+    )
+    print(
+        "maximum_principal_fourth_derivative_bound="
+        f"{max(row.principal_fourth_derivative_bound for row in rows):.12g}"
     )
     print(
         "principal_third_channel_closed="

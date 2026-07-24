@@ -10,8 +10,9 @@ gap and produced a useless P26 projector bound of order `10^9`.
 
 The corrected proof keeps the complete L60 source field exact, splits the
 transfer generator only after forming it, and sends just the sector above
-P120 to the diffusion tail.  It closes the projector and first two principal
-channels from P18 onward.  The P26 fourth-projector bound becomes
+P120 to the diffusion tail.  It closes the projector and every principal
+channel through fourth order from P18 onward.  The P26 fourth-projector bound
+becomes
 
 ```text
 1916.98304086.
@@ -108,6 +109,20 @@ interaction-energy coordinate at degree `l`.  The final three columns use one
 `E_l` insertion and otherwise the complete interaction embedding
 `E_full=2.02922674793`.
 
+The finite-rank projector pairing described in the continuum-high
+localization theorem also gives third- and fourth-principal bounds on every
+row.  The largest values occur at P18:
+
+```text
+maximum third-principal bound  = 51.5615881605
+generic P18 bound              = 90.7928101840
+maximum fourth-principal bound = 2687.84092438
+generic P18 bound              = 4732.91532628.
+```
+
+At P60 the corresponding localized bounds are `1.57293273303` and
+`81.9950106651`.  Every row is strictly below its generic Riesz bound.
+
 ## Verification
 
 ```bash
@@ -129,21 +144,18 @@ Established:
 - the nested finite-high/diffusion-tail block theorem;
 - full-sphere support separation for every P18--P60 direction;
 - the fourth principal-projector channel on P18--P60;
-- first and second principal-eigenvalue channels on P18--P60;
+- all principal-eigenvalue channels through fourth order on P18--P60;
 - a positive correlated projector budget from P22 through P60.
 
 Not established:
 
 ```text
-principal_third_channel_closed=0
-principal_fourth_channel_closed=0
 fixed_mass_tensor_certified=0
 continuum_source_enclosed=0
 continuum_coercivity=0
 ```
 
 The direct projector-budget task is now concentrated on P10--P20.  P10--P16
-also remain outside the closed first-two-principal schedule.  Every retained
-degree still participates in the open third/fourth principal response,
-reduced-multiplier derivatives, endpoint amplitudes, and transverse-semigroup
-response.
+also remain outside the closed principal schedule.  For P18--P60, the open
+terms are now the reduced-multiplier derivatives, endpoint amplitudes, and
+transverse-semigroup response rather than the principal derivatives.
