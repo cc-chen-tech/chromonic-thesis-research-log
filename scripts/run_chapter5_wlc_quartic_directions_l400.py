@@ -160,6 +160,21 @@ def _validated_result(
     )
 
 
+def _outward_binary64_interval(
+    lower_endpoint: Any,
+    upper_endpoint: Any,
+) -> tuple[float, float]:
+    """Convert exact/Arb endpoints to a containing binary64 interval."""
+
+    lower = math.nextafter(float(lower_endpoint), -math.inf)
+    upper = math.nextafter(float(upper_endpoint), math.inf)
+    if not all(math.isfinite(value) for value in (lower, upper)):
+        raise ValueError("Arb direction interval must be finite")
+    if lower > upper:
+        raise ValueError("Arb direction interval is reversed")
+    return lower, upper
+
+
 def _result_payload(result: Chapter5WLCQuarticDirectionResult) -> dict[str, Any]:
     return {
         "direction": list(result.direction),
@@ -354,13 +369,13 @@ def _production_evaluator(phase: Any, occupation: Any):
             working_energy_radius=WORKING_ENERGY_RADIUS,
             outward_tensor_variation_allowance=LOW_VARIATION_TRIAL,
         )
+        lower, upper = _outward_binary64_interval(
+            response.normalized_fourth_derivative_ball.lower(),
+            response.normalized_fourth_derivative_ball.upper(),
+        )
         return {
-            "lower": float(
-                response.normalized_fourth_derivative_ball.lower()
-            ),
-            "upper": float(
-                response.normalized_fourth_derivative_ball.upper()
-            ),
+            "lower": lower,
+            "upper": upper,
             "jet_closed": bool(jet.closed and response.closed),
             "elapsed_seconds": time.monotonic() - started,
         }

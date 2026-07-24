@@ -3,6 +3,7 @@ import json
 import pytest
 
 from scripts.run_chapter5_wlc_quartic_directions_l400 import (
+    _outward_binary64_interval,
     run_direction_jobs,
 )
 from chromonic.chapter5_wlc_quartic_reconstruction import (
@@ -176,3 +177,10 @@ def test_quartic_runner_rejects_invalid_interval_result(tmp_path):
             directions=((1, 0, 0, 0),),
             evaluator=reversed_interval,
         )
+
+
+def test_quartic_runner_rounds_arb_endpoints_outward():
+    lower, upper = _outward_binary64_interval(-0.1, 0.2)
+
+    assert lower < -0.1
+    assert upper > 0.2
