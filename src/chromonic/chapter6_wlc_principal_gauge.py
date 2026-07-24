@@ -129,6 +129,36 @@ class Chapter6WLCTransverseSemigroupBound:
 
 
 @dataclass(frozen=True)
+class Chapter6WLCDimensionFreeTransverseBound:
+    """Dimension-free complex-disk bound for the transverse semigroup."""
+
+    uniform_spectral_gap_lower: float
+    analytic_fraction: float
+    complex_operator_radius: float
+    projector_contour_radius: float
+    resolvent_margin: float
+    projector_leakage_upper: float
+    semigroup_prefactor: float
+    transverse_decay_rate: float
+    dimension_free_semigroup_bound_closed: bool
+    fixed_mass_tensor_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.dimension_free_semigroup_bound_closed
+            and not self.fixed_mass_tensor_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_wlc_dimension_free_transverse_bound_closed"
+        )
+
+
+@dataclass(frozen=True)
 class Chapter6WLCModalPerturbationBudget:
     """Angular-gap budget for P8--L60 and continuum generator shifts."""
 
@@ -809,6 +839,166 @@ def chapter6_transverse_semigroup_derivative_bound(
     return float(
         certificate.derivative_prefactors[order]
         * math.exp(-certificate.transient_decay_rate * chain_length)
+    )
+
+
+def evaluate_chapter6_wlc_dimension_free_transverse_bound(
+    *,
+    uniform_spectral_gap_lower: float,
+    analytic_fraction: float,
+) -> Chapter6WLCDimensionFreeTransverseBound:
+    """Enclose a complex transverse semigroup without a rank factor.
+
+    Let ``G`` be self-adjoint with a simple top eigenvalue and gap ``Delta``.
+    On the complex perturbation disk ``||W|| <= a Delta``, the half-gap
+    Riesz contour gives
+
+    ``||P(W)-P(0)|| <= eta = 2a/(1-2a)``.
+
+    Every vector in ``Ran(I-P(W))`` then has source-principal leakage at most
+    ``eta``.  The numerical-range estimate for ``G+W-kappa(W)`` yields the
+    dimension-independent decay
+
+    ``gamma = Delta (1-eta^2-2a)``.
+
+    A positive ``gamma`` is required.  Mixed derivatives are obtained below
+    from a multivariate Cauchy polydisk with the same total operator radius.
+    """
+
+    gap = _positive_real(
+        uniform_spectral_gap_lower,
+        "uniform_spectral_gap_lower",
+    )
+    analytic = _open_unit_fraction(
+        analytic_fraction,
+        "analytic_fraction",
+    )
+    if analytic >= 0.25:
+        raise ValueError(
+            "analytic_fraction must be below one quarter for projector control"
+        )
+    complex_radius = float(analytic * gap)
+    contour_radius = float(0.5 * gap)
+    resolvent_margin = float((0.5 - analytic) * gap)
+    leakage = float(2.0 * analytic / (1.0 - 2.0 * analytic))
+    semigroup_prefactor = float(1.0 + leakage)
+    decay = float(gap * (1.0 - leakage**2 - 2.0 * analytic))
+    if decay <= 0.0:
+        raise ValueError(
+            "analytic_fraction must leave a positive transverse decay rate"
+        )
+    diagnostics = (
+        complex_radius,
+        contour_radius,
+        resolvent_margin,
+        leakage,
+        semigroup_prefactor,
+        decay,
+    )
+    closed = bool(
+        0.0 < analytic < 0.25
+        and 0.0 <= leakage < 1.0
+        and all(math.isfinite(value) and value > 0.0 for value in diagnostics)
+    )
+    return Chapter6WLCDimensionFreeTransverseBound(
+        uniform_spectral_gap_lower=gap,
+        analytic_fraction=analytic,
+        complex_operator_radius=complex_radius,
+        projector_contour_radius=contour_radius,
+        resolvent_margin=resolvent_margin,
+        projector_leakage_upper=leakage,
+        semigroup_prefactor=semigroup_prefactor,
+        transverse_decay_rate=decay,
+        dimension_free_semigroup_bound_closed=closed,
+        fixed_mass_tensor_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_wlc_dimension_free_transverse_bound_closed"
+            if closed
+            else "chapter6_wlc_dimension_free_transverse_bound_not_closed"
+        ),
+    )
+
+
+def chapter6_dimension_free_transverse_mixed_derivative_prefactor(
+    certificate: Chapter6WLCDimensionFreeTransverseBound,
+    direction_operator_norms: object,
+) -> float:
+    """Return the dimension-free prefactor for one mixed derivative."""
+
+    if not isinstance(
+        certificate,
+        Chapter6WLCDimensionFreeTransverseBound,
+    ):
+        raise TypeError(
+            "certificate must be a "
+            "Chapter6WLCDimensionFreeTransverseBound"
+        )
+    if not certificate.closed:
+        raise ValueError("certificate must be closed")
+    if isinstance(direction_operator_norms, (str, bytes)):
+        raise TypeError("direction_operator_norms must be a sequence")
+    try:
+        raw_norms = tuple(direction_operator_norms)  # type: ignore[arg-type]
+    except TypeError as error:
+        raise TypeError(
+            "direction_operator_norms must be a sequence"
+        ) from error
+    if len(raw_norms) > 4:
+        raise ValueError(
+            "direction_operator_norms must contain zero through four values"
+        )
+    norms = []
+    for index, value in enumerate(raw_norms):
+        if isinstance(value, bool) or not isinstance(value, Real):
+            raise TypeError(
+                f"direction_operator_norms[{index}] must be nonnegative"
+            )
+        scalar = float(value)
+        if not math.isfinite(scalar) or scalar < 0.0:
+            raise ValueError(
+                f"direction_operator_norms[{index}] must be nonnegative"
+            )
+        norms.append(scalar)
+    order = len(norms)
+    if order == 0:
+        return certificate.semigroup_prefactor
+    cauchy_scale = float(
+        order
+        / (
+            certificate.analytic_fraction
+            * certificate.uniform_spectral_gap_lower
+        )
+    )
+    return float(
+        certificate.semigroup_prefactor
+        * cauchy_scale**order
+        * math.prod(norms)
+    )
+
+
+def chapter6_dimension_free_transverse_mixed_derivative_bound(
+    certificate: Chapter6WLCDimensionFreeTransverseBound,
+    *,
+    chain_length: int,
+    direction_operator_norms: object,
+) -> float:
+    """Bound one mixed derivative of ``exp(n C)-P``."""
+
+    if isinstance(chain_length, bool) or not isinstance(chain_length, int):
+        raise TypeError("chain_length must be a positive integer")
+    if chain_length <= 0:
+        raise ValueError("chain_length must be a positive integer")
+    prefactor = (
+        chapter6_dimension_free_transverse_mixed_derivative_prefactor(
+            certificate,
+            direction_operator_norms,
+        )
+    )
+    return float(
+        prefactor
+        * math.exp(-certificate.transverse_decay_rate * chain_length)
     )
 
 

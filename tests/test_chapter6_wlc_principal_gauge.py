@@ -182,6 +182,63 @@ def test_transverse_semigroup_derivative_bound_validates_order_and_length():
         )
 
 
+def test_dimension_free_transverse_bound_controls_commuting_mixed_derivatives():
+    result = (
+        principal_gauge.evaluate_chapter6_wlc_dimension_free_transverse_bound(
+            uniform_spectral_gap_lower=2.0,
+            analytic_fraction=0.1,
+        )
+    )
+
+    assert result.closed
+    assert result.projector_leakage_upper == pytest.approx(0.25)
+    assert result.semigroup_prefactor == pytest.approx(1.25)
+    assert result.transverse_decay_rate > 0.0
+    for length in (1, 2, 10):
+        for order in range(5):
+            norms = (1.0,) * order
+            exact = length**order * math.exp(-2.0 * length)
+            bound = (
+                principal_gauge
+                .chapter6_dimension_free_transverse_mixed_derivative_bound(
+                    result,
+                    chain_length=length,
+                    direction_operator_norms=norms,
+                )
+            )
+            assert exact <= bound
+
+
+def test_dimension_free_transverse_bound_rejects_exhausted_complex_disk():
+    with pytest.raises(ValueError, match="positive transverse decay"):
+        principal_gauge.evaluate_chapter6_wlc_dimension_free_transverse_bound(
+            uniform_spectral_gap_lower=2.0,
+            analytic_fraction=0.24,
+        )
+
+
+def test_dimension_free_transverse_mixed_bound_validates_inputs():
+    result = (
+        principal_gauge.evaluate_chapter6_wlc_dimension_free_transverse_bound(
+            uniform_spectral_gap_lower=2.0,
+            analytic_fraction=0.1,
+        )
+    )
+
+    with pytest.raises(ValueError, match="chain_length"):
+        principal_gauge.chapter6_dimension_free_transverse_mixed_derivative_bound(
+            result,
+            chain_length=0,
+            direction_operator_norms=(1.0,),
+        )
+    with pytest.raises(ValueError, match="zero through four"):
+        principal_gauge.chapter6_dimension_free_transverse_mixed_derivative_bound(
+            result,
+            chain_length=1,
+            direction_operator_norms=(1.0,) * 5,
+        )
+
+
 def test_uniform_principal_derivative_bounds_have_kato_scaling():
     result = evaluate_chapter6_wlc_principal_gauge(
         np.diag([0.0, 2.0]),
