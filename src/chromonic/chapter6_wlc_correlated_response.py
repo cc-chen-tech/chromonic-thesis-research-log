@@ -14,6 +14,11 @@ from chromonic.chapter6_wlc_arb_block_jet import (
     _validated_arb_coefficient_blocks,
     evaluate_chapter6_arb_matrix_exponential_jet_balls,
 )
+from chromonic.chapter6_wlc_arb_symmetric_cubic import (
+    Chapter6ArbSymmetricCubicTensorND,
+    Chapter6SymmetricCubicFrame,
+    evaluate_chapter6_arb_symmetric_cubic_tensor_nd,
+)
 
 
 @dataclass(frozen=True)
@@ -114,6 +119,37 @@ class Chapter6ArbCorrelatedOneHighJet:
             and not self.continuum_coercivity
             and self.status
             == "chapter6_arb_correlated_one_high_jet_closed"
+        )
+
+
+@dataclass(frozen=True)
+class Chapter6ArbCorrelatedOneHighTensor:
+    """Arb one-high trilinear tensor over a common low-mode frame."""
+
+    direction_count: int
+    precision_bits: int
+    spectral_gap_lower: float
+    directional_jets: tuple[Chapter6ArbCorrelatedOneHighJet, ...]
+    tensor: Chapter6ArbSymmetricCubicTensorND
+    maximum_directional_response_upper: float
+    every_directional_jet_enclosed: bool
+    one_high_correlated_tensor_enclosed: bool
+    fixed_mass_tensor_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.every_directional_jet_enclosed
+            and self.tensor.closed
+            and self.one_high_correlated_tensor_enclosed
+            and not self.fixed_mass_tensor_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_arb_correlated_one_high_tensor_enclosed"
         )
 
 
@@ -549,5 +585,90 @@ def evaluate_chapter6_arb_correlated_one_high_jet(
             "chapter6_arb_correlated_one_high_jet_closed"
             if enclosed
             else "chapter6_arb_correlated_one_high_jet_not_closed"
+        ),
+    )
+
+
+def evaluate_chapter6_arb_correlated_one_high_tensor(
+    *,
+    common_generator_block_families: object,
+    high_direction_ball: object,
+    activity_ball: object,
+    molecular_density_ball: object,
+    spectral_gap_lower: float,
+    frame: Chapter6SymmetricCubicFrame,
+    precision_bits: int = 128,
+) -> Chapter6ArbCorrelatedOneHighTensor:
+    """Reconstruct the one-high trilinear response from common paths."""
+
+    if not isinstance(frame, Chapter6SymmetricCubicFrame):
+        raise TypeError("frame must be a Chapter6SymmetricCubicFrame")
+    if not frame.exact_frame_certified:
+        raise ValueError("frame must be exact")
+    try:
+        families = tuple(common_generator_block_families)
+    except TypeError as error:
+        raise TypeError(
+            "common_generator_block_families must be a sequence"
+        ) from error
+    if len(families) != frame.component_count:
+        raise ValueError(
+            "common_generator_block_families must match the cubic frame"
+        )
+    jets = tuple(
+        evaluate_chapter6_arb_correlated_one_high_jet(
+            generator_coefficient_blocks=blocks,
+            high_direction_ball=high_direction_ball,
+            activity_ball=activity_ball,
+            molecular_density_ball=molecular_density_ball,
+            spectral_gap_lower=spectral_gap_lower,
+            precision_bits=precision_bits,
+        )
+        for blocks in families
+    )
+    every_jet = bool(
+        len(jets) == frame.component_count
+        and all(jet.closed for jet in jets)
+    )
+    tensor = evaluate_chapter6_arb_symmetric_cubic_tensor_nd(
+        tuple(
+            jet.normalized_one_high_third_derivative_ball
+            for jet in jets
+        ),
+        frame=frame,
+    )
+    maximum_directional = math.nextafter(
+        max(
+            float(
+                abs(
+                    jet.normalized_one_high_third_derivative_ball
+                ).upper()
+            )
+            for jet in jets
+        ),
+        math.inf,
+    )
+    enclosed = bool(
+        every_jet
+        and tensor.closed
+        and math.isfinite(maximum_directional)
+        and maximum_directional >= 0.0
+    )
+    return Chapter6ArbCorrelatedOneHighTensor(
+        direction_count=frame.component_count,
+        precision_bits=int(precision_bits),
+        spectral_gap_lower=float(spectral_gap_lower),
+        directional_jets=jets,
+        tensor=tensor,
+        maximum_directional_response_upper=maximum_directional,
+        every_directional_jet_enclosed=every_jet,
+        one_high_correlated_tensor_enclosed=enclosed,
+        fixed_mass_tensor_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_arb_correlated_one_high_tensor_enclosed"
+            if enclosed
+            else "chapter6_arb_correlated_one_high_tensor_not_enclosed"
         ),
     )

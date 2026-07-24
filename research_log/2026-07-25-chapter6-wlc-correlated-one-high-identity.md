@@ -132,17 +132,58 @@ length sum whenever the supplied spectral-gap lower bound is positive.
 This is the required low-level interface for a P10/P12 base-cell enclosure
 and later diffusion-localized P14-and-higher control.
 
+## One-high tensor reconstruction
+
+For fixed high direction `h`, the map
+
+```text
+f -> D_h D_f^3 F
+```
+
+is a symmetric cubic form on the four-dimensional P2468 base space.  It has
+
+```text
+binomial(4+3-1,3) = 20
+```
+
+independent components.  The exact rational constructor
+
+```text
+chapter6_symmetric_cubic_frame(4)
+```
+
+now supplies a minimal 20-direction frame.  Its Arb reconstruction multiplies
+normalized directional responses by `||f||^3`, applies the exact rational
+inverse, and returns the correctly multiplicity-weighted Frobenius norm.
+This avoids reconstructing a complete five- or six-dimensional fourth
+tensor for every high harmonic.
+
+The anchored constructor selects all 20 cubic directions from the 35
+directions already evaluated by each P2468 fourth-order cell.  Therefore no
+new low-direction multiplier solve is needed.  The new aggregate evaluator
+
+```text
+evaluate_chapter6_arb_correlated_one_high_tensor
+```
+
+takes those 20 common-path block families, applies the correlated Arb kernel
+to each, and returns the complete one-high cubic tensor and its Frobenius
+norm.  A synthetic rank-one common response closes all 20 directions in one
+call.
+
 ## Verification
 
 ```bash
 PYTHONPATH=src:. python3 -m pytest -q \
   tests/test_chapter6_wlc_correlated_response.py \
-  tests/test_chapter6_wlc_arb_correlated_response.py
+  tests/test_chapter6_wlc_arb_correlated_response.py \
+  tests/test_chapter6_wlc_arb_symmetric_cubic.py
 ```
 
 The non-Arb tests compare (2) with a direct finite difference and verify (4)
 coefficient by coefficient.  The remote `python-flint` suite reports
-`5 passed`, including the exact commuting Arb enclosure.
+`9 passed`, including the exact commuting Arb enclosure, cubic
+reconstruction, and full 20-direction correlated tensor assembly.
 
 ## Claim boundary
 
@@ -152,6 +193,8 @@ Established:
 - the exact third-order fixed-mass envelope identity;
 - zero dependence on high-direction multiplier derivatives.
 - an Arb block-Toeplitz enclosure of the correlated one-high response.
+- an exact minimal 20-direction Arb frame for the one-high trilinear tensor.
+- an Arb assembler for all 20 correlated directional jets and their tensor.
 
 Not established:
 

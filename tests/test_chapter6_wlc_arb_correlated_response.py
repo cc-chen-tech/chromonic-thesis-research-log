@@ -9,7 +9,11 @@ from chromonic.chapter6_wlc_arb_block_jet import (
     chapter6_arb_backend_available,
 )
 from chromonic.chapter6_wlc_correlated_response import (
+    evaluate_chapter6_arb_correlated_one_high_tensor,
     evaluate_chapter6_arb_correlated_one_high_jet,
+)
+from chromonic.chapter6_wlc_arb_symmetric_cubic import (
+    chapter6_p2468_anchored_cubic_frame,
 )
 
 
@@ -90,3 +94,40 @@ def test_arb_correlated_one_high_jet_rejects_nonpositive_gap():
             spectral_gap_lower=0.0,
             precision_bits=128,
         )
+
+
+def test_arb_correlated_one_high_tensor_reconstructs_common_cubic():
+    arb, arb_mat, _ = _load_flint()
+    frame = chapter6_p2468_anchored_cubic_frame()
+    common_slopes = (0.1, -0.05, 0.03, 0.08)
+    block_families = []
+    for direction in frame.directions:
+        norm = math.sqrt(sum(entry * entry for entry in direction))
+        slope = sum(
+            coefficient * entry / norm
+            for coefficient, entry in zip(common_slopes, direction)
+        )
+        block_families.append((
+            _diagonal((arb("-0.7"), arb("-1.4")), arb_mat),
+            _diagonal((arb(str(slope)), arb(0)), arb_mat),
+            _diagonal((arb(0), arb(0)), arb_mat),
+            _diagonal((arb(0), arb(0)), arb_mat),
+        ))
+    high = _diagonal((arb("0.2"), arb(0)), arb_mat)
+
+    result = evaluate_chapter6_arb_correlated_one_high_tensor(
+        common_generator_block_families=tuple(block_families),
+        high_direction_ball=high,
+        activity_ball=arb("0.8"),
+        molecular_density_ball=arb("2.3"),
+        spectral_gap_lower=0.7,
+        frame=frame,
+        precision_bits=128,
+    )
+
+    assert result.closed
+    assert result.direction_count == frame.component_count
+    assert result.tensor.closed
+    assert result.tensor.frobenius_norm_upper_bound > 0.0
+    assert result.maximum_directional_response_upper > 0.0
+    assert not result.fixed_mass_tensor_certified
