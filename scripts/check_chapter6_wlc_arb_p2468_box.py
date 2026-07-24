@@ -96,6 +96,7 @@ class Chapter6WLCArbP2468AuthoritativeContext:
     multiplier_taylor: Any
     affine_multiplier_slopes: tuple[float, ...]
     mixed_fourth_tensor_target: float
+    quadratic_tensor_ceiling: float
 
 
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -193,6 +194,7 @@ def _authoritative_context() -> Chapter6WLCArbP2468AuthoritativeContext:
         multiplier_taylor=taylor,
         affine_multiplier_slopes=slopes,
         mixed_fourth_tensor_target=target.mixed_fourth_tensor_target,
+        quadratic_tensor_ceiling=target.quadratic_tensor_ceiling,
     )
 
 

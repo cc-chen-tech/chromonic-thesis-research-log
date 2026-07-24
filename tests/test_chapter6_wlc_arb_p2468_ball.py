@@ -5,6 +5,7 @@ import math
 
 from chromonic.chapter6_wlc_arb_p2468_ball import (
     _box_intersects_closed_ball,
+    chapter6_p2468_quadratic_tensor_eigenvalue,
     evaluate_chapter6_arb_p2468_ball_tube,
 )
 
@@ -41,6 +42,7 @@ def test_injected_cover_closes_full_four_dimensional_ball():
         cell_evaluator=_closed_cell,
         physical_energy_radius=1.0,
         mixed_fourth_tensor_target=10.0,
+        quadratic_tensor_ceiling=20.0,
         initial_counts=(2, 2, 2, 2),
         maximum_depth=0,
         effect_scales=(1.0, 1.0, 1.0, 1.0),
@@ -71,6 +73,7 @@ def test_failed_parent_is_split_on_largest_weighted_axis():
         cell_evaluator=evaluator,
         physical_energy_radius=1.0,
         mixed_fourth_tensor_target=10.0,
+        quadratic_tensor_ceiling=20.0,
         initial_counts=(1, 1, 1, 1),
         maximum_depth=1,
         effect_scales=(2.0, 1.0, 1.0, 1.0),
@@ -95,6 +98,7 @@ def test_failed_leaf_and_mixed_budget_cannot_be_promoted():
         cell_evaluator=evaluator,
         physical_energy_radius=1.0,
         mixed_fourth_tensor_target=10.0,
+        quadratic_tensor_ceiling=20.0,
         initial_counts=(1, 1, 1, 1),
         maximum_depth=0,
         effect_scales=(1.0, 1.0, 1.0, 1.0),
@@ -105,3 +109,28 @@ def test_failed_leaf_and_mixed_budget_cannot_be_promoted():
     assert not result.mixed_p8_ball_budget_positive
     assert not result.p2468_ball_tensor_tube_enclosed
     assert not result.closed
+
+
+def test_correlated_budget_rejects_small_mixed_block_with_large_pure_block():
+    def evaluator(bounds):
+        return _FakeCell(
+            tuple(bounds),
+            pure_p246_frobenius_upper=18.0,
+            mixed_p8_frobenius_upper=9.0,
+        )
+
+    result = evaluate_chapter6_arb_p2468_ball_tube(
+        cell_evaluator=evaluator,
+        physical_energy_radius=1.0,
+        mixed_fourth_tensor_target=10.0,
+        quadratic_tensor_ceiling=20.0,
+        initial_counts=(1, 1, 1, 1),
+        maximum_depth=0,
+        effect_scales=(1.0, 1.0, 1.0, 1.0),
+    )
+
+    assert 9.0 < 10.0
+    assert chapter6_p2468_quadratic_tensor_eigenvalue(18.0, 9.0) > 20.0
+    assert result.failed_leaves[0].failure_reason == "correlated_tensor_budget"
+    assert not result.correlated_tensor_budget_positive
+    assert not result.p2468_ball_tensor_tube_enclosed

@@ -50,3 +50,27 @@ def test_p2468_ball_checker_rejects_continuum_claim_promotion(capsys):
         ),
     ) == 1
     assert "check=failed:claim_boundary" in capsys.readouterr().out
+
+
+def test_p2468_ball_checker_rejects_exhausted_correlated_budget(capsys):
+    checker = importlib.import_module(
+        "scripts.check_chapter6_wlc_arb_p2468_ball"
+    )
+    row = checker._evaluate_smoke_row()
+
+    assert checker.main(
+        ["--mode", "smoke"],
+        evaluator=lambda: replace(
+            row,
+            maximum_mixed_p8_frobenius_upper=(
+                0.9 * row.mixed_fourth_tensor_target
+            ),
+            maximum_quadratic_tensor_eigenvalue=(
+                1.01 * row.quadratic_tensor_ceiling
+            ),
+            quadratic_tensor_margin_factor=1.0 / 1.01,
+            mixed_p8_ball_budget_positive=False,
+            correlated_tensor_budget_positive=False,
+        ),
+    ) == 1
+    assert "check=failed:budget" in capsys.readouterr().out

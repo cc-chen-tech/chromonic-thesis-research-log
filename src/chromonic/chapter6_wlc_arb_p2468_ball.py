@@ -28,6 +28,7 @@ class Chapter6ArbP2468BallTube:
 
     physical_energy_radius: float
     mixed_fourth_tensor_target: float
+    quadratic_tensor_ceiling: float
     initial_counts: tuple[int, int, int, int]
     maximum_depth: int
     effect_scales: tuple[float, float, float, float]
@@ -40,13 +41,16 @@ class Chapter6ArbP2468BallTube:
     maximum_total_frobenius_upper: float
     maximum_pure_p246_frobenius_upper: float
     maximum_mixed_p8_frobenius_upper: float
+    maximum_quadratic_tensor_eigenvalue: float
     mixed_target_margin_factor: float
+    quadratic_tensor_margin_factor: float
     cover_ledger_closed: bool
     every_retained_leaf_enclosed: bool
     aggregate_length_tail_enclosed: bool
     infinite_length_sum_certified: bool
     length_cutoff_removed: bool
     mixed_p8_ball_budget_positive: bool
+    correlated_tensor_budget_positive: bool
     p2468_ball_tensor_tube_enclosed: bool
     finite_low_tensor_certified: bool
     continuum_source_enclosed: bool
@@ -64,6 +68,7 @@ class Chapter6ArbP2468BallTube:
                 == self.length_cutoff_removed
             )
             and self.mixed_p8_ball_budget_positive
+            and self.correlated_tensor_budget_positive
             and self.p2468_ball_tensor_tube_enclosed
             and not self.finite_low_tensor_certified
             and not self.continuum_source_enclosed
@@ -185,6 +190,28 @@ def _validated_effect_scales(
     return scales  # type: ignore[return-value]
 
 
+def chapter6_p2468_quadratic_tensor_eigenvalue(
+    pure_p246_frobenius_upper: float,
+    mixed_p8_frobenius_upper: float,
+) -> float:
+    """Outward-round the correlated low/high quadratic tensor majorant."""
+
+    pure = _positive_real(
+        pure_p246_frobenius_upper,
+        "pure_p246_frobenius_upper",
+    )
+    mixed = _positive_real(
+        mixed_p8_frobenius_upper,
+        "mixed_p8_frobenius_upper",
+    )
+    eigenvalue = 0.5 * (
+        pure
+        + mixed
+        + math.sqrt((pure - mixed) ** 2 + 4.0 * mixed**2)
+    )
+    return math.nextafter(eigenvalue, math.inf)
+
+
 def evaluate_chapter6_arb_p2468_ball_tube(
     *,
     cell_evaluator: Callable[
@@ -193,6 +220,7 @@ def evaluate_chapter6_arb_p2468_ball_tube(
     ],
     physical_energy_radius: float,
     mixed_fourth_tensor_target: float,
+    quadratic_tensor_ceiling: float,
     initial_counts: tuple[int, int, int, int] = (16, 4, 2, 2),
     maximum_depth: int = 2,
     effect_scales: tuple[float, float, float, float] = (
@@ -213,6 +241,10 @@ def evaluate_chapter6_arb_p2468_ball_tube(
     target = _positive_real(
         mixed_fourth_tensor_target,
         "mixed_fourth_tensor_target",
+    )
+    ceiling = _positive_real(
+        quadratic_tensor_ceiling,
+        "quadratic_tensor_ceiling",
     )
     counts = _validated_counts(initial_counts)
     scales = _validated_effect_scales(effect_scales)
@@ -255,11 +287,15 @@ def evaluate_chapter6_arb_p2468_ball_tube(
             cell = cell_evaluator(bounds)
             if not getattr(cell, "closed", False):
                 failure_reason = "cell_not_closed"
-            elif (
-                not math.isfinite(cell.mixed_p8_frobenius_upper)
-                or cell.mixed_p8_frobenius_upper >= target
-            ):
-                failure_reason = "mixed_tensor_budget"
+            else:
+                cell_eigenvalue = (
+                    chapter6_p2468_quadratic_tensor_eigenvalue(
+                        cell.pure_p246_frobenius_upper,
+                        cell.mixed_p8_frobenius_upper,
+                    )
+                )
+                if cell_eigenvalue >= ceiling:
+                    failure_reason = "correlated_tensor_budget"
         except (RuntimeError, ValueError) as error:
             failure_reason = f"{type(error).__name__}:{error}"
 
@@ -329,20 +365,35 @@ def evaluate_chapter6_arb_p2468_ball_tube(
         maximum_mixed = max(
             cell.mixed_p8_frobenius_upper for cell in cells
         )
+        maximum_quadratic = max(
+            chapter6_p2468_quadratic_tensor_eigenvalue(
+                cell.pure_p246_frobenius_upper,
+                cell.mixed_p8_frobenius_upper,
+            )
+            for cell in cells
+        )
         margin = (
             target / maximum_mixed
             if math.isfinite(maximum_mixed) and maximum_mixed > 0.0
+            else 0.0
+        )
+        quadratic_margin = (
+            ceiling / maximum_quadratic
+            if math.isfinite(maximum_quadratic)
+            and maximum_quadratic > 0.0
             else 0.0
         )
     else:
         maximum_total = math.inf
         maximum_pure = math.inf
         maximum_mixed = math.inf
+        maximum_quadratic = math.inf
         margin = 0.0
+        quadratic_margin = 0.0
     budget = bool(
         every_leaf
-        and math.isfinite(maximum_mixed)
-        and maximum_mixed < target
+        and math.isfinite(maximum_quadratic)
+        and maximum_quadratic < ceiling
     )
     tube_enclosed = bool(
         cover_ledger_closed
@@ -354,6 +405,7 @@ def evaluate_chapter6_arb_p2468_ball_tube(
     return Chapter6ArbP2468BallTube(
         physical_energy_radius=radius,
         mixed_fourth_tensor_target=target,
+        quadratic_tensor_ceiling=ceiling,
         initial_counts=counts,
         maximum_depth=depth_limit,
         effect_scales=scales,
@@ -366,13 +418,16 @@ def evaluate_chapter6_arb_p2468_ball_tube(
         maximum_total_frobenius_upper=maximum_total,
         maximum_pure_p246_frobenius_upper=maximum_pure,
         maximum_mixed_p8_frobenius_upper=maximum_mixed,
+        maximum_quadratic_tensor_eigenvalue=maximum_quadratic,
         mixed_target_margin_factor=float(margin),
+        quadratic_tensor_margin_factor=float(quadratic_margin),
         cover_ledger_closed=cover_ledger_closed,
         every_retained_leaf_enclosed=every_leaf,
         aggregate_length_tail_enclosed=aggregate_tail,
         infinite_length_sum_certified=infinite_length,
         length_cutoff_removed=cutoff_removed,
         mixed_p8_ball_budget_positive=budget,
+        correlated_tensor_budget_positive=budget,
         p2468_ball_tensor_tube_enclosed=tube_enclosed,
         finite_low_tensor_certified=False,
         continuum_source_enclosed=False,

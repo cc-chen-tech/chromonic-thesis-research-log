@@ -26,6 +26,7 @@ from chromonic.chapter6_wlc_arb_p2468_ball import (
     _box_intersects_closed_ball,
     _partition_axis,
     _split_bounds,
+    chapter6_p2468_quadratic_tensor_eigenvalue,
     evaluate_chapter6_arb_p2468_ball_tube,
 )
 from chromonic.chapter6_wlc_arb_p2468_box import (
@@ -80,6 +81,9 @@ class Chapter6WLCArbP2468BallRow:
     maximum_mixed_p8_frobenius_upper: float
     mixed_fourth_tensor_target: float
     mixed_target_margin_factor: float
+    maximum_quadratic_tensor_eigenvalue: float
+    quadratic_tensor_ceiling: float
+    quadratic_tensor_margin_factor: float
     elapsed_seconds: float
     arb_backend_available: bool
     authoritative_source_evaluated: bool
@@ -89,6 +93,7 @@ class Chapter6WLCArbP2468BallRow:
     every_retained_leaf_enclosed: bool
     aggregate_length_tail_enclosed: bool
     mixed_p8_ball_budget_positive: bool
+    correlated_tensor_budget_positive: bool
     p2468_ball_tensor_tube_enclosed: bool
     finite_low_tensor_certified: bool
     continuum_source_enclosed: bool
@@ -258,15 +263,19 @@ def _append_checkpoint(path: Path, outcome: dict[str, Any]) -> None:
 
 def _outcome_passes(
     outcome: dict[str, Any],
-    target: float,
+    quadratic_tensor_ceiling: float,
 ) -> bool:
-    return bool(
+    if not (
         outcome.get("ok", False)
         and outcome.get("closed", False)
         and outcome.get("aggregate_length_tail_enclosed", False)
-        and math.isfinite(float(outcome["mixed_p8_frobenius_upper"]))
-        and float(outcome["mixed_p8_frobenius_upper"]) < target
+    ):
+        return False
+    eigenvalue = chapter6_p2468_quadratic_tensor_eigenvalue(
+        float(outcome["pure_p246_frobenius_upper"]),
+        float(outcome["mixed_p8_frobenius_upper"]),
     )
+    return bool(eigenvalue < quadratic_tensor_ceiling)
 
 
 def _summary_from_outcome(
@@ -308,6 +317,7 @@ def _evaluate_full_row(
     parent_context = box_checker._authoritative_context()
     radius = parent_context.physical_energy_radius
     target = parent_context.mixed_fourth_tensor_target
+    quadratic_ceiling = parent_context.quadratic_tensor_ceiling
     scales = _effect_scales(parent_context)
     checkpoint = Path(checkpoint_path)
     outcomes = _load_checkpoint(checkpoint)
@@ -324,7 +334,7 @@ def _evaluate_full_row(
     def enqueue_children(task, outcome) -> None:
         leaf_id, depth, bounds = task
         if (
-            _outcome_passes(outcome, target)
+            _outcome_passes(outcome, quadratic_ceiling)
             or depth >= CHAPTER6_P2468_BALL_MAXIMUM_DEPTH
         ):
             return
@@ -371,7 +381,8 @@ def _evaluate_full_row(
                 f"leaf={outcome['leaf_id']} "
                 f"depth={outcome['depth']} "
                 f"ok={int(bool(outcome['ok']))} "
-                f"budget={int(_outcome_passes(outcome, target))} "
+                "budget="
+                f"{int(_outcome_passes(outcome, quadratic_ceiling))} "
                 f"queued={len(queue)} "
                 f"running={len(futures)} "
                 f"elapsed={float(outcome['elapsed_seconds']):.2f}",
@@ -395,6 +406,7 @@ def _evaluate_full_row(
         cell_evaluator=replay,
         physical_energy_radius=radius,
         mixed_fourth_tensor_target=target,
+        quadratic_tensor_ceiling=quadratic_ceiling,
         initial_counts=CHAPTER6_P2468_BALL_COUNTS,
         maximum_depth=CHAPTER6_P2468_BALL_MAXIMUM_DEPTH,
         effect_scales=scales,
@@ -424,6 +436,13 @@ def _evaluate_full_row(
         ),
         mixed_fourth_tensor_target=target,
         mixed_target_margin_factor=tube.mixed_target_margin_factor,
+        maximum_quadratic_tensor_eigenvalue=(
+            tube.maximum_quadratic_tensor_eigenvalue
+        ),
+        quadratic_tensor_ceiling=quadratic_ceiling,
+        quadratic_tensor_margin_factor=(
+            tube.quadratic_tensor_margin_factor
+        ),
         elapsed_seconds=time.perf_counter() - started,
         arb_backend_available=True,
         authoritative_source_evaluated=True,
@@ -436,6 +455,9 @@ def _evaluate_full_row(
         ),
         mixed_p8_ball_budget_positive=(
             tube.mixed_p8_ball_budget_positive
+        ),
+        correlated_tensor_budget_positive=(
+            tube.correlated_tensor_budget_positive
         ),
         p2468_ball_tensor_tube_enclosed=(
             tube.p2468_ball_tensor_tube_enclosed
@@ -450,6 +472,12 @@ def _evaluate_full_row(
 def _evaluate_smoke_row() -> Chapter6WLCArbP2468BallRow:
     target = 2701.7360817140816
     mixed = 1000.0
+    pure = 900.0
+    quadratic_ceiling = 4600.03220401710
+    quadratic = chapter6_p2468_quadratic_tensor_eigenvalue(
+        pure,
+        mixed,
+    )
     return Chapter6WLCArbP2468BallRow(
         length_prefix=CHAPTER6_P2468_BALL_LENGTH_PREFIX,
         precision_bits=CHAPTER6_P2468_BALL_PRECISION_BITS,
@@ -462,10 +490,13 @@ def _evaluate_smoke_row() -> Chapter6WLCArbP2468BallRow:
         failed_leaf_count=0,
         failed_leaf_reasons=(),
         maximum_total_frobenius_upper=1400.0,
-        maximum_pure_p246_frobenius_upper=900.0,
+        maximum_pure_p246_frobenius_upper=pure,
         maximum_mixed_p8_frobenius_upper=mixed,
         mixed_fourth_tensor_target=target,
         mixed_target_margin_factor=target / mixed,
+        maximum_quadratic_tensor_eigenvalue=quadratic,
+        quadratic_tensor_ceiling=quadratic_ceiling,
+        quadratic_tensor_margin_factor=quadratic_ceiling / quadratic,
         elapsed_seconds=0.0,
         arb_backend_available=chapter6_arb_backend_available(),
         authoritative_source_evaluated=False,
@@ -475,6 +506,7 @@ def _evaluate_smoke_row() -> Chapter6WLCArbP2468BallRow:
         every_retained_leaf_enclosed=True,
         aggregate_length_tail_enclosed=True,
         mixed_p8_ball_budget_positive=True,
+        correlated_tensor_budget_positive=True,
         p2468_ball_tensor_tube_enclosed=True,
         finite_low_tensor_certified=False,
         continuum_source_enclosed=False,
@@ -512,12 +544,13 @@ def _failed_gate(
     ):
         return "cover"
     if not (
-        math.isfinite(row.maximum_mixed_p8_frobenius_upper)
+        math.isfinite(row.maximum_quadratic_tensor_eigenvalue)
         and 0.0
-        < row.maximum_mixed_p8_frobenius_upper
-        < row.mixed_fourth_tensor_target
-        and row.mixed_target_margin_factor > 1.0
+        < row.maximum_quadratic_tensor_eigenvalue
+        < row.quadratic_tensor_ceiling
+        and row.quadratic_tensor_margin_factor > 1.0
         and row.mixed_p8_ball_budget_positive
+        and row.correlated_tensor_budget_positive
     ):
         return "budget"
     if not (
@@ -575,6 +608,18 @@ def main(
         "mixed_target_margin_factor="
         f"{row.mixed_target_margin_factor:.15g}"
     )
+    print(
+        "maximum_quadratic_tensor_eigenvalue="
+        f"{row.maximum_quadratic_tensor_eigenvalue:.15g}"
+    )
+    print(
+        "quadratic_tensor_ceiling="
+        f"{row.quadratic_tensor_ceiling:.15g}"
+    )
+    print(
+        "quadratic_tensor_margin_factor="
+        f"{row.quadratic_tensor_margin_factor:.15g}"
+    )
     print(f"cover_ledger_closed={int(row.cover_ledger_closed)}")
     print(
         "every_retained_leaf_enclosed="
@@ -587,6 +632,10 @@ def main(
     print(
         "mixed_p8_ball_budget_positive="
         f"{int(row.mixed_p8_ball_budget_positive)}"
+    )
+    print(
+        "correlated_tensor_budget_positive="
+        f"{int(row.correlated_tensor_budget_positive)}"
     )
     print(
         "p2468_ball_tensor_tube_enclosed="
