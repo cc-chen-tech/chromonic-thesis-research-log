@@ -31,7 +31,9 @@ from chromonic.chapter6_wlc_source_tail import (
 )
 
 
-CHAPTER6_FINITE_HIGH_DEGREES = tuple(range(26, 62, 2))
+CHAPTER6_FINITE_HIGH_DEGREES = tuple(range(18, 62, 2))
+CHAPTER6_FINITE_HIGH_QUADRATIC_CEILING = 4600.03220401710
+CHAPTER6_FINITE_HIGH_PROJECTOR_BUDGET_MINIMUM_DEGREE = 22
 
 
 @dataclass(frozen=True)
@@ -55,6 +57,7 @@ class Chapter6WLCFiniteHighLocalizationRow:
     projector_channel_closed: bool
     principal_first_channel_closed: bool
     principal_second_channel_closed: bool
+    projector_quadratic_budget_positive: bool
     principal_third_channel_closed: bool
     principal_fourth_channel_closed: bool
     fixed_mass_tensor_certified: bool
@@ -185,6 +188,10 @@ def _evaluate_full_rows() -> tuple[Chapter6WLCFiniteHighLocalizationRow, ...]:
                 projector_channel_closed=projector.closed,
                 principal_first_channel_closed=principal_first.closed,
                 principal_second_channel_closed=principal_second.closed,
+                projector_quadratic_budget_positive=bool(
+                    projector.projector_derivative_bound
+                    < CHAPTER6_FINITE_HIGH_QUADRATIC_CEILING
+                ),
                 principal_third_channel_closed=False,
                 principal_fourth_channel_closed=False,
                 fixed_mass_tensor_certified=False,
@@ -217,15 +224,16 @@ def _evaluate_smoke_rows() -> tuple[Chapter6WLCFiniteHighLocalizationRow, ...]:
     )
     return (
         Chapter6WLCFiniteHighLocalizationRow(
-            harmonic_degree=26,
-            low_maximum_degree=12,
-            direction_operator_norm_upper=0.10479496208117398,
-            high_row_resolvent_norm_upper=0.5462623329953593,
-            principal_high_tail_norm_upper=0.12758681832233365,
-            localized_fourth_projector_bound=1916.9830408613884,
-            generic_fourth_projector_bound=7061.958684576999,
-            principal_first_derivative_bound=0.02822826288302853,
-            principal_second_derivative_bound=0.3484925457798456,
+            harmonic_degree=18,
+            low_maximum_degree=8,
+            direction_operator_norm_upper=0.1503520726506138,
+            high_row_resolvent_norm_upper=1.0796204332832648,
+            principal_high_tail_norm_upper=0.25215968182005555,
+            localized_fourth_projector_bound=5753.988826511292,
+            generic_fourth_projector_bound=10131.976806067272,
+            principal_first_derivative_bound=0.08293527235593388,
+            principal_second_derivative_bound=0.9881715540219612,
+            projector_quadratic_budget_positive=False,
             **common,
         ),
         Chapter6WLCFiniteHighLocalizationRow(
@@ -238,6 +246,7 @@ def _evaluate_smoke_rows() -> tuple[Chapter6WLCFiniteHighLocalizationRow, ...]:
             generic_fourth_projector_bound=3089.4668896078815,
             principal_first_derivative_bound=0.0026037541091024573,
             principal_second_derivative_bound=0.03347681453659832,
+            projector_quadratic_budget_positive=True,
             **common,
         ),
     )
@@ -249,7 +258,7 @@ def _failed_gate(
     expected_full: bool,
 ) -> str | None:
     expected_degrees = (
-        CHAPTER6_FINITE_HIGH_DEGREES if expected_full else (26, 60)
+        CHAPTER6_FINITE_HIGH_DEGREES if expected_full else (18, 60)
     )
     if tuple(row.harmonic_degree for row in rows) != expected_degrees:
         return "schedule"
@@ -302,6 +311,11 @@ def _failed_gate(
             and row.principal_second_channel_closed
             and row.localized_fourth_projector_bound
             < row.generic_fourth_projector_bound
+            and row.projector_quadratic_budget_positive
+            == (
+                row.localized_fourth_projector_bound
+                < CHAPTER6_FINITE_HIGH_QUADRATIC_CEILING
+            )
         ):
             return "localization"
         if not (
@@ -333,6 +347,22 @@ def main(
     print(f"covered_degree_min={min(row.harmonic_degree for row in rows)}")
     print(f"covered_degree_max={max(row.harmonic_degree for row in rows)}")
     print(f"covered_degree_count={len(rows)}")
+    budget_degrees = tuple(
+        row.harmonic_degree
+        for row in rows
+        if row.projector_quadratic_budget_positive
+    )
+    if full and min(budget_degrees) != (
+        CHAPTER6_FINITE_HIGH_PROJECTOR_BUDGET_MINIMUM_DEGREE
+    ):
+        print("first_failed_gate=projector_budget_schedule")
+        print("check=failed: finite-high projector budget schedule changed")
+        return 1
+    print(
+        "projector_budget_degree_min="
+        f"{CHAPTER6_FINITE_HIGH_PROJECTOR_BUDGET_MINIMUM_DEGREE}"
+    )
+    print(f"projector_budget_degree_max={max(budget_degrees)}")
     print(
         "maximum_localized_fourth_projector_bound="
         f"{max(row.localized_fourth_projector_bound for row in rows):.12g}"
@@ -361,7 +391,7 @@ def main(
         print(f"first_failed_gate={failed}")
         print("check=failed: finite-high localization schedule did not close")
         return 1
-    print("check=passed: P26--P60 localized response channels closed")
+    print("check=passed: P18--P60 localized response channels closed")
     return 0
 
 

@@ -1,4 +1,4 @@
-# Chapter 6 nested localization of the finite P26--P60 sector
+# Chapter 6 nested localization of the finite P18--P60 sector
 
 ## Result
 
@@ -10,20 +10,21 @@ gap and produced a useless P26 projector bound of order `10^9`.
 
 The corrected proof keeps the complete L60 source field exact, splits the
 transfer generator only after forming it, and sends just the sector above
-P120 to the diffusion tail.  This changes the worst P26 fourth-projector
-bound to
+P120 to the diffusion tail.  It closes the projector and first two principal
+channels from P18 onward.  The P26 fourth-projector bound becomes
 
 ```text
 1916.98304086.
 ```
 
-Every even degree from P26 through P60 now lies below both the diagnostic
-one-high scalar target `2701.73608171` and the correlated quadratic ceiling
-`4600.03220402` in the projector channel.
+Every even degree from P22 through P60 lies below the correlated quadratic
+ceiling `4600.03220402` in the projector channel.  P26 onward also lies below
+the diagnostic one-high scalar target `2701.73608171`.
 
 This does not certify the complete fixed-mass tensor.  It removes the
-principal-projector obstruction from P26--P60 and leaves P10--P24 as the
-finite sector requiring direct low-mode tensor treatment.
+principal-projector budget obstruction from P22--P60.  P18 and P20 have a
+closed localization theorem but remain above the quadratic budget, while
+P10--P16 require stronger direct low-mode treatment.
 
 ## Nested block theorem
 
@@ -79,6 +80,10 @@ Delta_ball = 0.467126545675327.
 
 | l | J | E_l | high resolvent row | principal tail q | fourth projector | first kappa | second kappa |
 |---:|---:|---:|---:|---:|---:|---:|---:|
+| 18 | 8 | 0.150352073 | 1.07962043 | 0.252159682 | 5753.98883 | 0.0829352724 | 0.988171554 |
+| 20 | 8 | 0.135604908 | 1.07962043 | 0.252159682 | 5189.61337 | 0.0748006315 | 0.891247526 |
+| 22 | 10 | 0.123497801 | 0.744943449 | 0.173991430 | 3147.96342 | 0.0460582767 | 0.560059750 |
+| 24 | 10 | 0.113378910 | 0.744943449 | 0.173991430 | 2890.03252 | 0.0422844551 | 0.514170808 |
 | 26 | 12 | 0.104794962 | 0.546262333 | 0.127586818 | 1916.98304 | 0.0282282629 | 0.348492546 |
 | 28 | 12 | 0.0974209009 | 0.546262333 | 0.127586818 | 1782.09153 | 0.0262419371 | 0.323970323 |
 | 30 | 14 | 0.0910174985 | 0.418228076 | 0.0976827183 | 1256.80297 | 0.0185651155 | 0.231734083 |
@@ -115,16 +120,17 @@ PYTHONPATH=src:. /tmp/chromonic-arb-venv312/bin/python \
 ```
 
 The focused suite reports `20 passed`.  The authoritative checker covers all
-18 even degrees from 26 through 60.
+22 even degrees from 18 through 60.
 
 ## Claim boundary
 
 Established:
 
 - the nested finite-high/diffusion-tail block theorem;
-- full-sphere support separation for every P26--P60 direction;
-- the fourth principal-projector channel on P26--P60;
-- first and second principal-eigenvalue channels on P26--P60.
+- full-sphere support separation for every P18--P60 direction;
+- the fourth principal-projector channel on P18--P60;
+- first and second principal-eigenvalue channels on P18--P60;
+- a positive correlated projector budget from P22 through P60.
 
 Not established:
 
@@ -136,7 +142,8 @@ continuum_source_enclosed=0
 continuum_coercivity=0
 ```
 
-The finite direct-tensor task is now concentrated on P10--P24 for the
-projector channel.  P26--P60 still participates in the open third/fourth
-principal response, reduced-multiplier derivatives, endpoint amplitudes, and
-transverse-semigroup response.
+The direct projector-budget task is now concentrated on P10--P20.  P10--P16
+also remain outside the closed first-two-principal schedule.  Every retained
+degree still participates in the open third/fourth principal response,
+reduced-multiplier derivatives, endpoint amplitudes, and transverse-semigroup
+response.
