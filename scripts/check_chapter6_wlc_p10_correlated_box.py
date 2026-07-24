@@ -143,7 +143,7 @@ def _evaluate_full_row() -> Chapter6WLCP10CorrelatedBoxRow:
     finally:
         ctx.prec = previous
 
-    upper = correlated.tensor.frobenius_norm_upper_bound
+    upper = correlated.embedded_fourth_frobenius_upper
     target = context.mixed_fourth_tensor_target
     budget = bool(upper < target)
     return Chapter6WLCP10CorrelatedBoxRow(

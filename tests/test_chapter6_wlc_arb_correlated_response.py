@@ -129,5 +129,8 @@ def test_arb_correlated_one_high_tensor_reconstructs_common_cubic():
     assert result.direction_count == frame.component_count
     assert result.tensor.closed
     assert result.tensor.frobenius_norm_upper_bound > 0.0
+    assert result.embedded_fourth_frobenius_upper == pytest.approx(
+        2.0 * result.tensor.frobenius_norm_upper_bound
+    )
     assert result.maximum_directional_response_upper > 0.0
     assert not result.fixed_mass_tensor_certified

@@ -131,6 +131,7 @@ class Chapter6ArbCorrelatedOneHighTensor:
     spectral_gap_lower: float
     directional_jets: tuple[Chapter6ArbCorrelatedOneHighJet, ...]
     tensor: Chapter6ArbSymmetricCubicTensorND
+    embedded_fourth_frobenius_upper: float
     maximum_directional_response_upper: float
     every_directional_jet_enclosed: bool
     one_high_correlated_tensor_enclosed: bool
@@ -648,9 +649,17 @@ def evaluate_chapter6_arb_correlated_one_high_tensor(
         ),
         math.inf,
     )
+    # A fixed high slot gives a low-mode cubic tensor. In the symmetric
+    # fourth tensor the high index occupies four slots, so ||T||^2 gains 4.
+    embedded_fourth = math.nextafter(
+        2.0 * tensor.frobenius_norm_upper_bound,
+        math.inf,
+    )
     enclosed = bool(
         every_jet
         and tensor.closed
+        and math.isfinite(embedded_fourth)
+        and embedded_fourth >= tensor.frobenius_norm_upper_bound
         and math.isfinite(maximum_directional)
         and maximum_directional >= 0.0
     )
@@ -660,6 +669,7 @@ def evaluate_chapter6_arb_correlated_one_high_tensor(
         spectral_gap_lower=float(spectral_gap_lower),
         directional_jets=jets,
         tensor=tensor,
+        embedded_fourth_frobenius_upper=embedded_fourth,
         maximum_directional_response_upper=maximum_directional,
         every_directional_jet_enclosed=every_jet,
         one_high_correlated_tensor_enclosed=enclosed,

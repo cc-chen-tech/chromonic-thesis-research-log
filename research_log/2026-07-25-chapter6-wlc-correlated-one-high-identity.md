@@ -171,6 +171,30 @@ to each, and returns the complete one-high cubic tensor and its Frobenius
 norm.  A synthetic rank-one common response closes all 20 directions in one
 call.
 
+There is one required embedding factor when this cubic norm is compared with
+the full fourth-tensor budget.  If `h` is the fixed normalized high direction,
+the reconstructed norm is
+
+```text
+sum_(i,j,k in low) T(h,i,j,k)^2.
+```
+
+The symmetric fourth tensor contains the same coefficient in all four
+positions of `h`.  Therefore the complete exactly-one-high sector has
+
+```text
+||T_one-high||_F^2
+    = 4 sum_(i,j,k in low) T(h,i,j,k)^2,
+
+||T_one-high||_F
+    = 2 ||T(h,.,.,.)||_F.                            (5)
+```
+
+`embedded_fourth_frobenius_upper` now applies the outward-rounded factor two.
+The P10 budget checker uses this embedded norm, not the smaller fixed-slot
+cubic norm.  This correction changes only the final norm accounting; it does
+not change any Arb jet, resolvent identity, or reconstructed component.
+
 The P2468 box cell now exports the same 20 complete Arb coefficient-block
 families while evaluating its existing 35 directional jets.  The wrapper
 
@@ -207,7 +231,7 @@ PYTHONPATH=src:. python3 -m pytest -q \
 
 The non-Arb tests compare (2) with a direct finite difference and verify (4)
 coefficient by coefficient.  The remote `python-flint` suite reports
-`9 passed`, including the exact commuting Arb enclosure, cubic
+`11 passed`, including the exact commuting Arb enclosure, cubic
 reconstruction, and full 20-direction correlated tensor assembly.
 
 ## Claim boundary
@@ -218,6 +242,8 @@ Established:
 - the exact third-order fixed-mass envelope identity;
 - zero dependence on high-direction multiplier derivatives.
 - an Arb block-Toeplitz enclosure of the correlated one-high response.
+- the factor-two Frobenius embedding (5) from a fixed high slot into the
+  complete symmetric fourth-tensor one-high sector.
 - an exact minimal 20-direction Arb frame for the one-high trilinear tensor.
 - an Arb assembler for all 20 correlated directional jets and their tensor.
 - a checked P2468-cell export and high-direction wrapper for those paths.
