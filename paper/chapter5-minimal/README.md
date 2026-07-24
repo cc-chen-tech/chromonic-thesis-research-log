@@ -74,6 +74,19 @@ free-energy stationarity, the full nonlinear field residual, multiplier
 equality, pressure equality, and the common-tangent identity close at the same
 infinite-length coexistence endpoint.
 
+The conditional WLC-smoothed high-sector theorem has a separate fail-closed
+checker:
+
+```bash
+PYTHONWARNINGS=error PYTHONPATH=src:. python3 \
+  scripts/check_chapter5_wlc_smoothed_high_sector.py
+```
+
+It verifies the exact first-omitted-mode `O(L^-5)` bound and prints the largest
+admissible ordered-response Sobolev constant at each cutoff. Its current
+production line remains open because the displayed diagnostic constant is not
+an independently certified ordered-source bound.
+
 The branch-certificate checker also does not generate a data table. It reports
 two deliberately different outcomes: the complete coexistence Jacobian is
 numerically nondegenerate at all nine sampled endpoints, while uniform

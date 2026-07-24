@@ -280,6 +280,20 @@ source therefore remain unproved. The numerical values and absolute-interval
 bookkeeping are recorded in the
 [sampled low-direction record](../../research_log/2026-07-19-chapter5-wlc-arb-low-directions-l400.md).
 
+The unresolved high-angular block can now be reduced more sharply. If the
+ordered fixed-mass response satisfies the Sobolev estimate
+`<g,Sg> <= C_WLC <g,(-Delta)^(-1)g>`, positivity and the exact Onsager
+recurrence bound the sector above retained degree `L` by
+`C_WLC 2 d rho (-kappa_(L+2))/((L+2)(L+3))`. This is an exact conditional
+`O(L^-5)` theorem: WLC rotational smoothing supplies two inverse angular
+derivatives on top of the `O(L^-3)` Onsager spectrum. At the baseline density
+the unit-gate admissible constant is already `344.48` for retained `P2` and
+grows to `2.64e4` for retained `P8`. The current checker does not certify an
+ordered-source value of `C_WLC`, so these numbers choose a precise next lemma
+but do not yet close the production high block or continuum coercivity. The
+derivation and fail-closed scan are recorded in the
+[smoothed high-sector record](../../research_log/2026-07-24-chapter5-wlc-smoothed-high-sector.md).
+
 The finite-wavevector question has a stronger negative conclusion.  The
 homogeneous theory contains only the spatially integrated excluded-volume
 kernel and therefore specifies its Fourier transform at `q=0`, not at
