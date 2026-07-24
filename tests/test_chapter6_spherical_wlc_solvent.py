@@ -115,8 +115,14 @@ def test_full_sphere_solvent_reduced_state_closes_both_scalars(kind):
     if kind == "uniaxial":
         axis = np.array([1.0, 2.0, -1.0])
         axis /= np.linalg.norm(axis)
+        projections = np.einsum(
+            "ni,i->n",
+            directions,
+            axis,
+            optimize=False,
+        )
         field = _project_spherical_wlc_seed(
-            basis, (directions @ axis) ** 2, concentration=0.8
+            basis, projections**2, concentration=0.8
         )
     elif kind == "biaxial":
         tensor = np.diag([1.0, -1.0, 0.0])
@@ -283,9 +289,15 @@ def test_full_sphere_solvent_rotated_ordered_roots_have_equal_scalars():
         np.array([1.0, -1.0, 2.0]),
     ):
         axis /= np.linalg.norm(axis)
+        projections = np.einsum(
+            "ni,i->n",
+            basis.quadrature.directions,
+            axis,
+            optimize=False,
+        )
         seed = _project_spherical_wlc_seed(
             basis,
-            (basis.quadrature.directions @ axis) ** 2,
+            projections**2,
             concentration=6.0,
         )
         root = solve_chapter6_spherical_wlc_solvent_phase(
@@ -416,9 +428,16 @@ def test_full_sphere_solvent_signature_is_rotation_invariant_and_biaxial_sensiti
     rotation = (
         np.eye(3)
         + np.sin(angle) * cross
-        + (1.0 - np.cos(angle)) * (cross @ cross)
+        + (1.0 - np.cos(angle))
+        * np.einsum("ij,jk->ik", cross, cross, optimize=False)
     )
-    rotated = rotation @ uniaxial @ rotation.T
+    rotated = np.einsum(
+        "ij,jk,lk->il",
+        rotation,
+        uniaxial,
+        rotation,
+        optimize=False,
+    )
     signature = _spherical_wlc_solvent_invariant_signature(basis, modes(uniaxial))
     rotated_signature = _spherical_wlc_solvent_invariant_signature(
         basis, modes(rotated)
@@ -470,7 +489,13 @@ def test_full_sphere_solvent_response_hessian_matches_semigrand_curvature(
         plus - 2.0 * state.semi_grand_free_energy_density + minus
     ) / step**2
     response = float(
-        direction @ competition.reduced_hessians[index] @ direction
+        np.einsum(
+            "i,ij,j->",
+            direction,
+            competition.reduced_hessians[index],
+            direction,
+            optimize=False,
+        )
     )
 
     assert direct == pytest.approx(response, rel=3e-3, abs=3e-3)
@@ -480,9 +505,15 @@ def test_full_sphere_solvent_coexistence_point_eliminates_monomer_multiplier():
     basis = _basis()
     geometry = chapter6_spherical_wlc_solvent_geometry(1.0, 0.05, 0.1)
     axis = np.array([0.0, 0.0, 1.0])
+    projections = np.einsum(
+        "ni,i->n",
+        basis.quadrature.directions,
+        axis,
+        optimize=False,
+    )
     seed = _project_spherical_wlc_seed(
         basis,
-        (basis.quadrature.directions @ axis) ** 2,
+        projections**2,
         concentration=6.0,
     )
     nematic = solve_chapter6_spherical_wlc_solvent_phase(

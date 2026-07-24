@@ -966,8 +966,12 @@ def evaluate_chapter6_spherical_wlc_solvent_reduced_hessian(
 
     raw_hessian = (
         -state.target_molecular_density
-        * segment_response.T
-        @ residual_jacobian
+        * np.einsum(
+            "ki,kj->ij",
+            segment_response,
+            residual_jacobian,
+            optimize=False,
+        )
     )
     symmetry_error = float(np.max(np.abs(raw_hessian - raw_hessian.T)))
     reduced_hessian = 0.5 * (raw_hessian + raw_hessian.T)
@@ -1093,7 +1097,12 @@ def evaluate_chapter6_spherical_wlc_solvent_axisymmetric_stability(
             raise ValueError("rotational Goldstone tangent must be nonzero")
         tangents[row] /= norm
 
-    tangent_images = tangents @ hessian
+    tangent_images = np.einsum(
+        "ai,ij->aj",
+        tangents,
+        hessian,
+        optimize=False,
+    )
     goldstone = np.einsum(
         "ai,ai->a",
         tangent_images,
@@ -1110,13 +1119,29 @@ def evaluate_chapter6_spherical_wlc_solvent_axisymmetric_stability(
         np.argsort(np.abs(certificate.eigenvalues))[:2],
     ]
     overlap = float(
-        np.min(np.linalg.svd(tangents @ near_zero, compute_uv=False))
+        np.min(
+            np.linalg.svd(
+                np.einsum(
+                    "ai,ij->aj",
+                    tangents,
+                    near_zero,
+                    optimize=False,
+                ),
+                compute_uv=False,
+            )
+        )
     )
     tangent_basis, _ = np.linalg.qr(tangents.T, mode="complete")
     physical_basis = tangent_basis[:, 2:]
     if not physical_basis.shape[1]:
         raise ValueError("physical curvature sector is incomplete")
-    physical_hessian = physical_basis.T @ hessian @ physical_basis
+    physical_hessian = np.einsum(
+        "ia,ij,jb->ab",
+        physical_basis,
+        hessian,
+        physical_basis,
+        optimize=False,
+    )
     minimum_nongoldstone = float(np.min(np.linalg.eigvalsh(physical_hessian)))
     block_minima = np.array(
         [float(np.min(values)) for values in block_spectra],
