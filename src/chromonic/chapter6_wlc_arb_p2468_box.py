@@ -30,11 +30,21 @@ from chromonic.chapter6_wlc_arb_multiplier_taylor import (
     evaluate_chapter6_arb_multiplier_taylor_affine_remainder_expansion_nd,
 )
 from chromonic.chapter6_wlc_arb_p2_segment import _closed_float_ball
-from chromonic.chapter6_wlc_arb_p246_ball import _evaluate_box_direction_jet
+from chromonic.chapter6_wlc_arb_p246_ball import (
+    _evaluate_box_direction_jet,
+    _generator_blocks_with_predictor,
+)
+from chromonic.chapter6_wlc_arb_symmetric_cubic import (
+    chapter6_p2468_anchored_cubic_frame,
+)
 from chromonic.chapter6_wlc_arb_symmetric_tensor import (
     Chapter6ArbSymmetricFourthTensorND,
     Chapter6SymmetricFourthFrame,
     evaluate_chapter6_arb_symmetric_fourth_tensor_nd,
+)
+from chromonic.chapter6_wlc_correlated_response import (
+    Chapter6ArbCorrelatedOneHighTensor,
+    evaluate_chapter6_arb_correlated_one_high_tensor,
 )
 
 
@@ -53,6 +63,12 @@ class Chapter6ArbP2468BoxCell:
     spectral_gap_lower: float
     infinite_geometric_split_length: int
     susceptibility_ball: Any
+    activity_ball: Any
+    target_molecular_density_ball: Any
+    correlated_common_generator_block_families: tuple[
+        tuple[Any, Any, Any, Any],
+        ...,
+    ]
     directional_jets: tuple[Chapter6ArbFixedMassDirectionJet, ...]
     multiplier_derivative_frobenius_upper: tuple[
         float,
@@ -72,6 +88,7 @@ class Chapter6ArbP2468BoxCell:
     length_cutoff_removed: bool
     multiplier_taylor_enclosed: bool
     multiplier_derivative_tensors_enclosed: bool
+    correlated_common_paths_enclosed: bool
     p2468_box_cell_enclosed: bool
     mixed_p8_box_tensor_enclosed: bool
     p2468_ball_tensor_tube_enclosed: bool
@@ -91,6 +108,7 @@ class Chapter6ArbP2468BoxCell:
             and self.infinite_length_sum_certified == self.length_cutoff_removed
             and self.multiplier_taylor_enclosed
             and self.multiplier_derivative_tensors_enclosed
+            and self.correlated_common_paths_enclosed
             and self.p2468_box_cell_enclosed
             and self.mixed_p8_box_tensor_enclosed
             and not self.p2468_ball_tensor_tube_enclosed
@@ -430,6 +448,9 @@ def evaluate_chapter6_arb_p2468_box_cell(
 
         jets = []
         actual_multiplier_coefficients = []
+        correlated_block_families = {}
+        cubic_frame = chapter6_p2468_anchored_cubic_frame()
+        cubic_directions = set(cubic_frame.directions)
         for direction in frame.directions:
             norm = arb(sum(entry * entry for entry in direction)).sqrt()
             normalized_direction = tuple(
@@ -472,6 +493,44 @@ def evaluate_chapter6_arb_p2468_box_cell(
                 + jet.multiplier_coefficient_balls[order]
                 for order in range(1, 5)
             ))
+            if direction in cubic_directions:
+                direction_ball = arb_mat(
+                    parameter_generator.nrows(),
+                    parameter_generator.ncols(),
+                )
+                for coordinate_ball, matrix in zip(
+                    normalized_direction,
+                    centered_matrices,
+                ):
+                    direction_ball += matrix * coordinate_ball
+                known_direction_blocks = [
+                    arb_mat(
+                        parameter_generator.nrows(),
+                        parameter_generator.ncols(),
+                    )
+                    for _ in range(4)
+                ]
+                for row in range(parameter_generator.nrows()):
+                    for column in range(parameter_generator.ncols()):
+                        known_direction_blocks[1][row, column] = (
+                            direction_ball[row, column]
+                        )
+                    known_direction_blocks[1][row, row] -= (
+                        predictor_direction[1]
+                    )
+                    for order in range(2, 4):
+                        known_direction_blocks[order][row, row] -= (
+                            predictor_direction[order]
+                        )
+                correlated_block_families[direction] = (
+                    _generator_blocks_with_predictor(
+                        parameter_generator,
+                        tuple(known_direction_blocks),
+                        tuple(jet.multiplier_coefficient_balls[:4]),
+                        3,
+                        arb_mat,
+                    )
+                )
         directional_jets = tuple(jets)
         every_jet = bool(
             len(directional_jets) == frame.component_count
@@ -494,6 +553,22 @@ def evaluate_chapter6_arb_p2468_box_cell(
             all(
                 math.isfinite(bound) and bound > 0.0
                 for bound in multiplier_derivative_bounds
+            )
+        )
+        ordered_correlated_blocks = tuple(
+            correlated_block_families[direction]
+            for direction in cubic_frame.directions
+        )
+        correlated_paths_enclosed = bool(
+            len(ordered_correlated_blocks) == cubic_frame.component_count
+            and all(
+                len(blocks) == 4
+                and all(
+                    block.nrows() == parameter_generator.nrows()
+                    and block.ncols() == parameter_generator.ncols()
+                    for block in blocks
+                )
+                for blocks in ordered_correlated_blocks
             )
         )
         tensor = evaluate_chapter6_arb_symmetric_fourth_tensor_nd(
@@ -526,6 +601,11 @@ def evaluate_chapter6_arb_p2468_box_cell(
         spectral_gap_lower=cell_gap,
         infinite_geometric_split_length=infinite_geometric_split_length,
         susceptibility_ball=susceptibility,
+        activity_ball=activity_ball,
+        target_molecular_density_ball=target_ball,
+        correlated_common_generator_block_families=(
+            ordered_correlated_blocks
+        ),
         directional_jets=directional_jets,
         multiplier_derivative_frobenius_upper=(
             multiplier_derivative_bounds
@@ -554,6 +634,7 @@ def evaluate_chapter6_arb_p2468_box_cell(
         multiplier_derivative_tensors_enclosed=(
             multiplier_derivatives_enclosed
         ),
+        correlated_common_paths_enclosed=correlated_paths_enclosed,
         p2468_box_cell_enclosed=enclosed,
         mixed_p8_box_tensor_enclosed=enclosed,
         p2468_ball_tensor_tube_enclosed=False,
@@ -565,4 +646,30 @@ def evaluate_chapter6_arb_p2468_box_cell(
             if enclosed
             else "chapter6_arb_p2468_box_cell_not_enclosed"
         ),
+    )
+
+
+def evaluate_chapter6_arb_p2468_correlated_high_cell(
+    cell: Chapter6ArbP2468BoxCell,
+    *,
+    high_direction_ball: object,
+) -> Chapter6ArbCorrelatedOneHighTensor:
+    """Enclose one high direction over a checked P2468 base cell."""
+
+    if not isinstance(cell, Chapter6ArbP2468BoxCell):
+        raise TypeError("cell must be a Chapter6ArbP2468BoxCell")
+    if not cell.closed:
+        raise ValueError("cell must be closed")
+    if not cell.correlated_common_paths_enclosed:
+        raise ValueError("cell correlated common paths must be enclosed")
+    return evaluate_chapter6_arb_correlated_one_high_tensor(
+        common_generator_block_families=(
+            cell.correlated_common_generator_block_families
+        ),
+        high_direction_ball=high_direction_ball,
+        activity_ball=cell.activity_ball,
+        molecular_density_ball=cell.target_molecular_density_ball,
+        spectral_gap_lower=cell.spectral_gap_lower,
+        frame=chapter6_p2468_anchored_cubic_frame(),
+        precision_bits=cell.directional_jets[0].precision_bits,
     )

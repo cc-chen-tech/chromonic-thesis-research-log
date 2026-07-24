@@ -171,6 +171,31 @@ to each, and returns the complete one-high cubic tensor and its Frobenius
 norm.  A synthetic rank-one common response closes all 20 directions in one
 call.
 
+The P2468 box cell now exports the same 20 complete Arb coefficient-block
+families while evaluating its existing 35 directional jets.  The wrapper
+
+```text
+evaluate_chapter6_arb_p2468_correlated_high_cell
+```
+
+accepts any supplied finite-modal high-direction matrix and returns its
+correlated one-high tensor over that checked base cell.
+
+The authoritative source-adjacent P2468 box replay closes with the new common
+paths included in `cell.closed`:
+
+```text
+spectral gap lower          = 0.199941992450403
+total Frobenius upper       = 938.260014777560
+mixed P8 Frobenius upper    = 679.235548235017
+mixed fourth target         = 2701.73608171408
+correlated common paths     = enclosed.
+```
+
+The replay shared a two-core host with two depth-5 workers and took
+`957.06 s`; no additional matrix exponential is evaluated merely to export
+the common paths.
+
 ## Verification
 
 ```bash
@@ -195,6 +220,7 @@ Established:
 - an Arb block-Toeplitz enclosure of the correlated one-high response.
 - an exact minimal 20-direction Arb frame for the one-high trilinear tensor.
 - an Arb assembler for all 20 correlated directional jets and their tensor.
+- a checked P2468-cell export and high-direction wrapper for those paths.
 
 Not established:
 
