@@ -89,6 +89,49 @@ class Chapter6WLCHarmonicLocalizedPrincipalFirstDerivative:
         )
 
 
+@dataclass(frozen=True)
+class Chapter6WLCHarmonicLocalizedPrincipalSecondDerivative:
+    """One-high mixed second derivative of the principal eigenvalue."""
+
+    low_maximum_degree: int
+    high_minimum_degree: int
+    high_direction_norm: float
+    other_direction_norm: float
+    principal_high_tail_norm_upper: float
+    reduced_resolvent_norm_upper: float
+    reduced_high_row_norm_upper: float
+    localized_state_response_factor: float
+    generic_state_response_factor: float
+    localization_ratio: float
+    second_derivative_bound: float
+    generic_second_derivative_bound: float
+    harmonic_support_separated: bool
+    reduced_high_row_consumed: bool
+    conditional_only: bool
+    higher_principal_derivatives_certified: bool
+    fixed_mass_tensor_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.harmonic_support_separated
+            and self.reduced_high_row_consumed
+            and self.localization_ratio < 1.0
+            and self.second_derivative_bound
+            < self.generic_second_derivative_bound
+            and self.conditional_only
+            and not self.higher_principal_derivatives_certified
+            and not self.fixed_mass_tensor_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_wlc_harmonic_localized_principal_second_closed"
+        )
+
+
 def _even_degree(value: object, name: str) -> int:
     if isinstance(value, bool) or not isinstance(value, Integral):
         raise TypeError(f"{name} must be a positive even integer")
@@ -202,6 +245,110 @@ def evaluate_chapter6_harmonic_localized_principal_first_derivative(
             "chapter6_wlc_harmonic_localized_principal_first_closed"
             if closed
             else "chapter6_wlc_harmonic_localized_principal_first_not_closed"
+        ),
+    )
+
+
+def evaluate_chapter6_harmonic_localized_principal_second_derivative(
+    high_resolvent: Chapter6WLCHighResolventBound,
+    low_maximum_degree: int,
+    high_minimum_degree: int,
+    high_direction_norm: float,
+    other_direction_norm: float,
+) -> Chapter6WLCHarmonicLocalizedPrincipalSecondDerivative:
+    """Bound one-high ``D^2 kappa[V_high,V]``.
+
+    Let ``S`` be the reduced resolvent at the principal eigenvalue.  The Riesz
+    representation of ``S`` transfers the uniform contour estimate to
+    ``||S Q_L||<=a``, while the exact working-ball gap gives
+    ``||S||<=s=1/Delta``.  Since ``V_high P_L psi`` lies in the high sector,
+
+    ``||S V_high psi|| <= (a+s q) ||V_high||``,
+
+    where ``q`` is the principal high-tail norm.  Applying this estimate to
+    both symmetric terms in the second derivative gives the returned bound.
+    """
+
+    if not isinstance(high_resolvent, Chapter6WLCHighResolventBound):
+        raise TypeError(
+            "high_resolvent must be a Chapter6WLCHighResolventBound"
+        )
+    if not high_resolvent.closed:
+        raise ValueError("high_resolvent must be closed")
+    low = _even_degree(low_maximum_degree, "low_maximum_degree")
+    high = _even_degree(high_minimum_degree, "high_minimum_degree")
+    if high <= 2 * low:
+        raise ValueError(
+            "high_minimum_degree must be strictly above twice the low cutoff"
+        )
+    high_norm = _nonnegative_real(
+        high_direction_norm,
+        "high_direction_norm",
+    )
+    other_norm = _nonnegative_real(
+        other_direction_norm,
+        "other_direction_norm",
+    )
+    tail = float(high_resolvent.high_projector_row_norm_upper)
+    reduced = float(1.0 / high_resolvent.uniform_gap_lower)
+    reduced_high = float(high_resolvent.high_row_resolvent_norm_upper)
+    response = float(reduced_high + reduced * tail)
+    generic_response = reduced
+    ratio = float(response / generic_response)
+    direction_product = float(high_norm * other_norm)
+    localized = float(2.0 * response * direction_product)
+    generic = float(2.0 * generic_response * direction_product)
+    values = (
+        tail,
+        reduced,
+        reduced_high,
+        response,
+        generic_response,
+        ratio,
+        localized,
+        generic,
+    )
+    if any(not math.isfinite(value) or value < 0.0 for value in values):
+        raise ValueError(
+            "derived principal second-derivative bound must be finite"
+        )
+    separated = bool(high > 2 * low)
+    consumed = bool(
+        high_resolvent.high_block_resolvent_closed
+        and high_resolvent.operator_ball_enclosed
+        and reduced_high < reduced
+        and tail < 1.0
+    )
+    closed = bool(
+        separated
+        and consumed
+        and ratio < 1.0
+        and localized < generic
+    )
+    return Chapter6WLCHarmonicLocalizedPrincipalSecondDerivative(
+        low_maximum_degree=low,
+        high_minimum_degree=high,
+        high_direction_norm=high_norm,
+        other_direction_norm=other_norm,
+        principal_high_tail_norm_upper=tail,
+        reduced_resolvent_norm_upper=reduced,
+        reduced_high_row_norm_upper=reduced_high,
+        localized_state_response_factor=response,
+        generic_state_response_factor=generic_response,
+        localization_ratio=ratio,
+        second_derivative_bound=localized,
+        generic_second_derivative_bound=generic,
+        harmonic_support_separated=separated,
+        reduced_high_row_consumed=consumed,
+        conditional_only=True,
+        higher_principal_derivatives_certified=False,
+        fixed_mass_tensor_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_wlc_harmonic_localized_principal_second_closed"
+            if closed
+            else "chapter6_wlc_harmonic_localized_principal_second_not_closed"
         ),
     )
 

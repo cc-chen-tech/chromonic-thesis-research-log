@@ -6,6 +6,7 @@ import pytest
 from chromonic.chapter6_wlc_harmonic_localization import (
     evaluate_chapter6_harmonic_localized_projector_bound,
     evaluate_chapter6_harmonic_localized_principal_first_derivative,
+    evaluate_chapter6_harmonic_localized_principal_second_derivative,
 )
 from chromonic.chapter6_wlc_high_resolvent import (
     evaluate_chapter6_wlc_high_resolvent_bound,
@@ -112,6 +113,33 @@ def test_localized_principal_first_derivative_uses_projector_tail() -> None:
     assert result.first_derivative_bound < direction_norm
     assert result.harmonic_support_separated
     assert result.principal_tail_consumed
+    assert result.closed
+
+
+def test_localized_principal_second_derivative_uses_reduced_high_row() -> None:
+    high = _working_ball_high_resolvent()
+    high_norm = 0.2
+    other_norm = 1.3
+    result = evaluate_chapter6_harmonic_localized_principal_second_derivative(
+        high,
+        low_maximum_degree=20,
+        high_minimum_degree=42,
+        high_direction_norm=high_norm,
+        other_direction_norm=other_norm,
+    )
+
+    reduced = 1.0 / high.uniform_gap_lower
+    tail = high.high_projector_row_norm_upper
+    response = high.high_row_resolvent_norm_upper + reduced * tail
+    expected = 2.0 * response * high_norm * other_norm
+    generic = 2.0 * reduced * high_norm * other_norm
+    assert result.reduced_resolvent_norm_upper == pytest.approx(reduced)
+    assert result.localized_state_response_factor == pytest.approx(response)
+    assert result.second_derivative_bound == pytest.approx(expected)
+    assert result.generic_second_derivative_bound == pytest.approx(generic)
+    assert result.localization_ratio == pytest.approx(response / reduced)
+    assert result.second_derivative_bound < result.generic_second_derivative_bound
+    assert result.reduced_high_row_consumed
     assert result.closed
 
 

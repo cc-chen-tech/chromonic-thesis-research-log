@@ -31,6 +31,13 @@ The same support identity closes the first principal-eigenvalue response:
 |D kappa[V_>120]| <= 0.0126617123159 ||V_>120||.
 ```
 
+It also closes the mixed second derivative:
+
+```text
+|D^2 kappa[V_>120,V]|
+ <= 0.0810624074026 ||V_>120|| ||V||.
+```
+
 ## Selection rule
 
 For spherical harmonics, a matrix element of a multiplication field contains
@@ -138,6 +145,41 @@ For the complete continuum interaction-energy unit ball this is
 |D kappa| <= 0.00225229677288270.
 ```
 
+Let `S` be the reduced resolvent at the principal eigenvalue.  The contour
+formula for `S` and the high-row theorem give
+
+```text
+||S Q_60|| <= 0.0270208024675182,
+||S||      <= 1/Delta_rho
+             = 2.14074753245782.
+```
+
+Since `V_>120 P_60 psi` is high and
+`||Q_60 psi||<=0.00631106705901356`,
+
+```text
+||S V_>120 psi||
+ <= [0.0270208024675182
+     + 2.14074753245782 * 0.00631106705901356]
+    ||V_>120||
+ = 0.0405312037012773 ||V_>120||.
+```
+
+The two symmetric terms in the principal second derivative therefore obey
+
+```text
+|D^2 kappa[V_>120,V]|
+ <= 0.0810624074025545 ||V_>120|| ||V||.              (5)
+```
+
+At the authoritative interaction embeddings, equation (5) gives
+
+```text
+|D^2 kappa| <= 0.0292606014235374,
+```
+
+whereas the generic gap-only estimate is `1.54546508801799`.
+
 ## Verification
 
 ```bash
@@ -149,8 +191,9 @@ PYTHONPATH=src:. /tmp/chromonic-arb-venv312/bin/python \
   scripts/check_chapter6_wlc_harmonic_localization.py --mode full
 ```
 
-The focused suite reports `14 passed`, and the authoritative checker closes
-the localized projector channel and the first principal-eigenvalue channel.
+The focused suite reports `15 passed`, and the authoritative checker closes
+the localized projector channel and the first two principal-eigenvalue
+channels.
 
 ## Claim boundary
 
@@ -160,6 +203,7 @@ Established:
 - the localized resolvent-pair bound (2);
 - the mixed projector bound (3) through fourth order;
 - the first principal-eigenvalue high response (4);
+- the mixed second principal-eigenvalue response (5);
 - the authoritative `l>120` numerical constants.
 
 Not established:
@@ -170,9 +214,9 @@ continuum_source_enclosed=0
 continuum_coercivity=0
 ```
 
-This closes the continuum-high principal-projector channel and only the first
-principal-eigenvalue derivative.  The full fixed-mass fourth response also
-contains higher principal-eigenvalue derivatives, implicit derivatives of the
-reduced multiplier, endpoint amplitudes, and the transverse semigroup.  Those
-terms must consume the same harmonic localization before the continuum mixed
-tensor can be certified.
+This closes the continuum-high principal-projector channel and the first two
+principal-eigenvalue derivatives.  The full fixed-mass fourth response also
+contains third and fourth principal-eigenvalue derivatives, implicit
+derivatives of the reduced multiplier, endpoint amplitudes, and the transverse
+semigroup.  Those terms must consume the same harmonic localization before
+the continuum mixed tensor can be certified.
