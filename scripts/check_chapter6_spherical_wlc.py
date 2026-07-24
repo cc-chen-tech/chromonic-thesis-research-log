@@ -120,8 +120,11 @@ def _exact_length_sum_error() -> float:
     )
     amplitude = density / np.dot(lengths, raw)
     molecular_weights = amplitude * lengths * raw
-    explicit_modes = (
-        molecular_weights @ propagator.segment_harmonic_coefficients
+    explicit_modes = np.einsum(
+        "n,na->a",
+        molecular_weights,
+        propagator.segment_harmonic_coefficients,
+        optimize=False,
     )
     return float(
         max(
@@ -200,7 +203,13 @@ def _rotated_ordered_root(director=None):
         director = np.array([0.3, -0.4, np.sqrt(0.75)])
     axis = np.asarray(director, dtype=float)
     axis /= np.linalg.norm(axis)
-    shape = (sphere.directions @ axis) ** 2 - 1.0 / 3.0
+    projections = np.einsum(
+        "ni,i->n",
+        sphere.directions,
+        axis,
+        optimize=False,
+    )
+    shape = projections**2 - 1.0 / 3.0
     coefficients = np.einsum(
         "ax,x,x->a",
         basis.basis_values,
@@ -237,8 +246,14 @@ def _rigid_limit_errors() -> np.ndarray:
     sphere = chapter6_full_sphere_quadrature(20, 48)
     x, y, _ = sphere.directions.T
     director = np.array([0.3, -0.4, np.sqrt(0.75)])
+    projections = np.einsum(
+        "ni,i->n",
+        sphere.directions,
+        director,
+        optimize=False,
+    )
     field_values = (
-        -0.8 * ((sphere.directions @ director) ** 2 - 1.0 / 3.0)
+        -0.8 * (projections**2 - 1.0 / 3.0)
         + 0.12 * (x**4 - 6.0 * x**2 * y**2 + y**4)
     )
     density = 0.7

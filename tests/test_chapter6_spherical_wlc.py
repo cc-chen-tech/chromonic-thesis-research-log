@@ -268,8 +268,11 @@ def test_full_sphere_wlc_population_matches_explicit_all_mode_length_sum():
     raw_mass = float(np.dot(lengths, raw_counts))
     amplitude = target_density / raw_mass
     molecular_weights = amplitude * lengths * raw_counts
-    explicit_modes = (
-        molecular_weights @ propagator.segment_harmonic_coefficients
+    explicit_modes = np.einsum(
+        "n,na->a",
+        molecular_weights,
+        propagator.segment_harmonic_coefficients,
+        optimize=False,
     )
 
     assert population.amplitude == pytest.approx(amplitude, rel=3e-14)
@@ -469,7 +472,13 @@ def _rotated_quadrupolar_field(basis, concentration, director=None):
         director = np.array([0.3, -0.4, np.sqrt(0.75)])
     axis = np.asarray(director, dtype=float)
     axis /= np.linalg.norm(axis)
-    shape = (basis.quadrature.directions @ axis) ** 2 - 1.0 / 3.0
+    projections = np.einsum(
+        "ni,i->n",
+        basis.quadrature.directions,
+        axis,
+        optimize=False,
+    )
+    shape = projections**2 - 1.0 / 3.0
     coefficients = np.einsum(
         "ax,x,x->a",
         basis.basis_values,
@@ -620,8 +629,14 @@ def test_full_sphere_wlc_population_approaches_rigid_geometric_limit():
     sphere = chapter6_full_sphere_quadrature(20, 48)
     x, y, _ = sphere.directions.T
     director = np.array([0.3, -0.4, np.sqrt(0.75)])
+    projections = np.einsum(
+        "ni,i->n",
+        sphere.directions,
+        director,
+        optimize=False,
+    )
     field_values = (
-        -0.8 * ((sphere.directions @ director) ** 2 - 1.0 / 3.0)
+        -0.8 * (projections**2 - 1.0 / 3.0)
         + 0.12 * (x**4 - 6.0 * x**2 * y**2 + y**4)
     )
     molecular_density = 0.7
@@ -867,9 +882,13 @@ def test_full_sphere_wlc_competition_rejects_unstable_isotropic_root():
     ).result.state.free_energy_density
     direct_curvature = (plus + minus - 2.0 * base) / delta**2
     response_curvature = float(
-        direction
-        @ competition.reduced_hessians[competition.preferred_index]
-        @ direction
+        np.einsum(
+            "i,ij,j->",
+            direction,
+            competition.reduced_hessians[competition.preferred_index],
+            direction,
+            optimize=False,
+        )
     )
     assert direct_curvature == pytest.approx(response_curvature, abs=2e-6)
     assert competition.sampled_preferred
