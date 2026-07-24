@@ -57,6 +57,12 @@ class Chapter6WLCArbP2468BoxRow:
     total_frobenius_upper: float
     pure_p246_frobenius_upper: float
     mixed_p8_frobenius_upper: float
+    multiplier_derivative_frobenius_upper: tuple[
+        float,
+        float,
+        float,
+        float,
+    ]
     mixed_fourth_tensor_target: float
     mixed_target_margin_factor: float
     elapsed_seconds: float
@@ -64,6 +70,7 @@ class Chapter6WLCArbP2468BoxRow:
     authoritative_source_evaluated: bool
     exact_frame_certified: bool
     multiplier_taylor_enclosed: bool
+    multiplier_derivative_tensors_enclosed: bool
     lambda_interval_newton_enclosed: bool
     susceptibility_positive: bool
     every_directional_jet_enclosed: bool
@@ -236,6 +243,9 @@ def _evaluate_full_row() -> Chapter6WLCArbP2468BoxRow:
         total_frobenius_upper=cell.total_frobenius_upper,
         pure_p246_frobenius_upper=cell.pure_p246_frobenius_upper,
         mixed_p8_frobenius_upper=cell.mixed_p8_frobenius_upper,
+        multiplier_derivative_frobenius_upper=(
+            cell.multiplier_derivative_frobenius_upper
+        ),
         mixed_fourth_tensor_target=context.mixed_fourth_tensor_target,
         mixed_target_margin_factor=float(
             context.mixed_fourth_tensor_target
@@ -246,6 +256,9 @@ def _evaluate_full_row() -> Chapter6WLCArbP2468BoxRow:
         authoritative_source_evaluated=True,
         exact_frame_certified=context.frame.exact_frame_certified,
         multiplier_taylor_enclosed=context.multiplier_taylor.closed,
+        multiplier_derivative_tensors_enclosed=(
+            cell.multiplier_derivative_tensors_enclosed
+        ),
         lambda_interval_newton_enclosed=(
             cell.lambda_interval_newton_enclosed
         ),
@@ -285,6 +298,7 @@ def _evaluate_smoke_row() -> Chapter6WLCArbP2468BoxRow:
         total_frobenius_upper=938.260017520123,
         pure_p246_frobenius_upper=647.279636891256,
         mixed_p8_frobenius_upper=mixed,
+        multiplier_derivative_frobenius_upper=(1.5, 0.5, 1.0, 3.0),
         mixed_fourth_tensor_target=target,
         mixed_target_margin_factor=target / mixed,
         elapsed_seconds=244.55,
@@ -292,6 +306,7 @@ def _evaluate_smoke_row() -> Chapter6WLCArbP2468BoxRow:
         authoritative_source_evaluated=False,
         exact_frame_certified=True,
         multiplier_taylor_enclosed=True,
+        multiplier_derivative_tensors_enclosed=True,
         lambda_interval_newton_enclosed=True,
         susceptibility_positive=True,
         every_directional_jet_enclosed=True,
@@ -328,6 +343,12 @@ def _failed_gate(
     if not (
         row.exact_frame_certified
         and row.multiplier_taylor_enclosed
+        and row.multiplier_derivative_tensors_enclosed
+        and len(row.multiplier_derivative_frobenius_upper) == 4
+        and all(
+            math.isfinite(value) and value > 0.0
+            for value in row.multiplier_derivative_frobenius_upper
+        )
         and row.lambda_interval_newton_enclosed
         and row.susceptibility_positive
         and row.every_directional_jet_enclosed
@@ -375,6 +396,13 @@ def main(
     print(f"total_frobenius_upper={row.total_frobenius_upper:.15g}")
     print(f"pure_p246_frobenius_upper={row.pure_p246_frobenius_upper:.15g}")
     print(f"mixed_p8_frobenius_upper={row.mixed_p8_frobenius_upper:.15g}")
+    print(
+        "multiplier_derivative_frobenius_upper="
+        + ",".join(
+            f"{value:.15g}"
+            for value in row.multiplier_derivative_frobenius_upper
+        )
+    )
     print(f"mixed_fourth_tensor_target={row.mixed_fourth_tensor_target:.15g}")
     print(f"mixed_target_margin_factor={row.mixed_target_margin_factor:.15g}")
     print(f"p2468_box_cell_enclosed={int(row.p2468_box_cell_enclosed)}")

@@ -156,6 +156,42 @@ at `r=0.0123199637623`.  The resulting nondecaying subtotal is
 acceptance target, not a certified result: every retained P2468 box must now
 export its actual `L2,L3,L4` bounds and pass (4).
 
+## First authoritative box output
+
+The P2468 box evaluator now reconstructs the complete multiplier Taylor tensor
+from the same 35 directional jets already used for the fourth-response tensor.
+For the source-adjacent authoritative box, the outward Frobenius bounds are
+
+```text
+order 1 affine remainder =   0.0257873509580
+L2                       =   0.789165380017
+L3                       =  11.1361167530
+L4                       = 340.326529712.
+```
+
+The first number is the remainder after the declared affine multiplier slopes;
+only `L2,L3,L4` enter (4).  Substitution into the transport criterion, using
+the complete physical radius rather than the smaller distance to this box,
+gives
+
+```text
+M1 <=  0.149114148733
+M2 <=  0.865165370665
+M3 <= 14.0917330211
+
+nondecaying subtotal       = 2405.69476881
+remaining target allowance = 296.041312907.
+```
+
+This is one box, not a ball maximum.  Its role is to verify that the new
+multiplier output is finite, compatible with the exact response tensor, and
+on a scale that can plausibly pass the global transport gate.
+
+Checkpoint certificate `chapter6-p2468-cell-v2-prefix120-multiplier` now
+records the four multiplier tensor bounds.  Legacy records without these
+fields are deliberately excluded from the strengthened replay, so the old
+tensor-only cover cannot be promoted into a multiplier-ball claim.
+
 ## Verification
 
 ```bash

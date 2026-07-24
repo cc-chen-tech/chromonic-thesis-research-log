@@ -13,6 +13,7 @@ from chromonic.chapter6_wlc_arb_multiplier_taylor import (
     _arb_integer_power,
     chapter6_homogeneous_multi_indices,
     chapter6_p246_multi_indices,
+    evaluate_chapter6_arb_directional_taylor_frobenius_upper,
     evaluate_chapter6_arb_homogeneous_polynomial,
     evaluate_chapter6_arb_multiplier_taylor,
     evaluate_chapter6_arb_multiplier_taylor_direction_expansion_nd,
@@ -82,6 +83,47 @@ def _directional_balls_nd(order, components, directions):
     "python-flint is not installed",
 )
 class Chapter6ArbMultiplierTaylorTests(unittest.TestCase):
+    def test_directional_taylor_frobenius_stays_finite_across_zero(self):
+        arb, _, _ = _load_flint()
+        frame = chapter6_p2468_anchored_fourth_frame()
+        directional = tuple(
+            tuple(arb(0, "0.1") for _ in frame.directions)
+            for _ in range(4)
+        )
+
+        bounds = evaluate_chapter6_arb_directional_taylor_frobenius_upper(
+            directional,
+            frame,
+        )
+
+        self.assertTrue(all(math.isfinite(bound) for bound in bounds))
+
+    def test_directional_taylor_frobenius_matches_unit_repeated_tensors(self):
+        frame = chapter6_p2468_anchored_fourth_frame()
+        directional = tuple(
+            _directional_balls_nd(
+                order,
+                {
+                    (order, 0, 0, 0): Fraction(
+                        1,
+                        math.factorial(order),
+                    )
+                },
+                frame.directions,
+            )
+            for order in range(1, 5)
+        )
+
+        bounds = evaluate_chapter6_arb_directional_taylor_frobenius_upper(
+            directional,
+            frame,
+        )
+
+        self.assertEqual(len(bounds), 4)
+        for bound in bounds:
+            self.assertGreaterEqual(bound, 1.0)
+            self.assertLess(bound, 1.0 + 1e-12)
+
     def test_integer_power_stays_finite_for_interval_crossing_zero(self):
         arb, _, _ = _load_flint()
         interval = arb(0, "0.001")

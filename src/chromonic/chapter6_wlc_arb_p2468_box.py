@@ -26,6 +26,7 @@ from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
 )
 from chromonic.chapter6_wlc_arb_multiplier_taylor import (
     Chapter6ArbMultiplierTaylorND,
+    evaluate_chapter6_arb_directional_taylor_frobenius_upper,
     evaluate_chapter6_arb_multiplier_taylor_affine_remainder_expansion_nd,
 )
 from chromonic.chapter6_wlc_arb_p2_segment import _closed_float_ball
@@ -53,6 +54,12 @@ class Chapter6ArbP2468BoxCell:
     infinite_geometric_split_length: int
     susceptibility_ball: Any
     directional_jets: tuple[Chapter6ArbFixedMassDirectionJet, ...]
+    multiplier_derivative_frobenius_upper: tuple[
+        float,
+        float,
+        float,
+        float,
+    ]
     tensor: Chapter6ArbSymmetricFourthTensorND
     total_frobenius_upper: float
     pure_p246_frobenius_upper: float
@@ -64,6 +71,7 @@ class Chapter6ArbP2468BoxCell:
     infinite_length_sum_certified: bool
     length_cutoff_removed: bool
     multiplier_taylor_enclosed: bool
+    multiplier_derivative_tensors_enclosed: bool
     p2468_box_cell_enclosed: bool
     mixed_p8_box_tensor_enclosed: bool
     p2468_ball_tensor_tube_enclosed: bool
@@ -82,6 +90,7 @@ class Chapter6ArbP2468BoxCell:
             and self.aggregate_length_tail_enclosed
             and self.infinite_length_sum_certified == self.length_cutoff_removed
             and self.multiplier_taylor_enclosed
+            and self.multiplier_derivative_tensors_enclosed
             and self.p2468_box_cell_enclosed
             and self.mixed_p8_box_tensor_enclosed
             and not self.p2468_ball_tensor_tube_enclosed
@@ -420,6 +429,7 @@ def evaluate_chapter6_arb_p2468_box_cell(
         )
 
         jets = []
+        actual_multiplier_coefficients = []
         for direction in frame.directions:
             norm = arb(sum(entry * entry for entry in direction)).sqrt()
             normalized_direction = tuple(
@@ -433,7 +443,7 @@ def evaluate_chapter6_arb_p2468_box_cell(
                     normalized_direction,
                 )
             )
-            jets.append(_evaluate_box_direction_jet(
+            jet = _evaluate_box_direction_jet(
                 direction=direction,
                 parameter_generator=parameter_generator,
                 direction_matrices=centered_matrices,
@@ -455,6 +465,12 @@ def evaluate_chapter6_arb_p2468_box_cell(
                 ),
                 arb=arb,
                 arb_mat=arb_mat,
+            )
+            jets.append(jet)
+            actual_multiplier_coefficients.append(tuple(
+                predictor_direction[order]
+                + jet.multiplier_coefficient_balls[order]
+                for order in range(1, 5)
             ))
         directional_jets = tuple(jets)
         every_jet = bool(
@@ -463,6 +479,23 @@ def evaluate_chapter6_arb_p2468_box_cell(
         )
         if not every_jet:
             raise RuntimeError("at least one P2468 box jet did not close")
+        multiplier_derivative_bounds = (
+            evaluate_chapter6_arb_directional_taylor_frobenius_upper(
+                tuple(
+                    tuple(coefficients[order] for coefficients in (
+                        actual_multiplier_coefficients
+                    ))
+                    for order in range(4)
+                ),
+                frame,
+            )
+        )
+        multiplier_derivatives_enclosed = bool(
+            all(
+                math.isfinite(bound) and bound > 0.0
+                for bound in multiplier_derivative_bounds
+            )
+        )
         tensor = evaluate_chapter6_arb_symmetric_fourth_tensor_nd(
             tuple(
                 jet.normalized_fourth_derivative_ball
@@ -494,6 +527,9 @@ def evaluate_chapter6_arb_p2468_box_cell(
         infinite_geometric_split_length=infinite_geometric_split_length,
         susceptibility_ball=susceptibility,
         directional_jets=directional_jets,
+        multiplier_derivative_frobenius_upper=(
+            multiplier_derivative_bounds
+        ),
         tensor=tensor,
         total_frobenius_upper=tensor.frobenius_norm_upper_bound,
         pure_p246_frobenius_upper=pure,
@@ -515,6 +551,9 @@ def evaluate_chapter6_arb_p2468_box_cell(
             jet.length_cutoff_removed for jet in directional_jets
         ),
         multiplier_taylor_enclosed=multiplier_taylor.closed,
+        multiplier_derivative_tensors_enclosed=(
+            multiplier_derivatives_enclosed
+        ),
         p2468_box_cell_enclosed=enclosed,
         mixed_p8_box_tensor_enclosed=enclosed,
         p2468_ball_tensor_tube_enclosed=False,

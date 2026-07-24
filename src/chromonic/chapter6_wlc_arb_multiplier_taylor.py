@@ -354,6 +354,59 @@ def evaluate_chapter6_arb_homogeneous_polynomial_nd(
     )
 
 
+def evaluate_chapter6_arb_directional_taylor_frobenius_upper(
+    directional_coefficient_balls_by_order: object,
+    frame: Chapter6SymmetricFourthFrame,
+) -> tuple[float, float, float, float]:
+    """Reconstruct Taylor tensors and return outward Frobenius bounds.
+
+    The order-``k`` homogeneous Taylor polynomial is
+    ``sum_alpha c_alpha x^alpha = D^k f[x^k] / k!``.  Consequently its
+    symmetric derivative tensor obeys
+
+    ``||D^k f||_F^2 = sum_alpha k! alpha! |c_alpha|^2``.
+    """
+
+    if not isinstance(frame, Chapter6SymmetricFourthFrame):
+        raise TypeError("frame must be a Chapter6SymmetricFourthFrame")
+    if not frame.exact_frame_certified:
+        raise ValueError("frame must be exact")
+    try:
+        directional_by_order = tuple(directional_coefficient_balls_by_order)
+    except TypeError as error:
+        raise TypeError(
+            "directional_coefficient_balls_by_order must be a sequence"
+        ) from error
+    if len(directional_by_order) != 4:
+        raise ValueError(
+            "directional_coefficient_balls_by_order must contain four orders"
+        )
+
+    arb, _, _ = _load_flint()
+    bounds = []
+    for order, directional in enumerate(directional_by_order, start=1):
+        polynomial = evaluate_chapter6_arb_homogeneous_polynomial_nd(
+            order,
+            tuple(directional),
+            frame,
+        )
+        squared = arb(0)
+        for alpha, coefficient in polynomial.coefficient_balls.items():
+            alpha_factorial = math.prod(
+                math.factorial(entry) for entry in alpha
+            )
+            coefficient_upper = arb(abs(coefficient).upper())
+            squared += (
+                math.factorial(order)
+                * alpha_factorial
+                * coefficient_upper**2
+            )
+        bounds.append(
+            math.nextafter(float(squared.sqrt().upper()), math.inf)
+        )
+    return tuple(bounds)  # type: ignore[return-value]
+
+
 def evaluate_chapter6_arb_multiplier_taylor_nd(
     directional_jets: Sequence[Any],
     frame: Chapter6SymmetricFourthFrame,

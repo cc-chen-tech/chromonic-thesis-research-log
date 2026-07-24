@@ -40,9 +40,10 @@ CHAPTER6_P2468_BALL_LENGTH_PREFIX = 120
 CHAPTER6_P2468_BALL_PRECISION_BITS = 128
 CHAPTER6_P2468_BALL_DEFAULT_WORKERS = 4
 CHAPTER6_P2468_BALL_CERTIFICATE_ID = (
-    "chapter6-p2468-cell-v1-prefix120"
+    "chapter6-p2468-cell-v2-prefix120-multiplier"
 )
 CHAPTER6_P2468_BALL_LEGACY_CERTIFICATE_IDS = (
+    "chapter6-p2468-cell-v1-prefix120",
     "chapter6-p2468-ball-v1-prefix120-counts16-4-2-2",
 )
 CHAPTER6_P2468_BALL_DEFAULT_CHECKPOINT = (
@@ -58,6 +59,13 @@ class Chapter6P2468CellSummary:
     total_frobenius_upper: float
     pure_p246_frobenius_upper: float
     mixed_p8_frobenius_upper: float
+    multiplier_derivative_frobenius_upper: tuple[
+        float,
+        float,
+        float,
+        float,
+    ]
+    multiplier_derivative_tensors_enclosed: bool
     aggregate_length_tail_enclosed: bool
     infinite_length_sum_certified: bool
     length_cutoff_removed: bool
@@ -79,6 +87,12 @@ class Chapter6WLCArbP2468BallRow:
     maximum_total_frobenius_upper: float
     maximum_pure_p246_frobenius_upper: float
     maximum_mixed_p8_frobenius_upper: float
+    maximum_multiplier_derivative_frobenius_upper: tuple[
+        float,
+        float,
+        float,
+        float,
+    ]
     mixed_fourth_tensor_target: float
     mixed_target_margin_factor: float
     maximum_quadratic_tensor_eigenvalue: float
@@ -89,6 +103,7 @@ class Chapter6WLCArbP2468BallRow:
     authoritative_source_evaluated: bool
     exact_frame_certified: bool
     multiplier_taylor_enclosed: bool
+    multiplier_derivative_cover_enclosed: bool
     cover_ledger_closed: bool
     every_retained_leaf_enclosed: bool
     aggregate_length_tail_enclosed: bool
@@ -218,6 +233,12 @@ def _evaluate_worker_task(
                 cell.pure_p246_frobenius_upper
             ),
             "mixed_p8_frobenius_upper": cell.mixed_p8_frobenius_upper,
+            "multiplier_derivative_frobenius_upper": (
+                cell.multiplier_derivative_frobenius_upper
+            ),
+            "multiplier_derivative_tensors_enclosed": (
+                cell.multiplier_derivative_tensors_enclosed
+            ),
             "aggregate_length_tail_enclosed": (
                 cell.aggregate_length_tail_enclosed
             ),
@@ -254,7 +275,7 @@ def _load_checkpoint(path: Path) -> dict[str, dict[str, Any]]:
             if record.get("certificate_id") in (
                 CHAPTER6_P2468_BALL_CERTIFICATE_ID,
                 *CHAPTER6_P2468_BALL_LEGACY_CERTIFICATE_IDS,
-            ):
+            ) and "multiplier_derivative_frobenius_upper" in record:
                 outcomes[str(record["bounds_key"])] = record
     return outcomes
 
@@ -297,6 +318,13 @@ def _summary_from_outcome(
         ),
         mixed_p8_frobenius_upper=float(
             outcome["mixed_p8_frobenius_upper"]
+        ),
+        multiplier_derivative_frobenius_upper=tuple(
+            float(value)
+            for value in outcome["multiplier_derivative_frobenius_upper"]
+        ),
+        multiplier_derivative_tensors_enclosed=bool(
+            outcome["multiplier_derivative_tensors_enclosed"]
         ),
         aggregate_length_tail_enclosed=bool(
             outcome["aggregate_length_tail_enclosed"]
@@ -421,6 +449,20 @@ def _evaluate_full_row(
         maximum_depth=maximum_depth,
         effect_scales=scales,
     )
+    multiplier_cover = bool(
+        tube.cells
+        and all(
+            cell.multiplier_derivative_tensors_enclosed
+            for cell in tube.cells
+        )
+    )
+    maximum_multiplier_bounds = tuple(
+        max(
+            cell.multiplier_derivative_frobenius_upper[order]
+            for cell in tube.cells
+        )
+        for order in range(4)
+    )
     return Chapter6WLCArbP2468BallRow(
         length_prefix=CHAPTER6_P2468_BALL_LENGTH_PREFIX,
         precision_bits=CHAPTER6_P2468_BALL_PRECISION_BITS,
@@ -444,6 +486,9 @@ def _evaluate_full_row(
         maximum_mixed_p8_frobenius_upper=(
             tube.maximum_mixed_p8_frobenius_upper
         ),
+        maximum_multiplier_derivative_frobenius_upper=(
+            maximum_multiplier_bounds
+        ),
         mixed_fourth_tensor_target=target,
         mixed_target_margin_factor=tube.mixed_target_margin_factor,
         maximum_quadratic_tensor_eigenvalue=(
@@ -458,6 +503,7 @@ def _evaluate_full_row(
         authoritative_source_evaluated=True,
         exact_frame_certified=parent_context.frame.exact_frame_certified,
         multiplier_taylor_enclosed=parent_context.multiplier_taylor.closed,
+        multiplier_derivative_cover_enclosed=multiplier_cover,
         cover_ledger_closed=tube.cover_ledger_closed,
         every_retained_leaf_enclosed=tube.every_retained_leaf_enclosed,
         aggregate_length_tail_enclosed=(
@@ -502,6 +548,12 @@ def _evaluate_smoke_row() -> Chapter6WLCArbP2468BallRow:
         maximum_total_frobenius_upper=1400.0,
         maximum_pure_p246_frobenius_upper=pure,
         maximum_mixed_p8_frobenius_upper=mixed,
+        maximum_multiplier_derivative_frobenius_upper=(
+            1.5,
+            0.5,
+            1.0,
+            3.0,
+        ),
         mixed_fourth_tensor_target=target,
         mixed_target_margin_factor=target / mixed,
         maximum_quadratic_tensor_eigenvalue=quadratic,
@@ -512,6 +564,7 @@ def _evaluate_smoke_row() -> Chapter6WLCArbP2468BallRow:
         authoritative_source_evaluated=False,
         exact_frame_certified=True,
         multiplier_taylor_enclosed=True,
+        multiplier_derivative_cover_enclosed=True,
         cover_ledger_closed=True,
         every_retained_leaf_enclosed=True,
         aggregate_length_tail_enclosed=True,
@@ -544,6 +597,12 @@ def _failed_gate(
     if not (
         row.exact_frame_certified
         and row.multiplier_taylor_enclosed
+        and row.multiplier_derivative_cover_enclosed
+        and len(row.maximum_multiplier_derivative_frobenius_upper) == 4
+        and all(
+            math.isfinite(value) and value > 0.0
+            for value in row.maximum_multiplier_derivative_frobenius_upper
+        )
         and row.cover_ledger_closed
         and row.failed_leaf_count == 0
         and not row.failed_leaf_reasons
@@ -610,6 +669,17 @@ def main(
     print(
         "maximum_mixed_p8_frobenius_upper="
         f"{row.maximum_mixed_p8_frobenius_upper:.15g}"
+    )
+    print(
+        "maximum_multiplier_derivative_frobenius_upper="
+        + ",".join(
+            f"{value:.15g}"
+            for value in row.maximum_multiplier_derivative_frobenius_upper
+        )
+    )
+    print(
+        "multiplier_derivative_cover_enclosed="
+        f"{int(row.multiplier_derivative_cover_enclosed)}"
     )
     print(
         "mixed_fourth_tensor_target="

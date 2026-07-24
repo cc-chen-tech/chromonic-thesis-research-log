@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 import importlib
+import json
 
 
 def test_p2468_ball_checker_smoke_closes_without_continuum_promotion(capsys):
@@ -15,6 +16,33 @@ def test_p2468_ball_checker_smoke_closes_without_continuum_promotion(capsys):
     assert "p2468_ball_tensor_tube_enclosed=1" in output
     assert "finite_low_tensor_certified=0" in output
     assert "continuum_source_enclosed=0" in output
+
+
+def test_checkpoint_replay_rejects_legacy_cells_without_multiplier_tensors(
+    tmp_path,
+):
+    checker = importlib.import_module(
+        "scripts.check_chapter6_wlc_arb_p2468_ball"
+    )
+    checkpoint = tmp_path / "checkpoint.jsonl"
+    legacy = {
+        "certificate_id": "chapter6-p2468-cell-v1-prefix120",
+        "bounds_key": "legacy",
+    }
+    enriched = {
+        "certificate_id": checker.CHAPTER6_P2468_BALL_CERTIFICATE_ID,
+        "bounds_key": "enriched",
+        "multiplier_derivative_frobenius_upper": [1.0, 2.0, 3.0, 4.0],
+    }
+    checkpoint.write_text(
+        json.dumps(legacy) + "\n" + json.dumps(enriched) + "\n",
+        encoding="utf-8",
+    )
+
+    loaded = checker._load_checkpoint(checkpoint)
+
+    assert "legacy" not in loaded
+    assert "enriched" in loaded
 
 
 def test_p2468_ball_checker_accepts_deeper_resumable_cover():
