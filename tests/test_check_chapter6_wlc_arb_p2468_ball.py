@@ -17,6 +17,17 @@ def test_p2468_ball_checker_smoke_closes_without_continuum_promotion(capsys):
     assert "continuum_source_enclosed=0" in output
 
 
+def test_p2468_ball_checker_accepts_deeper_resumable_cover():
+    checker = importlib.import_module(
+        "scripts.check_chapter6_wlc_arb_p2468_ball"
+    )
+    arguments = checker._arguments(["--maximum-depth", "5"])
+    row = replace(checker._evaluate_smoke_row(), maximum_depth=5)
+
+    assert arguments.maximum_depth == 5
+    assert checker._failed_gate(row, expected_full=False) is None
+
+
 def test_p2468_ball_checker_rejects_terminal_failed_leaf(capsys):
     checker = importlib.import_module(
         "scripts.check_chapter6_wlc_arb_p2468_ball"

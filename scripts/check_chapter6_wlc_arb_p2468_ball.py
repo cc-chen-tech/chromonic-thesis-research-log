@@ -116,6 +116,11 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         "--checkpoint",
         default=CHAPTER6_P2468_BALL_DEFAULT_CHECKPOINT,
     )
+    parser.add_argument(
+        "--maximum-depth",
+        type=int,
+        default=CHAPTER6_P2468_BALL_MAXIMUM_DEPTH,
+    )
     return parser.parse_args(argv)
 
 
@@ -308,11 +313,16 @@ def _evaluate_full_row(
     *,
     worker_count: int = CHAPTER6_P2468_BALL_DEFAULT_WORKERS,
     checkpoint_path: str = CHAPTER6_P2468_BALL_DEFAULT_CHECKPOINT,
+    maximum_depth: int = CHAPTER6_P2468_BALL_MAXIMUM_DEPTH,
 ) -> Chapter6WLCArbP2468BallRow:
     if not chapter6_arb_backend_available():
         raise RuntimeError("python-flint is required for the authoritative checker")
     if worker_count <= 0:
         raise ValueError("worker_count must be positive")
+    if maximum_depth < CHAPTER6_P2468_BALL_MAXIMUM_DEPTH:
+        raise ValueError(
+            "maximum_depth must not be below the authoritative baseline"
+        )
     started = time.perf_counter()
     parent_context = box_checker._authoritative_context()
     radius = parent_context.physical_energy_radius
@@ -335,7 +345,7 @@ def _evaluate_full_row(
         leaf_id, depth, bounds = task
         if (
             _outcome_passes(outcome, quadratic_ceiling)
-            or depth >= CHAPTER6_P2468_BALL_MAXIMUM_DEPTH
+            or depth >= maximum_depth
         ):
             return
         widths = tuple(upper - lower for lower, upper in bounds)
@@ -408,14 +418,14 @@ def _evaluate_full_row(
         mixed_fourth_tensor_target=target,
         quadratic_tensor_ceiling=quadratic_ceiling,
         initial_counts=CHAPTER6_P2468_BALL_COUNTS,
-        maximum_depth=CHAPTER6_P2468_BALL_MAXIMUM_DEPTH,
+        maximum_depth=maximum_depth,
         effect_scales=scales,
     )
     return Chapter6WLCArbP2468BallRow(
         length_prefix=CHAPTER6_P2468_BALL_LENGTH_PREFIX,
         precision_bits=CHAPTER6_P2468_BALL_PRECISION_BITS,
         initial_counts=CHAPTER6_P2468_BALL_COUNTS,
-        maximum_depth=CHAPTER6_P2468_BALL_MAXIMUM_DEPTH,
+        maximum_depth=maximum_depth,
         worker_count=worker_count,
         initial_retained_box_count=initial_count,
         retained_leaf_count=tube.retained_leaf_count,
@@ -525,7 +535,7 @@ def _failed_gate(
         and row.length_prefix == CHAPTER6_P2468_BALL_LENGTH_PREFIX
         and row.precision_bits == CHAPTER6_P2468_BALL_PRECISION_BITS
         and row.initial_counts == CHAPTER6_P2468_BALL_COUNTS
-        and row.maximum_depth == CHAPTER6_P2468_BALL_MAXIMUM_DEPTH
+        and row.maximum_depth >= CHAPTER6_P2468_BALL_MAXIMUM_DEPTH
         and row.worker_count > 0
         and row.initial_retained_box_count == 448
         and row.retained_leaf_count > 0
@@ -573,6 +583,7 @@ def main(
         _evaluate_full_row(
             worker_count=arguments.workers,
             checkpoint_path=arguments.checkpoint,
+            maximum_depth=arguments.maximum_depth,
         )
         if full
         else _evaluate_smoke_row()
