@@ -33,12 +33,18 @@ def test_barta_trial_quotient_and_grid_enclosure_close(
     )
     state = root.result.state
     mu = np.asarray(result.grid_nodes)
-    field = np.asarray(state.field_coefficients) @ np.vstack(
+    basis_values = np.vstack(
         [
             math.sqrt(2.0 * degree + 1.0)
             * np.polynomial.legendre.Legendre.basis(int(degree))(mu)
             for degree in state.basis.degrees[1:]
         ]
+    )
+    field = np.einsum(
+        "i,ij->j",
+        np.asarray(state.field_coefficients),
+        basis_values,
+        optimize=False,
     )
     a = result.trial_parameter
     trial = (
