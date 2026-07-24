@@ -126,6 +126,50 @@ def _shape_fourth_bound(
     )
 
 
+def chapter6_transport_reduced_multiplier_bounds(
+    *,
+    source_reduced_multiplier_bounds: object,
+    energy_radius: float,
+    multiplier_higher_derivative_bounds: object,
+    principal_higher_derivative_bounds: object,
+) -> tuple[float, float, float]:
+    """Transport source ``D^1..D^3 mu`` bounds across an energy ball.
+
+    Since ``mu=lambda-kappa``, the fundamental theorem of calculus along a
+    radial segment gives
+
+    ``M_k(r) <= M_k(0) + r (L_(k+1) + K_(k+1))``.
+
+    The higher derivative inputs are multilinear norms; the source inputs may
+    be any dominating norms, including the reconstructed Frobenius norms.
+    """
+
+    source = _nonnegative_tuple(
+        source_reduced_multiplier_bounds,
+        length=3,
+        name="source_reduced_multiplier_bounds",
+    )
+    radius = _positive_real(energy_radius, "energy_radius")
+    multiplier = _nonnegative_tuple(
+        multiplier_higher_derivative_bounds,
+        length=3,
+        name="multiplier_higher_derivative_bounds",
+    )
+    principal = _nonnegative_tuple(
+        principal_higher_derivative_bounds,
+        length=3,
+        name="principal_higher_derivative_bounds",
+    )
+    return tuple(
+        float(base + radius * (lambda_bound + kappa_bound))
+        for base, lambda_bound, kappa_bound in zip(
+            source,
+            multiplier,
+            principal,
+        )
+    )  # type: ignore[return-value]
+
+
 def evaluate_chapter6_wlc_one_high_fixed_mass_reduction(
     *,
     activity_prefactor: float,

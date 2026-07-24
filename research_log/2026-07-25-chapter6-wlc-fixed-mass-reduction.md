@@ -102,6 +102,60 @@ Thus the principal and endpoint-projector channels do not exhaust the mixed
 response budget.  This replaces the earlier `1e10`--`1e16` generic estimates
 with the exact fixed-mass cancellation and a positive, explicit remainder.
 
+## Source-to-ball transport criterion
+
+The source cancellation can be retained without recomputing `mu` from
+separate large `lambda` and `kappa` bounds.  Along the radial segment from the
+source to a point `x` with `||x||<=r`, the fundamental theorem of calculus
+gives, for `k=1,2,3`,
+
+```text
+M_k(r) <= M_k(0) + r [L_(k+1) + K_(k+1)],             (4)
+```
+
+where `L_j` and `K_j` are uniform multilinear bounds for `D^j lambda` and
+`D^j kappa`.  The source norms `M_k(0)` may be the stronger Frobenius bounds
+reported above.  Equation (4) is implemented by
+`chapter6_transport_reduced_multiplier_bounds`.
+
+For orientation, the source multiplier derivative Frobenius diagnostics are
+
+```text
+||D lambda||_F  <= 1.43737779582
+||D2 lambda||_F <= 0.255026545078
+||D3 lambda||_F <= 0.301933525708
+||D4 lambda||_F <= 0.623249411633.
+```
+
+These source numbers are not substituted as uniform ball bounds.  They show,
+however, that the required box outputs are naturally small.  Using the sharp
+gap and the general principal bounds
+
+```text
+K2 <=   6.01568178437
+K3 <=  53.5008135998
+K4 <= 793.020962665,
+```
+
+the deliberately loose acceptance envelope
+
+```text
+L2 <= 1,  L3 <= 1,  L4 <= 1000
+```
+
+would imply
+
+```text
+M1(r) <=  0.151711624
+M2(r) <=  0.740288780
+M3(r) <= 22.2188863
+```
+
+at `r=0.0123199637623`.  The resulting nondecaying subtotal is
+`2460.61210241`, still below the target by `241.12397930`.  This is an
+acceptance target, not a certified result: every retained P2468 box must now
+export its actual `L2,L3,L4` bounds and pass (4).
+
 ## Verification
 
 ```bash

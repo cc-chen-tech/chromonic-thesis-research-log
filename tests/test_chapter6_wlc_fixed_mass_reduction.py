@@ -4,6 +4,7 @@ import math
 import unittest
 
 from chromonic.chapter6_wlc_fixed_mass_reduction import (
+    chapter6_transport_reduced_multiplier_bounds,
     evaluate_chapter6_wlc_one_high_fixed_mass_reduction,
 )
 from chromonic.chapter6_wlc_outward_length_tail import (
@@ -12,6 +13,16 @@ from chromonic.chapter6_wlc_outward_length_tail import (
 
 
 class Chapter6WLCFixedMassReductionTests(unittest.TestCase):
+    def test_transports_source_cancellation_with_higher_derivative_bounds(self):
+        transported = chapter6_transport_reduced_multiplier_bounds(
+            source_reduced_multiplier_bounds=(0.1, 0.2, 0.3),
+            energy_radius=0.05,
+            multiplier_higher_derivative_bounds=(1.0, 2.0, 3.0),
+            principal_higher_derivative_bounds=(4.0, 5.0, 6.0),
+        )
+
+        self.assertEqual(transported, (0.35, 0.55, 0.75))
+
     def test_matches_the_exact_one_high_third_derivative_product_rule(self):
         activity = 0.7
         density = 2.5
