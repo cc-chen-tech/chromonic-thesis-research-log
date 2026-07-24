@@ -288,8 +288,10 @@ class Chapter6ArbFixedMassP2JetTests(unittest.TestCase):
     def test_authoritative_multiplier_coefficients_are_enclosed(self) -> None:
         result = self.result
         self.assertIsInstance(result, Chapter6ArbFixedMassP2Jet)
+        # Regression midpoints use the pinned NumPy 2.0.2/python-flint 0.6.0
+        # environment; the upstream stationary source is not yet intervalized.
         expected = (
-            -1.3945950181675453,
+            -1.3945950181677838,
             0.07432328002234928,
             0.03440027232552962,
             0.019892018201726345,

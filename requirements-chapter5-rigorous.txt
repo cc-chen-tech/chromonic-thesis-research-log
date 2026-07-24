@@ -1,0 +1,4 @@
+# Chapter 5 interval-checker runtime (Python 3.9.6 on macOS arm64).
+numpy==2.0.2
+python-flint==0.6.0
+pytest==8.4.2
