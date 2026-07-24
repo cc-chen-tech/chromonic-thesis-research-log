@@ -207,6 +207,52 @@ def _symmetric_matrix(value: object, name: str) -> np.ndarray:
     return np.asarray(0.5 * (matrix + matrix.T), dtype=float)
 
 
+def chapter6_principal_projector_multilinear_bound(
+    direction_operator_norms: object,
+    spectral_gap: float,
+) -> float:
+    """Bound a mixed principal-projector derivative by a Riesz contour.
+
+    A circle of radius half the spectral gap has resolvent norm at most
+    ``2 / gap``.  Differentiating the Riesz projector produces every
+    permutation of the supplied directions, hence the sharp contour
+    majorant ``k! 2^k prod_i ||V_i|| / gap^k`` for ``1 <= k <= 4``.
+    """
+
+    if isinstance(direction_operator_norms, (str, bytes)):
+        raise TypeError("direction_operator_norms must be a sequence")
+    try:
+        raw_norms = tuple(direction_operator_norms)  # type: ignore[arg-type]
+    except TypeError as error:
+        raise TypeError(
+            "direction_operator_norms must be a sequence"
+        ) from error
+    if not 1 <= len(raw_norms) <= 4:
+        raise ValueError(
+            "direction_operator_norms must contain one through four values"
+        )
+    norms = []
+    for index, value in enumerate(raw_norms):
+        if isinstance(value, bool) or not isinstance(value, Real):
+            raise TypeError(
+                f"direction_operator_norms[{index}] must be nonnegative"
+            )
+        scalar = float(value)
+        if not math.isfinite(scalar) or scalar < 0.0:
+            raise ValueError(
+                f"direction_operator_norms[{index}] must be nonnegative"
+            )
+        norms.append(scalar)
+    gap = _positive_real(spectral_gap, "spectral_gap")
+    order = len(norms)
+    return float(
+        math.factorial(order)
+        * 2.0**order
+        * math.prod(norms)
+        / gap**order
+    )
+
+
 def _principal_derivative_bounds(
     direction_norm: float,
     spectral_gap: float,
@@ -225,12 +271,12 @@ def _projector_derivative_bounds(
     direction_norm: float,
     spectral_gap: float,
 ) -> tuple[float, float, float, float]:
-    ratio = direction_norm / spectral_gap
-    return (
-        2.0 * ratio,
-        12.0 * ratio**2,
-        120.0 * ratio**3,
-        1680.0 * ratio**4,
+    return tuple(
+        chapter6_principal_projector_multilinear_bound(
+            (direction_norm,) * order,
+            spectral_gap,
+        )
+        for order in range(1, 5)
     )
 
 

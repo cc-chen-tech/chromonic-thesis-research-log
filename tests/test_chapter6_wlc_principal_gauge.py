@@ -8,6 +8,7 @@ import pytest
 
 from chromonic import chapter6_wlc_principal_gauge as principal_gauge
 from chromonic.chapter6_wlc_principal_gauge import (
+    chapter6_principal_projector_multilinear_bound,
     evaluate_chapter6_wlc_modal_perturbation_budget,
     evaluate_chapter6_wlc_principal_eigenjet,
     evaluate_chapter6_wlc_principal_gauge,
@@ -233,7 +234,7 @@ def test_principal_eigenjet_matches_exact_two_by_two_second_order():
     )
 
 
-def test_projector_bounds_follow_transverse_resolvent_recursion():
+def test_projector_bounds_use_optimized_half_gap_riesz_contour():
     result = evaluate_chapter6_wlc_principal_gauge(
         np.diag([0.0, 2.0]),
         lambda_effective=3.0,
@@ -243,8 +244,38 @@ def test_projector_bounds_follow_transverse_resolvent_recursion():
     ratio = 0.5 / 1.9
 
     assert result.principal_projector_derivative_upper_bounds == pytest.approx(
-        (2 * ratio, 12 * ratio**2, 120 * ratio**3, 1680 * ratio**4)
+        (2 * ratio, 8 * ratio**2, 48 * ratio**3, 384 * ratio**4)
     )
+
+
+def test_projector_mixed_bound_charges_one_high_mode_factor():
+    high = 0.718335285742859
+    full = 2.0292267479275656
+    gap = 1.4953070030993445
+
+    bound = chapter6_principal_projector_multilinear_bound(
+        (high, full, full, full),
+        gap,
+    )
+
+    assert bound == pytest.approx(
+        384.0 * high * full**3 / gap**4
+    )
+    assert 460.0 < bound < 462.0
+
+
+@pytest.mark.parametrize(
+    ("norms", "gap", "message"),
+    [
+        ((), 1.0, "one through four"),
+        ((1.0,) * 5, 1.0, "one through four"),
+        ((1.0, -1.0), 1.0, "nonnegative"),
+        ((1.0,), 0.0, "positive"),
+    ],
+)
+def test_projector_mixed_bound_rejects_invalid_inputs(norms, gap, message):
+    with pytest.raises((TypeError, ValueError), match=message):
+        chapter6_principal_projector_multilinear_bound(norms, gap)
 
 
 @pytest.mark.parametrize(

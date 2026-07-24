@@ -140,6 +140,9 @@ def _evaluate_full_row() -> Chapter6WLCPrincipalGaugeRow:
 
 
 def _evaluate_smoke_row() -> Chapter6WLCPrincipalGaugeRow:
+    interaction_embedding = 2.0292267479275656
+    uniform_angular_gap_lower = 1.4953070030993445
+    projector_ratio = interaction_embedding / uniform_angular_gap_lower
     return Chapter6WLCPrincipalGaugeRow(
         dimension=31,
         root_max_abs_residual=8.24788018354e-14,
@@ -147,10 +150,10 @@ def _evaluate_smoke_row() -> Chapter6WLCPrincipalGaugeRow:
         lambda_effective=1.8949782222625713,
         reduced_lambda=0.25490579148313297,
         angular_spectral_gap=1.5453070030993445,
-        interaction_embedding=2.0292267479275656,
+        interaction_embedding=interaction_embedding,
         energy_radius=0.012319963762320953,
         field_radius=0.025,
-        uniform_angular_gap_lower=1.4953070030993445,
+        uniform_angular_gap_lower=uniform_angular_gap_lower,
         reduced_resolvent_norm_upper=0.6687589892425339,
         principal_derivative_upper_bounds=(
             2.0292267479275656,
@@ -158,11 +161,9 @@ def _evaluate_smoke_row() -> Chapter6WLCPrincipalGaugeRow:
             44.84481598435149,
             608.5726871653651,
         ),
-        principal_projector_derivative_upper_bounds=(
-            2.71412725778,
-            22.0994603142,
-            299.903738105,
-            5697.83837209,
+        principal_projector_derivative_upper_bounds=tuple(
+            math.factorial(order) * (2.0 * projector_ratio) ** order
+            for order in range(1, 5)
         ),
         p2_direction_operator_norm=1.724024326147647,
         p2_principal_derivatives=(
