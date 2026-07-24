@@ -168,6 +168,42 @@ class Chapter6WLCModalPerturbationBudget:
         )
 
 
+@dataclass(frozen=True)
+class Chapter6WLCOneHighPrincipalResponse:
+    """Uniform principal/projector response with one aggregate high direction."""
+
+    high_interaction_embedding: float
+    full_interaction_embedding: float
+    uniform_spectral_gap_lower: float
+    mixed_fourth_response_target: float
+    projector_derivative_upper_bounds: tuple[float, ...]
+    principal_derivative_upper_bounds: tuple[float, ...]
+    projector_fourth_budget_positive: bool
+    principal_fourth_budget_positive: bool
+    aggregate_high_response_certified: bool
+    conditional_only: bool
+    fixed_mass_tensor_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            len(self.projector_derivative_upper_bounds) == 4
+            and len(self.principal_derivative_upper_bounds) == 4
+            and self.projector_fourth_budget_positive
+            and self.principal_fourth_budget_positive
+            and self.aggregate_high_response_certified
+            and self.conditional_only
+            and not self.fixed_mass_tensor_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_wlc_one_high_principal_response_closed"
+        )
+
+
 def _finite_real(value: object, name: str) -> float:
     if isinstance(value, bool) or not isinstance(value, Real):
         raise TypeError(f"{name} must be a finite real scalar")
@@ -250,6 +286,82 @@ def chapter6_principal_projector_multilinear_bound(
         * 2.0**order
         * math.prod(norms)
         / gap**order
+    )
+
+
+def evaluate_chapter6_wlc_one_high_principal_response(
+    high_interaction_embedding: float,
+    full_interaction_embedding: float,
+    uniform_spectral_gap_lower: float,
+    mixed_fourth_response_target: float,
+) -> Chapter6WLCOneHighPrincipalResponse:
+    """Bound every principal channel with one P8-or-higher insertion.
+
+    The projector bounds use the optimized half-gap Riesz contour.  For the
+    third and fourth principal derivatives, ``rank(D^m P)<=2^m`` transfers
+    the second and third projector derivatives through trace duality.
+    """
+
+    high = _positive_real(
+        high_interaction_embedding,
+        "high_interaction_embedding",
+    )
+    full = _positive_real(
+        full_interaction_embedding,
+        "full_interaction_embedding",
+    )
+    gap = _positive_real(
+        uniform_spectral_gap_lower,
+        "uniform_spectral_gap_lower",
+    )
+    target = _positive_real(
+        mixed_fourth_response_target,
+        "mixed_fourth_response_target",
+    )
+    if high > full:
+        raise ValueError(
+            "full_interaction_embedding must dominate the high embedding"
+        )
+    projector = tuple(
+        chapter6_principal_projector_multilinear_bound(
+            (high,) + (full,) * (order - 1),
+            gap,
+        )
+        for order in range(1, 5)
+    )
+    principal = (
+        high,
+        float(2.0 * high * full / gap),
+        float(4.0 * full * projector[1]),
+        float(8.0 * full * projector[2]),
+    )
+    projector_budget = bool(projector[3] < target)
+    principal_budget = bool(principal[3] < target)
+    certified = bool(
+        all(math.isfinite(value) and value > 0.0 for value in projector)
+        and all(math.isfinite(value) and value > 0.0 for value in principal)
+        and projector_budget
+        and principal_budget
+    )
+    return Chapter6WLCOneHighPrincipalResponse(
+        high_interaction_embedding=high,
+        full_interaction_embedding=full,
+        uniform_spectral_gap_lower=gap,
+        mixed_fourth_response_target=target,
+        projector_derivative_upper_bounds=projector,
+        principal_derivative_upper_bounds=principal,
+        projector_fourth_budget_positive=projector_budget,
+        principal_fourth_budget_positive=principal_budget,
+        aggregate_high_response_certified=certified,
+        conditional_only=True,
+        fixed_mass_tensor_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_wlc_one_high_principal_response_closed"
+            if certified
+            else "chapter6_wlc_one_high_principal_response_not_closed"
+        ),
     )
 
 

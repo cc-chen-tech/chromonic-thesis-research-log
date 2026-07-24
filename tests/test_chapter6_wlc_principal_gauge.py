@@ -10,6 +10,7 @@ from chromonic import chapter6_wlc_principal_gauge as principal_gauge
 from chromonic.chapter6_wlc_principal_gauge import (
     chapter6_principal_projector_multilinear_bound,
     evaluate_chapter6_wlc_modal_perturbation_budget,
+    evaluate_chapter6_wlc_one_high_principal_response,
     evaluate_chapter6_wlc_principal_eigenjet,
     evaluate_chapter6_wlc_principal_gauge,
 )
@@ -262,6 +263,42 @@ def test_projector_mixed_bound_charges_one_high_mode_factor():
         384.0 * high * full**3 / gap**4
     )
     assert 460.0 < bound < 462.0
+
+
+def test_one_high_principal_response_uses_sharp_uniform_gap():
+    high = 0.718335285742859
+    full = 2.0292267479275656
+    gap = 1.3690089808940404
+    target = 2701.73608171408
+
+    result = evaluate_chapter6_wlc_one_high_principal_response(
+        high_interaction_embedding=high,
+        full_interaction_embedding=full,
+        uniform_spectral_gap_lower=gap,
+        mixed_fourth_response_target=target,
+    )
+
+    assert result.projector_derivative_upper_bounds == pytest.approx(tuple(
+        chapter6_principal_projector_multilinear_bound(
+            (high,) + (full,) * (order - 1),
+            gap,
+        )
+        for order in range(1, 5)
+    ))
+    assert result.principal_derivative_upper_bounds == pytest.approx((
+        high,
+        2.0 * high * full / gap,
+        4.0 * full * result.projector_derivative_upper_bounds[1],
+        8.0 * full * result.projector_derivative_upper_bounds[2],
+    ))
+    assert result.projector_derivative_upper_bounds[3] == pytest.approx(
+        656.1829937778383
+    )
+    assert result.principal_derivative_upper_bounds[3] < target
+    assert result.projector_fourth_budget_positive
+    assert result.principal_fourth_budget_positive
+    assert not result.fixed_mass_tensor_certified
+    assert result.closed
 
 
 @pytest.mark.parametrize(
