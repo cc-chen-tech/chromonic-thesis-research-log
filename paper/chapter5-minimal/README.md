@@ -79,7 +79,7 @@ checker:
 
 ```bash
 PYTHONWARNINGS=error PYTHONPATH=src:. python3 \
-  scripts/check_chapter5_wlc_smoothed_high_sector.py
+  scripts/check_chapter5_wlc_smoothed_high_sector.py --mode full
 ```
 
 It verifies the exact first-omitted-mode `O(L^-5)` bound and prints the largest

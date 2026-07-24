@@ -133,7 +133,7 @@ resolvent, and certified multiplier bounds. It is not necessary to run the
 
 ```bash
 PYTHONWARNINGS=error PYTHONPATH=src python3 \
-  scripts/check_chapter5_wlc_smoothed_high_sector.py
+  scripts/check_chapter5_wlc_smoothed_high_sector.py --mode full
 python3 -m pytest -q \
   tests/test_chapter5_wlc_smoothed_high_sector.py \
   tests/test_check_chapter5_wlc_smoothed_high_sector.py
