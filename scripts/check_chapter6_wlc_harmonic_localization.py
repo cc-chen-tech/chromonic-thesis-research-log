@@ -21,6 +21,7 @@ from chromonic.chapter6_interaction_tail import (
 from chromonic.chapter6_wlc_harmonic_localization import (
     evaluate_chapter6_harmonic_localized_projector_bound,
     evaluate_chapter6_harmonic_localized_principal_first_derivative,
+    evaluate_chapter6_harmonic_localized_principal_higher_derivative,
     evaluate_chapter6_harmonic_localized_principal_second_derivative,
 )
 from chromonic.chapter6_wlc_high_resolvent import (
@@ -48,11 +49,17 @@ class Chapter6WLCHarmonicLocalizationRow:
     principal_first_derivative_bound: float
     principal_second_derivative_factor: float
     principal_second_derivative_bound: float
+    principal_third_derivative_bound: float
+    generic_principal_third_derivative_bound: float
+    principal_fourth_derivative_bound: float
+    generic_principal_fourth_derivative_bound: float
     localized_fourth_projector_bound: float
     generic_fourth_projector_bound: float
     authoritative_source_evaluated: bool
     harmonic_support_separated: bool
     high_resolvent_consumed: bool
+    principal_third_channel_closed: bool
+    principal_fourth_channel_closed: bool
     conditional_only: bool
     fixed_mass_tensor_certified: bool
     continuum_source_enclosed: bool
@@ -127,6 +134,26 @@ def _evaluate_full_row() -> Chapter6WLCHarmonicLocalizationRow:
             other_direction_norm=full_embedding,
         )
     )
+    principal_third = (
+        evaluate_chapter6_harmonic_localized_principal_higher_derivative(
+            high_resolvent,
+            derivative_order=3,
+            low_maximum_degree=low,
+            high_minimum_degree=high_minimum,
+            high_direction_norm=continuum_embedding,
+            other_direction_norms=(full_embedding,) * 2,
+        )
+    )
+    principal_fourth = (
+        evaluate_chapter6_harmonic_localized_principal_higher_derivative(
+            high_resolvent,
+            derivative_order=4,
+            low_maximum_degree=low,
+            high_minimum_degree=high_minimum,
+            high_direction_norm=continuum_embedding,
+            other_direction_norms=(full_embedding,) * 3,
+        )
+    )
     return Chapter6WLCHarmonicLocalizationRow(
         low_maximum_degree=low,
         high_minimum_degree=high_minimum,
@@ -155,6 +182,18 @@ def _evaluate_full_row() -> Chapter6WLCHarmonicLocalizationRow:
         principal_second_derivative_bound=(
             principal_second.second_derivative_bound
         ),
+        principal_third_derivative_bound=(
+            principal_third.principal_derivative_bound
+        ),
+        generic_principal_third_derivative_bound=(
+            principal_third.generic_principal_derivative_bound
+        ),
+        principal_fourth_derivative_bound=(
+            principal_fourth.principal_derivative_bound
+        ),
+        generic_principal_fourth_derivative_bound=(
+            principal_fourth.generic_principal_derivative_bound
+        ),
         localized_fourth_projector_bound=(
             result.projector_derivative_bound
         ),
@@ -164,11 +203,23 @@ def _evaluate_full_row() -> Chapter6WLCHarmonicLocalizationRow:
         authoritative_source_evaluated=True,
         harmonic_support_separated=result.harmonic_support_separated,
         high_resolvent_consumed=result.high_resolvent_consumed,
+        principal_third_channel_closed=principal_third.closed,
+        principal_fourth_channel_closed=principal_fourth.closed,
         conditional_only=result.conditional_only,
         fixed_mass_tensor_certified=result.fixed_mass_tensor_certified,
         continuum_source_enclosed=result.continuum_source_enclosed,
         continuum_coercivity=result.continuum_coercivity,
-        status="closed" if result.closed else "open",
+        status=(
+            "closed"
+            if (
+                result.closed
+                and principal_first.closed
+                and principal_second.closed
+                and principal_third.closed
+                and principal_fourth.closed
+            )
+            else "open"
+        ),
     )
 
 
@@ -189,11 +240,17 @@ def _evaluate_smoke_row() -> Chapter6WLCHarmonicLocalizationRow:
         principal_first_derivative_bound=0.0022522967728827014,
         principal_second_derivative_factor=0.08106240740255452,
         principal_second_derivative_bound=0.029260601423537386,
+        principal_third_derivative_bound=1.3601170207034983,
+        generic_principal_third_derivative_bound=107.41754237270258,
+        principal_fourth_derivative_bound=70.9011944863797,
+        generic_principal_fourth_derivative_bound=5599.541765220062,
         localized_fourth_projector_bound=151.78155714507642,
         generic_fourth_projector_bound=11987.205216793072,
         authoritative_source_evaluated=False,
         harmonic_support_separated=True,
         high_resolvent_consumed=True,
+        principal_third_channel_closed=True,
+        principal_fourth_channel_closed=True,
         conditional_only=True,
         fixed_mass_tensor_certified=False,
         continuum_source_enclosed=False,
@@ -221,6 +278,10 @@ def _failed_gate(
         row.principal_first_derivative_bound,
         row.principal_second_derivative_factor,
         row.principal_second_derivative_bound,
+        row.principal_third_derivative_bound,
+        row.generic_principal_third_derivative_bound,
+        row.principal_fourth_derivative_bound,
+        row.generic_principal_fourth_derivative_bound,
         row.localized_fourth_projector_bound,
         row.generic_fourth_projector_bound,
     )
@@ -275,6 +336,12 @@ def _failed_gate(
         and row.principal_first_derivative_bound
         < row.continuum_high_embedding
         and row.principal_second_derivative_factor < 1.0
+        and row.principal_third_derivative_bound
+        < row.generic_principal_third_derivative_bound
+        and row.principal_fourth_derivative_bound
+        < row.generic_principal_fourth_derivative_bound
+        and row.principal_third_channel_closed
+        and row.principal_fourth_channel_closed
         and row.localized_fourth_projector_bound
         < row.generic_fourth_projector_bound
     ):
@@ -321,6 +388,22 @@ def main(
     print(
         "principal_second_derivative_bound="
         f"{row.principal_second_derivative_bound:.12g}"
+    )
+    print(
+        "principal_third_derivative_bound="
+        f"{row.principal_third_derivative_bound:.12g}"
+    )
+    print(
+        "principal_fourth_derivative_bound="
+        f"{row.principal_fourth_derivative_bound:.12g}"
+    )
+    print(
+        "principal_third_channel_closed="
+        f"{int(row.principal_third_channel_closed)}"
+    )
+    print(
+        "principal_fourth_channel_closed="
+        f"{int(row.principal_fourth_channel_closed)}"
     )
     print(
         "localized_fourth_projector_bound="

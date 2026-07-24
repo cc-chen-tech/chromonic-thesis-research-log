@@ -132,6 +132,53 @@ class Chapter6WLCHarmonicLocalizedPrincipalSecondDerivative:
         )
 
 
+@dataclass(frozen=True)
+class Chapter6WLCHarmonicLocalizedPrincipalHigherDerivative:
+    """One-high principal derivative from a finite-rank projector pairing."""
+
+    derivative_order: int
+    projector_derivative_order: int
+    low_maximum_degree: int
+    high_minimum_degree: int
+    high_direction_norm: float
+    other_direction_norms: tuple[float, ...]
+    paired_direction_norm: float
+    projector_rank_upper_bound: int
+    localized_projector_derivative_bound: float
+    generic_projector_derivative_bound: float
+    localization_ratio: float
+    principal_derivative_bound: float
+    generic_principal_derivative_bound: float
+    harmonic_support_separated: bool
+    localized_projector_consumed: bool
+    finite_rank_pairing_consumed: bool
+    conditional_only: bool
+    fixed_mass_tensor_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.derivative_order in (3, 4)
+            and self.projector_derivative_order
+            == self.derivative_order - 1
+            and self.harmonic_support_separated
+            and self.localized_projector_consumed
+            and self.finite_rank_pairing_consumed
+            and self.localization_ratio < 1.0
+            and self.principal_derivative_bound
+            < self.generic_principal_derivative_bound
+            and self.conditional_only
+            and not self.fixed_mass_tensor_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_wlc_harmonic_localized_principal_higher_closed"
+        )
+
+
 def _even_degree(value: object, name: str) -> int:
     if isinstance(value, bool) or not isinstance(value, Integral):
         raise TypeError(f"{name} must be a positive even integer")
@@ -349,6 +396,111 @@ def evaluate_chapter6_harmonic_localized_principal_second_derivative(
             "chapter6_wlc_harmonic_localized_principal_second_closed"
             if closed
             else "chapter6_wlc_harmonic_localized_principal_second_not_closed"
+        ),
+    )
+
+
+def evaluate_chapter6_harmonic_localized_principal_higher_derivative(
+    high_resolvent: Chapter6WLCHighResolventBound,
+    derivative_order: int,
+    low_maximum_degree: int,
+    high_minimum_degree: int,
+    high_direction_norm: float,
+    other_direction_norms: object,
+) -> Chapter6WLCHarmonicLocalizedPrincipalHigherDerivative:
+    """Bound a one-high third or fourth principal eigenvalue derivative.
+
+    For a simple normalized eigenvector ``u``, the mixed derivative
+    ``D^m P`` of ``P=|u><u|`` is a sum of at most ``2^m`` rank-one terms.
+    Consequently
+
+    ``|tr(V D^m P)| <= 2^m ||V|| ||D^m P||``.
+
+    Taking ``m=n-1`` and differentiating
+    ``D kappa[V]=tr(PV)`` converts the localized projector theorem into a
+    one-high bound for ``D^n kappa``.  This closes only the stated principal
+    channel; it does not certify the fixed-mass tensor or continuum source.
+    """
+
+    if (
+        isinstance(derivative_order, bool)
+        or not isinstance(derivative_order, Integral)
+        or int(derivative_order) not in (3, 4)
+    ):
+        raise ValueError("derivative_order must be three or four")
+    order = int(derivative_order)
+    norms = _direction_norms(other_direction_norms)
+    if len(norms) != order - 1:
+        raise ValueError(
+            "other_direction_norms must contain derivative_order - 1 values"
+        )
+    projector_norms = norms[:-1]
+    paired_norm = norms[-1]
+    projector = evaluate_chapter6_harmonic_localized_projector_bound(
+        high_resolvent,
+        low_maximum_degree=low_maximum_degree,
+        high_minimum_degree=high_minimum_degree,
+        high_direction_norm=high_direction_norm,
+        other_direction_norms=projector_norms,
+    )
+    rank_bound = 2 ** (order - 1)
+    localized = float(
+        rank_bound
+        * paired_norm
+        * projector.projector_derivative_bound
+    )
+    generic = float(
+        rank_bound
+        * paired_norm
+        * projector.generic_projector_derivative_bound
+    )
+    ratio = float(localized / generic) if generic > 0.0 else 0.0
+    values = (paired_norm, localized, generic, ratio)
+    if any(not math.isfinite(value) or value < 0.0 for value in values):
+        raise ValueError(
+            "derived principal higher-derivative bound must be finite"
+        )
+    pairing = bool(
+        rank_bound == 2 ** projector.derivative_order
+        and projector.derivative_order == order - 1
+    )
+    closed = bool(
+        projector.closed
+        and pairing
+        and ratio < 1.0
+        and localized < generic
+    )
+    return Chapter6WLCHarmonicLocalizedPrincipalHigherDerivative(
+        derivative_order=order,
+        projector_derivative_order=projector.derivative_order,
+        low_maximum_degree=projector.low_maximum_degree,
+        high_minimum_degree=projector.high_minimum_degree,
+        high_direction_norm=projector.high_direction_norm,
+        other_direction_norms=norms,
+        paired_direction_norm=paired_norm,
+        projector_rank_upper_bound=rank_bound,
+        localized_projector_derivative_bound=(
+            projector.projector_derivative_bound
+        ),
+        generic_projector_derivative_bound=(
+            projector.generic_projector_derivative_bound
+        ),
+        localization_ratio=ratio,
+        principal_derivative_bound=localized,
+        generic_principal_derivative_bound=generic,
+        harmonic_support_separated=(
+            projector.harmonic_support_separated
+        ),
+        localized_projector_consumed=projector.closed,
+        finite_rank_pairing_consumed=pairing,
+        conditional_only=True,
+        fixed_mass_tensor_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_wlc_harmonic_localized_principal_higher_closed"
+            if closed
+            else "chapter6_wlc_harmonic_localized_principal_higher_not_closed"
         ),
     )
 

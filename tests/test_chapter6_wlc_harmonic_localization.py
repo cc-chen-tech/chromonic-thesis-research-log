@@ -6,6 +6,7 @@ import pytest
 from chromonic.chapter6_wlc_harmonic_localization import (
     evaluate_chapter6_harmonic_localized_projector_bound,
     evaluate_chapter6_harmonic_localized_principal_first_derivative,
+    evaluate_chapter6_harmonic_localized_principal_higher_derivative,
     evaluate_chapter6_harmonic_localized_principal_second_derivative,
 )
 from chromonic.chapter6_wlc_high_resolvent import (
@@ -140,6 +141,53 @@ def test_localized_principal_second_derivative_uses_reduced_high_row() -> None:
     assert result.localization_ratio == pytest.approx(response / reduced)
     assert result.second_derivative_bound < result.generic_second_derivative_bound
     assert result.reduced_high_row_consumed
+    assert result.closed
+
+
+@pytest.mark.parametrize("derivative_order", (3, 4))
+def test_localized_principal_higher_derivative_uses_finite_rank_projector_pairing(
+    derivative_order: int,
+) -> None:
+    high = _working_ball_high_resolvent()
+    high_norm = 0.2
+    other_norm = 1.3
+    result = evaluate_chapter6_harmonic_localized_principal_higher_derivative(
+        high,
+        derivative_order=derivative_order,
+        low_maximum_degree=20,
+        high_minimum_degree=42,
+        high_direction_norm=high_norm,
+        other_direction_norms=(other_norm,) * (derivative_order - 1),
+    )
+    projector = evaluate_chapter6_harmonic_localized_projector_bound(
+        high,
+        low_maximum_degree=20,
+        high_minimum_degree=42,
+        high_direction_norm=high_norm,
+        other_direction_norms=(other_norm,) * (derivative_order - 2),
+    )
+    rank_bound = 2 ** (derivative_order - 1)
+
+    assert result.projector_derivative_order == derivative_order - 1
+    assert result.projector_rank_upper_bound == rank_bound
+    assert result.principal_derivative_bound == pytest.approx(
+        rank_bound
+        * other_norm
+        * projector.projector_derivative_bound
+    )
+    assert result.generic_principal_derivative_bound == pytest.approx(
+        rank_bound
+        * other_norm
+        * projector.generic_projector_derivative_bound
+    )
+    assert result.localization_ratio == pytest.approx(
+        projector.localization_ratio
+    )
+    assert (
+        result.principal_derivative_bound
+        < result.generic_principal_derivative_bound
+    )
+    assert result.finite_rank_pairing_consumed
     assert result.closed
 
 

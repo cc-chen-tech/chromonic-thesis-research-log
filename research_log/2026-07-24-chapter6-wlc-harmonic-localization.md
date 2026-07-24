@@ -38,6 +38,17 @@ It also closes the mixed second derivative:
  <= 0.0810624074026 ||V_>120|| ||V||.
 ```
 
+The third and fourth principal derivatives now close as well.  The resulting
+authoritative bounds are
+
+```text
+|D^3 kappa[V_>120,V,V]| <= 1.36011702070350
+generic gap-only bound          = 107.417542372703
+
+|D^4 kappa[V_>120,V,V,V]| <= 70.9011944863797
+generic gap-only bound            = 5599.54176522006.
+```
+
 ## Selection rule
 
 For spherical harmonics, a matrix element of a multiplication field contains
@@ -180,6 +191,44 @@ At the authoritative interaction embeddings, equation (5) gives
 
 whereas the generic gap-only estimate is `1.54546508801799`.
 
+## Higher principal derivatives
+
+For a simple normalized eigenvector, write
+
+```text
+P = |psi><psi|.
+```
+
+A mixed derivative `D^m P` is a Leibniz sum of at most `2^m` rank-one
+operators.  Therefore
+
+```text
+rank(D^m P) <= 2^m,
+||D^m P||_1 <= 2^m ||D^m P||.                         (6)
+```
+
+Differentiating `D kappa[V]=tr(PV)` and applying the trace duality inequality
+gives
+
+```text
+|D^(m+1) kappa[V_high,V_2,...,V_(m+1)]|
+ <= 2^m ||V_(m+1)||
+    ||D^m P[V_high,V_2,...,V_m]||.                    (7)
+```
+
+Equation (3) supplies the localized projector norm in equation (7).  For
+`m=2,3`, respectively,
+
+```text
+|D^3 kappa| <= 1.36011702070350
+|D^4 kappa| <= 70.9011944863797.                      (8)
+```
+
+Both retain the same localization ratio `0.0126619636854505` relative to
+their generic Riesz bounds.  This is a conditional principal-channel theorem
+on the working operator ball; it does not by itself assemble the fixed-mass
+fourth tensor.
+
 ## Verification
 
 ```bash
@@ -191,9 +240,9 @@ PYTHONPATH=src:. /tmp/chromonic-arb-venv312/bin/python \
   scripts/check_chapter6_wlc_harmonic_localization.py --mode full
 ```
 
-The focused suite reports `15 passed`, and the authoritative checker closes
-the localized projector channel and the first two principal-eigenvalue
-channels.
+The focused suite reports `17 passed`, and the authoritative checker closes
+the localized projector channel and all principal-eigenvalue channels through
+fourth order.
 
 ## Claim boundary
 
@@ -204,6 +253,7 @@ Established:
 - the mixed projector bound (3) through fourth order;
 - the first principal-eigenvalue high response (4);
 - the mixed second principal-eigenvalue response (5);
+- the mixed third and fourth principal-eigenvalue responses (6)--(8);
 - the authoritative `l>120` numerical constants.
 
 Not established:
@@ -214,9 +264,9 @@ continuum_source_enclosed=0
 continuum_coercivity=0
 ```
 
-This closes the continuum-high principal-projector channel and the first two
-principal-eigenvalue derivatives.  The full fixed-mass fourth response also
-contains third and fourth principal-eigenvalue derivatives, implicit
-derivatives of the reduced multiplier, endpoint amplitudes, and the transverse
-semigroup.  Those terms must consume the same harmonic localization before
-the continuum mixed tensor can be certified.
+This closes the continuum-high principal-projector channel and every
+principal-eigenvalue derivative needed through fourth order.  The full
+fixed-mass fourth response still contains implicit derivatives of the reduced
+multiplier, endpoint amplitudes, and the transverse semigroup.  Those terms
+must consume the same harmonic localization before the continuum mixed tensor
+can be certified.
