@@ -94,7 +94,12 @@ def chapter5_wlc_pole_field_geometry(
     )
     if not np.isfinite(curvature) or curvature <= 0.0:
         raise ValueError("the polar field curvature must be positive")
-    grid_values = field @ basis.basis_values[1:]
+    grid_values = np.einsum(
+        "i,ij->j",
+        field,
+        basis.basis_values[1:],
+        optimize=False,
+    )
     if minimum > float(np.min(grid_values)) + 1e-8 * max(1.0, abs(minimum)):
         raise ValueError("the nematic pole is not the field minimum")
     return Chapter5WLCPoleGeometry(
