@@ -131,7 +131,8 @@ def test_localized_principal_second_derivative_uses_reduced_high_row() -> None:
 
     reduced = 1.0 / high.uniform_gap_lower
     tail = high.high_projector_row_norm_upper
-    response = high.high_row_resolvent_norm_upper + reduced * tail
+    low_norm = math.sqrt(1.0 - tail**2)
+    response = high.high_row_resolvent_norm_upper * low_norm + reduced * tail
     expected = 2.0 * response * high_norm * other_norm
     generic = 2.0 * reduced * high_norm * other_norm
     assert result.reduced_resolvent_norm_upper == pytest.approx(reduced)

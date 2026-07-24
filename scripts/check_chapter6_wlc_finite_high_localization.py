@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check harmonic localization for the finite P18--P60 sector."""
+"""Check harmonic localization for the finite P14--P60 sector."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ from chromonic.chapter6_wlc_source_tail import (
 )
 
 
-CHAPTER6_FINITE_HIGH_DEGREES = tuple(range(18, 62, 2))
+CHAPTER6_FINITE_HIGH_DEGREES = tuple(range(14, 62, 2))
 CHAPTER6_FINITE_HIGH_QUADRATIC_CEILING = 4600.03220401710
 CHAPTER6_FINITE_HIGH_PROJECTOR_BUDGET_MINIMUM_DEGREE = 20
 
@@ -274,19 +274,19 @@ def _evaluate_smoke_rows() -> tuple[Chapter6WLCFiniteHighLocalizationRow, ...]:
     )
     return (
         Chapter6WLCFiniteHighLocalizationRow(
-            harmonic_degree=18,
-            low_maximum_degree=8,
-            direction_operator_norm_upper=0.1503520726506138,
-            high_row_resolvent_norm_upper=0.9604536063869961,
-            principal_high_tail_norm_upper=0.22432668771648373,
-            localized_fourth_projector_bound=5055.611619985773,
-            generic_fourth_projector_bound=10131.976806067272,
-            principal_first_derivative_bound=0.07330286879678989,
-            principal_second_derivative_bound=0.8790987124086944,
-            principal_third_derivative_bound=45.30341856908688,
-            generic_principal_third_derivative_bound=90.79281018403016,
-            principal_fourth_derivative_bound=2361.610392319997,
-            generic_principal_fourth_derivative_bound=4732.915326280735,
+            harmonic_degree=14,
+            low_maximum_degree=6,
+            direction_operator_norm_upper=0.19220631597086665,
+            high_row_resolvent_norm_upper=1.4575059091834135,
+            principal_high_tail_norm_upper=0.34041985032911226,
+            localized_fourth_projector_bound=10319.55741291909,
+            generic_fourth_projector_bound=12952.464845109726,
+            principal_first_derivative_bound=0.14531974335365602,
+            principal_second_derivative_bound=1.6375083912416721,
+            principal_third_derivative_bound=92.47372307576754,
+            generic_principal_third_derivative_bound=116.06724971904394,
+            principal_fourth_derivative_bound=4820.5392071951055,
+            generic_principal_fourth_derivative_bound=6050.440161077212,
             projector_quadratic_budget_positive=False,
             **common,
         ),
@@ -316,7 +316,7 @@ def _failed_gate(
     expected_full: bool,
 ) -> str | None:
     expected_degrees = (
-        CHAPTER6_FINITE_HIGH_DEGREES if expected_full else (18, 60)
+        CHAPTER6_FINITE_HIGH_DEGREES if expected_full else (14, 60)
     )
     if tuple(row.harmonic_degree for row in rows) != expected_degrees:
         return "schedule"
@@ -467,7 +467,7 @@ def main(
         print(f"first_failed_gate={failed}")
         print("check=failed: finite-high localization schedule did not close")
         return 1
-    print("check=passed: P18--P60 localized response channels closed")
+    print("check=passed: P14--P60 localized response channels closed")
     return 0
 
 

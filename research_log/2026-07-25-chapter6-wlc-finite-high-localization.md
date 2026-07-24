@@ -1,4 +1,4 @@
-# Chapter 6 Arb localization of the finite P18--P60 sector
+# Chapter 6 Arb localization of the finite P14--P60 sector
 
 ## Result
 
@@ -10,7 +10,7 @@ real eigenvalue is then propagated through the finite-high/diffusion-tail
 Schur bound.
 
 This closes the projector and every principal response channel through fourth
-order for all 22 even degrees from P18 through P60.  The sharper finite
+order for all 24 even degrees from P14 through P60.  The sharper finite
 spectrum also moves the positive correlated projector budget from P22 down to
 P20:
 
@@ -19,18 +19,31 @@ P20 fourth-projector bound = 4559.73593752
 quadratic ceiling          = 4600.03220402.
 ```
 
-P18 has closed localized response channels but remains above that separate
-budget:
+P14--P18 have closed localized response channels but remain above that
+separate budget.  The worst row is P14:
 
 ```text
-P18 fourth-projector bound = 5055.61161999.
+P14 fourth-projector bound = 10319.5574129.
 ```
 
-P14 and P16 are not added to the closed schedule.  Their projector, first,
-third, and fourth channels localize, but the best permitted half-gap contour
-still gives a second-principal localization ratio of
-`1.02126 > 1`.  This is a concrete low-mode obstruction, not a numerical
-failure.
+The P14/P16 second-principal channel initially failed by 2.1% because the
+state response estimate replaced the low-sector norm by one.  For the
+orthogonal decomposition `psi=p+q`, normalization instead gives
+
+```text
+||p|| = sqrt(1-||q||^2).
+```
+
+Retaining this identity changes the maximized response factor from `a+s q`
+to
+
+```text
+max_{0<=x<=q} [a sqrt(1-x^2) + s x].
+```
+
+The certified P14/P16 localization ratio is then
+`0.980595404202 < 1`, so both rows enter the closed schedule without changing
+the operator ball or contour.
 
 This result does not certify the complete fixed-mass tensor.
 
@@ -91,24 +104,26 @@ Delta_ball = 0.467126545675327.
 
 | l | J | high resolvent row | principal tail q | fourth projector | first kappa | second kappa | third kappa | fourth kappa |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 18 | 8 | 0.960453606 | 0.224326688 | 5055.61162 | 0.0733028688 | 0.879098712 | 45.3034186 | 2361.61039 |
-| 20 | 8 | 0.960453606 | 0.224326688 | 4559.73594 | 0.0661130147 | 0.792873008 | 40.8598685 | 2129.97370 |
-| 22 | 10 | 0.682368542 | 0.159376230 | 2864.15065 | 0.0419989990 | 0.513014989 | 25.6657009 | 1337.92080 |
-| 26 | 12 | 0.510195154 | 0.119162850 | 1783.32454 | 0.0262854424 | 0.325483192 | 15.9804004 | 833.038231 |
-| 60 | 28 | 0.117795707 | 0.0275127509 | 172.338042 | 0.00255643166 | 0.0328760835 | 1.54432402 | 80.5036744 |
+| 14 | 6 | 1.45750591 | 0.340419850 | 10319.5574 | 0.145319743 | 1.63750839 | 92.4737231 | 4820.53921 |
+| 16 | 6 | 1.45750591 | 0.340419850 | 9058.16244 | 0.127556812 | 1.43735011 | 81.1703420 | 4231.30813 |
+| 18 | 8 | 0.960453606 | 0.224326688 | 5055.61162 | 0.0733028688 | 0.864162240 | 45.3034186 | 2361.61039 |
+| 20 | 8 | 0.960453606 | 0.224326688 | 4559.73594 | 0.0661130147 | 0.779401567 | 40.8598685 | 2129.97370 |
+| 22 | 10 | 0.682368542 | 0.159376230 | 2864.15065 | 0.0419989990 | 0.508643389 | 25.6657009 | 1337.92080 |
+| 26 | 12 | 0.510195154 | 0.119162850 | 1783.32454 | 0.0262854424 | 0.323937087 | 15.9804004 | 833.038231 |
+| 60 | 28 | 0.117795707 | 0.0275127509 | 172.338042 | 0.00255643166 | 0.0328677867 | 1.54432402 | 80.5036744 |
 
-The maximum localized principal bounds occur at P18:
+The maximum localized principal bounds occur at P14:
 
 ```text
-first  = 0.0733028687968
-second = 0.879098712409
-third  = 45.3034185691
-fourth = 2361.61039232.
+first  = 0.145319743354
+second = 1.63750839124
+third  = 92.4737230758
+fourth = 4820.5392072.
 ```
 
 Every row is strictly below its corresponding generic Riesz bound.  The
-projector budget is positive on P20--P60, while P18 remains a separate
-finite-low budget task.
+projector budget is positive on P20--P60, while P14--P18 remain separate
+finite-low budget tasks.
 
 ## Verification
 
@@ -126,15 +141,15 @@ PYTHONPATH=src:. /tmp/chromonic-arb-venv312/bin/python \
 The focused suite reports `41 passed`.  The authoritative checker reports:
 
 ```text
-covered_degree_min=18
+covered_degree_min=14
 covered_degree_max=60
-covered_degree_count=22
+covered_degree_count=24
 projector_budget_degree_min=20
 projector_budget_degree_max=60
 principal_third_channel_closed=1
 principal_fourth_channel_closed=1
 fixed_mass_tensor_certified=0
-check=passed: P18--P60 localized response channels closed
+check=passed: P14--P60 localized response channels closed
 ```
 
 ## Claim boundary
@@ -143,8 +158,8 @@ Established:
 
 - an Arb-certified spectral upper bound for a symmetric binary64 matrix;
 - the nested finite-high/diffusion-tail block theorem with Arb finite spectrum;
-- full-sphere support separation for every P18--P60 direction;
-- all principal response channels through fourth order on P18--P60;
+- full-sphere support separation for every P14--P60 direction;
+- all principal response channels through fourth order on P14--P60;
 - a positive correlated projector budget from P20 through P60.
 
 Not established:
@@ -155,8 +170,7 @@ continuum_source_enclosed=0
 continuum_coercivity=0
 ```
 
-P10 and P12 remain direct finite-low/fiber problems.  P14 and P16 retain the
-explicit second-principal obstruction above.  P18 has a closed response
-theorem but not a positive correlated projector budget.  Reduced-multiplier
-derivatives, endpoint amplitudes, and transverse-semigroup response remain
-outside this certificate.
+P10 and P12 remain direct finite-low/fiber problems.  P14--P18 have closed
+response theorems but not a positive correlated projector budget.
+Reduced-multiplier derivatives, endpoint amplitudes, and transverse-semigroup
+response remain outside this certificate.

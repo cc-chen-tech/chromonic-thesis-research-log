@@ -310,10 +310,12 @@ def evaluate_chapter6_harmonic_localized_principal_second_derivative(
     ``||S Q_L||<=a``, while the exact working-ball gap gives
     ``||S||<=s=1/Delta``.  Since ``V_high P_L psi`` lies in the high sector,
 
-    ``||S V_high psi|| <= (a+s q) ||V_high||``,
+    ``||S V_high psi||
+      <= (a sqrt(1-x^2)+s x) ||V_high||``,
 
-    where ``q`` is the principal high-tail norm.  Applying this estimate to
-    both symmetric terms in the second derivative gives the returned bound.
+    where ``x=||Q_L psi||<=q``.  The returned response factor maximizes this
+    expression on ``0<=x<=q`` before applying it to both symmetric terms in
+    the second derivative.
     """
 
     if not isinstance(high_resolvent, Chapter6WLCHighResolventBound):
@@ -339,7 +341,14 @@ def evaluate_chapter6_harmonic_localized_principal_second_derivative(
     tail = float(high_resolvent.high_projector_row_norm_upper)
     reduced = float(1.0 / high_resolvent.uniform_gap_lower)
     reduced_high = float(high_resolvent.high_row_resolvent_norm_upper)
-    response = float(reduced_high + reduced * tail)
+    critical_tail = float(
+        reduced / math.hypot(reduced_high, reduced)
+    )
+    maximizing_tail = min(tail, critical_tail)
+    low_norm = float(math.sqrt(max(0.0, 1.0 - maximizing_tail**2)))
+    response = float(
+        reduced_high * low_norm + reduced * maximizing_tail
+    )
     generic_response = reduced
     ratio = float(response / generic_response)
     direction_product = float(high_norm * other_norm)
