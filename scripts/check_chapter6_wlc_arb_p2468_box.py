@@ -8,6 +8,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 import math
 import time
+from typing import Any
 
 try:
     from scripts import check_chapter6_wlc_arb_p246_center as center_checker
@@ -78,6 +79,25 @@ class Chapter6WLCArbP2468BoxRow:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter6WLCArbP2468AuthoritativeContext:
+    """Reusable source data for independent P2468 interval boxes."""
+
+    generator: Any
+    gaunt_matrices: tuple[Any, ...]
+    interaction_weights: tuple[float, ...]
+    activity_prefactor: float
+    target_molecular_density: float
+    physical_energy_radius: float
+    reference_spectral_gap: float
+    source_lambda: float
+    root_max_abs_residual: float
+    frame: Any
+    multiplier_taylor: Any
+    affine_multiplier_slopes: tuple[float, ...]
+    mixed_fourth_tensor_target: float
+
+
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=("smoke", "full"), default="smoke")
@@ -93,10 +113,9 @@ def _box_bounds(radius: float) -> tuple[tuple[float, float], ...]:
     )
 
 
-def _evaluate_full_row() -> Chapter6WLCArbP2468BoxRow:
+def _authoritative_context() -> Chapter6WLCArbP2468AuthoritativeContext:
     if not chapter6_arb_backend_available():
         raise RuntimeError("python-flint is required for the authoritative checker")
-    started = time.perf_counter()
     root = source_checker._authoritative_l60_root()
     occupation = evaluate_chapter6_continuum_occupation_bound(
         root,
@@ -151,27 +170,6 @@ def _evaluate_full_row() -> Chapter6WLCArbP2468BoxRow:
         for axis in range(4)
     )
     radius = center_checker.CHAPTER6_ARB_P246_WORKING_ENERGY_RADIUS
-    bounds = _box_bounds(radius)
-    cell = evaluate_chapter6_arb_p2468_box_cell(
-        generator=state.propagator.generator,
-        gaunt_matrices=gaunts,
-        interaction_weights=weights,
-        activity_prefactor=math.exp(
-            -center_checker.CHAPTER6_ARB_P246_BETA_STACKING_ENERGY
-        ),
-        target_molecular_density=state.target_molecular_density,
-        coordinate_bounds=bounds,
-        lambda_predictor=root.result.lambda_effective,
-        lambda_domain_radius=CHAPTER6_P2468_BOX_LAMBDA_RADIUS,
-        reference_spectral_gap=occupation.spectral_decay_rate,
-        source_lambda=root.result.lambda_effective,
-        affine_multiplier_slopes=slopes,
-        multiplier_taylor=taylor,
-        frame=frame,
-        length_cutoff=200,
-        exact_infinite_length=False,
-        precision_bits=center_checker.CHAPTER6_ARB_P246_PRECISION_BITS,
-    )
     target = evaluate_chapter6_wlc_mixed_fourth_response_target(
         working_energy_radius=radius,
         outward_tensor_variation_allowance=(
@@ -179,32 +177,73 @@ def _evaluate_full_row() -> Chapter6WLCArbP2468BoxRow:
         ),
         pure_low_fourth_tensor_upper=754.80607229,
     )
+    return Chapter6WLCArbP2468AuthoritativeContext(
+        generator=state.propagator.generator,
+        gaunt_matrices=gaunts,
+        interaction_weights=weights,
+        activity_prefactor=math.exp(
+            -center_checker.CHAPTER6_ARB_P246_BETA_STACKING_ENERGY
+        ),
+        target_molecular_density=state.target_molecular_density,
+        physical_energy_radius=radius,
+        reference_spectral_gap=occupation.spectral_decay_rate,
+        source_lambda=root.result.lambda_effective,
+        root_max_abs_residual=float(root.result.max_abs_residual),
+        frame=frame,
+        multiplier_taylor=taylor,
+        affine_multiplier_slopes=slopes,
+        mixed_fourth_tensor_target=target.mixed_fourth_tensor_target,
+    )
+
+
+def _evaluate_full_row() -> Chapter6WLCArbP2468BoxRow:
+    started = time.perf_counter()
+    context = _authoritative_context()
+    bounds = _box_bounds(context.physical_energy_radius)
+    cell = evaluate_chapter6_arb_p2468_box_cell(
+        generator=context.generator,
+        gaunt_matrices=context.gaunt_matrices,
+        interaction_weights=context.interaction_weights,
+        activity_prefactor=context.activity_prefactor,
+        target_molecular_density=context.target_molecular_density,
+        coordinate_bounds=bounds,
+        lambda_predictor=context.source_lambda,
+        lambda_domain_radius=CHAPTER6_P2468_BOX_LAMBDA_RADIUS,
+        reference_spectral_gap=context.reference_spectral_gap,
+        source_lambda=context.source_lambda,
+        affine_multiplier_slopes=context.affine_multiplier_slopes,
+        multiplier_taylor=context.multiplier_taylor,
+        frame=context.frame,
+        length_cutoff=200,
+        exact_infinite_length=False,
+        precision_bits=center_checker.CHAPTER6_ARB_P246_PRECISION_BITS,
+    )
     mixed_enclosed = bool(
         cell.closed
         and cell.mixed_p8_frobenius_upper
-        < target.mixed_fourth_tensor_target
+        < context.mixed_fourth_tensor_target
     )
     return Chapter6WLCArbP2468BoxRow(
         precision_bits=center_checker.CHAPTER6_ARB_P246_PRECISION_BITS,
         degrees=CHAPTER6_P2468_BOX_DEGREES,
-        direction_count=len(center_jets),
+        direction_count=context.frame.component_count,
         coordinate_bounds=bounds,
         lambda_domain_radius=CHAPTER6_P2468_BOX_LAMBDA_RADIUS,
-        root_max_abs_residual=float(root.result.max_abs_residual),
+        root_max_abs_residual=context.root_max_abs_residual,
         spectral_gap_lower=cell.spectral_gap_lower,
         total_frobenius_upper=cell.total_frobenius_upper,
         pure_p246_frobenius_upper=cell.pure_p246_frobenius_upper,
         mixed_p8_frobenius_upper=cell.mixed_p8_frobenius_upper,
-        mixed_fourth_tensor_target=target.mixed_fourth_tensor_target,
+        mixed_fourth_tensor_target=context.mixed_fourth_tensor_target,
         mixed_target_margin_factor=float(
-            target.mixed_fourth_tensor_target
+            context.mixed_fourth_tensor_target
             / cell.mixed_p8_frobenius_upper
         ),
         elapsed_seconds=time.perf_counter() - started,
         arb_backend_available=True,
         authoritative_source_evaluated=True,
-        exact_frame_certified=frame.exact_frame_certified,
-        multiplier_taylor_enclosed=taylor.closed,
+        exact_frame_certified=context.frame.exact_frame_certified,
+        multiplier_taylor_enclosed=context.multiplier_taylor.closed,
         lambda_interval_newton_enclosed=(
             cell.lambda_interval_newton_enclosed
         ),

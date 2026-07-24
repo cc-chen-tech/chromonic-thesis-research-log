@@ -50,6 +50,7 @@ class Chapter6ArbP2468BoxCell:
     generator_displacement_upper_bound: float
     lambda_displacement_upper_bound: float
     spectral_gap_lower: float
+    infinite_geometric_split_length: int
     susceptibility_ball: Any
     directional_jets: tuple[Chapter6ArbFixedMassDirectionJet, ...]
     tensor: Chapter6ArbSymmetricFourthTensorND
@@ -157,9 +158,10 @@ def evaluate_chapter6_arb_p2468_box_cell(
     frame: Chapter6SymmetricFourthFrame,
     length_cutoff: int = 200,
     exact_infinite_length: bool = False,
+    infinite_geometric_split_length: int = 0,
     precision_bits: int = 128,
 ) -> Chapter6ArbP2468BoxCell:
-    """Enclose one exact-all-length P2468 parameter and response box."""
+    """Enclose one all-length P2468 parameter and response box."""
 
     bounds = _validated_bounds(coordinate_bounds)
     activity = _positive_real(activity_prefactor, "activity_prefactor")
@@ -189,6 +191,14 @@ def evaluate_chapter6_arb_p2468_box_cell(
         raise ValueError("length_cutoff must be a positive integer")
     if not isinstance(exact_infinite_length, bool):
         raise TypeError("exact_infinite_length must be boolean")
+    if (
+        isinstance(infinite_geometric_split_length, bool)
+        or not isinstance(infinite_geometric_split_length, int)
+        or infinite_geometric_split_length < 0
+    ):
+        raise ValueError(
+            "infinite_geometric_split_length must be a nonnegative integer"
+        )
     if not isinstance(multiplier_taylor, Chapter6ArbMultiplierTaylorND):
         raise TypeError("multiplier_taylor has the wrong type")
     if not multiplier_taylor.closed:
@@ -324,7 +334,7 @@ def evaluate_chapter6_arb_p2468_box_cell(
             precision_bits,
             arb,
             exact_infinite_length,
-            0,
+            infinite_geometric_split_length,
         )
         domain_susceptibility = (
             domain_mass.susceptibility_ball
@@ -354,7 +364,7 @@ def evaluate_chapter6_arb_p2468_box_cell(
             precision_bits,
             arb,
             exact_infinite_length,
-            0,
+            infinite_geometric_split_length,
         )
         predictor_residual = (
             predictor_mass.mass_coefficient_balls[0]
@@ -391,7 +401,7 @@ def evaluate_chapter6_arb_p2468_box_cell(
             precision_bits,
             arb,
             exact_infinite_length,
-            0,
+            infinite_geometric_split_length,
         )
         susceptibility = (
             base_mass.susceptibility_ball
@@ -440,7 +450,9 @@ def evaluate_chapter6_arb_p2468_box_cell(
                 length_cutoff=length_cutoff,
                 precision_bits=precision_bits,
                 exact_infinite_length=exact_infinite_length,
-                infinite_geometric_split_length=0,
+                infinite_geometric_split_length=(
+                    infinite_geometric_split_length
+                ),
                 arb=arb,
                 arb_mat=arb_mat,
             ))
@@ -479,6 +491,7 @@ def evaluate_chapter6_arb_p2468_box_cell(
         generator_displacement_upper_bound=generator_shift_upper,
         lambda_displacement_upper_bound=lambda_shift_upper,
         spectral_gap_lower=cell_gap,
+        infinite_geometric_split_length=infinite_geometric_split_length,
         susceptibility_ball=susceptibility,
         directional_jets=directional_jets,
         tensor=tensor,
