@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check harmonic localization for the finite P26--P60 sector."""
+"""Check harmonic localization for the finite P18--P60 sector."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ from chromonic.chapter6_wlc_source_tail import (
 
 CHAPTER6_FINITE_HIGH_DEGREES = tuple(range(18, 62, 2))
 CHAPTER6_FINITE_HIGH_QUADRATIC_CEILING = 4600.03220401710
-CHAPTER6_FINITE_HIGH_PROJECTOR_BUDGET_MINIMUM_DEGREE = 22
+CHAPTER6_FINITE_HIGH_PROJECTOR_BUDGET_MINIMUM_DEGREE = 20
 
 
 @dataclass(frozen=True)
@@ -57,6 +57,8 @@ class Chapter6WLCFiniteHighLocalizationRow:
     generic_principal_third_derivative_bound: float
     principal_fourth_derivative_bound: float
     generic_principal_fourth_derivative_bound: float
+    finite_high_spectral_method: str
+    finite_high_spectral_upper_certified: bool
     authoritative_source_evaluated: bool
     harmonic_support_separated: bool
     projector_channel_closed: bool
@@ -118,6 +120,7 @@ def _evaluate_full_rows() -> tuple[Chapter6WLCFiniteHighLocalizationRow, ...]:
                     field_coefficients=state.field_coefficients,
                     tail_split_degree=120,
                     operator_ball_radius=operator_radius,
+                    finite_high_spectral_method="arb",
                 )
             )
         high_bound = high_bounds[low]
@@ -220,6 +223,12 @@ def _evaluate_full_rows() -> tuple[Chapter6WLCFiniteHighLocalizationRow, ...]:
                 generic_principal_fourth_derivative_bound=(
                     principal_fourth.generic_principal_derivative_bound
                 ),
+                finite_high_spectral_method=(
+                    high_bound.finite_high_spectral_method
+                ),
+                finite_high_spectral_upper_certified=(
+                    high_bound.finite_high_spectral_upper_certified
+                ),
                 authoritative_source_evaluated=True,
                 harmonic_support_separated=(
                     projector.harmonic_support_separated
@@ -249,6 +258,8 @@ def _evaluate_smoke_rows() -> tuple[Chapter6WLCFiniteHighLocalizationRow, ...]:
         root_max_abs_residual=4.013968355991562e-13,
         full_interaction_embedding=2.0292267479275656,
         uniform_gap_lower=0.4671265456753268,
+        finite_high_spectral_method="arb",
+        finite_high_spectral_upper_certified=True,
         authoritative_source_evaluated=False,
         harmonic_support_separated=True,
         projector_channel_closed=True,
@@ -266,16 +277,16 @@ def _evaluate_smoke_rows() -> tuple[Chapter6WLCFiniteHighLocalizationRow, ...]:
             harmonic_degree=18,
             low_maximum_degree=8,
             direction_operator_norm_upper=0.1503520726506138,
-            high_row_resolvent_norm_upper=1.0796204332832648,
-            principal_high_tail_norm_upper=0.25215968182005555,
-            localized_fourth_projector_bound=5753.988826511292,
+            high_row_resolvent_norm_upper=0.9604536063869961,
+            principal_high_tail_norm_upper=0.22432668771648373,
+            localized_fourth_projector_bound=5055.611619985773,
             generic_fourth_projector_bound=10131.976806067272,
-            principal_first_derivative_bound=0.08293527235593388,
-            principal_second_derivative_bound=0.9881715540219612,
-            principal_third_derivative_bound=51.56158816052876,
-            generic_principal_third_derivative_bound=90.79281018403017,
-            principal_fourth_derivative_bound=2687.8409243826472,
-            generic_principal_fourth_derivative_bound=4732.915326280734,
+            principal_first_derivative_bound=0.07330286879678989,
+            principal_second_derivative_bound=0.8790987124086944,
+            principal_third_derivative_bound=45.30341856908688,
+            generic_principal_third_derivative_bound=90.79281018403016,
+            principal_fourth_derivative_bound=2361.610392319997,
+            generic_principal_fourth_derivative_bound=4732.915326280735,
             projector_quadratic_budget_positive=False,
             **common,
         ),
@@ -336,6 +347,8 @@ def _failed_gate(
             == _largest_even_below_half(row.harmonic_degree)
             and row.harmonic_degree > 2 * row.low_maximum_degree
             and row.root_max_abs_residual < 1e-10
+            and row.finite_high_spectral_method == "arb"
+            and row.finite_high_spectral_upper_certified
         ):
             return "source"
         expected_direction = math.sqrt(

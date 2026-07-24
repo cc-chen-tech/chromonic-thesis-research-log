@@ -8,10 +8,39 @@ from numbers import Integral, Real
 
 import numpy as np
 
+from chromonic.chapter6_wlc_arb_block_jet import (
+    _load_flint,
+    chapter6_enclose_binary64,
+)
 from chromonic.chapter6_wlc_source_tail import (
     Chapter6ProjectedGeneratorIsolation,
     _axisymmetric_generator,
 )
+
+
+@dataclass(frozen=True)
+class Chapter6ArbSymmetricSpectralUpper:
+    """Arb enclosure of the largest eigenvalue of a binary64 matrix."""
+
+    dimension: int
+    precision_bits: int
+    eigenvalue_count: int
+    maximum_eigenvalue_upper_bound: float
+    binary64_inputs_enclosed: bool
+    every_eigenvalue_enclosed: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.dimension > 0
+            and self.eigenvalue_count == self.dimension
+            and math.isfinite(self.maximum_eigenvalue_upper_bound)
+            and self.binary64_inputs_enclosed
+            and self.every_eigenvalue_enclosed
+            and self.status
+            == "chapter6_arb_symmetric_spectral_upper_closed"
+        )
 
 
 @dataclass(frozen=True)
@@ -42,6 +71,8 @@ class Chapter6WLCHighResolventBound:
     continuum_source_enclosed: bool
     continuum_coercivity: bool
     status: str
+    finite_high_spectral_method: str
+    finite_high_spectral_upper_certified: bool
 
     @property
     def closed(self) -> bool:
@@ -49,6 +80,7 @@ class Chapter6WLCHighResolventBound:
             self.diffusion_dominated
             and self.operator_ball_enclosed
             and self.high_block_resolvent_closed
+            and self.finite_high_spectral_upper_certified
             and self.conditional_only
             and not self.continuum_source_enclosed
             and not self.continuum_coercivity
@@ -99,6 +131,75 @@ def _gershgorin_spectral_upper(values: np.ndarray) -> float:
     rows = diagonal + np.sum(np.abs(matrix), axis=1) - np.abs(diagonal)
     upper = float(np.max(rows) + _outward_rounding_allowance(matrix))
     return math.nextafter(upper, math.inf)
+
+
+def evaluate_chapter6_arb_symmetric_spectral_upper(
+    values: object,
+    precision_bits: int = 128,
+) -> Chapter6ArbSymmetricSpectralUpper:
+    """Enclose every eigenvalue and return the largest real upper endpoint."""
+
+    matrix = np.asarray(values, dtype=float)
+    if (
+        matrix.ndim != 2
+        or matrix.shape[0] == 0
+        or matrix.shape[0] != matrix.shape[1]
+        or np.any(~np.isfinite(matrix))
+    ):
+        raise ValueError("values must be a finite nonempty square matrix")
+    if not np.array_equal(matrix, matrix.T):
+        raise ValueError("values must be symmetric")
+    if (
+        isinstance(precision_bits, bool)
+        or not isinstance(precision_bits, Integral)
+        or int(precision_bits) < 64
+    ):
+        raise ValueError("precision_bits must be an integer of at least 64")
+    precision = int(precision_bits)
+    _, arb_mat, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = precision
+        enclosed = arb_mat(matrix.shape[0], matrix.shape[1])
+        inputs_enclosed = True
+        for row in range(matrix.shape[0]):
+            for column in range(matrix.shape[1]):
+                ball = chapter6_enclose_binary64(matrix[row, column])
+                enclosed[row, column] = ball
+                inputs_enclosed = bool(
+                    inputs_enclosed
+                    and ball.contains(float(matrix[row, column]))
+                )
+        eigenvalues = tuple(enclosed.eig())
+        every_eigenvalue = bool(
+            len(eigenvalues) == matrix.shape[0]
+            and all(
+                value.real.is_finite()
+                and value.imag.is_finite()
+                and value.imag.contains(0)
+                for value in eigenvalues
+            )
+        )
+        if not every_eigenvalue:
+            raise RuntimeError("Arb did not enclose every symmetric eigenvalue")
+        upper = max(float(value.real.upper()) for value in eigenvalues)
+        upper = math.nextafter(upper, math.inf)
+    finally:
+        ctx.prec = previous
+    closed = bool(inputs_enclosed and every_eigenvalue)
+    return Chapter6ArbSymmetricSpectralUpper(
+        dimension=matrix.shape[0],
+        precision_bits=precision,
+        eigenvalue_count=len(eigenvalues),
+        maximum_eigenvalue_upper_bound=upper,
+        binary64_inputs_enclosed=inputs_enclosed,
+        every_eigenvalue_enclosed=every_eigenvalue,
+        status=(
+            "chapter6_arb_symmetric_spectral_upper_closed"
+            if closed
+            else "chapter6_arb_symmetric_spectral_upper_not_closed"
+        ),
+    )
 
 
 def _induced_two_norm_upper(values: np.ndarray) -> float:
@@ -263,6 +364,8 @@ def evaluate_chapter6_wlc_high_resolvent_bound(
         continuum_source_enclosed=False,
         continuum_coercivity=False,
         status=status,
+        finite_high_spectral_method="diffusion",
+        finite_high_spectral_upper_certified=True,
     )
 
 
@@ -273,6 +376,7 @@ def evaluate_chapter6_wlc_nested_high_resolvent_bound(
     tail_split_degree: int,
     contour_fraction: float = 0.5,
     operator_ball_radius: float = 0.0,
+    finite_high_spectral_method: str = "gershgorin",
 ) -> Chapter6WLCHighResolventBound:
     """Keep known source modes exact inside a lower angular split.
 
@@ -284,8 +388,9 @@ def evaluate_chapter6_wlc_nested_high_resolvent_bound(
     support.  A second extension through ``K+F`` captures the complete
     finite-high/tail coupling.
 
-    Gershgorin and induced matrix-norm bounds are used instead of fitted
-    eigenvalues.  The unknown source tail and the operator ball are then added
+    The finite high block can be enclosed either by Gershgorin or by an Arb
+    symmetric eigensolve; induced matrix-norm bounds control the remaining
+    couplings.  The unknown source tail and the operator ball are then added
     in norm exactly as in ``evaluate_chapter6_wlc_high_resolvent_bound``.
     """
 
@@ -326,6 +431,13 @@ def evaluate_chapter6_wlc_nested_high_resolvent_bound(
         operator_ball_radius,
         "operator_ball_radius",
     )
+    if not isinstance(finite_high_spectral_method, str):
+        raise TypeError("finite_high_spectral_method must be a string")
+    spectral_method = finite_high_spectral_method.strip().lower()
+    if spectral_method not in {"gershgorin", "arb"}:
+        raise ValueError(
+            "finite_high_spectral_method must be gershgorin or arb"
+        )
 
     extended_degree = split + source_degree
     extended_field = np.zeros(extended_degree // 2)
@@ -341,7 +453,19 @@ def evaluate_chapter6_wlc_nested_high_resolvent_bound(
         low_dimension:split_dimension,
         low_dimension:split_dimension,
     ]
-    finite_upper = _gershgorin_spectral_upper(finite_high)
+    if spectral_method == "arb":
+        spectral_certificate = (
+            evaluate_chapter6_arb_symmetric_spectral_upper(finite_high)
+        )
+        if not spectral_certificate.closed:
+            raise RuntimeError("finite-high Arb spectrum did not close")
+        finite_upper = (
+            spectral_certificate.maximum_eigenvalue_upper_bound
+        )
+        finite_spectral_certified = True
+    else:
+        finite_upper = _gershgorin_spectral_upper(finite_high)
+        finite_spectral_certified = True
     tail_cross = generator[
         split_dimension:,
         low_dimension:split_dimension,
@@ -456,4 +580,6 @@ def evaluate_chapter6_wlc_nested_high_resolvent_bound(
         continuum_source_enclosed=False,
         continuum_coercivity=False,
         status=status,
+        finite_high_spectral_method=spectral_method,
+        finite_high_spectral_upper_certified=finite_spectral_certified,
     )

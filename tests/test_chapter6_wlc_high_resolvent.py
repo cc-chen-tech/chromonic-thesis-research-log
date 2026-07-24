@@ -5,8 +5,12 @@ import numpy as np
 import pytest
 
 from chromonic.chapter6_wlc_high_resolvent import (
+    evaluate_chapter6_arb_symmetric_spectral_upper,
     evaluate_chapter6_wlc_high_resolvent_bound,
     evaluate_chapter6_wlc_nested_high_resolvent_bound,
+)
+from chromonic.chapter6_wlc_arb_block_jet import (
+    chapter6_arb_backend_available,
 )
 from chromonic.chapter6_wlc_source_tail import (
     _axisymmetric_generator,
@@ -237,6 +241,69 @@ def test_nested_high_resolvent_keeps_known_source_modes_exact() -> None:
     assert result.closed
 
 
+@pytest.mark.skipif(
+    not chapter6_arb_backend_available(),
+    reason="python-flint is required for the Arb spectral certificate",
+)
+def test_arb_symmetric_spectral_upper_encloses_binary64_matrix() -> None:
+    matrix = np.array(
+        [
+            [0.25, -0.125, 0.0625],
+            [-0.125, -1.0, 0.2],
+            [0.0625, 0.2, -2.0],
+        ]
+    )
+
+    certificate = evaluate_chapter6_arb_symmetric_spectral_upper(matrix)
+
+    assert certificate.dimension == 3
+    assert certificate.precision_bits == 128
+    assert certificate.eigenvalue_count == 3
+    assert certificate.maximum_eigenvalue_upper_bound >= np.linalg.eigvalsh(
+        matrix
+    )[-1]
+    assert certificate.maximum_eigenvalue_upper_bound < 0.27
+    assert certificate.binary64_inputs_enclosed
+    assert certificate.every_eigenvalue_enclosed
+    assert certificate.closed
+
+
+def test_arb_symmetric_spectral_upper_rejects_asymmetric_matrix() -> None:
+    with pytest.raises(ValueError, match="symmetric"):
+        evaluate_chapter6_arb_symmetric_spectral_upper(
+            np.array([[1.0, 0.25], [0.25000000000000006, 0.0]])
+        )
+
+
+@pytest.mark.skipif(
+    not chapter6_arb_backend_available(),
+    reason="python-flint is required for the Arb spectral certificate",
+)
+def test_nested_high_resolvent_accepts_arb_finite_spectrum() -> None:
+    source = evaluate_chapter6_projected_generator_isolation(
+        maximum_degree=20,
+        field_coefficients=np.zeros(10),
+        molecular_density=1.0,
+        angular_excluded_scale=0.5,
+        persistence_length=10.0,
+        lambda_effective=0.5,
+        summation_terminal_degree=400,
+    )
+
+    result = evaluate_chapter6_wlc_nested_high_resolvent_bound(
+        source,
+        low_maximum_degree=6,
+        field_coefficients=np.zeros(10),
+        tail_split_degree=40,
+        operator_ball_radius=0.01,
+        finite_high_spectral_method="arb",
+    )
+
+    assert result.finite_high_spectral_method == "arb"
+    assert result.finite_high_spectral_upper_certified
+    assert result.closed
+
+
 @pytest.mark.parametrize(
     ("replacement", "error"),
     [
@@ -244,6 +311,7 @@ def test_nested_high_resolvent_keeps_known_source_modes_exact() -> None:
         ({"field_coefficients": np.zeros(9)}, ValueError),
         ({"tail_split_degree": 24}, ValueError),
         ({"tail_split_degree": 41}, ValueError),
+        ({"finite_high_spectral_method": "numpy"}, ValueError),
     ],
 )
 def test_nested_high_resolvent_rejects_invalid_split(

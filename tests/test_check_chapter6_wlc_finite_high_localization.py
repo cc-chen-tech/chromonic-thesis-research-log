@@ -35,6 +35,8 @@ def test_smoke_schedule_closes_representative_finite_high_modes() -> None:
     assert rows[-1].projector_quadratic_budget_positive
     assert all(row.principal_third_channel_closed for row in rows)
     assert all(row.principal_fourth_channel_closed for row in rows)
+    assert all(row.finite_high_spectral_method == "arb" for row in rows)
+    assert all(row.finite_high_spectral_upper_certified for row in rows)
     assert all(not row.fixed_mass_tensor_certified for row in rows)
     assert all(row.status == "closed" for row in rows)
     assert checker._failed_gate(rows, expected_full=False) is None
@@ -56,7 +58,7 @@ def test_checker_main_reports_pass(capsys) -> None:
     output = capsys.readouterr().out
     assert "covered_degree_min=18" in output
     assert "covered_degree_max=60" in output
-    assert "projector_budget_degree_min=22" in output
+    assert "projector_budget_degree_min=20" in output
     assert "principal_third_channel_closed=1" in output
     assert "principal_fourth_channel_closed=1" in output
     assert "fixed_mass_tensor_certified=0" in output
