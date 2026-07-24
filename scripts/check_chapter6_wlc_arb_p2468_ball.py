@@ -33,13 +33,16 @@ from chromonic.chapter6_wlc_arb_p2468_box import (
 )
 
 
-CHAPTER6_P2468_BALL_COUNTS = (16, 4, 2, 2)
-CHAPTER6_P2468_BALL_MAXIMUM_DEPTH = 4
+CHAPTER6_P2468_BALL_COUNTS = (16, 4, 4, 2)
+CHAPTER6_P2468_BALL_MAXIMUM_DEPTH = 3
 CHAPTER6_P2468_BALL_LENGTH_PREFIX = 120
 CHAPTER6_P2468_BALL_PRECISION_BITS = 128
 CHAPTER6_P2468_BALL_DEFAULT_WORKERS = 4
 CHAPTER6_P2468_BALL_CERTIFICATE_ID = (
-    "chapter6-p2468-ball-v1-prefix120-counts16-4-2-2"
+    "chapter6-p2468-cell-v1-prefix120"
+)
+CHAPTER6_P2468_BALL_LEGACY_CERTIFICATE_IDS = (
+    "chapter6-p2468-ball-v1-prefix120-counts16-4-2-2",
 )
 CHAPTER6_P2468_BALL_DEFAULT_CHECKPOINT = (
     "tmp/chapter6_p2468_ball_checkpoint.jsonl"
@@ -238,9 +241,9 @@ def _load_checkpoint(path: Path) -> dict[str, dict[str, Any]]:
             if not line:
                 continue
             record = json.loads(line)
-            if (
-                record.get("certificate_id")
-                == CHAPTER6_P2468_BALL_CERTIFICATE_ID
+            if record.get("certificate_id") in (
+                CHAPTER6_P2468_BALL_CERTIFICATE_ID,
+                *CHAPTER6_P2468_BALL_LEGACY_CERTIFICATE_IDS,
             ):
                 outcomes[str(record["bounds_key"])] = record
     return outcomes
@@ -453,9 +456,9 @@ def _evaluate_smoke_row() -> Chapter6WLCArbP2468BallRow:
         initial_counts=CHAPTER6_P2468_BALL_COUNTS,
         maximum_depth=CHAPTER6_P2468_BALL_MAXIMUM_DEPTH,
         worker_count=CHAPTER6_P2468_BALL_DEFAULT_WORKERS,
-        initial_retained_box_count=240,
-        retained_leaf_count=240,
-        enclosed_cell_count=240,
+        initial_retained_box_count=448,
+        retained_leaf_count=448,
+        enclosed_cell_count=448,
         failed_leaf_count=0,
         failed_leaf_reasons=(),
         maximum_total_frobenius_upper=1400.0,
@@ -492,7 +495,7 @@ def _failed_gate(
         and row.initial_counts == CHAPTER6_P2468_BALL_COUNTS
         and row.maximum_depth == CHAPTER6_P2468_BALL_MAXIMUM_DEPTH
         and row.worker_count > 0
-        and row.initial_retained_box_count == 240
+        and row.initial_retained_box_count == 448
         and row.retained_leaf_count > 0
     ):
         return "controls"

@@ -11,7 +11,7 @@ def test_p2468_ball_checker_smoke_closes_without_continuum_promotion(capsys):
 
     assert checker.main(["--mode", "smoke"]) == 0
     output = capsys.readouterr().out
-    assert "initial_retained_box_count=240" in output
+    assert "initial_retained_box_count=448" in output
     assert "p2468_ball_tensor_tube_enclosed=1" in output
     assert "finite_low_tensor_certified=0" in output
     assert "continuum_source_enclosed=0" in output
