@@ -35,7 +35,12 @@ def real_propagator():
 def _project_trial(basis, alpha):
     theta = np.arccos(basis.grid.nodes)
     values = np.exp(-0.5 * alpha * theta**2)
-    coefficients = basis.basis_values @ (basis.grid.weights * values)
+    coefficients = np.einsum(
+        "ij,j->i",
+        basis.basis_values,
+        basis.grid.weights * values,
+        optimize=False,
+    )
     coefficients /= np.linalg.norm(coefficients)
     if coefficients[0] < 0.0:
         coefficients = -coefficients
@@ -43,7 +48,15 @@ def _project_trial(basis, alpha):
 
 
 def _rayleigh(generator, coefficients):
-    return float(coefficients @ (generator @ coefficients))
+    return float(
+        np.einsum(
+            "i,ij,j->",
+            coefficients,
+            generator,
+            coefficients,
+            optimize=False,
+        )
+    )
 
 
 def test_harmonic_trial_is_normalized_readonly_and_variationally_interior(
@@ -255,14 +268,30 @@ def test_density_coefficients_match_independent_direct_quadrature(
     )
     state_count = result.source_state_count
     source_values = analysis.basis_values[:state_count]
-    trial_values = result.trial.trial_coefficients @ source_values
-    dominant = real_propagator.eigenvectors[:, -1]
-    dominant_values = dominant @ source_values
-    trial_direct = analysis.basis_values @ (
-        analysis.grid.weights * trial_values**2
+    trial_values = np.einsum(
+        "i,ij->j",
+        result.trial.trial_coefficients,
+        source_values,
+        optimize=False,
     )
-    dominant_direct = analysis.basis_values @ (
-        analysis.grid.weights * dominant_values**2
+    dominant = real_propagator.eigenvectors[:, -1]
+    dominant_values = np.einsum(
+        "i,ij->j",
+        dominant,
+        source_values,
+        optimize=False,
+    )
+    trial_direct = np.einsum(
+        "ij,j->i",
+        analysis.basis_values,
+        analysis.grid.weights * trial_values**2,
+        optimize=False,
+    )
+    dominant_direct = np.einsum(
+        "ij,j->i",
+        analysis.basis_values,
+        analysis.grid.weights * dominant_values**2,
+        optimize=False,
     )
 
     assert np.allclose(
@@ -297,8 +326,18 @@ def test_random_normalized_amplitudes_match_exact_two_l_product_support(
         amplitude = rng.normal(size=state_count)
         amplitude /= np.linalg.norm(amplitude)
         coefficients = np.einsum("i,kij,j->k", amplitude, tensors, amplitude)
-        values = amplitude @ source_values
-        direct = analysis.basis_values @ (analysis.grid.weights * values**2)
+        values = np.einsum(
+            "i,ij->j",
+            amplitude,
+            source_values,
+            optimize=False,
+        )
+        direct = np.einsum(
+            "ij,j->i",
+            analysis.basis_values,
+            analysis.grid.weights * values**2,
+            optimize=False,
+        )
 
         assert coefficients[0] == pytest.approx(1.0, abs=2.0e-12)
         assert np.allclose(coefficients, direct, rtol=0.0, atol=2.0e-12)
