@@ -310,20 +310,37 @@ def evaluate_chapter6_spherocylinder_free_energy(
         raise ValueError("distributions have the wrong shape")
     if np.any(~np.isfinite(distributions)) or np.any(distributions < 0.0):
         raise ValueError("distributions must be finite and nonnegative")
-    normalizations = distributions @ basis.grid.weights
+    normalizations = np.einsum(
+        "ni,i->n",
+        distributions,
+        basis.grid.weights,
+        optimize=False,
+    )
     if np.any(normalizations <= 0.0):
         raise ValueError("each distribution must have positive support")
     normalized = distributions / normalizations[:, None]
 
-    coefficients = (
-        normalized * basis.grid.weights[None, :]
-    ) @ basis.basis_values.T
-    pair_angular = (
-        coefficients * basis.onsager_eigenvalues[None, :]
-    ) @ coefficients.T
+    coefficients = np.einsum(
+        "ni,ai->na",
+        normalized * basis.grid.weights[None, :],
+        basis.basis_values,
+        optimize=False,
+    )
+    pair_angular = np.einsum(
+        "na,a,ma->nm",
+        coefficients,
+        basis.onsager_eigenvalues,
+        coefficients,
+        optimize=False,
+    )
     pair_angular = 0.5 * (pair_angular + pair_angular.T)
     p2 = basis.basis_values[1] / np.sqrt(5.0)
-    order_parameters = (normalized * basis.grid.weights[None, :]) @ p2
+    order_parameters = np.einsum(
+        "ni,i->n",
+        normalized * basis.grid.weights[None, :],
+        p2,
+        optimize=False,
+    )
     aggregate_density = float(np.sum(densities))
     molecular_density = float(np.dot(densities, geometry.lengths))
     order_density = float(
@@ -358,7 +375,16 @@ def evaluate_chapter6_spherocylinder_free_energy(
         geometry.rod_pair_orientation_independent
         + geometry.angular_pair_prefactors * pair_angular
     )
-    rod_rod = float(0.5 * densities @ pair_excluded @ densities)
+    rod_rod = float(
+        0.5
+        * np.einsum(
+            "i,ij,j->",
+            densities,
+            pair_excluded,
+            densities,
+            optimize=False,
+        )
+    )
     rod_solvent = float(
         solvent_density * np.dot(densities, geometry.rod_solvent_excluded)
     )
@@ -463,18 +489,31 @@ def evaluate_chapter6_spherocylinder_phase_residual(
         raise ValueError("field_coefficients must be finite")
 
     physical_lengths = length_unit * indices
-    field_values = field @ basis.basis_values[1:]
+    field_values = np.einsum(
+        "a,ai->i",
+        field,
+        basis.basis_values[1:],
+        optimize=False,
+    )
     log_weights = -physical_lengths[:, None] * field_values[None, :]
     shifts = np.max(log_weights, axis=1)
     shifted = np.exp(log_weights - shifts[:, None])
-    shifted_partitions = shifted @ basis.grid.weights
+    shifted_partitions = np.einsum(
+        "ni,i->n",
+        shifted,
+        basis.grid.weights,
+        optimize=False,
+    )
     if np.any(shifted_partitions <= 0.0):
         raise ValueError("orientation partition factor underflowed")
     log_partitions = shifts + np.log(shifted_partitions)
     distributions = np.exp(log_weights - log_partitions[:, None])
-    odf_coefficients = (
-        distributions * basis.grid.weights[None, :]
-    ) @ basis.basis_values.T
+    odf_coefficients = np.einsum(
+        "ni,ai->na",
+        distributions * basis.grid.weights[None, :],
+        basis.basis_values,
+        optimize=False,
+    )
     order_parameters = odf_coefficients[:, 1] / np.sqrt(5.0)
 
     if not -700.0 < log_aggregate_density < 700.0:
@@ -791,7 +830,12 @@ def evaluate_chapter6_spherocylinder_thermodynamics(
         + free.geometry.angular_pair_prefactors
         * free.pair_angular_averages
     )
-    rod_pair_mu = pair_excluded @ densities
+    rod_pair_mu = np.einsum(
+        "ij,j->i",
+        pair_excluded,
+        densities,
+        optimize=False,
+    )
     meanfield_mu = (
         -free.maier_saupe_strength
         * free.maier_saupe_order_density
