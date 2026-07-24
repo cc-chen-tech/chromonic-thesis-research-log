@@ -187,11 +187,21 @@ class Chapter6ArbSymmetricFourthTensorFrameTests(unittest.TestCase):
         self.assertEqual(identity, expected)
         self.assertTrue(frame.exact_frame_certified)
 
+    def test_six_dimensional_simplex_frame_is_minimal_and_exact(self):
+        frame = chapter6_symmetric_fourth_frame(6)
+
+        self.assertEqual(frame.component_count, 126)
+        self.assertEqual(len(frame.multi_indices), 126)
+        self.assertEqual(len(frame.directions), 126)
+        self.assertEqual(len(set(frame.directions)), 126)
+        self.assertTrue(all(sum(direction) == 4 for direction in frame.directions))
+        self.assertTrue(frame.exact_frame_certified)
+
     def test_generic_frame_rejects_unsupported_dimension(self):
-        with self.assertRaisesRegex(ValueError, "between one and four"):
+        with self.assertRaisesRegex(ValueError, "between one and six"):
             chapter6_symmetric_fourth_frame(0)
-        with self.assertRaisesRegex(ValueError, "between one and four"):
-            chapter6_symmetric_fourth_frame(5)
+        with self.assertRaisesRegex(ValueError, "between one and six"):
+            chapter6_symmetric_fourth_frame(7)
 
 
 @unittest.skipUnless(
@@ -313,6 +323,29 @@ class Chapter6ArbSymmetricFourthTensorEvaluationTests(unittest.TestCase):
         )
 
         self.assertEqual(result.frame.directions, frame.directions)
+        for alpha, expected in components.items():
+            self.assertTrue(
+                result.component_balls[alpha].contains(
+                    expected.numerator / expected.denominator
+                )
+            )
+        self.assertTrue(result.closed)
+
+    def test_six_dimensional_frame_reconstructs_sparse_tensor(self):
+        components = {
+            (4, 0, 0, 0, 0, 0): Fraction(7, 5),
+            (1, 1, 1, 1, 0, 0): Fraction(-2, 7),
+            (0, 0, 1, 1, 1, 1): Fraction(3, 11),
+            (0, 0, 0, 0, 2, 2): Fraction(5, 13),
+            (0, 0, 0, 0, 0, 4): Fraction(-4, 9),
+        }
+        result = evaluate_chapter6_arb_symmetric_fourth_tensor_nd(
+            _directional_balls_nd(components, 6),
+            dimension=6,
+        )
+
+        self.assertEqual(result.dimension, 6)
+        self.assertEqual(result.component_count, 126)
         for alpha, expected in components.items():
             self.assertTrue(
                 result.component_balls[alpha].contains(

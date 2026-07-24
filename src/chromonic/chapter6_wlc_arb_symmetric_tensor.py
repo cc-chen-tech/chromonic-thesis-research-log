@@ -291,21 +291,52 @@ def _fraction_inverse(
     )
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=6)
 def chapter6_symmetric_fourth_frame(
     dimension: int,
 ) -> Chapter6SymmetricFourthFrame:
-    """Construct a minimal exact integer-direction frame up to dimension four."""
+    """Construct a minimal exact integer-direction frame up to dimension six."""
 
     if isinstance(dimension, bool) or not isinstance(dimension, Integral):
-        raise TypeError("dimension must be an integer between one and four")
+        raise TypeError("dimension must be an integer between one and six")
     value = int(dimension)
-    if value < 1 or value > 4:
-        raise ValueError("dimension must be between one and four")
+    if value < 1 or value > 6:
+        raise ValueError("dimension must be between one and six")
     multi_indices = _fourth_multi_indices(value)
     component_count = math.comb(value + 3, 4)
     if len(multi_indices) != component_count:
         raise RuntimeError("fourth multi-index count is inconsistent")
+
+    if value > 4:
+        # The degree-four simplex lattice is unisolvent for homogeneous
+        # degree-four polynomials.  It avoids a combinatorial candidate search
+        # while retaining an exact square rational evaluation matrix.
+        directions = multi_indices
+        evaluation = tuple(
+            _fourth_evaluation_row(direction, multi_indices)
+            for direction in directions
+        )
+        inverse = _fraction_inverse(evaluation)
+        exact = bool(
+            all(
+                sum(
+                    inverse[row][inner] * evaluation[inner][column]
+                    for inner in range(component_count)
+                )
+                == Fraction(int(row == column))
+                for row in range(component_count)
+                for column in range(component_count)
+            )
+        )
+        return Chapter6SymmetricFourthFrame(
+            dimension=value,
+            component_count=component_count,
+            multi_indices=multi_indices,
+            directions=directions,
+            evaluation_matrix=evaluation,
+            reconstruction_inverse=inverse,
+            exact_frame_certified=exact,
+        )
 
     candidates = []
     for direction in itertools.product(range(-2, 3), repeat=value):
