@@ -68,6 +68,15 @@ def _positive_real(value: object, name: str) -> float:
     return scalar
 
 
+def _finite_real(value: object, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, Real):
+        raise TypeError(f"{name} must be a finite real scalar")
+    scalar = float(value)
+    if not math.isfinite(scalar):
+        raise ValueError(f"{name} must be a finite real scalar")
+    return scalar
+
+
 def _nonnegative_real(value: object, name: str) -> float:
     if isinstance(value, bool) or not isinstance(value, Real):
         raise TypeError(f"{name} must be a finite nonnegative real scalar")
@@ -93,6 +102,26 @@ def _nonnegative_tuple(
         raise ValueError(f"{name} must contain exactly {length} values")
     return tuple(
         _nonnegative_real(value, f"{name}[{index}]")
+        for index, value in enumerate(raw)
+    )
+
+
+def _finite_tuple(
+    values: object,
+    *,
+    length: int,
+    name: str,
+) -> tuple[float, ...]:
+    if isinstance(values, (str, bytes)):
+        raise TypeError(f"{name} must be a sequence")
+    try:
+        raw = tuple(values)  # type: ignore[arg-type]
+    except TypeError as error:
+        raise TypeError(f"{name} must be a sequence") from error
+    if len(raw) != length:
+        raise ValueError(f"{name} must contain exactly {length} values")
+    return tuple(
+        _finite_real(value, f"{name}[{index}]")
         for index, value in enumerate(raw)
     )
 
@@ -168,6 +197,64 @@ def chapter6_transport_reduced_multiplier_bounds(
             principal,
         )
     )  # type: ignore[return-value]
+
+
+def chapter6_one_high_fixed_mass_signed_projector_response(
+    *,
+    activity_prefactor: float,
+    molecular_density: float,
+    reduced_multiplier: float,
+    reduced_multiplier_derivatives: object,
+    projector_endpoint_derivatives: object,
+    principal_fourth_derivative: float,
+) -> float:
+    """Evaluate the signed nondecaying repeated-direction response.
+
+    This is the exact principal/projector part of
+    ``D_h D_f^3 F / rho`` specialized to ``h=f``.  It is intended for
+    source diagnostics where signed derivative jets are available.
+    """
+
+    activity = _positive_real(activity_prefactor, "activity_prefactor")
+    density = _positive_real(molecular_density, "molecular_density")
+    reduced = _positive_real(reduced_multiplier, "reduced_multiplier")
+    multiplier = _finite_tuple(
+        reduced_multiplier_derivatives,
+        length=3,
+        name="reduced_multiplier_derivatives",
+    )
+    endpoint = _finite_tuple(
+        projector_endpoint_derivatives,
+        length=4,
+        name="projector_endpoint_derivatives",
+    )
+    principal = _finite_real(
+        principal_fourth_derivative,
+        "principal_fourth_derivative",
+    )
+    ratio = float(math.exp(-reduced))
+    moments = tuple(
+        chapter6_geometric_moment_tail(ratio, 1, order)
+        for order in range(4)
+    )
+    mu1, mu2, mu3 = multiplier
+    p1, p2, p3, p4 = endpoint
+    bracket = float(
+        p4 * moments[0]
+        - 3.0 * mu1 * p3 * moments[1]
+        + p2
+        * (
+            3.0 * mu1**2 * moments[2]
+            - 3.0 * mu2 * moments[1]
+        )
+        + p1
+        * (
+            -mu3 * moments[1]
+            + 3.0 * mu1 * mu2 * moments[2]
+            - mu1**3 * moments[3]
+        )
+    )
+    return float(principal - activity * bracket / density)
 
 
 def evaluate_chapter6_wlc_one_high_fixed_mass_reduction(

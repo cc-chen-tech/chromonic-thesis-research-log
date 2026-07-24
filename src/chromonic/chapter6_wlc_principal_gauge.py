@@ -29,6 +29,7 @@ class Chapter6WLCPrincipalEigenJet:
     eigenvector_coefficient_norms: tuple[float, ...]
     derivative_upper_bounds: tuple[float, ...]
     projector_derivative_norms: tuple[float, ...]
+    projector_endpoint_derivatives: tuple[float, ...]
     projector_derivative_upper_bounds: tuple[float, ...]
     maximum_coefficient_residual: float
     transverse_gauge_error: float
@@ -604,6 +605,11 @@ def evaluate_chapter6_wlc_principal_eigenjet(
         * float(np.linalg.norm(projector_coefficients[order], ord=2))
         for order in range(1, 5)
     )
+    projector_endpoint_derivatives = tuple(
+        math.factorial(order)
+        * float(projector_coefficients[order][0, 0])
+        for order in range(1, 5)
+    )
     projector_bounds = _projector_derivative_bounds(direction_norm, gap)
     projector_within_bounds = bool(
         all(
@@ -671,6 +677,7 @@ def evaluate_chapter6_wlc_principal_eigenjet(
         ),
         derivative_upper_bounds=derivative_bounds,
         projector_derivative_norms=projector_derivative_norms,
+        projector_endpoint_derivatives=projector_endpoint_derivatives,
         projector_derivative_upper_bounds=projector_bounds,
         maximum_coefficient_residual=max(residuals, default=0.0),
         transverse_gauge_error=max(gauge_errors, default=0.0),

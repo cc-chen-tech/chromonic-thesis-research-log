@@ -100,6 +100,7 @@ class Chapter6WLCArbP2468AuthoritativeContext:
     source_lambda: float
     root_max_abs_residual: float
     frame: Any
+    center_directional_jets: tuple[Any, ...]
     multiplier_taylor: Any
     affine_multiplier_slopes: tuple[float, ...]
     mixed_fourth_tensor_target: float
@@ -198,6 +199,7 @@ def _authoritative_context() -> Chapter6WLCArbP2468AuthoritativeContext:
         source_lambda=root.result.lambda_effective,
         root_max_abs_residual=float(root.result.max_abs_residual),
         frame=frame,
+        center_directional_jets=center_jets,
         multiplier_taylor=taylor,
         affine_multiplier_slopes=slopes,
         mixed_fourth_tensor_target=target.mixed_fourth_tensor_target,

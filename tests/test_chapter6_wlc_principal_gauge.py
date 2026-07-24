@@ -235,6 +235,19 @@ def test_principal_eigenjet_matches_exact_two_by_two_second_order():
     )
 
 
+def test_principal_eigenjet_exposes_endpoint_projector_derivatives():
+    result = evaluate_chapter6_wlc_principal_eigenjet(
+        np.diag([0.0, 2.0]),
+        np.asarray([[0.0, 1.0], [1.0, 0.0]]),
+    )
+
+    assert result.projector_endpoint_derivatives == pytest.approx(
+        (0.0, 0.5, 0.0, -4.5),
+        rel=1e-12,
+        abs=1e-12,
+    )
+
+
 def test_projector_bounds_use_optimized_half_gap_riesz_contour():
     result = evaluate_chapter6_wlc_principal_gauge(
         np.diag([0.0, 2.0]),

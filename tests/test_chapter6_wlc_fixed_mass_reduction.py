@@ -4,6 +4,7 @@ import math
 import unittest
 
 from chromonic.chapter6_wlc_fixed_mass_reduction import (
+    chapter6_one_high_fixed_mass_signed_projector_response,
     chapter6_transport_reduced_multiplier_bounds,
     evaluate_chapter6_wlc_one_high_fixed_mass_reduction,
 )
@@ -13,6 +14,49 @@ from chromonic.chapter6_wlc_outward_length_tail import (
 
 
 class Chapter6WLCFixedMassReductionTests(unittest.TestCase):
+    def test_signed_projector_response_matches_repeated_direction_identity(self):
+        activity = 0.7
+        density = 2.5
+        reduced = 0.3
+        multiplier = (0.1, -0.2, 0.4)
+        endpoint = (1.0, -2.0, 3.0, -4.0)
+        principal_fourth = 5.0
+
+        response = chapter6_one_high_fixed_mass_signed_projector_response(
+            activity_prefactor=activity,
+            molecular_density=density,
+            reduced_multiplier=reduced,
+            reduced_multiplier_derivatives=multiplier,
+            projector_endpoint_derivatives=endpoint,
+            principal_fourth_derivative=principal_fourth,
+        )
+
+        ratio = math.exp(-reduced)
+        moments = tuple(
+            chapter6_geometric_moment_tail(ratio, 1, order)
+            for order in range(4)
+        )
+        mu1, mu2, mu3 = multiplier
+        p1, p2, p3, p4 = endpoint
+        bracket = (
+            p4 * moments[0]
+            - 3.0 * mu1 * p3 * moments[1]
+            + p2
+            * (
+                3.0 * mu1**2 * moments[2]
+                - 3.0 * mu2 * moments[1]
+            )
+            + p1
+            * (
+                -mu3 * moments[1]
+                + 3.0 * mu1 * mu2 * moments[2]
+                - mu1**3 * moments[3]
+            )
+        )
+        expected = principal_fourth - activity * bracket / density
+
+        self.assertAlmostEqual(response, expected)
+
     def test_transports_source_cancellation_with_higher_derivative_bounds(self):
         transported = chapter6_transport_reduced_multiplier_bounds(
             source_reduced_multiplier_bounds=(0.1, 0.2, 0.3),
