@@ -253,13 +253,25 @@ def chapter5_wlc_harmonic_galerkin_evidence_status(
     )
     actual_orthogonality_defect = float(
         np.linalg.norm(
-            eigenvectors.T @ eigenvectors - np.eye(state_count),
+            np.einsum(
+                "ki,kj->ij",
+                eigenvectors,
+                eigenvectors,
+                optimize=False,
+            )
+            - np.eye(state_count),
             ord=2,
         )
     )
     actual_eigenpair_residual = float(
         np.linalg.norm(
-            generator @ eigenvectors - eigenvectors * eigenvalues[None, :],
+            np.einsum(
+                "ij,jk->ik",
+                generator,
+                eigenvectors,
+                optimize=False,
+            )
+            - eigenvectors * eigenvalues[None, :],
             ord=2,
         )
     )
@@ -535,13 +547,25 @@ def evaluate_chapter5_wlc_harmonic_galerkin_resolvent(
     )
     eigenvector_orthogonality_defect = float(
         np.linalg.norm(
-            eigenvectors.T @ eigenvectors - np.eye(state_count),
+            np.einsum(
+                "ki,kj->ij",
+                eigenvectors,
+                eigenvectors,
+                optimize=False,
+            )
+            - np.eye(state_count),
             ord=2,
         )
     )
     eigenpair_residual = float(
         np.linalg.norm(
-            generator @ eigenvectors - eigenvectors * eigenvalues[None, :],
+            np.einsum(
+                "ij,jk->ik",
+                generator,
+                eigenvectors,
+                optimize=False,
+            )
+            - eigenvectors * eigenvalues[None, :],
             ord=2,
         )
     )
