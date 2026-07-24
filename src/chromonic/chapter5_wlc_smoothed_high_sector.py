@@ -233,7 +233,10 @@ def evaluate_chapter5_wlc_smoothed_high_sector(
 
     ``<g,Sg> <= C_WLC <g,(-Delta)^(-1)g>``.
 
-    In the sector of even spherical harmonics with degree ``l > L``, the
+    Eliminating the scalar activity at fixed mass subtracts the positive
+    rank-one form ``b b*/c`` from the grand response, so it cannot increase
+    the premise constant. In the sector of even spherical harmonics with
+    degree ``l > L``, the
     attractive Onsager weight is ``2 d rho (-kappa_l)``.  Positivity and
     insertion of the two Sobolev half-weights therefore give
 

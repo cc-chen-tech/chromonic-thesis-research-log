@@ -29,6 +29,26 @@ The constant in (1) must come from an independent WLC heat-semigroup,
 resolvent, or interval enclosure. A finite-cutoff fit or a user-supplied
 number is not by itself a certificate.
 
+The fixed-mass reduction cannot make this upper bound worse. Before eliminating
+the activity multiplier, write the joint positive response of the angular
+observable and molecular count as
+
+```text
+[ S_gc  b ]
+[ b*    c ],       c>0.
+```
+
+The fixed-mass response is its Schur complement
+
+```text
+S = S_gc - b b*/c.                                  (3)
+```
+
+Hence `0 <= S <= S_gc` as quadratic forms. Any independently proved
+`H^-1 -> H^1` bound for the grand response therefore also bounds the physical
+fixed-mass response. This is an exact order statement, not a numerical
+approximation.
+
 ## High-sector theorem
 
 Above degree two the attractive angular interaction has diagonal magnitude
@@ -43,10 +63,10 @@ form gives
 
 ```text
 ||Q_L A S A Q_L||
- <= C_WLC max_(even l>L) 2 d rho (-kappa_l)/(l(l+1)). (3)
+ <= C_WLC max_(even l>L) 2 d rho (-kappa_l)/(l(l+1)). (4)
 ```
 
-Equation (3) is the interaction-whitened high block used by the stationary
+Equation (4) is the interaction-whitened high block used by the stationary
 source contraction. Although the unprojected positive operators `A S A` and
 `S^(1/2) A^2 S^(1/2)` have the same nonzero spectrum, an angular projector
 need not commute with `S^(1/2)`. The separate Fredholm Galerkin-tail and
@@ -57,16 +77,16 @@ Write the first omitted degree as `l=2m`. The exact Onsager recurrence is
 
 ```text
 (-kappa_(l+2))/(-kappa_l)
- = (4m^2-1)/(4(m+1)(m+2)) < 1.                       (4)
+ = (4m^2-1)/(4(m+1)(m+2)) < 1.                       (5)
 ```
 
 The additional inverse-Laplacian ratio is
 
 ```text
-l(l+1)/((l+2)(l+3)) < 1.                             (5)
+l(l+1)/((l+2)(l+3)) < 1.                             (6)
 ```
 
-Therefore the maximum in (3) is attained at `l=L+2`. Since
+Therefore the maximum in (4) is attained at `l=L+2`. Since
 `-kappa_l=O(l^-3)`, the complete interaction-response ratio is `O(l^-5)`.
 No angular-tail fit is used.
 
