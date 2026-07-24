@@ -38,7 +38,7 @@ The default ignored checkpoint is:
 The run can be bounded, for example:
 
 ```bash
-PYTHONPATH=src .venv/bin/python \
+PYTHONPATH=src .venv-rigorous/bin/python \
   scripts/run_chapter5_wlc_quartic_directions_l400.py \
   --max-new-directions 1
 ```
@@ -47,7 +47,7 @@ Rerunning the same command resumes at the first missing direction. Progress
 can be inspected without rebuilding the L400 source:
 
 ```bash
-PYTHONPATH=src .venv/bin/python \
+PYTHONPATH=src .venv-rigorous/bin/python \
   scripts/run_chapter5_wlc_quartic_directions_l400.py --status-only
 ```
 
@@ -66,8 +66,8 @@ python-flint 0.6.0
 pytest       8.4.2
 ```
 
-The package pins are in `requirements-chapter5-rigorous.txt`. The local
-`.venv` and checkpoints are ignored rather than committed.
+The package pins are in `requirements-chapter5-rigorous.txt`. The isolated
+local `.venv-rigorous` and checkpoints are ignored rather than committed.
 
 ## Claim boundary
 
