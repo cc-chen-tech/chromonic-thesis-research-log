@@ -53,6 +53,42 @@ class Chapter6WLCHarmonicLocalizedProjectorBound:
         )
 
 
+@dataclass(frozen=True)
+class Chapter6WLCHarmonicLocalizedPrincipalFirstDerivative:
+    """One continuum-high first derivative of the principal eigenvalue."""
+
+    low_maximum_degree: int
+    high_minimum_degree: int
+    high_direction_norm: float
+    principal_high_tail_norm_upper: float
+    localization_factor: float
+    first_derivative_bound: float
+    harmonic_support_separated: bool
+    principal_tail_consumed: bool
+    conditional_only: bool
+    higher_principal_derivatives_certified: bool
+    fixed_mass_tensor_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.harmonic_support_separated
+            and self.principal_tail_consumed
+            and self.localization_factor < 1.0
+            and self.first_derivative_bound <= self.high_direction_norm
+            and self.conditional_only
+            and not self.higher_principal_derivatives_certified
+            and not self.fixed_mass_tensor_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_wlc_harmonic_localized_principal_first_closed"
+        )
+
+
 def _even_degree(value: object, name: str) -> int:
     if isinstance(value, bool) or not isinstance(value, Integral):
         raise TypeError(f"{name} must be a positive even integer")
@@ -85,6 +121,88 @@ def _direction_norms(values: object) -> tuple[float, ...]:
     return tuple(
         _nonnegative_real(value, f"other_direction_norms[{index}]")
         for index, value in enumerate(raw)
+    )
+
+
+def evaluate_chapter6_harmonic_localized_principal_first_derivative(
+    high_resolvent: Chapter6WLCHighResolventBound,
+    low_maximum_degree: int,
+    high_minimum_degree: int,
+    high_direction_norm: float,
+) -> Chapter6WLCHarmonicLocalizedPrincipalFirstDerivative:
+    """Bound ``D kappa[V_high]`` from the principal angular tail.
+
+    If ``psi=p+q`` is the normalized principal eigenfunction split at degree
+    ``L`` and ``P_L V_high P_L=0``, then
+
+    ``|<psi,V_high psi>|
+      <= (2 ||p|| ||q|| + ||q||^2) ||V_high||``.
+
+    The high-projector row bound supplies an upper bound for ``||q||``
+    uniformly on the operator ball.  The displayed factor is increasing for
+    ``0<=||q||<=1/sqrt(2)``, which contains the certified working ball.
+    """
+
+    if not isinstance(high_resolvent, Chapter6WLCHighResolventBound):
+        raise TypeError(
+            "high_resolvent must be a Chapter6WLCHighResolventBound"
+        )
+    if not high_resolvent.closed:
+        raise ValueError("high_resolvent must be closed")
+    low = _even_degree(low_maximum_degree, "low_maximum_degree")
+    high = _even_degree(high_minimum_degree, "high_minimum_degree")
+    if high <= 2 * low:
+        raise ValueError(
+            "high_minimum_degree must be strictly above twice the low cutoff"
+        )
+    high_norm = _nonnegative_real(
+        high_direction_norm,
+        "high_direction_norm",
+    )
+    tail = float(high_resolvent.high_projector_row_norm_upper)
+    if not 0.0 <= tail <= 1.0 / math.sqrt(2.0):
+        raise ValueError(
+            "principal high-tail norm bound must not exceed 1/sqrt(2)"
+        )
+    low_norm = float(math.sqrt(max(0.0, 1.0 - tail**2)))
+    factor = float(2.0 * low_norm * tail + tail**2)
+    derivative = float(factor * high_norm)
+    values = (tail, low_norm, factor, derivative)
+    if any(not math.isfinite(value) or value < 0.0 for value in values):
+        raise ValueError(
+            "derived principal first-derivative bound must be finite"
+        )
+    separated = bool(high > 2 * low)
+    consumed = bool(
+        high_resolvent.high_block_resolvent_closed
+        and high_resolvent.operator_ball_enclosed
+        and tail < 1.0
+    )
+    closed = bool(
+        separated
+        and consumed
+        and factor < 1.0
+        and derivative <= high_norm
+    )
+    return Chapter6WLCHarmonicLocalizedPrincipalFirstDerivative(
+        low_maximum_degree=low,
+        high_minimum_degree=high,
+        high_direction_norm=high_norm,
+        principal_high_tail_norm_upper=tail,
+        localization_factor=factor,
+        first_derivative_bound=derivative,
+        harmonic_support_separated=separated,
+        principal_tail_consumed=consumed,
+        conditional_only=True,
+        higher_principal_derivatives_certified=False,
+        fixed_mass_tensor_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_wlc_harmonic_localized_principal_first_closed"
+            if closed
+            else "chapter6_wlc_harmonic_localized_principal_first_not_closed"
+        ),
     )
 
 

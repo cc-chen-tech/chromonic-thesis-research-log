@@ -5,6 +5,7 @@ import pytest
 
 from chromonic.chapter6_wlc_harmonic_localization import (
     evaluate_chapter6_harmonic_localized_projector_bound,
+    evaluate_chapter6_harmonic_localized_principal_first_derivative,
 )
 from chromonic.chapter6_wlc_high_resolvent import (
     evaluate_chapter6_wlc_high_resolvent_bound,
@@ -89,6 +90,29 @@ def test_localized_projector_bound_supports_orders_one_through_four() -> None:
     assert [row.derivative_order for row in rows] == [1, 2, 3, 4]
     assert all(row.closed for row in rows)
     assert all(0.0 < row.localization_ratio < 1.0 for row in rows)
+
+
+def test_localized_principal_first_derivative_uses_projector_tail() -> None:
+    high = _working_ball_high_resolvent()
+    direction_norm = 0.2
+    result = evaluate_chapter6_harmonic_localized_principal_first_derivative(
+        high,
+        low_maximum_degree=20,
+        high_minimum_degree=42,
+        high_direction_norm=direction_norm,
+    )
+
+    q = high.high_projector_row_norm_upper
+    factor = 2.0 * q * math.sqrt(1.0 - q**2) + q**2
+    assert result.principal_high_tail_norm_upper == pytest.approx(q)
+    assert result.localization_factor == pytest.approx(factor)
+    assert result.first_derivative_bound == pytest.approx(
+        factor * direction_norm
+    )
+    assert result.first_derivative_bound < direction_norm
+    assert result.harmonic_support_separated
+    assert result.principal_tail_consumed
+    assert result.closed
 
 
 @pytest.mark.parametrize(

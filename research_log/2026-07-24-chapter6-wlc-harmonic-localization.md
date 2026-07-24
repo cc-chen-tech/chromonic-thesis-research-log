@@ -25,6 +25,12 @@ For the authoritative Chapter 6 interaction embeddings, the resulting
 projector-channel bound is `151.781557145`, compared with the unlocalized
 Riesz bound `11987.2052168`.
 
+The same support identity closes the first principal-eigenvalue response:
+
+```text
+|D kappa[V_>120]| <= 0.0126617123159 ||V_>120||.
+```
+
 ## Selection rule
 
 For spherical harmonics, a matrix element of a multiplication field contains
@@ -110,6 +116,28 @@ localized fourth projector bound = 151.781557145076,
 generic fourth projector bound   = 11987.2052167931.
 ```
 
+For the normalized principal eigenfunction `psi=p+q`, split at degree 60,
+the projector theorem gives
+
+```text
+||q|| <= 0.00631106705901356.
+```
+
+Because the low-to-low block of `V_>120` vanishes,
+
+```text
+|D kappa[V_>120]|
+ = |<psi,V_>120 psi>|
+ <= [2 ||q|| sqrt(1-||q||^2) + ||q||^2] ||V_>120||
+ <= 0.0126617123158765 ||V_>120||.                    (4)
+```
+
+For the complete continuum interaction-energy unit ball this is
+
+```text
+|D kappa| <= 0.00225229677288270.
+```
+
 ## Verification
 
 ```bash
@@ -121,8 +149,8 @@ PYTHONPATH=src:. /tmp/chromonic-arb-venv312/bin/python \
   scripts/check_chapter6_wlc_harmonic_localization.py --mode full
 ```
 
-The focused suite reports `13 passed`, and the authoritative checker closes
-the localized projector channel.
+The focused suite reports `14 passed`, and the authoritative checker closes
+the localized projector channel and the first principal-eigenvalue channel.
 
 ## Claim boundary
 
@@ -131,6 +159,7 @@ Established:
 - the full-sphere support identity `P_L V_>2L P_L=0`;
 - the localized resolvent-pair bound (2);
 - the mixed projector bound (3) through fourth order;
+- the first principal-eigenvalue high response (4);
 - the authoritative `l>120` numerical constants.
 
 Not established:
@@ -141,8 +170,9 @@ continuum_source_enclosed=0
 continuum_coercivity=0
 ```
 
-This closes the continuum-high principal-projector channel only.  The full
-fixed-mass fourth response also contains principal-eigenvalue derivatives,
-implicit derivatives of the reduced multiplier, endpoint amplitudes, and the
-transverse semigroup.  Those terms must consume the same harmonic
-localization before the continuum mixed tensor can be certified.
+This closes the continuum-high principal-projector channel and only the first
+principal-eigenvalue derivative.  The full fixed-mass fourth response also
+contains higher principal-eigenvalue derivatives, implicit derivatives of the
+reduced multiplier, endpoint amplitudes, and the transverse semigroup.  Those
+terms must consume the same harmonic localization before the continuum mixed
+tensor can be certified.

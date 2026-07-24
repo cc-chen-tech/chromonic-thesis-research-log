@@ -20,6 +20,7 @@ from chromonic.chapter6_interaction_tail import (
 )
 from chromonic.chapter6_wlc_harmonic_localization import (
     evaluate_chapter6_harmonic_localized_projector_bound,
+    evaluate_chapter6_harmonic_localized_principal_first_derivative,
 )
 from chromonic.chapter6_wlc_high_resolvent import (
     evaluate_chapter6_wlc_high_resolvent_bound,
@@ -42,6 +43,8 @@ class Chapter6WLCHarmonicLocalizationRow:
     localized_resolvent_pair_prefactor: float
     generic_resolvent_pair_prefactor: float
     localization_ratio: float
+    principal_first_derivative_factor: float
+    principal_first_derivative_bound: float
     localized_fourth_projector_bound: float
     generic_fourth_projector_bound: float
     authoritative_source_evaluated: bool
@@ -104,6 +107,14 @@ def _evaluate_full_row() -> Chapter6WLCHarmonicLocalizationRow:
         high_direction_norm=continuum_embedding,
         other_direction_norms=(full_embedding,) * 3,
     )
+    principal_first = (
+        evaluate_chapter6_harmonic_localized_principal_first_derivative(
+            high_resolvent,
+            low_maximum_degree=low,
+            high_minimum_degree=high_minimum,
+            high_direction_norm=continuum_embedding,
+        )
+    )
     return Chapter6WLCHarmonicLocalizationRow(
         low_maximum_degree=low,
         high_minimum_degree=high_minimum,
@@ -120,6 +131,12 @@ def _evaluate_full_row() -> Chapter6WLCHarmonicLocalizationRow:
             result.generic_resolvent_pair_prefactor
         ),
         localization_ratio=result.localization_ratio,
+        principal_first_derivative_factor=(
+            principal_first.localization_factor
+        ),
+        principal_first_derivative_bound=(
+            principal_first.first_derivative_bound
+        ),
         localized_fourth_projector_bound=(
             result.projector_derivative_bound
         ),
@@ -150,6 +167,8 @@ def _evaluate_smoke_row() -> Chapter6WLCHarmonicLocalizationRow:
         localized_resolvent_pair_prefactor=0.23210898859546725,
         generic_resolvent_pair_prefactor=18.331199990896945,
         localization_ratio=0.012661963685450478,
+        principal_first_derivative_factor=0.012661712315876525,
+        principal_first_derivative_bound=0.0022522967728827014,
         localized_fourth_projector_bound=151.78155714507642,
         generic_fourth_projector_bound=11987.205216793072,
         authoritative_source_evaluated=False,
@@ -178,6 +197,8 @@ def _failed_gate(
         row.localized_resolvent_pair_prefactor,
         row.generic_resolvent_pair_prefactor,
         row.localization_ratio,
+        row.principal_first_derivative_factor,
+        row.principal_first_derivative_bound,
         row.localized_fourth_projector_bound,
         row.generic_fourth_projector_bound,
     )
@@ -209,12 +230,21 @@ def _failed_gate(
             / row.generic_resolvent_pair_prefactor,
             rel_tol=2e-15,
         )
+        and math.isclose(
+            row.principal_first_derivative_bound,
+            row.principal_first_derivative_factor
+            * row.continuum_high_embedding,
+            rel_tol=2e-15,
+        )
     ):
         return "identity"
     if not (
         row.harmonic_support_separated
         and row.high_resolvent_consumed
         and row.localization_ratio < 1.0
+        and row.principal_first_derivative_factor < 1.0
+        and row.principal_first_derivative_bound
+        < row.continuum_high_embedding
         and row.localized_fourth_projector_bound
         < row.generic_fourth_projector_bound
     ):
@@ -246,6 +276,14 @@ def main(
         f"{row.continuum_high_embedding:.12g}"
     )
     print(f"localization_ratio={row.localization_ratio:.12g}")
+    print(
+        "principal_first_derivative_factor="
+        f"{row.principal_first_derivative_factor:.12g}"
+    )
+    print(
+        "principal_first_derivative_bound="
+        f"{row.principal_first_derivative_bound:.12g}"
+    )
     print(
         "localized_fourth_projector_bound="
         f"{row.localized_fourth_projector_bound:.12g}"

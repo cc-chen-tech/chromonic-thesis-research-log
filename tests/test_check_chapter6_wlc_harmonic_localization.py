@@ -11,6 +11,8 @@ def test_smoke_row_closes_continuum_projector_channel_only() -> None:
     assert row.continuum_high_embedding > 0.0
     assert row.full_interaction_embedding > row.continuum_high_embedding
     assert row.localization_ratio < 0.013
+    assert row.principal_first_derivative_factor < 0.013
+    assert row.principal_first_derivative_bound < 0.0023
     assert row.localized_fourth_projector_bound < 152.0
     assert row.generic_fourth_projector_bound > 11000.0
     assert row.harmonic_support_separated
