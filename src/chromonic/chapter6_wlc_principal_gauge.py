@@ -8,6 +8,10 @@ from numbers import Real
 
 import numpy as np
 
+from chromonic.chapter6_interaction_tail import (
+    Chapter6HighModeGeneratorEmbedding,
+)
+
 
 CHAPTER6_GAUGE_SYMMETRY_TOLERANCE = 1e-12
 
@@ -123,6 +127,47 @@ class Chapter6WLCTransverseSemigroupBound:
         )
 
 
+@dataclass(frozen=True)
+class Chapter6WLCModalPerturbationBudget:
+    """Angular-gap budget for P8--L60 and continuum generator shifts."""
+
+    high_mode_embedding: Chapter6HighModeGeneratorEmbedding
+    source_angular_gap: float
+    full_interaction_embedding: float
+    energy_radius: float
+    finite_high_field_radius_upper: float
+    continuum_high_field_radius_upper: float
+    total_high_field_radius_upper: float
+    full_field_radius: float
+    high_uniform_angular_gap_lower: float
+    full_uniform_angular_gap_lower: float
+    total_high_embedding_subordinate: bool
+    orthogonal_high_mode_decomposition_closed: bool
+    p8_l60_generator_embedding_certified: bool
+    larger_than_l60_generator_tail_certified: bool
+    angular_analytic_domain_certified: bool
+    finite_low_tensor_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.high_mode_embedding.closed
+            and self.total_high_embedding_subordinate
+            and self.orthogonal_high_mode_decomposition_closed
+            and self.p8_l60_generator_embedding_certified
+            and self.larger_than_l60_generator_tail_certified
+            and self.angular_analytic_domain_certified
+            and not self.finite_low_tensor_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_wlc_modal_perturbation_budget_closed"
+        )
+
+
 def _finite_real(value: object, name: str) -> float:
     if isinstance(value, bool) or not isinstance(value, Real):
         raise TypeError(f"{name} must be a finite real scalar")
@@ -186,6 +231,121 @@ def _projector_derivative_bounds(
         12.0 * ratio**2,
         120.0 * ratio**3,
         1680.0 * ratio**4,
+    )
+
+
+def evaluate_chapter6_wlc_modal_perturbation_budget(
+    high_mode_embedding: Chapter6HighModeGeneratorEmbedding,
+    source_angular_gap: float,
+    full_interaction_embedding: float,
+    energy_radius: float,
+) -> Chapter6WLCModalPerturbationBudget:
+    """Transfer the high-mode energy split into one uniform angular domain.
+
+    The finite and continuum high-mode coordinates are orthogonal in the
+    interaction-energy norm. Their combined generator bound is therefore the
+    square root of the sum of squared embeddings already enclosed by
+    ``high_mode_embedding``. Weyl's inequality then lowers a simple angular
+    spectral gap by at most twice the corresponding operator radius.
+    """
+
+    if not isinstance(
+        high_mode_embedding,
+        Chapter6HighModeGeneratorEmbedding,
+    ):
+        raise TypeError(
+            "high_mode_embedding must be a "
+            "Chapter6HighModeGeneratorEmbedding"
+        )
+    if not high_mode_embedding.closed:
+        raise ValueError("high_mode_embedding must be closed")
+    gap = _positive_real(source_angular_gap, "source_angular_gap")
+    full_embedding = _positive_real(
+        full_interaction_embedding,
+        "full_interaction_embedding",
+    )
+    radius = _positive_real(energy_radius, "energy_radius")
+    high = high_mode_embedding
+    allowance = float(
+        1024.0
+        * np.finfo(float).eps
+        * max(
+            1.0,
+            full_embedding**2,
+            high.total_embedding_squared_upper,
+        )
+    )
+    subordinate = bool(
+        high.total_embedding_squared_upper
+        <= full_embedding**2 + allowance
+    )
+    if not subordinate:
+        raise ValueError(
+            "full_interaction_embedding must dominate the high-mode embedding"
+        )
+
+    finite_radius = float(radius * high.finite_embedding_upper)
+    continuum_radius = float(radius * high.continuum_embedding_upper)
+    total_high_radius = float(radius * high.total_embedding_upper)
+    full_radius = float(radius * full_embedding)
+    high_gap = float(gap - 2.0 * total_high_radius)
+    full_gap = float(gap - 2.0 * full_radius)
+    if full_gap <= 0.0:
+        raise ValueError("full operator ball exhausts the angular spectral gap")
+    orthogonal_split = bool(
+        high.decomposition_closed
+        and high.total_embedding_squared_upper
+        >= (
+            high.finite_embedding_squared_upper
+            + high.continuum_embedding_squared_upper
+        )
+        and total_high_radius <= full_radius + allowance
+        and high_gap >= full_gap - allowance
+    )
+    finite_certified = bool(
+        orthogonal_split
+        and len(high.finite_degrees) > 0
+        and int(high.finite_degrees[0]) == high.low_maximum_degree + 2
+        and int(high.finite_degrees[-1]) == high.finite_maximum_degree
+    )
+    continuum_certified = bool(
+        orthogonal_split
+        and high.continuum_tail.closed
+        and high.continuum_tail.maximum_degree
+        == high.finite_maximum_degree
+    )
+    analytic_domain = bool(
+        subordinate
+        and orthogonal_split
+        and finite_certified
+        and continuum_certified
+        and high_gap > 0.0
+        and full_gap > 0.0
+    )
+    return Chapter6WLCModalPerturbationBudget(
+        high_mode_embedding=high,
+        source_angular_gap=gap,
+        full_interaction_embedding=full_embedding,
+        energy_radius=radius,
+        finite_high_field_radius_upper=finite_radius,
+        continuum_high_field_radius_upper=continuum_radius,
+        total_high_field_radius_upper=total_high_radius,
+        full_field_radius=full_radius,
+        high_uniform_angular_gap_lower=high_gap,
+        full_uniform_angular_gap_lower=full_gap,
+        total_high_embedding_subordinate=subordinate,
+        orthogonal_high_mode_decomposition_closed=orthogonal_split,
+        p8_l60_generator_embedding_certified=finite_certified,
+        larger_than_l60_generator_tail_certified=continuum_certified,
+        angular_analytic_domain_certified=analytic_domain,
+        finite_low_tensor_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_wlc_modal_perturbation_budget_closed"
+            if analytic_domain
+            else "chapter6_wlc_modal_perturbation_budget_not_closed"
+        ),
     )
 
 

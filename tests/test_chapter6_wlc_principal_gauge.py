@@ -8,8 +8,12 @@ import pytest
 
 from chromonic import chapter6_wlc_principal_gauge as principal_gauge
 from chromonic.chapter6_wlc_principal_gauge import (
+    evaluate_chapter6_wlc_modal_perturbation_budget,
     evaluate_chapter6_wlc_principal_eigenjet,
     evaluate_chapter6_wlc_principal_gauge,
+)
+from chromonic.chapter6_interaction_tail import (
+    evaluate_chapter6_high_mode_generator_embedding,
 )
 
 
@@ -33,6 +37,90 @@ def test_principal_gauge_is_exact_under_scalar_normalization():
     )
     assert not result.fixed_mass_tensor_certified
     assert not result.continuum_source_enclosed
+
+
+def test_modal_perturbation_budget_closes_high_mode_angular_domain():
+    high = evaluate_chapter6_high_mode_generator_embedding(
+        molecular_density=2.74598432547,
+        angular_excluded_scale=0.7,
+        low_maximum_degree=6,
+        finite_maximum_degree=60,
+        terminal_degree=4096,
+    )
+    result = evaluate_chapter6_wlc_modal_perturbation_budget(
+        high,
+        source_angular_gap=1.5453070030993445,
+        full_interaction_embedding=2.0292267479275656,
+        energy_radius=0.012319963762320953,
+    )
+
+    assert result.closed
+    assert result.finite_high_field_radius_upper == pytest.approx(
+        result.energy_radius * high.finite_embedding_upper
+    )
+    assert result.continuum_high_field_radius_upper == pytest.approx(
+        result.energy_radius * high.continuum_embedding_upper
+    )
+    assert result.total_high_field_radius_upper == pytest.approx(
+        result.energy_radius * high.total_embedding_upper
+    )
+    assert result.full_field_radius == pytest.approx(0.025)
+    assert result.high_uniform_angular_gap_lower == pytest.approx(
+        result.source_angular_gap
+        - 2.0 * result.total_high_field_radius_upper
+    )
+    assert result.full_uniform_angular_gap_lower == pytest.approx(
+        result.source_angular_gap - 2.0 * result.full_field_radius
+    )
+    assert result.total_high_embedding_subordinate
+    assert result.p8_l60_generator_embedding_certified
+    assert result.larger_than_l60_generator_tail_certified
+    assert not result.finite_low_tensor_certified
+    assert not result.continuum_source_enclosed
+    assert not result.continuum_coercivity
+
+
+def test_modal_perturbation_budget_rejects_inconsistent_or_exhausted_domain():
+    high = evaluate_chapter6_high_mode_generator_embedding(
+        molecular_density=2.75,
+        angular_excluded_scale=0.7,
+        low_maximum_degree=6,
+        finite_maximum_degree=60,
+        terminal_degree=400,
+    )
+
+    with pytest.raises(ValueError, match="dominate"):
+        evaluate_chapter6_wlc_modal_perturbation_budget(
+            high,
+            source_angular_gap=2.0,
+            full_interaction_embedding=0.5 * high.total_embedding_upper,
+            energy_radius=0.01,
+        )
+    with pytest.raises(ValueError, match="exhausts"):
+        evaluate_chapter6_wlc_modal_perturbation_budget(
+            high,
+            source_angular_gap=0.01,
+            full_interaction_embedding=2.0,
+            energy_radius=0.1,
+        )
+
+
+def test_modal_perturbation_budget_closed_rejects_promoted_tensor_claim():
+    high = evaluate_chapter6_high_mode_generator_embedding(
+        molecular_density=2.75,
+        angular_excluded_scale=0.7,
+        low_maximum_degree=6,
+        finite_maximum_degree=60,
+        terminal_degree=400,
+    )
+    result = evaluate_chapter6_wlc_modal_perturbation_budget(
+        high,
+        source_angular_gap=2.0,
+        full_interaction_embedding=2.0,
+        energy_radius=0.01,
+    )
+
+    assert not replace(result, finite_low_tensor_certified=True).closed
 
 
 def test_transverse_semigroup_bound_controls_commuting_exact_derivatives():
