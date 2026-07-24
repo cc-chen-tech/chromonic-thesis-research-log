@@ -72,6 +72,8 @@ def test_checker_main_reports_pass(capsys) -> None:
     output = capsys.readouterr().out
     assert "p10_maximum_mixed_frobenius_upper=2" in output
     assert "p12_maximum_mixed_frobenius_upper=2" in output
+    assert "mixed_fourth_tensor_target=2701" in output
+    assert "p10_mixed_target_margin_factor=1350" in output
     assert "p1012_source_fibers_enclosed=1" in output
     assert "p24681012_ball_tensor_enclosed=0" in output
     assert "finite_low_tensor_certified=0" in output

@@ -220,6 +220,10 @@ def main(
     failed = _failed_gate(row)
     print(f"mode={arguments.mode}")
     print(f"component_count={row.component_count}")
+    print(
+        "mixed_fourth_tensor_target="
+        f"{row.mixed_fourth_tensor_target:.15g}"
+    )
     for fiber in row.fibers:
         print(
             f"p{fiber.degree}_maximum_total_frobenius_upper="
@@ -232,6 +236,10 @@ def main(
         print(
             f"p{fiber.degree}_spectral_gap_lower="
             f"{fiber.spectral_gap_lower:.15g}"
+        )
+        print(
+            f"p{fiber.degree}_mixed_target_margin_factor="
+            f"{fiber.mixed_target_margin_factor:.15g}"
         )
     print(f"elapsed_seconds={row.elapsed_seconds:.6f}")
     print(
