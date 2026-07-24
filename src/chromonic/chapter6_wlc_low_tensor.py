@@ -104,6 +104,41 @@ class Chapter6WLCLowTensorRemainderTarget:
         )
 
 
+@dataclass(frozen=True)
+class Chapter6WLCMixedFourthResponseTarget:
+    """Sufficient mixed-sector fourth-response target from Taylor's formula."""
+
+    working_energy_radius: float
+    outward_tensor_variation_allowance: float
+    pure_low_fourth_tensor_upper: float
+    taylor_integral_factor: float
+    quadratic_tensor_ceiling: float
+    triangle_mixed_tensor_target: float
+    mixed_fourth_tensor_target: float
+    maximum_quadratic_tensor_eigenvalue: float
+    exact_taylor_remainder_closed: bool
+    orthogonal_sector_reduction_closed: bool
+    mixed_target_positive: bool
+    mixed_fourth_response_certified: bool
+    finite_low_tensor_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.exact_taylor_remainder_closed
+            and self.orthogonal_sector_reduction_closed
+            and self.mixed_target_positive
+            and not self.mixed_fourth_response_certified
+            and not self.finite_low_tensor_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status == "chapter6_wlc_mixed_fourth_response_target_open"
+        )
+
+
 def _readonly(values: np.ndarray) -> np.ndarray:
     result = np.asarray(values).copy()
     result.setflags(write=False)
@@ -146,6 +181,106 @@ def _positive_integer(value: object, name: str) -> int:
     if integer <= 0:
         raise ValueError(f"{name} must be a positive integer")
     return integer
+
+
+def evaluate_chapter6_wlc_mixed_fourth_response_target(
+    working_energy_radius: float,
+    outward_tensor_variation_allowance: float,
+    pure_low_fourth_tensor_upper: float,
+) -> Chapter6WLCMixedFourthResponseTarget:
+    """Reduce the low/high fourth-response closure to one scalar target.
+
+    For the low projected Hessian ``B=D^2 F`` and an energy displacement
+    ``x=u+v`` in orthogonal low/high sectors, Taylor's integral remainder is
+
+    ``int_0^1 (1-t) D^4 F(tx)[x,x] dt``.
+
+    If the pure-low fourth block is bounded by ``a`` and every block carrying
+    at least one high argument is bounded by ``b``, its quadratic majorant is
+    the largest eigenvalue of ``[[a,b],[b,b]]``.  The returned value is the
+    largest downward-rounded ``b`` that fits the supplied variation budget.
+    """
+
+    radius = _positive_real(
+        working_energy_radius,
+        "working_energy_radius",
+    )
+    allowance = _positive_real(
+        outward_tensor_variation_allowance,
+        "outward_tensor_variation_allowance",
+    )
+    pure_low = _nonnegative_real(
+        pure_low_fourth_tensor_upper,
+        "pure_low_fourth_tensor_upper",
+    )
+    taylor_factor = 0.5
+    ceiling = float(allowance / (taylor_factor * radius))
+    if pure_low >= ceiling:
+        raise ValueError(
+            "pure_low_fourth_tensor_upper exhausts the Taylor remainder budget"
+        )
+
+    residual = float(ceiling - pure_low)
+    discriminant = float(
+        residual * residual + 4.0 * ceiling * residual
+    )
+    mixed_target = float(
+        0.5 * (-residual + math.sqrt(discriminant))
+    )
+    mixed_target = math.nextafter(mixed_target, -math.inf)
+
+    def quadratic_eigenvalue(mixed: float) -> float:
+        return float(
+            0.5
+            * (
+                pure_low
+                + mixed
+                + math.sqrt(
+                    (pure_low - mixed) ** 2 + 4.0 * mixed**2
+                )
+            )
+        )
+
+    maximum_eigenvalue = quadratic_eigenvalue(mixed_target)
+    while maximum_eigenvalue > ceiling:
+        mixed_target = math.nextafter(mixed_target, -math.inf)
+        maximum_eigenvalue = quadratic_eigenvalue(mixed_target)
+
+    triangle_target = float(max(0.0, allowance / radius - pure_low))
+    exact_taylor = bool(
+        taylor_factor == 0.5
+        and maximum_eigenvalue <= ceiling
+        and taylor_factor * radius * maximum_eigenvalue <= allowance
+        * (1.0 + 8.0 * np.finfo(float).eps)
+    )
+    orthogonal_reduction = bool(
+        pure_low >= 0.0
+        and mixed_target > 0.0
+        and maximum_eigenvalue >= max(pure_low, mixed_target)
+    )
+    positive = bool(mixed_target > 0.0)
+    return Chapter6WLCMixedFourthResponseTarget(
+        working_energy_radius=radius,
+        outward_tensor_variation_allowance=allowance,
+        pure_low_fourth_tensor_upper=pure_low,
+        taylor_integral_factor=taylor_factor,
+        quadratic_tensor_ceiling=ceiling,
+        triangle_mixed_tensor_target=triangle_target,
+        mixed_fourth_tensor_target=mixed_target,
+        maximum_quadratic_tensor_eigenvalue=maximum_eigenvalue,
+        exact_taylor_remainder_closed=exact_taylor,
+        orthogonal_sector_reduction_closed=orthogonal_reduction,
+        mixed_target_positive=positive,
+        mixed_fourth_response_certified=False,
+        finite_low_tensor_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_wlc_mixed_fourth_response_target_open"
+            if exact_taylor and orthogonal_reduction and positive
+            else "chapter6_wlc_mixed_fourth_response_target_not_open"
+        ),
+    )
 
 
 def _decreasing_steps(values: object, name: str) -> np.ndarray:
