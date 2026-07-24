@@ -60,7 +60,12 @@ def test_analytic_onsager_modes_match_direct_kernel_action():
     basis = even_legendre_wlc_basis(maximum_degree=8, quadrature_points=96)
     kernel = onsager_kernel_matrix(basis.grid, azimuth_points=384)
     for index, degree in enumerate(basis.degrees):
-        field = kernel @ basis.basis_values[index]
+        field = np.einsum(
+            "ij,j->i",
+            kernel,
+            basis.basis_values[index],
+            optimize=False,
+        )
         projected = integrate(
             basis.grid,
             basis.basis_values[index] * field,
@@ -171,15 +176,23 @@ def test_wlc_propagator_approaches_rigid_orientation_integrals():
         field,
         persistence_length=1e9,
     )
-    potential = field @ basis.basis_values[1:]
+    potential = np.einsum(
+        "i,ij->j",
+        field,
+        basis.basis_values[1:],
+        optimize=False,
+    )
 
     for row, length in enumerate(lengths):
         weights = np.exp(-length * potential)
         partition = integrate(basis.grid, weights)
         distribution = weights / partition
-        direct_modes = (
-            basis.basis_values * basis.grid.weights
-        ) @ distribution
+        direct_modes = np.einsum(
+            "ij,j->i",
+            basis.basis_values * basis.grid.weights,
+            distribution,
+            optimize=False,
+        )
         assert state.log_partition_factors[row] == pytest.approx(
             np.log(partition),
             rel=2e-5,

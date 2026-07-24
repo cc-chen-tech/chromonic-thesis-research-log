@@ -46,9 +46,12 @@ form gives
  <= C_WLC max_(even l>L) 2 d rho (-kappa_l)/(l(l+1)). (3)
 ```
 
-The positive operators `A S A` and `S^(1/2) A^2 S^(1/2)` have the same
-nonzero spectrum, so (3) is also the high-high compact-response bound needed
-in the response-normalized Fredholm reduction.
+Equation (3) is the interaction-whitened high block used by the stationary
+source contraction. Although the unprojected positive operators `A S A` and
+`S^(1/2) A^2 S^(1/2)` have the same nonzero spectrum, an angular projector
+need not commute with `S^(1/2)`. The separate Fredholm Galerkin-tail and
+Goldstone-quotient transfers therefore remain open rather than being inferred
+from (3).
 
 Write the first omitted degree as `l=2m`. The exact Onsager recurrence is
 

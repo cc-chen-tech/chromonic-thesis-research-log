@@ -50,7 +50,13 @@ def test_gaussian_pair_average_matches_direct_onsager_kernel():
     alpha_m = 75.0
     distribution_l = gaussian_odf_on_grid(grid, alpha_l)
     distribution_m = gaussian_odf_on_grid(grid, alpha_m)
-    direct = np.dot(grid.weights * distribution_l, kernel @ distribution_m)
+    kernel_action = np.einsum(
+        "ij,j->i",
+        kernel,
+        distribution_m,
+        optimize=False,
+    )
+    direct = np.dot(grid.weights * distribution_l, kernel_action)
     asymptotic = np.sqrt(np.pi / 2.0) * np.sqrt(
         1.0 / alpha_l + 1.0 / alpha_m
     )
