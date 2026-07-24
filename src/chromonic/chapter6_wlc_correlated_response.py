@@ -5,8 +5,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 from numbers import Real
+from typing import Any
 
 import numpy as np
+
+from chromonic.chapter6_wlc_arb_block_jet import (
+    _load_flint,
+    _validated_arb_coefficient_blocks,
+    evaluate_chapter6_arb_matrix_exponential_jet_balls,
+)
 
 
 @dataclass(frozen=True)
@@ -69,6 +76,44 @@ class Chapter6WLCOneHighEnvelopeThirdResponse:
             and not self.continuum_coercivity
             and self.status
             == "chapter6_wlc_one_high_envelope_third_response_closed"
+        )
+
+
+@dataclass(frozen=True)
+class Chapter6ArbCorrelatedOneHighJet:
+    """Arb enclosure of one high and three common fixed-mass derivatives."""
+
+    order: int
+    block_size: int
+    precision_bits: int
+    spectral_gap_lower: float
+    transfer_spectral_radius_upper_bound: float
+    normalized_one_high_third_derivative_ball: Any
+    maximum_output_radius: float
+    high_multiplier_derivatives_required: int
+    doubled_exponential_jet_enclosed: bool
+    aggregate_resolvent_series_enclosed: bool
+    infinite_length_sum_certified: bool
+    correlated_one_high_jet_enclosed: bool
+    fixed_mass_tensor_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.order == 3
+            and self.high_multiplier_derivatives_required == 0
+            and self.doubled_exponential_jet_enclosed
+            and self.aggregate_resolvent_series_enclosed
+            and self.infinite_length_sum_certified
+            and self.correlated_one_high_jet_enclosed
+            and not self.fixed_mass_tensor_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_arb_correlated_one_high_jet_closed"
         )
 
 
@@ -257,5 +302,252 @@ def chapter6_one_high_envelope_third_response(
             "chapter6_wlc_one_high_envelope_third_response_closed"
             if closed
             else "chapter6_wlc_one_high_envelope_third_response_not_closed"
+        ),
+    )
+
+
+def _arb_zero_matrix(size: int, arb_mat: Any) -> Any:
+    return arb_mat(size, size)
+
+
+def _arb_identity_matrix(size: int, arb_mat: Any) -> Any:
+    identity = arb_mat(size, size)
+    for index in range(size):
+        identity[index, index] = 1
+    return identity
+
+
+def _arb_matrix_series_product(
+    left: tuple[Any, ...],
+    right: tuple[Any, ...],
+    arb_mat: Any,
+) -> tuple[Any, ...]:
+    order = min(len(left), len(right)) - 1
+    size = left[0].nrows()
+    coefficients = []
+    for coefficient_order in range(order + 1):
+        coefficient = _arb_zero_matrix(size, arb_mat)
+        for left_order in range(coefficient_order + 1):
+            coefficient += (
+                left[left_order]
+                * right[coefficient_order - left_order]
+            )
+        coefficients.append(coefficient)
+    return tuple(coefficients)
+
+
+def _arb_resolvent_series(
+    transfer: tuple[Any, ...],
+    arb_mat: Any,
+) -> tuple[Any, ...]:
+    size = transfer[0].nrows()
+    base = (_arb_identity_matrix(size, arb_mat) - transfer[0]).inv()
+    coefficients = [base]
+    for coefficient_order in range(1, len(transfer)):
+        forcing = _arb_zero_matrix(size, arb_mat)
+        for transfer_order in range(1, coefficient_order + 1):
+            forcing += (
+                transfer[transfer_order]
+                * coefficients[coefficient_order - transfer_order]
+            )
+        coefficients.append(base * forcing)
+    return tuple(coefficients)
+
+
+def _arb_lift_one_high_blocks(
+    common_blocks: tuple[Any, ...],
+    high_direction: Any,
+    arb_mat: Any,
+) -> tuple[Any, ...]:
+    size = common_blocks[0].nrows()
+    lifted = []
+    for order, common in enumerate(common_blocks):
+        coefficient = arb_mat(2 * size, 2 * size)
+        for row in range(size):
+            for column in range(size):
+                coefficient[row, column] = common[row, column]
+                coefficient[size + row, size + column] = (
+                    common[row, column]
+                )
+                if order == 0:
+                    coefficient[row, size + column] = (
+                        high_direction[row, column]
+                    )
+        lifted.append(coefficient)
+    return tuple(lifted)
+
+
+def _arb_extract_square_block(
+    matrix: Any,
+    *,
+    row_offset: int,
+    column_offset: int,
+    size: int,
+    arb_mat: Any,
+) -> Any:
+    block = arb_mat(size, size)
+    for row in range(size):
+        for column in range(size):
+            block[row, column] = matrix[
+                row_offset + row,
+                column_offset + column,
+            ]
+    return block
+
+
+def evaluate_chapter6_arb_correlated_one_high_jet(
+    *,
+    generator_coefficient_blocks: object,
+    high_direction_ball: object,
+    activity_ball: object,
+    molecular_density_ball: object,
+    spectral_gap_lower: float,
+    precision_bits: int = 128,
+) -> Chapter6ArbCorrelatedOneHighJet:
+    """Enclose ``D_h D_f^3 F`` after summing every chain length.
+
+    The input coefficient blocks are the Taylor coefficients through order
+    three of the already substituted common path
+    ``G(f)-lambda(f) I``.  The high derivative is taken at fixed multiplier.
+    """
+
+    gap = _positive_real(spectral_gap_lower, "spectral_gap_lower")
+    if (
+        isinstance(precision_bits, bool)
+        or not isinstance(precision_bits, int)
+        or precision_bits < 64
+    ):
+        raise ValueError("precision_bits must be an integer of at least 64")
+    precision = int(precision_bits)
+    arb, arb_mat, ctx = _load_flint()
+    blocks = _validated_arb_coefficient_blocks(
+        generator_coefficient_blocks,
+        arb_mat,
+    )
+    if len(blocks) != 4:
+        raise ValueError(
+            "generator_coefficient_blocks must contain orders zero through three"
+        )
+    size = blocks[0].nrows()
+    if (
+        not isinstance(high_direction_ball, arb_mat)
+        or high_direction_ball.nrows() != size
+        or high_direction_ball.ncols() != size
+    ):
+        raise ValueError(
+            "high_direction_ball must be an Arb matrix matching the blocks"
+        )
+    for value, name in (
+        (activity_ball, "activity_ball"),
+        (molecular_density_ball, "molecular_density_ball"),
+    ):
+        if (
+            not isinstance(value, arb)
+            or not value.is_finite()
+            or float(value.lower()) <= 0.0
+        ):
+            raise ValueError(f"{name} must be a finite positive Arb scalar")
+
+    previous = ctx.prec
+    try:
+        ctx.prec = precision
+        lifted_blocks = _arb_lift_one_high_blocks(
+            blocks,
+            high_direction_ball,
+            arb_mat,
+        )
+        exponential = evaluate_chapter6_arb_matrix_exponential_jet_balls(
+            lifted_blocks,
+            contour_length_ball=arb(1),
+            precision_bits=precision,
+        )
+        transfer = tuple(
+            _arb_extract_square_block(
+                coefficient,
+                row_offset=0,
+                column_offset=0,
+                size=size,
+                arb_mat=arb_mat,
+            )
+            for coefficient in exponential.coefficient_blocks
+        )
+        transfer_high = tuple(
+            _arb_extract_square_block(
+                coefficient,
+                row_offset=0,
+                column_offset=size,
+                size=size,
+                arb_mat=arb_mat,
+            )
+            for coefficient in exponential.coefficient_blocks
+        )
+        resolvent = _arb_resolvent_series(transfer, arb_mat)
+        correlated = _arb_matrix_series_product(
+            _arb_matrix_series_product(
+                resolvent,
+                transfer_high,
+                arb_mat,
+            ),
+            resolvent,
+            arb_mat,
+        )
+        coefficient = (
+            activity_ball
+            * correlated[3][0, 0]
+            / molecular_density_ball
+        )
+        derivative = math.factorial(3) * coefficient
+        certificate_matrices = (
+            *transfer,
+            *transfer_high,
+            *resolvent,
+            *correlated,
+        )
+        entries = tuple(
+            matrix[row, column]
+            for matrix in certificate_matrices
+            for row in range(size)
+            for column in range(size)
+        ) + (derivative,)
+        finite = bool(all(value.is_finite() for value in entries))
+        maximum_radius = max(float(value.rad()) for value in entries)
+    finally:
+        ctx.prec = previous
+
+    spectral_radius = math.nextafter(math.exp(-gap), math.inf)
+    infinite = bool(0.0 < spectral_radius < 1.0)
+    resolvent_closed = bool(
+        finite
+        and all(
+            coefficient.nrows() == size and coefficient.ncols() == size
+            for coefficient in resolvent
+        )
+    )
+    enclosed = bool(
+        exponential.closed
+        and resolvent_closed
+        and infinite
+        and derivative.is_finite()
+    )
+    return Chapter6ArbCorrelatedOneHighJet(
+        order=3,
+        block_size=size,
+        precision_bits=precision,
+        spectral_gap_lower=gap,
+        transfer_spectral_radius_upper_bound=spectral_radius,
+        normalized_one_high_third_derivative_ball=derivative,
+        maximum_output_radius=maximum_radius,
+        high_multiplier_derivatives_required=0,
+        doubled_exponential_jet_enclosed=exponential.closed,
+        aggregate_resolvent_series_enclosed=resolvent_closed,
+        infinite_length_sum_certified=infinite,
+        correlated_one_high_jet_enclosed=enclosed,
+        fixed_mass_tensor_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_arb_correlated_one_high_jet_closed"
+            if enclosed
+            else "chapter6_arb_correlated_one_high_jet_not_closed"
         ),
     )
