@@ -12,6 +12,8 @@ def test_smoke_row_closes_source_adjacent_p10_without_ball_promotion(capsys):
     assert row.p2468_base_cell_enclosed
     assert row.p10_correlated_one_high_tensor_enclosed
     assert row.p10_correlated_frobenius_upper < row.mixed_fourth_target
+    assert row.finite_angular_projection_only
+    assert not row.omitted_high_coupling_enclosed
     assert not row.p10_full_p2468_ball_enclosed
     assert not row.fixed_mass_tensor_certified
     assert checker.main(["--mode", "smoke"]) == 0

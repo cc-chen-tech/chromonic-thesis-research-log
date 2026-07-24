@@ -59,6 +59,8 @@ class Chapter6WLCP10CorrelatedBoxRow:
     p10_direction_input_enclosed: bool
     p10_correlated_one_high_tensor_enclosed: bool
     p10_source_adjacent_budget_positive: bool
+    finite_angular_projection_only: bool
+    omitted_high_coupling_enclosed: bool
     p10_full_p2468_ball_enclosed: bool
     fixed_mass_tensor_certified: bool
     continuum_source_enclosed: bool
@@ -166,6 +168,8 @@ def _evaluate_full_row() -> Chapter6WLCP10CorrelatedBoxRow:
         p10_direction_input_enclosed=high_input,
         p10_correlated_one_high_tensor_enclosed=correlated.closed,
         p10_source_adjacent_budget_positive=budget,
+        finite_angular_projection_only=True,
+        omitted_high_coupling_enclosed=False,
         p10_full_p2468_ball_enclosed=False,
         fixed_mass_tensor_certified=False,
         continuum_source_enclosed=False,
@@ -195,6 +199,8 @@ def _evaluate_smoke_row() -> Chapter6WLCP10CorrelatedBoxRow:
         p10_direction_input_enclosed=True,
         p10_correlated_one_high_tensor_enclosed=True,
         p10_source_adjacent_budget_positive=True,
+        finite_angular_projection_only=True,
+        omitted_high_coupling_enclosed=False,
         p10_full_p2468_ball_enclosed=False,
         fixed_mass_tensor_certified=False,
         continuum_source_enclosed=False,
@@ -240,7 +246,9 @@ def _failed_gate(
     ):
         return "budget"
     if not (
-        not row.p10_full_p2468_ball_enclosed
+        row.finite_angular_projection_only
+        and not row.omitted_high_coupling_enclosed
+        and not row.p10_full_p2468_ball_enclosed
         and not row.fixed_mass_tensor_certified
         and not row.continuum_source_enclosed
         and not row.continuum_coercivity
@@ -278,6 +286,10 @@ def main(
     print(
         "p10_full_p2468_ball_enclosed="
         f"{int(row.p10_full_p2468_ball_enclosed)}"
+    )
+    print(
+        "omitted_high_coupling_enclosed="
+        f"{int(row.omitted_high_coupling_enclosed)}"
     )
     print(
         "fixed_mass_tensor_certified="
