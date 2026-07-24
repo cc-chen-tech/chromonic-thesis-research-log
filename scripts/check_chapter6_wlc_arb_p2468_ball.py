@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import deque
 from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
@@ -307,61 +308,79 @@ def _evaluate_full_row(
     scales = _effect_scales(parent_context)
     checkpoint = Path(checkpoint_path)
     outcomes = _load_checkpoint(checkpoint)
-    queue = list(_initial_leaves(radius, CHAPTER6_P2468_BALL_COUNTS))
+    queue = deque(_initial_leaves(radius, CHAPTER6_P2468_BALL_COUNTS))
     initial_count = len(queue)
 
-    with ProcessPoolExecutor(
+    executor = ProcessPoolExecutor(
         max_workers=worker_count,
         initializer=_initialize_worker_context,
-    ) as executor:
-        while queue:
-            missing = [
-                task
-                for task in queue
-                if _bounds_key(task[2]) not in outcomes
-            ]
-            futures = {
-                executor.submit(_evaluate_worker_task, task): task
-                for task in missing
-            }
-            for completed_index, future in enumerate(
-                as_completed(futures),
-                start=1,
-            ):
-                outcome = future.result()
-                outcomes[str(outcome["bounds_key"])] = outcome
-                _append_checkpoint(checkpoint, outcome)
-                print(
-                    "cell_progress="
-                    f"{completed_index}/{len(futures)} "
-                    f"leaf={outcome['leaf_id']} "
-                    f"ok={int(bool(outcome['ok']))} "
-                    f"elapsed={float(outcome['elapsed_seconds']):.2f}",
-                    flush=True,
-                )
+    )
+    futures = {}
+    completed_new = 0
 
-            next_queue = []
-            for leaf_id, depth, bounds in queue:
-                outcome = outcomes[_bounds_key(bounds)]
-                if _outcome_passes(outcome, target):
-                    continue
-                if depth >= CHAPTER6_P2468_BALL_MAXIMUM_DEPTH:
-                    continue
-                widths = tuple(upper - lower for lower, upper in bounds)
-                split_axis = max(
-                    range(4),
-                    key=lambda axis: scales[axis] * widths[axis],
+    def enqueue_children(task, outcome) -> None:
+        leaf_id, depth, bounds = task
+        if (
+            _outcome_passes(outcome, target)
+            or depth >= CHAPTER6_P2468_BALL_MAXIMUM_DEPTH
+        ):
+            return
+        widths = tuple(upper - lower for lower, upper in bounds)
+        split_axis = max(
+            range(4),
+            key=lambda axis: scales[axis] * widths[axis],
+        )
+        children = tuple(
+            child
+            for child in _split_bounds(bounds, split_axis)
+            if _box_intersects_closed_ball(child, radius)
+        )
+        for child_index in reversed(range(len(children))):
+            queue.appendleft(
+                (
+                    f"{leaf_id}/{child_index}",
+                    depth + 1,
+                    children[child_index],
                 )
-                children = tuple(
-                    child
-                    for child in _split_bounds(bounds, split_axis)
-                    if _box_intersects_closed_ball(child, radius)
-                )
-                for child_index, child in enumerate(children):
-                    next_queue.append(
-                        (f"{leaf_id}/{child_index}", depth + 1, child)
-                    )
-            queue = next_queue
+            )
+
+    try:
+        while queue or futures:
+            while queue and len(futures) < 2 * worker_count:
+                task = queue.popleft()
+                prior = outcomes.get(_bounds_key(task[2]))
+                if prior is not None:
+                    enqueue_children(task, prior)
+                    continue
+                futures[executor.submit(_evaluate_worker_task, task)] = task
+            if not futures:
+                continue
+            future = next(as_completed(futures))
+            task = futures.pop(future)
+            outcome = future.result()
+            outcomes[str(outcome["bounds_key"])] = outcome
+            _append_checkpoint(checkpoint, outcome)
+            completed_new += 1
+            enqueue_children(task, outcome)
+            print(
+                "cell_progress="
+                f"{completed_new} "
+                f"leaf={outcome['leaf_id']} "
+                f"depth={outcome['depth']} "
+                f"ok={int(bool(outcome['ok']))} "
+                f"budget={int(_outcome_passes(outcome, target))} "
+                f"queued={len(queue)} "
+                f"running={len(futures)} "
+                f"elapsed={float(outcome['elapsed_seconds']):.2f}",
+                flush=True,
+            )
+    except BaseException:
+        for future in futures:
+            future.cancel()
+        executor.shutdown(wait=False, cancel_futures=True)
+        raise
+    else:
+        executor.shutdown(wait=True)
 
     def replay(bounds):
         outcome = outcomes[_bounds_key(bounds)]
