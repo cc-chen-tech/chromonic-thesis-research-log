@@ -362,13 +362,92 @@ def chapter6_symmetric_fourth_frame(
     )
 
 
+@lru_cache(maxsize=1)
+def chapter6_p2468_anchored_fourth_frame() -> Chapter6SymmetricFourthFrame:
+    """Extend the established P246 frame by exactly twenty P8 directions."""
+
+    dimension = 4
+    multi_indices = _fourth_multi_indices(dimension)
+    component_count = math.comb(dimension + 3, 4)
+    selected_directions = [
+        (*direction, 0) for direction in CHAPTER6_P246_TENSOR_DIRECTIONS
+    ]
+    selected_rows = [
+        _fourth_evaluation_row(direction, multi_indices)
+        for direction in selected_directions
+    ]
+    rank = _fraction_rank(selected_rows)
+    if rank != 15:
+        raise RuntimeError("embedded P246 directions lost exact rank")
+
+    candidates = []
+    for direction in itertools.product(range(-2, 3), repeat=dimension):
+        if not any(direction) or direction[-1] == 0:
+            continue
+        first_nonzero = next(entry for entry in direction if entry)
+        if first_nonzero < 0:
+            continue
+        candidates.append(direction)
+    candidates.sort(
+        key=lambda direction: (
+            sum(entry != 0 for entry in direction),
+            max(abs(entry) for entry in direction),
+            sum(abs(entry) for entry in direction),
+            direction,
+        )
+    )
+    for direction in candidates:
+        row = _fourth_evaluation_row(direction, multi_indices)
+        candidate_rank = _fraction_rank((*selected_rows, row))
+        if candidate_rank > rank:
+            selected_directions.append(direction)
+            selected_rows.append(row)
+            rank = candidate_rank
+            if rank == component_count:
+                break
+    if rank != component_count:
+        raise RuntimeError("could not extend P246 to an exact P2468 frame")
+    evaluation = tuple(selected_rows)
+    inverse = _fraction_inverse(evaluation)
+    exact = bool(
+        all(
+            sum(
+                inverse[row][inner] * evaluation[inner][column]
+                for inner in range(component_count)
+            )
+            == Fraction(int(row == column))
+            for row in range(component_count)
+            for column in range(component_count)
+        )
+    )
+    return Chapter6SymmetricFourthFrame(
+        dimension=dimension,
+        component_count=component_count,
+        multi_indices=multi_indices,
+        directions=tuple(selected_directions),
+        evaluation_matrix=evaluation,
+        reconstruction_inverse=inverse,
+        exact_frame_certified=exact,
+    )
+
+
 def evaluate_chapter6_arb_symmetric_fourth_tensor_nd(
     directional_balls: Sequence[Any],
-    dimension: int,
+    dimension: int | None = None,
+    frame: Chapter6SymmetricFourthFrame | None = None,
 ) -> Chapter6ArbSymmetricFourthTensorND:
     """Reconstruct an N-dimensional fourth tensor from normalized directions."""
 
-    frame = chapter6_symmetric_fourth_frame(dimension)
+    if frame is None:
+        if dimension is None:
+            raise ValueError("dimension or frame must be supplied")
+        frame = chapter6_symmetric_fourth_frame(dimension)
+    elif not isinstance(frame, Chapter6SymmetricFourthFrame):
+        raise TypeError("frame must be a Chapter6SymmetricFourthFrame")
+    elif dimension is not None and int(dimension) != frame.dimension:
+        raise ValueError("dimension and frame must agree")
+    if not frame.exact_frame_certified:
+        raise ValueError("frame must be exact")
     values = tuple(directional_balls)
     if len(values) != frame.component_count:
         raise ValueError(
