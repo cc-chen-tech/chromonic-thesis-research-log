@@ -6,6 +6,7 @@ import pytest
 
 from chromonic.chapter6_wlc_high_resolvent import (
     evaluate_chapter6_wlc_high_resolvent_bound,
+    evaluate_chapter6_wlc_nested_high_resolvent_bound,
 )
 from chromonic.chapter6_wlc_source_tail import (
     _axisymmetric_generator,
@@ -197,6 +198,76 @@ def test_high_resolvent_encloses_extended_finite_generator() -> None:
 
     assert observed_high_row <= bound.high_row_resolvent_norm_upper
     assert high_projector_row <= bound.high_projector_row_norm_upper
+
+
+def test_nested_high_resolvent_keeps_known_source_modes_exact() -> None:
+    source = evaluate_chapter6_projected_generator_isolation(
+        maximum_degree=20,
+        field_coefficients=np.zeros(10),
+        molecular_density=1.0,
+        angular_excluded_scale=0.5,
+        persistence_length=10.0,
+        lambda_effective=0.5,
+        summation_terminal_degree=400,
+    )
+    result = evaluate_chapter6_wlc_nested_high_resolvent_bound(
+        source,
+        low_maximum_degree=6,
+        field_coefficients=np.zeros(10),
+        tail_split_degree=40,
+        operator_ball_radius=0.01,
+    )
+
+    uncertainty = source.total_potential_uncertainty
+    assert result.maximum_degree == 6
+    assert result.next_even_degree == 8
+    assert result.diffusion_floor == pytest.approx(3.6)
+    assert result.exact_gap_lower == source.conditional_exact_gap_lower_bound
+    assert result.uniform_gap_lower == pytest.approx(
+        source.conditional_exact_gap_lower_bound - 0.02
+    )
+    assert result.high_block_spectral_upper == pytest.approx(
+        -3.6 + uncertainty + 0.01
+    )
+    assert result.low_high_coupling_norm_upper == pytest.approx(
+        uncertainty + 0.01
+    )
+    assert result.diffusion_dominated
+    assert result.operator_ball_enclosed
+    assert result.closed
+
+
+@pytest.mark.parametrize(
+    ("replacement", "error"),
+    [
+        ({"low_maximum_degree": 20}, ValueError),
+        ({"field_coefficients": np.zeros(9)}, ValueError),
+        ({"tail_split_degree": 24}, ValueError),
+        ({"tail_split_degree": 41}, ValueError),
+    ],
+)
+def test_nested_high_resolvent_rejects_invalid_split(
+    replacement: dict[str, object],
+    error: type[Exception],
+) -> None:
+    source = evaluate_chapter6_projected_generator_isolation(
+        maximum_degree=20,
+        field_coefficients=np.zeros(10),
+        molecular_density=1.0,
+        angular_excluded_scale=0.5,
+        persistence_length=10.0,
+        lambda_effective=0.5,
+        summation_terminal_degree=400,
+    )
+    arguments: dict[str, object] = {
+        "source_isolation": source,
+        "low_maximum_degree": 6,
+        "field_coefficients": np.zeros(10),
+        "tail_split_degree": 40,
+    }
+    arguments.update(replacement)
+    with pytest.raises(error):
+        evaluate_chapter6_wlc_nested_high_resolvent_bound(**arguments)
 
 
 @pytest.mark.parametrize(
