@@ -104,6 +104,35 @@ def test_high_resolvent_uses_cross_block_and_tail_uncertainty() -> None:
     assert result.closed
 
 
+def test_high_resolvent_propagates_to_operator_ball() -> None:
+    isolation = _zero_field_isolation()
+    radius = 0.01
+    source = evaluate_chapter6_wlc_high_resolvent_bound(isolation)
+    ball = evaluate_chapter6_wlc_high_resolvent_bound(
+        isolation,
+        operator_ball_radius=radius,
+    )
+
+    assert ball.operator_ball_radius == radius
+    assert ball.uniform_gap_lower == pytest.approx(
+        source.uniform_gap_lower - 2.0 * radius
+    )
+    assert ball.principal_eigenvalue_lower == pytest.approx(
+        source.principal_eigenvalue_lower - radius
+    )
+    assert ball.high_block_spectral_upper == pytest.approx(
+        source.high_block_spectral_upper + radius
+    )
+    assert ball.low_high_coupling_norm_upper == pytest.approx(
+        source.low_high_coupling_norm_upper + radius
+    )
+    assert ball.high_row_resolvent_norm_upper > (
+        source.high_row_resolvent_norm_upper
+    )
+    assert ball.operator_ball_enclosed
+    assert ball.closed
+
+
 def test_high_resolvent_diffusion_floor_grows_quadratically() -> None:
     low = _zero_field_isolation()
     high = evaluate_chapter6_projected_generator_isolation(
@@ -177,6 +206,8 @@ def test_high_resolvent_encloses_extended_finite_generator() -> None:
         ({"contour_fraction": True}, TypeError),
         ({"contour_fraction": 0.0}, ValueError),
         ({"contour_fraction": 0.51}, ValueError),
+        ({"operator_ball_radius": False}, TypeError),
+        ({"operator_ball_radius": -0.01}, ValueError),
     ],
 )
 def test_high_resolvent_rejects_invalid_inputs(
@@ -186,6 +217,7 @@ def test_high_resolvent_rejects_invalid_inputs(
     arguments: dict[str, object] = {
         "isolation": _zero_field_isolation(),
         "contour_fraction": 0.5,
+        "operator_ball_radius": 0.0,
     }
     arguments.update(replacement)
     with pytest.raises(error):
@@ -208,3 +240,11 @@ def test_high_resolvent_rejects_open_isolation_and_exhausted_margin() -> None:
     )
     with pytest.raises(ValueError, match="high-block margin"):
         evaluate_chapter6_wlc_high_resolvent_bound(exhausted)
+
+    with pytest.raises(ValueError, match="spectral gap"):
+        evaluate_chapter6_wlc_high_resolvent_bound(
+            isolation,
+            operator_ball_radius=(
+                0.5 * isolation.conditional_exact_gap_lower_bound
+            ),
+        )

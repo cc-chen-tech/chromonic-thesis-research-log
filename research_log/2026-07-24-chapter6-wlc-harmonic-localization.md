@@ -1,0 +1,148 @@
+# Chapter 6 harmonic localization of one continuum-high insertion
+
+## Result
+
+The diffusion-weighted high resolvent becomes useful only after proving that a
+continuum-high interaction insertion must enter the high angular sector.  The
+spherical-harmonic triangle rule supplies exactly that statement.
+
+With low cutoff `L=60`, every multiplication field supported on degrees
+`l>120` obeys
+
+```text
+P_60 V_>120 P_60 = 0.                                (1)
+```
+
+Combining equation (1) with the uniform working-ball high-resolvent theorem
+reduces the fourth principal-projector response for one `l>120` insertion by
+the factor
+
+```text
+0.0126619636855.
+```
+
+For the authoritative Chapter 6 interaction embeddings, the resulting
+projector-channel bound is `151.781557145`, compared with the unlocalized
+Riesz bound `11987.2052168`.
+
+## Selection rule
+
+For spherical harmonics, a matrix element of a multiplication field contains
+a Gaunt coefficient
+
+```text
+integral Y_jm Y_ln Y_kr.
+```
+
+It vanishes unless the triangle inequality `l<=j+k` holds.  If both external
+states lie in degrees at most `L`, then `j+k<=2L`.  Consequently every field
+harmonic with `l>2L` has zero low-to-low block, proving equation (1).  The
+same argument includes all magnetic quantum numbers and is not restricted to
+the axisymmetric Legendre sector.
+
+## Localized resolvent pair
+
+Let `P=P_L`, `Q=1-P`, and suppose on a Riesz circle
+
+```text
+||R(z)||   <= g,
+||Q R(z)|| <= a,
+||R(z) Q|| <= a.
+```
+
+The last two bounds are equal because the generator is self-adjoint and the
+contour is closed under complex conjugation.  Decompose one high insertion:
+
+```text
+R V_high R
+ = R P V_high Q R
+ + R Q V_high P R
+ + R Q V_high Q R,
+```
+
+where the missing `R P V_high P R` term is zero by equation (1).  Therefore
+
+```text
+||R V_high R||
+ <= (2 g a + a^2) ||V_high||.                        (2)
+```
+
+For one high direction and `k-1` arbitrary directions, the Riesz formula gives
+
+```text
+||D^k P[V_high,V_2,...,V_k]||
+ <= k! r (2 g a+a^2) g^(k-1)
+    ||V_high|| product_(i=2)^k ||V_i||,               (3)
+```
+
+for `1<=k<=4`.  The generic bound replaces `(2ga+a^2)` by `g^2`.
+
+## Authoritative constants
+
+On the complete field ball of operator radius `0.025`,
+
+```text
+r = 0.233563272837663,
+g = 4.28149506491564,
+a = 0.0270208024675182.
+```
+
+Thus
+
+```text
+2 g a + a^2 = 0.232108988595467,
+g^2           = 18.3311999908969,
+ratio         = 0.0126619636854505.
+```
+
+The exact-plus-envelope Onsager tail above degree 120 gives
+
+```text
+E_>120 = 0.177882478822280,
+E_full = 2.02922674792757.
+```
+
+Putting one `E_>120` direction and three `E_full` directions into equation
+(3) yields
+
+```text
+localized fourth projector bound = 151.781557145076,
+generic fourth projector bound   = 11987.2052167931.
+```
+
+## Verification
+
+```bash
+PYTHONPATH=src:. /tmp/chromonic-arb-venv312/bin/python -m pytest -q \
+  tests/test_chapter6_wlc_harmonic_localization.py \
+  tests/test_check_chapter6_wlc_harmonic_localization.py
+
+PYTHONPATH=src:. /tmp/chromonic-arb-venv312/bin/python \
+  scripts/check_chapter6_wlc_harmonic_localization.py --mode full
+```
+
+The focused suite reports `13 passed`, and the authoritative checker closes
+the localized projector channel.
+
+## Claim boundary
+
+Established:
+
+- the full-sphere support identity `P_L V_>2L P_L=0`;
+- the localized resolvent-pair bound (2);
+- the mixed projector bound (3) through fourth order;
+- the authoritative `l>120` numerical constants.
+
+Not established:
+
+```text
+fixed_mass_tensor_certified=0
+continuum_source_enclosed=0
+continuum_coercivity=0
+```
+
+This closes the continuum-high principal-projector channel only.  The full
+fixed-mass fourth response also contains principal-eigenvalue derivatives,
+implicit derivatives of the reduced multiplier, endpoint amplitudes, and the
+transverse semigroup.  Those terms must consume the same harmonic
+localization before the continuum mixed tensor can be certified.

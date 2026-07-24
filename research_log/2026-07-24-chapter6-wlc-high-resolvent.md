@@ -37,19 +37,26 @@ Here `epsilon_h` is the already derived source-potential uncertainty.  If
 kappa >= kappa_L - epsilon_h.                         (2)
 ```
 
-Choose a Riesz circle of radius `r` inside a certified exact gap `Delta_*`.
+For an operator-norm ball of radius `rho`, Weyl's inequality gives the
+uniform gap
+
+```text
+Delta_rho = Delta_* - 2 rho.                          (3)
+```
+
+Choose a Riesz circle of radius `r` inside `Delta_rho`.
 The distance from the circle to the high-block spectrum is at least
 
 ```text
 m_H =
-  kappa_L - epsilon_h - r
-  - [-d_(L+2) + H_L + epsilon_h].                     (3)
+  kappa_L - epsilon_h - rho - r
+  - [-d_(L+2) + H_L + epsilon_h + rho].               (4)
 ```
 
 Let
 
 ```text
-B_H <= ||Q_L G_L P_L|| + epsilon_h
+B_H <= ||Q_L G_L P_L|| + epsilon_h + rho
 ```
 
 be the low/high coupling bound.  The block resolvent identity
@@ -64,18 +71,18 @@ then gives
 
 ```text
 ||Q_L R(z)||
- <= m_H^(-1) [1 + B_H / dist(z,spec G)].             (4)
+ <= m_H^(-1) [1 + B_H / dist(z,spec G)].             (5)
 ```
 
-On the half-gap circle `r=Delta_*/2`,
+On the half-gap circle `r=Delta_rho/2`,
 
 ```text
 dist(z,spec G) >= r,
-||Q_L P_principal|| <= r sup_z ||Q_L R(z)||.         (5)
+||Q_L P_principal|| <= r sup_z ||Q_L R(z)||.         (6)
 ```
 
-Equations (1)-(5) are dimension independent.  If `H_L`, `epsilon_h`, and
-`B_H` remain bounded, equation (3) grows as `L^2/(2 l_p)`, so both the bare
+Equations (1)-(6) are dimension independent.  If `H_L`, `epsilon_h`, and
+`B_H` remain bounded, equation (4) grows as `L^2/(2 l_p)`, so both the bare
 high resolvent and the high row in equation (4) are `O(L^-2)`.
 
 ## Authoritative L60 constants
@@ -87,18 +94,21 @@ L   = 60,
 l_p = 10,
 ```
 
-and the already checked stationary source, source-tail, and conditional-gap
-package.  The resulting constants are
+the already checked stationary source, source-tail, and conditional-gap
+package, and the complete working field ball `rho=0.025`.  The resulting
+uniform constants are
 
 ```text
 d_62                         = 195.3
 Delta_*                      = 0.517126545675327
-r                            = 0.258563272837663
-m_H                          = 194.005768711279
-B_H                          = 0.965662366658216
-||(z-QGQ)^(-1)||             <= 0.00515448590339707
-||Q R(z)||                   <= 0.0244050662420282
-||Q P_principal||            <= 0.00631025380135878
+rho                          = 0.025
+Delta_rho                    = 0.467126545675327
+r                            = 0.233563272837663
+m_H                          = 193.980768711279
+B_H                          = 0.990662366658216
+||(z-QGQ)^(-1)||             <= 0.00515515020712389
+||Q R(z)||                   <= 0.0270208024675182
+||Q P_principal||            <= 0.00631106705901356
 ```
 
 For comparison, the preceding global reduced-resolvent bound on the working
@@ -121,7 +131,7 @@ PYTHONPATH=src:. /tmp/chromonic-arb-venv312/bin/python \
   scripts/check_chapter6_wlc_high_resolvent.py --mode full
 ```
 
-The focused suite reports `12 passed`, and the full checker reports
+The focused suite reports `15 passed`, and the full checker reports
 `high_block_resolvent_closed=1`.
 
 ## Claim boundary
@@ -130,7 +140,7 @@ Established:
 
 - a conditional, dimension-independent high-block resolvent theorem;
 - explicit `O(L^-2)` diffusion suppression;
-- the authoritative `L60` constants above;
+- the authoritative uniform `L60` working-ball constants above;
 - a finite extended-generator audit of the resolvent and projector bounds.
 
 Not established:

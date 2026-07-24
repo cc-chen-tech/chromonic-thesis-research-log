@@ -20,6 +20,8 @@ class Chapter6WLCHighResolventBound:
     persistence_length: float
     diffusion_floor: float
     exact_gap_lower: float
+    operator_ball_radius: float
+    uniform_gap_lower: float
     contour_fraction: float
     contour_radius: float
     principal_eigenvalue_lower: float
@@ -31,6 +33,7 @@ class Chapter6WLCHighResolventBound:
     high_row_resolvent_norm_upper: float
     high_projector_row_norm_upper: float
     diffusion_dominated: bool
+    operator_ball_enclosed: bool
     high_block_resolvent_closed: bool
     conditional_only: bool
     continuum_source_enclosed: bool
@@ -41,6 +44,7 @@ class Chapter6WLCHighResolventBound:
     def closed(self) -> bool:
         return bool(
             self.diffusion_dominated
+            and self.operator_ball_enclosed
             and self.high_block_resolvent_closed
             and self.conditional_only
             and not self.continuum_source_enclosed
@@ -58,9 +62,19 @@ def _contour_fraction(value: object) -> float:
     return fraction
 
 
+def _nonnegative_real(value: object, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, Real):
+        raise TypeError(f"{name} must be a finite nonnegative real scalar")
+    scalar = float(value)
+    if not math.isfinite(scalar) or scalar < 0.0:
+        raise ValueError(f"{name} must be a finite nonnegative real scalar")
+    return scalar
+
+
 def evaluate_chapter6_wlc_high_resolvent_bound(
     isolation: Chapter6ProjectedGeneratorIsolation,
     contour_fraction: float = 0.5,
+    operator_ball_radius: float = 0.0,
 ) -> Chapter6WLCHighResolventBound:
     """Exploit rotational diffusion in the omitted angular sector.
 
@@ -90,6 +104,10 @@ def evaluate_chapter6_wlc_high_resolvent_bound(
     if not isolation.conditional_gap_positive:
         raise ValueError("isolation must have a positive conditional gap")
     fraction = _contour_fraction(contour_fraction)
+    ball_radius = _nonnegative_real(
+        operator_ball_radius,
+        "operator_ball_radius",
+    )
 
     maximum = int(isolation.maximum_degree)
     next_degree = maximum + 2
@@ -98,22 +116,27 @@ def evaluate_chapter6_wlc_high_resolvent_bound(
         next_degree * (next_degree + 1.0) / (2.0 * persistence)
     )
     exact_gap = float(isolation.conditional_exact_gap_lower_bound)
-    radius = float(fraction * exact_gap)
-    spectral_distance = float(min(radius, exact_gap - radius))
+    uniform_gap = float(exact_gap - 2.0 * ball_radius)
+    if uniform_gap <= 0.0:
+        raise ValueError("operator ball exhausts the conditional spectral gap")
+    radius = float(fraction * uniform_gap)
+    spectral_distance = float(min(radius, uniform_gap - radius))
     if spectral_distance <= 0.0:
         raise ValueError("Riesz contour must remain inside the exact gap")
 
     uncertainty = float(isolation.total_potential_uncertainty)
     principal_lower = float(
-        isolation.projected_top_eigenvalue - uncertainty
+        isolation.projected_top_eigenvalue - uncertainty - ball_radius
     )
-    high_upper = float(isolation.high_block_upper_bound + uncertainty)
+    high_upper = float(
+        isolation.high_block_upper_bound + uncertainty + ball_radius
+    )
     high_margin = float(principal_lower - radius - high_upper)
     if not math.isfinite(high_margin) or high_margin <= 0.0:
         raise ValueError("the high-block margin must be positive")
 
     coupling = float(
-        isolation.cross_block_operator_norm + uncertainty
+        isolation.cross_block_operator_norm + uncertainty + ball_radius
     )
     full_resolvent = float(1.0 / spectral_distance)
     bare_high_resolvent = float(1.0 / high_margin)
@@ -124,6 +147,8 @@ def evaluate_chapter6_wlc_high_resolvent_bound(
     derived = (
         diffusion_floor,
         exact_gap,
+        uniform_gap,
+        ball_radius,
         radius,
         principal_lower,
         high_upper,
@@ -146,10 +171,19 @@ def evaluate_chapter6_wlc_high_resolvent_bound(
         )
         and high_margin > 0.0
     )
+    ball_enclosed = bool(
+        uniform_gap > 0.0
+        and math.isclose(
+            uniform_gap,
+            exact_gap - 2.0 * ball_radius,
+            rel_tol=5e-15,
+            abs_tol=5e-15,
+        )
+    )
     high_closed = bool(
         isolation.source_tail.closed
         and isolation.conditional_gap_positive
-        and exact_gap > radius > 0.0
+        and uniform_gap > radius > 0.0
         and spectral_distance > 0.0
         and coupling >= uncertainty >= 0.0
         and high_row_resolvent >= bare_high_resolvent
@@ -166,6 +200,8 @@ def evaluate_chapter6_wlc_high_resolvent_bound(
         persistence_length=persistence,
         diffusion_floor=diffusion_floor,
         exact_gap_lower=exact_gap,
+        operator_ball_radius=ball_radius,
+        uniform_gap_lower=uniform_gap,
         contour_fraction=fraction,
         contour_radius=radius,
         principal_eigenvalue_lower=principal_lower,
@@ -177,6 +213,7 @@ def evaluate_chapter6_wlc_high_resolvent_bound(
         high_row_resolvent_norm_upper=high_row_resolvent,
         high_projector_row_norm_upper=high_projector_row,
         diffusion_dominated=diffusion_dominated,
+        operator_ball_enclosed=ball_enclosed,
         high_block_resolvent_closed=high_closed,
         conditional_only=True,
         continuum_source_enclosed=False,

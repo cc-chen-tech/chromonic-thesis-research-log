@@ -1,0 +1,120 @@
+import math
+
+import numpy as np
+import pytest
+
+from chromonic.chapter6_wlc_harmonic_localization import (
+    evaluate_chapter6_harmonic_localized_projector_bound,
+)
+from chromonic.chapter6_wlc_high_resolvent import (
+    evaluate_chapter6_wlc_high_resolvent_bound,
+)
+from chromonic.chapter6_wlc_source_tail import (
+    evaluate_chapter6_projected_generator_isolation,
+)
+
+
+def _working_ball_high_resolvent():
+    isolation = evaluate_chapter6_projected_generator_isolation(
+        maximum_degree=20,
+        field_coefficients=np.zeros(10),
+        molecular_density=1.0,
+        angular_excluded_scale=0.5,
+        persistence_length=10.0,
+        lambda_effective=0.5,
+        summation_terminal_degree=400,
+    )
+    return evaluate_chapter6_wlc_high_resolvent_bound(
+        isolation,
+        operator_ball_radius=0.01,
+    )
+
+
+def test_localized_projector_bound_uses_one_high_resolvent_pair() -> None:
+    high = _working_ball_high_resolvent()
+    high_norm = 0.2
+    low_norms = (1.1, 1.2, 1.3)
+    result = evaluate_chapter6_harmonic_localized_projector_bound(
+        high,
+        low_maximum_degree=20,
+        high_minimum_degree=42,
+        high_direction_norm=high_norm,
+        other_direction_norms=low_norms,
+    )
+
+    full = high.full_resolvent_norm_upper
+    row = high.high_row_resolvent_norm_upper
+    pair = 2.0 * full * row + row**2
+    expected = (
+        math.factorial(4)
+        * high.contour_radius
+        * pair
+        * full**3
+        * high_norm
+        * math.prod(low_norms)
+    )
+    generic = (
+        math.factorial(4)
+        * high.contour_radius
+        * full**5
+        * high_norm
+        * math.prod(low_norms)
+    )
+
+    assert result.derivative_order == 4
+    assert result.localized_resolvent_pair_prefactor == pytest.approx(pair)
+    assert result.generic_resolvent_pair_prefactor == pytest.approx(full**2)
+    assert result.projector_derivative_bound == pytest.approx(expected)
+    assert result.generic_projector_derivative_bound == pytest.approx(generic)
+    assert result.localization_ratio == pytest.approx(pair / full**2)
+    assert result.projector_derivative_bound < result.generic_projector_derivative_bound
+    assert result.harmonic_support_separated
+    assert result.high_resolvent_consumed
+    assert result.closed
+
+
+def test_localized_projector_bound_supports_orders_one_through_four() -> None:
+    high = _working_ball_high_resolvent()
+    rows = [
+        evaluate_chapter6_harmonic_localized_projector_bound(
+            high,
+            low_maximum_degree=20,
+            high_minimum_degree=44,
+            high_direction_norm=0.2,
+            other_direction_norms=(1.0,) * count,
+        )
+        for count in range(4)
+    ]
+
+    assert [row.derivative_order for row in rows] == [1, 2, 3, 4]
+    assert all(row.closed for row in rows)
+    assert all(0.0 < row.localization_ratio < 1.0 for row in rows)
+
+
+@pytest.mark.parametrize(
+    ("replacement", "error"),
+    [
+        ({"high_resolvent": object()}, TypeError),
+        ({"low_maximum_degree": 19}, ValueError),
+        ({"high_minimum_degree": 40}, ValueError),
+        ({"high_minimum_degree": 41}, ValueError),
+        ({"high_direction_norm": True}, TypeError),
+        ({"high_direction_norm": -0.1}, ValueError),
+        ({"other_direction_norms": (1.0,) * 4}, ValueError),
+        ({"other_direction_norms": (1.0, math.inf)}, ValueError),
+    ],
+)
+def test_localized_projector_bound_rejects_invalid_inputs(
+    replacement: dict[str, object],
+    error: type[Exception],
+) -> None:
+    arguments: dict[str, object] = {
+        "high_resolvent": _working_ball_high_resolvent(),
+        "low_maximum_degree": 20,
+        "high_minimum_degree": 42,
+        "high_direction_norm": 0.2,
+        "other_direction_norms": (1.0, 1.0, 1.0),
+    }
+    arguments.update(replacement)
+    with pytest.raises(error):
+        evaluate_chapter6_harmonic_localized_projector_bound(**arguments)

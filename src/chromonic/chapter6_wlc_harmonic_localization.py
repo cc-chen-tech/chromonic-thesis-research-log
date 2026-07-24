@@ -1,0 +1,201 @@
+"""Harmonic selection-rule bounds for one Chapter 6 high-mode insertion."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+from numbers import Integral, Real
+
+from chromonic.chapter6_wlc_high_resolvent import (
+    Chapter6WLCHighResolventBound,
+)
+
+
+@dataclass(frozen=True)
+class Chapter6WLCHarmonicLocalizedProjectorBound:
+    """One-high multilinear Riesz-projector bound."""
+
+    low_maximum_degree: int
+    high_minimum_degree: int
+    derivative_order: int
+    high_direction_norm: float
+    other_direction_norms: tuple[float, ...]
+    contour_radius: float
+    full_resolvent_norm_upper: float
+    high_row_resolvent_norm_upper: float
+    localized_resolvent_pair_prefactor: float
+    generic_resolvent_pair_prefactor: float
+    localization_ratio: float
+    projector_derivative_bound: float
+    generic_projector_derivative_bound: float
+    harmonic_support_separated: bool
+    high_resolvent_consumed: bool
+    conditional_only: bool
+    fixed_mass_tensor_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.harmonic_support_separated
+            and self.high_resolvent_consumed
+            and self.localization_ratio < 1.0
+            and self.projector_derivative_bound
+            < self.generic_projector_derivative_bound
+            and self.conditional_only
+            and not self.fixed_mass_tensor_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_wlc_harmonic_localized_projector_closed"
+        )
+
+
+def _even_degree(value: object, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, Integral):
+        raise TypeError(f"{name} must be a positive even integer")
+    degree = int(value)
+    if degree < 2 or degree % 2:
+        raise ValueError(f"{name} must be a positive even integer")
+    return degree
+
+
+def _nonnegative_real(value: object, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, Real):
+        raise TypeError(f"{name} must be a finite nonnegative real scalar")
+    scalar = float(value)
+    if not math.isfinite(scalar) or scalar < 0.0:
+        raise ValueError(f"{name} must be a finite nonnegative real scalar")
+    return scalar
+
+
+def _direction_norms(values: object) -> tuple[float, ...]:
+    if isinstance(values, (str, bytes)):
+        raise TypeError("other_direction_norms must be a sequence")
+    try:
+        raw = tuple(values)  # type: ignore[arg-type]
+    except TypeError as error:
+        raise TypeError("other_direction_norms must be a sequence") from error
+    if len(raw) > 3:
+        raise ValueError(
+            "other_direction_norms must contain at most three values"
+        )
+    return tuple(
+        _nonnegative_real(value, f"other_direction_norms[{index}]")
+        for index, value in enumerate(raw)
+    )
+
+
+def evaluate_chapter6_harmonic_localized_projector_bound(
+    high_resolvent: Chapter6WLCHighResolventBound,
+    low_maximum_degree: int,
+    high_minimum_degree: int,
+    high_direction_norm: float,
+    other_direction_norms: object = (),
+) -> Chapter6WLCHarmonicLocalizedProjectorBound:
+    """Bound one high harmonic insertion in a projector derivative.
+
+    The spherical-harmonic triangle rule gives ``P_L V_high P_L=0`` whenever
+    every harmonic in ``V_high`` has degree strictly above ``2L``.  If ``R`` is
+    a Riesz resolvent, ``||R||<=g`` and both ``||Q_L R||`` and ``||R Q_L||``
+    are at most ``a``.  Therefore
+
+    ``||R V_high R|| <= (2 g a + a^2) ||V_high||``.
+
+    In a derivative of order ``k``, the remaining ``k-1`` directions consume
+    one global resolvent each.  Summing the ``k!`` Riesz permutations yields
+
+    ``k! r (2 g a + a^2) g^(k-1) prod_i ||V_i||``.
+    """
+
+    if not isinstance(high_resolvent, Chapter6WLCHighResolventBound):
+        raise TypeError(
+            "high_resolvent must be a Chapter6WLCHighResolventBound"
+        )
+    if not high_resolvent.closed:
+        raise ValueError("high_resolvent must be closed")
+    low = _even_degree(low_maximum_degree, "low_maximum_degree")
+    high = _even_degree(high_minimum_degree, "high_minimum_degree")
+    if high <= 2 * low:
+        raise ValueError(
+            "high_minimum_degree must be strictly above twice the low cutoff"
+        )
+    high_norm = _nonnegative_real(
+        high_direction_norm,
+        "high_direction_norm",
+    )
+    other_norms = _direction_norms(other_direction_norms)
+    order = len(other_norms) + 1
+
+    radius = float(high_resolvent.contour_radius)
+    full = float(high_resolvent.full_resolvent_norm_upper)
+    high_row = float(high_resolvent.high_row_resolvent_norm_upper)
+    localized_pair = float(2.0 * full * high_row + high_row**2)
+    generic_pair = float(full**2)
+    ratio = float(localized_pair / generic_pair)
+    direction_product = float(high_norm * math.prod(other_norms))
+    combinatorial = float(math.factorial(order) * radius)
+    localized = float(
+        combinatorial
+        * localized_pair
+        * full ** (order - 1)
+        * direction_product
+    )
+    generic = float(
+        combinatorial
+        * generic_pair
+        * full ** (order - 1)
+        * direction_product
+    )
+    values = (
+        radius,
+        full,
+        high_row,
+        localized_pair,
+        generic_pair,
+        ratio,
+        localized,
+        generic,
+    )
+    if any(not math.isfinite(value) or value < 0.0 for value in values):
+        raise ValueError("derived harmonic-localization bounds must be finite")
+    separated = bool(high > 2 * low)
+    consumed = bool(
+        high_resolvent.high_block_resolvent_closed
+        and high_resolvent.operator_ball_enclosed
+        and high_row <= full
+    )
+    improved = bool(
+        separated
+        and consumed
+        and ratio < 1.0
+        and localized < generic
+    )
+    return Chapter6WLCHarmonicLocalizedProjectorBound(
+        low_maximum_degree=low,
+        high_minimum_degree=high,
+        derivative_order=order,
+        high_direction_norm=high_norm,
+        other_direction_norms=other_norms,
+        contour_radius=radius,
+        full_resolvent_norm_upper=full,
+        high_row_resolvent_norm_upper=high_row,
+        localized_resolvent_pair_prefactor=localized_pair,
+        generic_resolvent_pair_prefactor=generic_pair,
+        localization_ratio=ratio,
+        projector_derivative_bound=localized,
+        generic_projector_derivative_bound=generic,
+        harmonic_support_separated=separated,
+        high_resolvent_consumed=consumed,
+        conditional_only=True,
+        fixed_mass_tensor_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_wlc_harmonic_localized_projector_closed"
+            if improved
+            else "chapter6_wlc_harmonic_localized_projector_not_closed"
+        ),
+    )

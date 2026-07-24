@@ -8,10 +8,12 @@ def test_smoke_row_closes_high_resolvent_without_continuum_claim() -> None:
 
     assert row.maximum_degree == 60
     assert row.next_even_degree == 62
+    assert row.operator_ball_radius == 0.025
     assert row.diffusion_floor == 195.3
     assert row.high_block_margin_lower > 190.0
-    assert row.high_row_resolvent_norm_upper < 0.025
+    assert row.high_row_resolvent_norm_upper < 0.028
     assert row.high_projector_row_norm_upper < 0.0064
+    assert row.operator_ball_enclosed
     assert row.high_block_resolvent_closed
     assert row.conditional_only
     assert not row.continuum_source_enclosed
