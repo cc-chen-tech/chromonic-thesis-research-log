@@ -44,6 +44,38 @@ class Chapter6ArbSymmetricSpectralUpper:
 
 
 @dataclass(frozen=True)
+class Chapter6ArbSymmetricTopTwoEnclosure:
+    """Arb enclosure separating the principal eigenvalue from the rest."""
+
+    dimension: int
+    precision_bits: int
+    eigenvalue_count: int
+    principal_eigenvalue_lower_bound: float
+    principal_eigenvalue_upper_bound: float
+    second_eigenvalue_upper_bound: float
+    principal_separation_lower_bound: float
+    binary64_inputs_enclosed: bool
+    every_eigenvalue_enclosed: bool
+    principal_eigenvalue_isolated: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.dimension >= 2
+            and self.eigenvalue_count == self.dimension
+            and self.principal_eigenvalue_lower_bound
+            <= self.principal_eigenvalue_upper_bound
+            and self.principal_separation_lower_bound > 0.0
+            and self.binary64_inputs_enclosed
+            and self.every_eigenvalue_enclosed
+            and self.principal_eigenvalue_isolated
+            and self.status
+            == "chapter6_arb_symmetric_top_two_enclosure_closed"
+        )
+
+
+@dataclass(frozen=True)
 class Chapter6WLCHighResolventBound:
     """Conditional Riesz-resolvent bound above one Legendre cutoff."""
 
@@ -85,6 +117,48 @@ class Chapter6WLCHighResolventBound:
             and not self.continuum_source_enclosed
             and not self.continuum_coercivity
             and self.status == "chapter6_wlc_high_resolvent_conditional"
+        )
+
+
+@dataclass(frozen=True)
+class Chapter6WLCSharpSourceGap:
+    """Sharp infinite-generator gap from a finite block and diffusion tail."""
+
+    source_maximum_degree: int
+    tail_split_degree: int
+    finite_dimension: int
+    persistence_length: float
+    finite_principal_eigenvalue_lower_bound: float
+    finite_second_eigenvalue_upper_bound: float
+    tail_block_spectral_upper_bound: float
+    finite_tail_cross_norm_upper: float
+    known_source_second_eigenvalue_upper_bound: float
+    known_source_gap_lower_bound: float
+    source_potential_uncertainty: float
+    exact_source_gap_lower_bound: float
+    operator_ball_radius: float
+    uniform_ball_gap_lower_bound: float
+    finite_spectrum_certified: bool
+    tail_block_enclosed: bool
+    quadratic_cross_penalty_used: bool
+    conditional_only: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.finite_spectrum_certified
+            and self.tail_block_enclosed
+            and self.quadratic_cross_penalty_used
+            and self.known_source_gap_lower_bound > 0.0
+            and self.exact_source_gap_lower_bound > 0.0
+            and self.uniform_ball_gap_lower_bound > 0.0
+            and self.conditional_only
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status == "chapter6_wlc_sharp_source_gap_conditional"
         )
 
 
@@ -202,6 +276,106 @@ def evaluate_chapter6_arb_symmetric_spectral_upper(
     )
 
 
+def evaluate_chapter6_arb_symmetric_top_two_enclosure(
+    values: object,
+    precision_bits: int = 128,
+) -> Chapter6ArbSymmetricTopTwoEnclosure:
+    """Enclose the principal eigenvalue and the rest of a symmetric matrix."""
+
+    matrix = np.asarray(values, dtype=float)
+    if (
+        matrix.ndim != 2
+        or matrix.shape[0] < 2
+        or matrix.shape[0] != matrix.shape[1]
+        or np.any(~np.isfinite(matrix))
+    ):
+        raise ValueError(
+            "values must be a finite square matrix of size at least two"
+        )
+    if not np.array_equal(matrix, matrix.T):
+        raise ValueError("values must be symmetric")
+    if (
+        isinstance(precision_bits, bool)
+        or not isinstance(precision_bits, Integral)
+        or int(precision_bits) < 64
+    ):
+        raise ValueError("precision_bits must be an integer of at least 64")
+    precision = int(precision_bits)
+    _, arb_mat, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = precision
+        enclosed = arb_mat(matrix.shape[0], matrix.shape[1])
+        inputs_enclosed = True
+        for row in range(matrix.shape[0]):
+            for column in range(matrix.shape[1]):
+                ball = chapter6_enclose_binary64(matrix[row, column])
+                enclosed[row, column] = ball
+                inputs_enclosed = bool(
+                    inputs_enclosed
+                    and ball.contains(float(matrix[row, column]))
+                )
+        eigenvalues = tuple(enclosed.eig())
+        every_eigenvalue = bool(
+            len(eigenvalues) == matrix.shape[0]
+            and all(
+                value.real.is_finite()
+                and value.imag.is_finite()
+                and value.imag.contains(0)
+                for value in eigenvalues
+            )
+        )
+        if not every_eigenvalue:
+            raise RuntimeError("Arb did not enclose every symmetric eigenvalue")
+        intervals = tuple(
+            (
+                math.nextafter(float(value.real.lower()), -math.inf),
+                math.nextafter(float(value.real.upper()), math.inf),
+            )
+            for value in eigenvalues
+        )
+    finally:
+        ctx.prec = previous
+
+    principal_index = max(
+        range(len(intervals)),
+        key=lambda index: intervals[index][0],
+    )
+    principal_lower, principal_upper = intervals[principal_index]
+    second_upper = max(
+        upper
+        for index, (_, upper) in enumerate(intervals)
+        if index != principal_index
+    )
+    separation = math.nextafter(
+        principal_lower - second_upper,
+        -math.inf,
+    )
+    isolated = bool(separation > 0.0)
+    closed = bool(
+        inputs_enclosed
+        and every_eigenvalue
+        and isolated
+    )
+    return Chapter6ArbSymmetricTopTwoEnclosure(
+        dimension=matrix.shape[0],
+        precision_bits=precision,
+        eigenvalue_count=len(eigenvalues),
+        principal_eigenvalue_lower_bound=principal_lower,
+        principal_eigenvalue_upper_bound=principal_upper,
+        second_eigenvalue_upper_bound=second_upper,
+        principal_separation_lower_bound=separation,
+        binary64_inputs_enclosed=inputs_enclosed,
+        every_eigenvalue_enclosed=every_eigenvalue,
+        principal_eigenvalue_isolated=isolated,
+        status=(
+            "chapter6_arb_symmetric_top_two_enclosure_closed"
+            if closed
+            else "chapter6_arb_symmetric_top_two_enclosure_not_closed"
+        ),
+    )
+
+
 def _induced_two_norm_upper(values: np.ndarray) -> float:
     matrix = np.asarray(values, dtype=float)
     if matrix.size == 0:
@@ -214,6 +388,157 @@ def _induced_two_norm_upper(values: np.ndarray) -> float:
         math.sqrt(one * infinity) + _outward_rounding_allowance(matrix)
     )
     return math.nextafter(upper, math.inf)
+
+
+def evaluate_chapter6_wlc_sharp_source_gap(
+    source_isolation: Chapter6ProjectedGeneratorIsolation,
+    field_coefficients: object,
+    tail_split_degree: int,
+    operator_ball_radius: float = 0.0,
+    precision_bits: int = 128,
+) -> Chapter6WLCSharpSourceGap:
+    """Replace the linear cross-block gap loss by a min-max block bound.
+
+    For ``H=[[A,B*],[B,C]]`` with ``C<=c`` and second eigenvalue ``a2`` of
+    ``A``, restrict the finite component to the orthogonal complement of the
+    principal eigenvector of ``A``.  The min-max principle then gives
+
+    ``lambda_2(H) <= lambda_max([[a2, ||B||], [||B||, c]])``.
+    """
+
+    if not isinstance(
+        source_isolation,
+        Chapter6ProjectedGeneratorIsolation,
+    ):
+        raise TypeError(
+            "source_isolation must be a Chapter6ProjectedGeneratorIsolation"
+        )
+    if not source_isolation.closed:
+        raise ValueError("source_isolation must be closed")
+    source_degree = int(source_isolation.maximum_degree)
+    split = _even_degree(tail_split_degree, "tail_split_degree")
+    if split < source_degree:
+        raise ValueError(
+            "tail_split_degree must not be below the source cutoff"
+        )
+    ball_radius = _nonnegative_real(
+        operator_ball_radius,
+        "operator_ball_radius",
+    )
+    field = np.asarray(field_coefficients, dtype=float)
+    if (
+        field.shape != source_isolation.field_coefficients.shape
+        or np.any(~np.isfinite(field))
+        or not np.array_equal(field, source_isolation.field_coefficients)
+    ):
+        raise ValueError(
+            "field_coefficients must exactly match the projected source"
+        )
+
+    extended_degree = split + source_degree
+    extended_field = np.zeros(extended_degree // 2)
+    extended_field[: len(field)] = field
+    _, generator = _axisymmetric_generator(
+        extended_degree,
+        extended_field,
+        source_isolation.persistence_length,
+    )
+    split_dimension = split // 2 + 1
+    finite_block = generator[:split_dimension, :split_dimension]
+    finite_spectrum = evaluate_chapter6_arb_symmetric_top_two_enclosure(
+        finite_block,
+        precision_bits=precision_bits,
+    )
+    if not finite_spectrum.closed:
+        raise RuntimeError("finite source spectrum did not separate")
+    tail_cross = generator[split_dimension:, :split_dimension]
+    cross_norm = _induced_two_norm_upper(tail_cross)
+    next_degree = split + 2
+    tail_upper = math.nextafter(
+        -next_degree
+        * (next_degree + 1.0)
+        / (2.0 * source_isolation.persistence_length)
+        + source_isolation.projected_field_linf_bound,
+        math.inf,
+    )
+    second_finite = (
+        finite_spectrum.second_eigenvalue_upper_bound
+    )
+    second_infinite = math.nextafter(
+        0.5
+        * (
+            second_finite
+            + tail_upper
+            + math.sqrt(
+                (second_finite - tail_upper) ** 2
+                + 4.0 * cross_norm**2
+            )
+        ),
+        math.inf,
+    )
+    principal_lower = (
+        finite_spectrum.principal_eigenvalue_lower_bound
+    )
+    known_gap = math.nextafter(
+        principal_lower - second_infinite,
+        -math.inf,
+    )
+    uncertainty = float(source_isolation.total_potential_uncertainty)
+    exact_gap = math.nextafter(
+        known_gap - 2.0 * uncertainty,
+        -math.inf,
+    )
+    uniform_gap = math.nextafter(
+        exact_gap - 2.0 * ball_radius,
+        -math.inf,
+    )
+    tail_enclosed = bool(
+        extended_degree >= split + source_degree
+        and math.isfinite(tail_upper)
+        and math.isfinite(cross_norm)
+        and tail_upper < second_finite
+    )
+    quadratic = bool(
+        second_infinite
+        >= max(second_finite, tail_upper)
+        and second_infinite
+        <= max(second_finite, tail_upper) + cross_norm
+    )
+    closed = bool(
+        finite_spectrum.closed
+        and tail_enclosed
+        and quadratic
+        and known_gap > 0.0
+        and exact_gap > 0.0
+        and uniform_gap > 0.0
+    )
+    return Chapter6WLCSharpSourceGap(
+        source_maximum_degree=source_degree,
+        tail_split_degree=split,
+        finite_dimension=split_dimension,
+        persistence_length=float(source_isolation.persistence_length),
+        finite_principal_eigenvalue_lower_bound=principal_lower,
+        finite_second_eigenvalue_upper_bound=second_finite,
+        tail_block_spectral_upper_bound=tail_upper,
+        finite_tail_cross_norm_upper=cross_norm,
+        known_source_second_eigenvalue_upper_bound=second_infinite,
+        known_source_gap_lower_bound=known_gap,
+        source_potential_uncertainty=uncertainty,
+        exact_source_gap_lower_bound=exact_gap,
+        operator_ball_radius=ball_radius,
+        uniform_ball_gap_lower_bound=uniform_gap,
+        finite_spectrum_certified=finite_spectrum.closed,
+        tail_block_enclosed=tail_enclosed,
+        quadratic_cross_penalty_used=quadratic,
+        conditional_only=True,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_wlc_sharp_source_gap_conditional"
+            if closed
+            else "chapter6_wlc_sharp_source_gap_not_closed"
+        ),
+    )
 
 
 def evaluate_chapter6_wlc_high_resolvent_bound(

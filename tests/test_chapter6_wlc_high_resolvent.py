@@ -6,6 +6,8 @@ import pytest
 
 from chromonic.chapter6_wlc_high_resolvent import (
     evaluate_chapter6_arb_symmetric_spectral_upper,
+    evaluate_chapter6_arb_symmetric_top_two_enclosure,
+    evaluate_chapter6_wlc_sharp_source_gap,
     evaluate_chapter6_wlc_high_resolvent_bound,
     evaluate_chapter6_wlc_nested_high_resolvent_bound,
 )
@@ -268,11 +270,71 @@ def test_arb_symmetric_spectral_upper_encloses_binary64_matrix() -> None:
     assert certificate.closed
 
 
+@pytest.mark.skipif(
+    not chapter6_arb_backend_available(),
+    reason="python-flint is required for the Arb spectral certificate",
+)
+def test_arb_symmetric_top_two_enclosure_orders_separated_eigenvalues() -> None:
+    matrix = np.diag([1.25, -0.5, -3.0])
+
+    certificate = evaluate_chapter6_arb_symmetric_top_two_enclosure(matrix)
+
+    assert certificate.dimension == 3
+    assert certificate.principal_eigenvalue_lower_bound <= 1.25
+    assert certificate.principal_eigenvalue_upper_bound >= 1.25
+    assert certificate.second_eigenvalue_upper_bound >= -0.5
+    assert certificate.second_eigenvalue_upper_bound < 1.25
+    assert certificate.principal_separation_lower_bound > 1.7
+    assert certificate.every_eigenvalue_enclosed
+    assert certificate.principal_eigenvalue_isolated
+    assert certificate.closed
+
+
 def test_arb_symmetric_spectral_upper_rejects_asymmetric_matrix() -> None:
     with pytest.raises(ValueError, match="symmetric"):
         evaluate_chapter6_arb_symmetric_spectral_upper(
             np.array([[1.0, 0.25], [0.25000000000000006, 0.0]])
         )
+
+
+@pytest.mark.skipif(
+    not chapter6_arb_backend_available(),
+    reason="python-flint is required for the Arb spectral certificate",
+)
+def test_sharp_source_gap_charges_tail_coupling_quadratically() -> None:
+    source = evaluate_chapter6_projected_generator_isolation(
+        maximum_degree=20,
+        field_coefficients=np.zeros(10),
+        molecular_density=1.0,
+        angular_excluded_scale=0.5,
+        persistence_length=10.0,
+        lambda_effective=0.5,
+        summation_terminal_degree=400,
+    )
+
+    result = evaluate_chapter6_wlc_sharp_source_gap(
+        source,
+        field_coefficients=np.zeros(10),
+        tail_split_degree=40,
+        operator_ball_radius=0.01,
+    )
+
+    assert result.finite_principal_eigenvalue_lower_bound == pytest.approx(0.0)
+    assert result.finite_second_eigenvalue_upper_bound == pytest.approx(-0.3)
+    assert 0.0 <= result.finite_tail_cross_norm_upper < 1e-9
+    assert result.known_source_second_eigenvalue_upper_bound == pytest.approx(
+        -0.3
+    )
+    assert result.known_source_gap_lower_bound == pytest.approx(0.3)
+    assert result.exact_source_gap_lower_bound == pytest.approx(
+        0.3 - 2.0 * source.total_potential_uncertainty
+    )
+    assert result.uniform_ball_gap_lower_bound == pytest.approx(
+        result.exact_source_gap_lower_bound - 0.02
+    )
+    assert result.finite_spectrum_certified
+    assert result.tail_block_enclosed
+    assert result.closed
 
 
 @pytest.mark.skipif(
