@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import replace
 import importlib
 import json
+import math
 
 
 def test_p2468_ball_checker_smoke_closes_without_continuum_promotion(capsys):
@@ -14,6 +15,7 @@ def test_p2468_ball_checker_smoke_closes_without_continuum_promotion(capsys):
     output = capsys.readouterr().out
     assert "initial_retained_box_count=448" in output
     assert "p2468_ball_tensor_tube_enclosed=1" in output
+    assert "uniform_reduced_multiplier_transport_enclosed=1" in output
     assert "finite_low_tensor_certified=0" in output
     assert "continuum_source_enclosed=0" in output
 
@@ -113,3 +115,59 @@ def test_p2468_ball_checker_rejects_exhausted_correlated_budget(capsys):
         ),
     ) == 1
     assert "check=failed:budget" in capsys.readouterr().out
+
+
+def test_uniform_transport_budget_stays_positive_for_remote_v2_prefix():
+    checker = importlib.import_module(
+        "scripts.check_chapter6_wlc_arb_p2468_ball"
+    )
+
+    transported, reduction = checker._uniform_fixed_mass_reduction(
+        maximum_multiplier_derivative_frobenius_upper=(
+            0.0299753393,
+            0.8768144824349006,
+            16.620399281872906,
+            2165.3239775128964,
+        ),
+        energy_radius=0.012319963762320953,
+        mixed_fourth_response_target=2701.73608171408,
+    )
+
+    assert transported == (
+        0.15019398249872418,
+        0.9327315326833863,
+        36.575635444298506,
+    )
+    assert math.isclose(
+        reduction.total_fourth_bound,
+        2630.6699585488286,
+        rel_tol=1e-14,
+    )
+    assert math.isclose(
+        reduction.remaining_transverse_allowance,
+        71.06612316525138,
+        rel_tol=1e-14,
+    )
+    assert reduction.conditional_budget_positive
+
+
+def test_p2468_ball_checker_rejects_exhausted_uniform_transport(capsys):
+    checker = importlib.import_module(
+        "scripts.check_chapter6_wlc_arb_p2468_ball"
+    )
+    row = checker._evaluate_smoke_row()
+
+    assert checker.main(
+        ["--mode", "smoke"],
+        evaluator=lambda: replace(
+            row,
+            uniform_nondecaying_fourth_subtotal=(
+                1.01 * row.mixed_fourth_tensor_target
+            ),
+            uniform_remaining_transverse_allowance=(
+                -0.01 * row.mixed_fourth_tensor_target
+            ),
+            uniform_reduced_multiplier_transport_enclosed=False,
+        ),
+    ) == 1
+    assert "check=failed:transport" in capsys.readouterr().out

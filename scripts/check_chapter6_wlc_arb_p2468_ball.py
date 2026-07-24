@@ -32,6 +32,11 @@ from chromonic.chapter6_wlc_arb_p2468_ball import (
 from chromonic.chapter6_wlc_arb_p2468_box import (
     evaluate_chapter6_arb_p2468_box_cell,
 )
+from chromonic.chapter6_wlc_fixed_mass_reduction import (
+    Chapter6WLCOneHighFixedMassReduction,
+    chapter6_transport_reduced_multiplier_bounds,
+    evaluate_chapter6_wlc_one_high_fixed_mass_reduction,
+)
 
 
 CHAPTER6_P2468_BALL_COUNTS = (16, 4, 4, 2)
@@ -49,6 +54,25 @@ CHAPTER6_P2468_BALL_LEGACY_CERTIFICATE_IDS = (
 CHAPTER6_P2468_BALL_DEFAULT_CHECKPOINT = (
     "tmp/chapter6_p2468_ball_checkpoint.jsonl"
 )
+CHAPTER6_SOURCE_REDUCED_MULTIPLIER_BOUNDS = (
+    0.0652786782597,
+    0.0688407310114,
+    0.128932984861,
+)
+CHAPTER6_PRINCIPAL_HIGHER_DERIVATIVE_BOUNDS = (
+    6.015681784374494,
+    53.500813599782376,
+    793.020962665022,
+)
+CHAPTER6_PRINCIPAL_FOURTH_DERIVATIVE_BOUND = 898.320411591799
+CHAPTER6_PROJECTOR_MIXED_DERIVATIVE_BOUNDS = (
+    1.049423774084733,
+    6.222073987836482,
+    55.33637458882103,
+    656.1829937778383,
+)
+CHAPTER6_REDUCED_MULTIPLIER_LOWER = 0.1747148367922813
+CHAPTER6_TRANSVERSE_DECAY_RATE = 0.5476035923576162
 
 
 @dataclass(frozen=True)
@@ -93,6 +117,13 @@ class Chapter6WLCArbP2468BallRow:
         float,
         float,
     ]
+    transported_reduced_multiplier_derivative_bounds: tuple[
+        float,
+        float,
+        float,
+    ]
+    uniform_nondecaying_fourth_subtotal: float
+    uniform_remaining_transverse_allowance: float
     mixed_fourth_tensor_target: float
     mixed_target_margin_factor: float
     maximum_quadratic_tensor_eigenvalue: float
@@ -104,6 +135,7 @@ class Chapter6WLCArbP2468BallRow:
     exact_frame_certified: bool
     multiplier_taylor_enclosed: bool
     multiplier_derivative_cover_enclosed: bool
+    uniform_reduced_multiplier_transport_enclosed: bool
     cover_ledger_closed: bool
     every_retained_leaf_enclosed: bool
     aggregate_length_tail_enclosed: bool
@@ -184,6 +216,53 @@ def _effect_scales(context: Any) -> tuple[float, float, float, float]:
         )
         scales.append(float(np.max(np.sum(np.abs(direction), axis=1))))
     return tuple(scales)  # type: ignore[return-value]
+
+
+def _uniform_fixed_mass_reduction(
+    *,
+    maximum_multiplier_derivative_frobenius_upper: Sequence[float],
+    energy_radius: float,
+    mixed_fourth_response_target: float,
+) -> tuple[
+    tuple[float, float, float],
+    Chapter6WLCOneHighFixedMassReduction,
+]:
+    maximum = tuple(
+        float(value)
+        for value in maximum_multiplier_derivative_frobenius_upper
+    )
+    if len(maximum) != 4:
+        raise ValueError(
+            "maximum_multiplier_derivative_frobenius_upper must have length 4"
+        )
+    # Entry zero is the affine first-order remainder.  Transport of D^1..D^3
+    # mu uses the enclosed D^2..D^4 multiplier tensors.
+    transported = chapter6_transport_reduced_multiplier_bounds(
+        source_reduced_multiplier_bounds=(
+            CHAPTER6_SOURCE_REDUCED_MULTIPLIER_BOUNDS
+        ),
+        energy_radius=energy_radius,
+        multiplier_higher_derivative_bounds=maximum[1:],
+        principal_higher_derivative_bounds=(
+            CHAPTER6_PRINCIPAL_HIGHER_DERIVATIVE_BOUNDS
+        ),
+    )
+    reduction = evaluate_chapter6_wlc_one_high_fixed_mass_reduction(
+        activity_prefactor=math.exp(-0.3),
+        molecular_density=2.745984325468291,
+        reduced_multiplier_lower=CHAPTER6_REDUCED_MULTIPLIER_LOWER,
+        reduced_multiplier_derivative_bounds=transported,
+        principal_fourth_derivative_bound=(
+            CHAPTER6_PRINCIPAL_FOURTH_DERIVATIVE_BOUND
+        ),
+        projector_mixed_derivative_bounds=(
+            CHAPTER6_PROJECTOR_MIXED_DERIVATIVE_BOUNDS
+        ),
+        transverse_mixed_derivative_prefactors=(0.0, 0.0, 0.0, 0.0),
+        transverse_decay_rate=CHAPTER6_TRANSVERSE_DECAY_RATE,
+        mixed_fourth_response_target=mixed_fourth_response_target,
+    )
+    return transported, reduction
 
 
 def _initialize_worker_context() -> None:
@@ -463,6 +542,21 @@ def _evaluate_full_row(
         )
         for order in range(4)
     )
+    transported_multiplier_bounds, uniform_reduction = (
+        _uniform_fixed_mass_reduction(
+            maximum_multiplier_derivative_frobenius_upper=(
+                maximum_multiplier_bounds
+            ),
+            energy_radius=radius,
+            mixed_fourth_response_target=target,
+        )
+    )
+    uniform_transport = bool(
+        multiplier_cover
+        and uniform_reduction.exact_one_high_product_rule_closed
+        and uniform_reduction.conditional_budget_positive
+        and uniform_reduction.remaining_transverse_allowance > 0.0
+    )
     return Chapter6WLCArbP2468BallRow(
         length_prefix=CHAPTER6_P2468_BALL_LENGTH_PREFIX,
         precision_bits=CHAPTER6_P2468_BALL_PRECISION_BITS,
@@ -489,6 +583,15 @@ def _evaluate_full_row(
         maximum_multiplier_derivative_frobenius_upper=(
             maximum_multiplier_bounds
         ),
+        transported_reduced_multiplier_derivative_bounds=(
+            transported_multiplier_bounds
+        ),
+        uniform_nondecaying_fourth_subtotal=(
+            uniform_reduction.total_fourth_bound
+        ),
+        uniform_remaining_transverse_allowance=(
+            uniform_reduction.remaining_transverse_allowance
+        ),
         mixed_fourth_tensor_target=target,
         mixed_target_margin_factor=tube.mixed_target_margin_factor,
         maximum_quadratic_tensor_eigenvalue=(
@@ -504,6 +607,7 @@ def _evaluate_full_row(
         exact_frame_certified=parent_context.frame.exact_frame_certified,
         multiplier_taylor_enclosed=parent_context.multiplier_taylor.closed,
         multiplier_derivative_cover_enclosed=multiplier_cover,
+        uniform_reduced_multiplier_transport_enclosed=uniform_transport,
         cover_ledger_closed=tube.cover_ledger_closed,
         every_retained_leaf_enclosed=tube.every_retained_leaf_enclosed,
         aggregate_length_tail_enclosed=(
@@ -534,6 +638,16 @@ def _evaluate_smoke_row() -> Chapter6WLCArbP2468BallRow:
         pure,
         mixed,
     )
+    maximum_multiplier_bounds = (1.5, 0.5, 1.0, 3.0)
+    transported_multiplier_bounds, uniform_reduction = (
+        _uniform_fixed_mass_reduction(
+            maximum_multiplier_derivative_frobenius_upper=(
+                maximum_multiplier_bounds
+            ),
+            energy_radius=0.012319963762320953,
+            mixed_fourth_response_target=target,
+        )
+    )
     return Chapter6WLCArbP2468BallRow(
         length_prefix=CHAPTER6_P2468_BALL_LENGTH_PREFIX,
         precision_bits=CHAPTER6_P2468_BALL_PRECISION_BITS,
@@ -549,10 +663,16 @@ def _evaluate_smoke_row() -> Chapter6WLCArbP2468BallRow:
         maximum_pure_p246_frobenius_upper=pure,
         maximum_mixed_p8_frobenius_upper=mixed,
         maximum_multiplier_derivative_frobenius_upper=(
-            1.5,
-            0.5,
-            1.0,
-            3.0,
+            maximum_multiplier_bounds
+        ),
+        transported_reduced_multiplier_derivative_bounds=(
+            transported_multiplier_bounds
+        ),
+        uniform_nondecaying_fourth_subtotal=(
+            uniform_reduction.total_fourth_bound
+        ),
+        uniform_remaining_transverse_allowance=(
+            uniform_reduction.remaining_transverse_allowance
         ),
         mixed_fourth_tensor_target=target,
         mixed_target_margin_factor=target / mixed,
@@ -565,6 +685,7 @@ def _evaluate_smoke_row() -> Chapter6WLCArbP2468BallRow:
         exact_frame_certified=True,
         multiplier_taylor_enclosed=True,
         multiplier_derivative_cover_enclosed=True,
+        uniform_reduced_multiplier_transport_enclosed=True,
         cover_ledger_closed=True,
         every_retained_leaf_enclosed=True,
         aggregate_length_tail_enclosed=True,
@@ -623,6 +744,28 @@ def _failed_gate(
     ):
         return "budget"
     if not (
+        len(row.transported_reduced_multiplier_derivative_bounds) == 3
+        and all(
+            math.isfinite(value) and value > 0.0
+            for value in row.transported_reduced_multiplier_derivative_bounds
+        )
+        and math.isfinite(row.uniform_nondecaying_fourth_subtotal)
+        and row.uniform_nondecaying_fourth_subtotal > 0.0
+        and math.isfinite(row.uniform_remaining_transverse_allowance)
+        and row.uniform_remaining_transverse_allowance > 0.0
+        and row.uniform_nondecaying_fourth_subtotal
+        < row.mixed_fourth_tensor_target
+        and math.isclose(
+            row.uniform_remaining_transverse_allowance,
+            row.mixed_fourth_tensor_target
+            - row.uniform_nondecaying_fourth_subtotal,
+            rel_tol=1e-12,
+            abs_tol=1e-12,
+        )
+        and row.uniform_reduced_multiplier_transport_enclosed
+    ):
+        return "transport"
+    if not (
         not row.finite_low_tensor_certified
         and not row.continuum_source_enclosed
         and not row.continuum_coercivity
@@ -680,6 +823,25 @@ def main(
     print(
         "multiplier_derivative_cover_enclosed="
         f"{int(row.multiplier_derivative_cover_enclosed)}"
+    )
+    print(
+        "transported_reduced_multiplier_derivative_bounds="
+        + ",".join(
+            f"{value:.15g}"
+            for value in row.transported_reduced_multiplier_derivative_bounds
+        )
+    )
+    print(
+        "uniform_nondecaying_fourth_subtotal="
+        f"{row.uniform_nondecaying_fourth_subtotal:.15g}"
+    )
+    print(
+        "uniform_remaining_transverse_allowance="
+        f"{row.uniform_remaining_transverse_allowance:.15g}"
+    )
+    print(
+        "uniform_reduced_multiplier_transport_enclosed="
+        f"{int(row.uniform_reduced_multiplier_transport_enclosed)}"
     )
     print(
         "mixed_fourth_tensor_target="
