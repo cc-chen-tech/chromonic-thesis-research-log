@@ -2,8 +2,10 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+import numpy as np
 import pytest
 
+from chromonic.chapter5_wlc import even_legendre_wlc_basis
 from scripts import check_chapter6_wlc_p10_correlated_box as checker
 
 
@@ -65,10 +67,31 @@ def test_smoke_row_supports_p14_without_claim_promotion():
     assert not row.p10_full_p2468_ball_enclosed
 
 
-def test_finite_projection_degree_domain_reaches_p120_and_fails_closed():
-    assert checker._validated_high_degrees((16, 18, 120)) == (16, 18, 120)
-    assert checker._evaluate_smoke_row(120).high_degree == 120
+def test_finite_projection_degree_domain_reaches_p240_and_fails_closed():
+    assert checker._validated_high_degrees((16, 18, 240)) == (16, 18, 240)
+    assert checker._evaluate_smoke_row(240).high_degree == 240
 
-    for values in ((14, 14), (15,), (122,), (True,)):
+    for values in ((14, 14), (15,), (242,), (True,)):
         with pytest.raises((TypeError, ValueError)):
             checker._validated_high_degrees(values)
+
+
+def test_restricted_high_gaunt_matrices_match_full_extended_basis():
+    source = even_legendre_wlc_basis(8, 512)
+    extended = even_legendre_wlc_basis(16, 512)
+    degrees = (10, 12, 16)
+
+    restricted = checker._restricted_high_gaunt_matrices(source, degrees)
+
+    assert len(restricted) == len(degrees)
+    for degree, matrix in zip(degrees, restricted):
+        np.testing.assert_allclose(
+            matrix,
+            extended.gaunt_tensors[
+                degree // 2,
+                : len(source.degrees),
+                : len(source.degrees),
+            ],
+            rtol=2e-13,
+            atol=2e-13,
+        )

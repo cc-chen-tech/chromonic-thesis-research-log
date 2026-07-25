@@ -31,7 +31,7 @@ class Chapter6WLCFiniteHighProjectionSector:
         return bool(
             self.high_degree_count > 0
             and self.high_degree_minimum >= 10
-            and self.high_degree_maximum <= 120
+            and self.high_degree_maximum <= 240
             and self.finite_projection_sector_frobenius_upper
             < self.mixed_fourth_target
             and self.every_mode_enclosed
@@ -78,8 +78,8 @@ def evaluate_chapter6_finite_high_projection_sector(
         if isinstance(value, bool) or not isinstance(value, Integral):
             raise TypeError("each high degree must be an even integer")
         degree = int(value)
-        if degree < 10 or degree > 120 or degree % 2:
-            raise ValueError("each high degree must be even and between 10 and 120")
+        if degree < 10 or degree > 240 or degree % 2:
+            raise ValueError("each high degree must be even and between 10 and 240")
         degrees.append(degree)
     if tuple(sorted(set(degrees))) != tuple(degrees):
         raise ValueError("high degrees must be strictly increasing")

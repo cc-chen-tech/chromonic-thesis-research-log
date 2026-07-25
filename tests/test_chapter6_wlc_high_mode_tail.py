@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import math
 
+import pytest
+
 from chromonic.chapter6_wlc_high_mode_tail import (
     evaluate_chapter6_finite_high_projection_sector,
 )
@@ -61,3 +63,25 @@ def test_finite_high_projection_sector_can_include_p10_p12_p14():
         9.365971810200898
     )
     assert result.target_margin_factor > 288.0
+
+
+def test_finite_high_projection_sector_reaches_gaunt_selection_limit_p240():
+    result = evaluate_chapter6_finite_high_projection_sector(
+        high_degrees=(16, 120, 240),
+        embedded_fourth_frobenius_uppers=(1.0, 0.1, 0.01),
+        every_mode_enclosed=True,
+        mixed_fourth_target=100.0,
+    )
+
+    assert result.closed
+    assert result.high_degree_maximum == 240
+
+
+def test_finite_high_projection_sector_rejects_above_gaunt_selection_limit():
+    with pytest.raises(ValueError, match="between 10 and 240"):
+        evaluate_chapter6_finite_high_projection_sector(
+            high_degrees=(16, 242),
+            embedded_fourth_frobenius_uppers=(1.0, 0.01),
+            every_mode_enclosed=True,
+            mixed_fourth_target=100.0,
+        )

@@ -33,7 +33,7 @@ from chromonic.chapter6_wlc_arb_p2468_box import (
     evaluate_chapter6_arb_p2468_correlated_box_cell,
     evaluate_chapter6_arb_p2468_correlated_high_cell,
 )
-from chromonic.chapter5_wlc import even_legendre_wlc_basis
+from chromonic.odf import axisymmetric_grid
 from chromonic.chapter6_terminal_theorem import (
     chapter6_onsager_even_eigenvalue_closed_form,
 )
@@ -42,7 +42,7 @@ from chromonic.chapter6_terminal_theorem import (
 CHAPTER6_P10_DEGREE = 10
 CHAPTER6_P12_DEGREE = 12
 CHAPTER6_P14_DEGREE = 14
-CHAPTER6_DIRECT_HIGH_MAXIMUM_DEGREE = 120
+CHAPTER6_DIRECT_HIGH_MAXIMUM_DEGREE = 240
 CHAPTER6_DIRECT_HIGH_DEGREES = tuple(
     range(CHAPTER6_P10_DEGREE, CHAPTER6_DIRECT_HIGH_MAXIMUM_DEGREE + 1, 2)
 )
@@ -89,12 +89,75 @@ def _validated_high_degrees(values: object) -> tuple[int, ...]:
             raise TypeError("each high degree must be an even integer")
         degree = int(value)
         if degree not in CHAPTER6_DIRECT_HIGH_DEGREES:
-            raise ValueError("each high degree must be even and between 10 and 120")
+            raise ValueError("each high degree must be even and between 10 and 240")
         degrees.append(degree)
     result = tuple(degrees)
     if tuple(sorted(set(result))) != result:
         raise ValueError("high degrees must be strictly increasing")
     return result
+
+
+def _restricted_high_gaunt_matrices(
+    source_basis: object,
+    high_degrees: object,
+) -> tuple[np.ndarray, ...]:
+    """Build only the high-by-source-by-source Gaunt slices that are used."""
+
+    degrees = _validated_high_degrees(high_degrees)
+    source_degrees = np.asarray(source_basis.degrees, dtype=int)
+    source_dimension = len(source_degrees)
+    source_maximum = int(source_basis.maximum_degree)
+    matrices: list[np.ndarray | None] = [None] * len(degrees)
+    unresolved = []
+    for position, degree in enumerate(degrees):
+        if degree <= source_maximum:
+            matrices[position] = np.asarray(
+                source_basis.gaunt_tensors[
+                    degree // 2,
+                    :source_dimension,
+                    :source_dimension,
+                ],
+                dtype=float,
+            )
+        else:
+            unresolved.append((position, degree))
+    if unresolved:
+        maximum_degree = max(degree for _, degree in unresolved)
+        quadrature_points = max(512, 8 * maximum_degree + 8)
+        grid = axisymmetric_grid(quadrature_points)
+        source_vander = np.polynomial.legendre.legvander(
+            grid.nodes,
+            source_maximum,
+        )
+        source_values = (
+            source_vander[:, source_degrees]
+            * np.sqrt(2.0 * source_degrees + 1.0)
+        ).T
+        unresolved_degrees = np.asarray(
+            [degree for _, degree in unresolved],
+            dtype=int,
+        )
+        high_vander = np.polynomial.legendre.legvander(
+            grid.nodes,
+            maximum_degree,
+        )
+        high_values = (
+            high_vander[:, unresolved_degrees]
+            * np.sqrt(2.0 * unresolved_degrees + 1.0)
+        ).T
+        restricted = np.einsum(
+            "kx,ix,jx,x->kij",
+            high_values,
+            source_values,
+            source_values,
+            grid.weights,
+            optimize=True,
+        )
+        for (position, _), matrix in zip(unresolved, restricted):
+            matrices[position] = matrix
+    if any(matrix is None for matrix in matrices):
+        raise RuntimeError("every restricted high Gaunt matrix must be built")
+    return tuple(np.asarray(matrix, dtype=float) for matrix in matrices)
 
 
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -161,15 +224,9 @@ def _evaluate_root_batch(
     )
 
     source_basis = root.result.state.basis
-    source_dimension = len(source_basis.degrees)
-    maximum_degree = max(degrees)
-    high_basis = (
-        source_basis
-        if maximum_degree <= source_basis.maximum_degree
-        else even_legendre_wlc_basis(
-            maximum_degree,
-            max(512, 8 * maximum_degree + 8),
-        )
+    high_gaunt_matrices = _restricted_high_gaunt_matrices(
+        source_basis,
+        degrees,
     )
     density = float(root.result.state.target_molecular_density)
     excluded = float(center_checker.CHAPTER6_ARB_P246_ANGULAR_EXCLUDED_SCALE)
@@ -178,16 +235,7 @@ def _evaluate_root_batch(
     rows = []
     try:
         ctx.prec = center_checker.CHAPTER6_ARB_P246_PRECISION_BITS
-        for high_degree in degrees:
-            high_index = high_degree // 2
-            gaunt = np.asarray(
-                high_basis.gaunt_tensors[
-                    high_index,
-                    :source_dimension,
-                    :source_dimension,
-                ],
-                dtype=float,
-            )
+        for high_degree, gaunt in zip(degrees, high_gaunt_matrices):
             weight = float(
                 2.0
                 * excluded
