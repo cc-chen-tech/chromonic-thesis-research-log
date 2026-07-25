@@ -36,6 +36,7 @@ from chromonic.chapter6_wlc_arb_block_jet import (
     chapter6_arb_backend_available,
 )
 from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
+    evaluate_chapter6_arb_fixed_mass_direction_jet,
     evaluate_chapter6_arb_fixed_mass_p2_jet,
     evaluate_chapter6_arb_p2_center_fourth_response,
 )
@@ -107,11 +108,21 @@ DEFAULT_HIGH_DEGREE = 12
 DEFAULT_CHECKPOINT = Path(".chapter5-checkpoints/chapter5-wlc-multihigh-p12-l400.json")
 
 
-def _checkpoint_for_high_degree(high_degree: int) -> Path:
+def _checkpoint_for_high_degree(
+    high_degree: int,
+    *,
+    exact_infinite_length: bool = False,
+) -> Path:
+    suffix = "-exact-infinite" if exact_infinite_length else ""
     if high_degree == DEFAULT_HIGH_DEGREE:
-        return DEFAULT_CHECKPOINT
+        if not exact_infinite_length:
+            return DEFAULT_CHECKPOINT
+        return DEFAULT_CHECKPOINT.with_name(
+            f"chapter5-wlc-multihigh-p{high_degree}-l400{suffix}.json"
+        )
     return Path(
-        ".chapter5-checkpoints/" f"chapter5-wlc-multihigh-p{high_degree}-l400.json"
+        ".chapter5-checkpoints/"
+        f"chapter5-wlc-multihigh-p{high_degree}-l400{suffix}.json"
     )
 
 
@@ -121,6 +132,7 @@ def _multihigh_source_signature(
     high_weight: float,
     *,
     high_degree: int,
+    exact_infinite_length: bool = False,
 ) -> str:
     digest = hashlib.sha256()
     digest.update(_source_signature(source).encode("ascii"))
@@ -132,8 +144,9 @@ def _multihigh_source_signature(
                 "chapter5-multihigh-15-ray-v1",
                 high_degree,
                 GAUNT_QUADRATURE_POINTS,
-                LENGTH_CUTOFF,
+                0 if exact_infinite_length else LENGTH_CUTOFF,
                 PRECISION_BITS,
+                "exact-infinite" if exact_infinite_length else "finite-tail",
             )
         ).encode("ascii")
     )
@@ -185,6 +198,57 @@ def _production_evaluator(
             "upper": upper,
             "jet_closed": bool(
                 jet.closed and response.p2_center_fourth_response_enclosed
+            ),
+            "elapsed_seconds": time.monotonic() - started,
+        }
+
+    return evaluate
+
+
+def _exact_infinite_production_evaluator(
+    source: Chapter5WLCQuarticSourceData,
+    high_gaunt: np.ndarray,
+    high_weight: float,
+):
+    gaunts = (*tuple(source.gaunt_top4), np.asarray(high_gaunt, dtype=float))
+    weights = (*tuple(source.interaction_weights), float(high_weight))
+
+    def evaluate(index: int, direction: tuple[int, ...]) -> dict[str, Any]:
+        del index
+        started = time.monotonic()
+        squared_norm = sum(component * component for component in direction)
+        if squared_norm <= 0:
+            raise ValueError("production direction must be nonzero")
+        jet = evaluate_chapter6_arb_fixed_mass_direction_jet(
+            generator=source.generator,
+            gaunt_matrices=gaunts,
+            interaction_weights=weights,
+            direction_coordinates=direction,
+            lambda_effective=source.lambda_effective,
+            activity_prefactor=1.0,
+            target_molecular_density=source.molecular_density,
+            spectral_gap_lower=source.spectral_gap_lower,
+            length_cutoff=1,
+            precision_bits=PRECISION_BITS,
+            normalize_direction_coordinates=True,
+            exact_infinite_length=True,
+            maximum_order=4,
+        )
+        ball = jet.normalized_fourth_derivative_ball
+        if ball is None:
+            raise RuntimeError("exact infinite fourth derivative was not evaluated")
+        lower, upper = _outward_rescale_interval(
+            ball.lower(),
+            ball.upper(),
+            float(squared_norm) ** 2,
+        )
+        return {
+            "lower": lower,
+            "upper": upper,
+            "jet_closed": bool(
+                jet.closed
+                and jet.infinite_length_sum_certified
+                and jet.length_cutoff_removed
             ),
             "elapsed_seconds": time.monotonic() - started,
         }
@@ -327,6 +391,7 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--direction-index", type=int)
     parser.add_argument("--direction-indices", type=_parse_direction_indices)
     parser.add_argument("--status-only", action="store_true")
+    parser.add_argument("--exact-infinite-length", action="store_true")
     return parser.parse_args(argv)
 
 
@@ -336,7 +401,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     checkpoint = (
         arguments.checkpoint
         if arguments.checkpoint is not None
-        else _checkpoint_for_high_degree(high_degree)
+        else _checkpoint_for_high_degree(
+            high_degree,
+            exact_infinite_length=arguments.exact_infinite_length,
+        )
     )
     run_selectors = sum(
         value is not None
@@ -381,8 +449,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         high_gaunt,
         high_weight,
         high_degree=high_degree,
+        exact_infinite_length=arguments.exact_infinite_length,
     )
-    evaluator = _production_evaluator(source, high_gaunt, high_weight)
+    evaluator = (
+        _exact_infinite_production_evaluator(source, high_gaunt, high_weight)
+        if arguments.exact_infinite_length
+        else _production_evaluator(source, high_gaunt, high_weight)
+    )
     if arguments.direction_indices is not None:
         state = run_direction_index_queue(
             checkpoint_path=checkpoint,

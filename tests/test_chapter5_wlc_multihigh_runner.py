@@ -1,9 +1,15 @@
 import json
+import math
 from types import SimpleNamespace
+from unittest.mock import patch
 
+import numpy as np
 import pytest
 
 from scripts import run_chapter5_wlc_multihigh_directions_l400 as runner
+from scripts.run_chapter5_wlc_quartic_directions_l400 import (
+    Chapter5WLCQuarticSourceData,
+)
 
 
 def test_multihigh_runner_status_is_fail_closed_without_checkpoint(
@@ -35,6 +41,54 @@ def test_multihigh_runner_separates_checkpoints_by_high_degree():
     assert runner._checkpoint_for_high_degree(14).name == (
         "chapter5-wlc-multihigh-p14-l400.json"
     )
+
+
+def test_exact_infinite_multihigh_runner_uses_separate_checkpoint():
+    assert runner._checkpoint_for_high_degree(
+        12,
+        exact_infinite_length=True,
+    ).name == "chapter5-wlc-multihigh-p12-l400-exact-infinite.json"
+
+
+def test_exact_infinite_production_direction_removes_length_cutoff():
+    source = Chapter5WLCQuarticSourceData(
+        generator=np.eye(2),
+        gaunt_top4=np.stack([np.eye(2)] * 4),
+        interaction_weights=np.ones(4),
+        lambda_effective=1.0,
+        molecular_density=2.0,
+        spectral_gap_lower=0.2,
+        root_max_abs_residual=1e-12,
+    )
+    ball = SimpleNamespace(lower=lambda: -3.0, upper=lambda: 6.0)
+    jet = SimpleNamespace(
+        closed=True,
+        infinite_length_sum_certified=True,
+        length_cutoff_removed=True,
+        normalized_fourth_derivative_ball=ball,
+    )
+    direction = (2, 1, 0, 0, 1)
+
+    with patch(
+        "scripts.run_chapter5_wlc_multihigh_directions_l400."
+        "evaluate_chapter6_arb_fixed_mass_direction_jet",
+        return_value=jet,
+    ) as evaluator:
+        result = runner._exact_infinite_production_evaluator(
+            source,
+            np.eye(2),
+            4.0,
+        )(0, direction)
+
+    keyword = evaluator.call_args.kwargs
+    assert keyword["direction_coordinates"] == direction
+    assert keyword["normalize_direction_coordinates"] is True
+    assert keyword["exact_infinite_length"] is True
+    assert keyword["maximum_order"] == 4
+    assert result["jet_closed"]
+    norm = math.sqrt(sum(component * component for component in direction))
+    assert result["lower"] < -3.0 * norm**4
+    assert result["upper"] > 6.0 * norm**4
 
 
 def test_multihigh_runner_rejects_conflicting_direction_controls():
