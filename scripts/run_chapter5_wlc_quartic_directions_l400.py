@@ -22,9 +22,13 @@ import platform
 import numpy as np
 
 from chromonic.chapter5_wlc_quartic_reconstruction import (
+    bound_chapter5_wlc_quartic_tensor_frobenius,
     bound_chapter5_wlc_quartic_unit_sphere,
     chapter5_wlc_quartic_direction_design,
     reconstruct_chapter5_wlc_quartic_coefficient_intervals,
+)
+from chromonic.chapter5_wlc_arb_low_ball import (
+    evaluate_chapter5_wlc_low_ball_variation_target,
 )
 from chromonic.chapter6_wlc_arb_block_jet import (
     _load_flint,
@@ -1137,10 +1141,31 @@ def main(argv: Sequence[str] | None = None) -> int:
     ]
     enclosure = reconstruct_chapter5_wlc_quartic_coefficient_intervals(intervals)
     sphere = bound_chapter5_wlc_quartic_unit_sphere(enclosure)
+    frobenius = bound_chapter5_wlc_quartic_tensor_frobenius(enclosure)
+    target = evaluate_chapter5_wlc_low_ball_variation_target(
+        physical_energy_radius=WORKING_ENERGY_RADIUS,
+        low_response_variation_budget=LOW_VARIATION_TRIAL,
+    )
+    center_budget_positive = bool(
+        frobenius.directed_rounding_closed
+        and target.closed
+        and frobenius.tensor_frobenius_upper < target.maximum_uniform_fourth_response
+    )
     print(
         "quartic_unit_sphere_absolute_upper="
         f"{sphere.unit_sphere_absolute_upper_bound:.12g}"
     )
+    print("quartic_tensor_frobenius_upper=" f"{frobenius.tensor_frobenius_upper:.12g}")
+    print(
+        "quartic_center_tensor_target=" f"{target.maximum_uniform_fourth_response:.12g}"
+    )
+    print(
+        "quartic_center_tensor_budget_positive="
+        f"{str(center_budget_positive).lower()}"
+    )
+    if not center_budget_positive:
+        print("check=failed: center quartic tensor exhausts the low-ball budget")
+        return 1
     print("check=passed: all 35 Arb directions reconstructed")
     return 0
 

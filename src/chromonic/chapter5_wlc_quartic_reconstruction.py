@@ -40,6 +40,14 @@ class Chapter5WLCQuarticUnitSphereBound:
     directed_rounding_closed: bool
 
 
+@dataclass(frozen=True)
+class Chapter5WLCQuarticTensorFrobeniusBound:
+    coefficient_absolute_upper_bounds: tuple[float, ...]
+    tensor_entry_multiplicities: tuple[int, ...]
+    tensor_frobenius_upper: float
+    directed_rounding_closed: bool
+
+
 def _quartic_exponents() -> tuple[tuple[int, ...], ...]:
     exponents = []
     for first in range(5):
@@ -101,11 +109,7 @@ def _exact_inverse(
     ]
     for column in range(size):
         pivot = next(
-            (
-                row
-                for row in range(column, size)
-                if augmented[row][column] != 0
-            ),
+            (row for row in range(column, size) if augmented[row][column] != 0),
             None,
         )
         if pivot is None:
@@ -115,9 +119,7 @@ def _exact_inverse(
             augmented[column],
         )
         pivot_value = augmented[column][column]
-        augmented[column] = [
-            value / pivot_value for value in augmented[column]
-        ]
+        augmented[column] = [value / pivot_value for value in augmented[column]]
         for row in range(size):
             if row == column:
                 continue
@@ -131,15 +133,11 @@ def _exact_inverse(
                     augmented[column],
                 )
             ]
-    return tuple(
-        tuple(row[size:])
-        for row in augmented
-    )
+    return tuple(tuple(row[size:]) for row in augmented)
 
 
 @lru_cache(maxsize=1)
-def chapter5_wlc_quartic_direction_design(
-) -> Chapter5WLCQuarticDirectionDesign:
+def chapter5_wlc_quartic_direction_design() -> Chapter5WLCQuarticDirectionDesign:
     exponents = _quartic_exponents()
     directions = _quartic_directions()
     matrix = _integer_design_matrix(directions, exponents)
@@ -166,10 +164,7 @@ def reconstruct_chapter5_wlc_quartic_coefficients(
     if len(values) != len(design.directions):
         raise ValueError("direction_values must contain exactly 35 values")
     return tuple(
-        sum(
-            inverse_entry * value
-            for inverse_entry, value in zip(inverse_row, values)
-        )
+        sum(inverse_entry * value for inverse_entry, value in zip(inverse_row, values))
         for inverse_row in design.inverse_matrix
     )
 
@@ -180,8 +175,7 @@ def reconstruct_chapter5_wlc_quartic_coefficient_intervals(
     """Propagate 35 direction intervals through the exact rational inverse."""
 
     intervals = tuple(
-        (Fraction(lower), Fraction(upper))
-        for lower, upper in direction_intervals
+        (Fraction(lower), Fraction(upper)) for lower, upper in direction_intervals
     )
     design = chapter5_wlc_quartic_direction_design()
     if len(intervals) != len(design.directions):
@@ -201,9 +195,7 @@ def reconstruct_chapter5_wlc_quartic_coefficient_intervals(
                 lower_sum += multiplier * upper
                 upper_sum += multiplier * lower
         coefficient_intervals.append((lower_sum, upper_sum))
-    closed = bool(
-        all(lower <= upper for lower, upper in coefficient_intervals)
-    )
+    closed = bool(all(lower <= upper for lower, upper in coefficient_intervals))
     return Chapter5WLCQuarticCoefficientIntervals(
         direction_intervals=intervals,
         coefficient_intervals=tuple(coefficient_intervals),
@@ -235,8 +227,7 @@ def bound_chapter5_wlc_quartic_unit_sphere(
     if not isinstance(enclosure, Chapter5WLCQuarticCoefficientIntervals):
         raise TypeError("enclosure must be quartic coefficient intervals")
     if not (
-        enclosure.direction_intervals_closed
-        and enclosure.coefficient_intervals_closed
+        enclosure.direction_intervals_closed and enclosure.coefficient_intervals_closed
     ):
         raise ValueError("coefficient intervals must be closed")
     design = chapter5_wlc_quartic_direction_design()
@@ -285,5 +276,56 @@ def bound_chapter5_wlc_quartic_unit_sphere(
         monomial_sphere_factor_upper_bounds=factor_values,
         contribution_upper_bounds=contribution_values,
         unit_sphere_absolute_upper_bound=total_value,
+        directed_rounding_closed=closed,
+    )
+
+
+def bound_chapter5_wlc_quartic_tensor_frobenius(
+    enclosure: Chapter5WLCQuarticCoefficientIntervals,
+) -> Chapter5WLCQuarticTensorFrobeniusBound:
+    """Bound the reconstructed symmetric fourth tensor in Frobenius norm."""
+
+    if not isinstance(enclosure, Chapter5WLCQuarticCoefficientIntervals):
+        raise TypeError("enclosure must be quartic coefficient intervals")
+    if not (
+        enclosure.direction_intervals_closed and enclosure.coefficient_intervals_closed
+    ):
+        raise ValueError("coefficient intervals must be closed")
+    design = chapter5_wlc_quartic_direction_design()
+    if len(enclosure.coefficient_intervals) != len(design.exponents):
+        raise ValueError("coefficient enclosure must contain exactly 35 values")
+
+    coefficient_bounds = tuple(
+        max(abs(lower), abs(upper)) for lower, upper in enclosure.coefficient_intervals
+    )
+    multiplicities = tuple(
+        math.factorial(4) // math.prod(math.factorial(power) for power in exponent)
+        for exponent in design.exponents
+    )
+    squared = sum(
+        coefficient * coefficient / multiplicity
+        for coefficient, multiplicity in zip(
+            coefficient_bounds,
+            multiplicities,
+        )
+    )
+    with localcontext() as context:
+        context.prec = 80
+        context.rounding = ROUND_CEILING
+        frobenius_decimal = _decimal_fraction(squared).sqrt()
+    frobenius = _upper_float(frobenius_decimal)
+    coefficient_values = tuple(
+        _upper_float(_decimal_fraction(value)) for value in coefficient_bounds
+    )
+    closed = bool(
+        math.isfinite(frobenius)
+        and frobenius >= 0.0
+        and Decimal.from_float(frobenius) >= frobenius_decimal
+        and all(math.isfinite(value) and value >= 0.0 for value in coefficient_values)
+    )
+    return Chapter5WLCQuarticTensorFrobeniusBound(
+        coefficient_absolute_upper_bounds=coefficient_values,
+        tensor_entry_multiplicities=multiplicities,
+        tensor_frobenius_upper=frobenius,
         directed_rounding_closed=closed,
     )

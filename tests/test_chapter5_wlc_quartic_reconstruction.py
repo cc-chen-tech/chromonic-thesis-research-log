@@ -1,8 +1,10 @@
 from fractions import Fraction
+import math
 
 import pytest
 
 from chromonic.chapter5_wlc_quartic_reconstruction import (
+    bound_chapter5_wlc_quartic_tensor_frobenius,
     bound_chapter5_wlc_quartic_unit_sphere,
     chapter5_wlc_quartic_direction_design,
     reconstruct_chapter5_wlc_quartic_coefficient_intervals,
@@ -26,8 +28,7 @@ def test_four_mode_quartic_design_is_square_and_exactly_invertible():
 def test_four_mode_quartic_design_reconstructs_synthetic_coefficients_exactly():
     design = chapter5_wlc_quartic_direction_design()
     coefficients = tuple(
-        Fraction((-1) ** index * (index + 1), index + 2)
-        for index in range(35)
+        Fraction((-1) ** index * (index + 1), index + 2) for index in range(35)
     )
     values = tuple(
         sum(
@@ -50,8 +51,7 @@ def test_four_mode_quartic_reconstruction_fails_closed_on_missing_direction():
 def test_four_mode_quartic_interval_reconstruction_contains_true_coefficients():
     design = chapter5_wlc_quartic_direction_design()
     coefficients = tuple(
-        Fraction((-1) ** index * (index + 1), index + 2)
-        for index in range(35)
+        Fraction((-1) ** index * (index + 1), index + 2) for index in range(35)
     )
     values = tuple(
         sum(
@@ -108,3 +108,27 @@ def test_quartic_unit_sphere_bound_uses_sharp_monomial_factor():
     assert bound.monomial_sphere_factor_upper_bounds[target] < 0.2500000001
     assert bound.unit_sphere_absolute_upper_bound >= 0.25
     assert bound.unit_sphere_absolute_upper_bound < 0.2500000001
+
+
+def test_quartic_tensor_frobenius_restores_symmetric_multiplicity():
+    design = chapter5_wlc_quartic_direction_design()
+    target = design.exponents.index((2, 2, 0, 0))
+    coefficients = [Fraction(0) for _ in range(35)]
+    coefficients[target] = Fraction(1)
+    values = tuple(
+        sum(
+            Fraction(entry) * coefficient
+            for entry, coefficient in zip(row, coefficients)
+        )
+        for row in design.design_matrix
+    )
+    enclosure = reconstruct_chapter5_wlc_quartic_coefficient_intervals(
+        tuple((value, value) for value in values)
+    )
+
+    bound = bound_chapter5_wlc_quartic_tensor_frobenius(enclosure)
+
+    assert bound.directed_rounding_closed
+    assert bound.tensor_entry_multiplicities[target] == 6
+    assert bound.tensor_frobenius_upper >= 1.0 / math.sqrt(6.0)
+    assert bound.tensor_frobenius_upper < 1.0 / math.sqrt(6.0) + 1e-14
