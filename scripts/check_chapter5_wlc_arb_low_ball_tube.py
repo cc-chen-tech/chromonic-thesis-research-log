@@ -44,6 +44,7 @@ class Chapter5WLCArbLowBallTubeReport:
     initial_retained_box_count: int
     retained_leaf_count: int
     failed_leaf_count: int
+    failed_leaf_reasons: tuple[str, ...]
     maximum_total_frobenius_upper: float
     maximum_quadratic_tensor_eigenvalue: float
     source_context_closed: bool
@@ -106,6 +107,9 @@ def assemble_chapter5_wlc_arb_low_ball_tube_report(
         initial_retained_box_count=int(tube.initial_retained_box_count),
         retained_leaf_count=int(tube.retained_leaf_count),
         failed_leaf_count=len(tube.failed_leaves),
+        failed_leaf_reasons=tuple(
+            str(leaf.failure_reason) for leaf in tube.failed_leaves
+        ),
         maximum_total_frobenius_upper=float(tube.maximum_total_frobenius_upper),
         maximum_quadratic_tensor_eigenvalue=float(
             tube.maximum_quadratic_tensor_eigenvalue
@@ -224,6 +228,8 @@ def main(
     )
     print(f"retained_leaf_count={report.retained_leaf_count}")
     print(f"failed_leaf_count={report.failed_leaf_count}")
+    for index, reason in enumerate(report.failed_leaf_reasons):
+        print(f"failed_leaf_{index}_reason={reason}")
     print(
         "maximum_quadratic_tensor_eigenvalue="
         f"{report.maximum_quadratic_tensor_eigenvalue:.15g}"

@@ -61,6 +61,7 @@ def test_low_ball_tube_report_fails_closed_for_unresolved_leaf():
     assert not report.closed
     assert not report.finite_p2468_ball_certified
     assert report.failed_leaf_count == 1
+    assert report.failed_leaf_reasons == ("cell_not_closed",)
     assert report.status == "chapter5_wlc_arb_low_ball_tube_open"
 
 
