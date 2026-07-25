@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+import pytest
+
 from scripts import check_chapter6_wlc_p10_correlated_box as checker
 
 
@@ -61,3 +63,12 @@ def test_smoke_row_supports_p14_without_claim_promotion():
     ) is None
     assert row.high_degree == 14
     assert not row.p10_full_p2468_ball_enclosed
+
+
+def test_finite_projection_degree_domain_reaches_p120_and_fails_closed():
+    assert checker._validated_high_degrees((16, 18, 120)) == (16, 18, 120)
+    assert checker._evaluate_smoke_row(120).high_degree == 120
+
+    for values in ((14, 14), (15,), (122,), (True,)):
+        with pytest.raises((TypeError, ValueError)):
+            checker._validated_high_degrees(values)
