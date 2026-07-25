@@ -14,7 +14,9 @@ from chromonic.chapter5_wlc import (
     solve_chapter5_wlc_coexistence,
 )
 from chromonic.chapter5_wlc_infinite import (
+    Chapter5WLCInfiniteParentResidual,
     Chapter5WLCInfiniteParentState,
+    evaluate_chapter5_wlc_infinite_parent_residual,
     evaluate_chapter5_wlc_infinite_parent_state,
     solve_chapter5_wlc_infinite_coexistence,
 )
@@ -35,6 +37,10 @@ class Chapter5WLCInfiniteParentRow:
     nematic_fraction: float
     reconstructed_parent_molecular_density: float
     lever_residual: float
+    unified_residual_max_abs: float
+    phase_fraction_jacobian: float
+    block_triangular_reduction_closed: bool
+    unified_parent_residual_closed: bool
     root_converged: bool
     tails_normalizable: bool
     inside_coexistence_tie_line: bool
@@ -44,6 +50,7 @@ class Chapter5WLCInfiniteParentRow:
 def _row_from_state(
     parent_position: float,
     state: Chapter5WLCInfiniteParentState,
+    residual: Chapter5WLCInfiniteParentResidual,
 ) -> Chapter5WLCInfiniteParentRow:
     return Chapter5WLCInfiniteParentRow(
         parent_position=float(parent_position),
@@ -56,6 +63,12 @@ def _row_from_state(
             state.reconstructed_parent_molecular_density
         ),
         lever_residual=state.lever_residual,
+        unified_residual_max_abs=residual.max_abs_residual,
+        phase_fraction_jacobian=residual.phase_fraction_jacobian,
+        block_triangular_reduction_closed=(
+            residual.block_triangular_reduction_closed
+        ),
+        unified_parent_residual_closed=residual.closed,
         root_converged=state.coexistence_root.converged,
         tails_normalizable=state.coexistence_root.result.tails_normalizable,
         inside_coexistence_tie_line=state.inside_coexistence_tie_line,
@@ -82,6 +95,10 @@ def smoke_rows() -> tuple[Chapter5WLCInfiniteParentRow, ...]:
                 nematic_fraction=position,
                 reconstructed_parent_molecular_density=reconstructed,
                 lever_residual=reconstructed - parent,
+                unified_residual_max_abs=0.0,
+                phase_fraction_jacobian=rho_n - rho_i,
+                block_triangular_reduction_closed=True,
+                unified_parent_residual_closed=True,
                 root_converged=True,
                 tails_normalizable=True,
                 inside_coexistence_tie_line=True,
@@ -139,16 +156,20 @@ def _evaluate_authoritative_rows() -> tuple[Chapter5WLCInfiniteParentRow, ...]:
     result = root.result
     rho_i = result.isotropic_molecular_density
     rho_n = result.nematic_molecular_density
-    return tuple(
-        _row_from_state(
-            position,
-            evaluate_chapter5_wlc_infinite_parent_state(
-                root,
-                rho_i + position * (rho_n - rho_i),
-            ),
+    rows = []
+    for position in PARENT_POSITIONS:
+        parent_density = rho_i + position * (rho_n - rho_i)
+        state = evaluate_chapter5_wlc_infinite_parent_state(
+            root,
+            parent_density,
         )
-        for position in PARENT_POSITIONS
-    )
+        residual = evaluate_chapter5_wlc_infinite_parent_residual(
+            root,
+            parent_molecular_density=parent_density,
+            nematic_fraction=position,
+        )
+        rows.append(_row_from_state(position, state, residual))
+    return tuple(rows)
 
 
 def _lever_rule_closed(
@@ -166,6 +187,8 @@ def _lever_rule_closed(
             row.nematic_fraction,
             row.reconstructed_parent_molecular_density,
             row.lever_residual,
+            row.unified_residual_max_abs,
+            row.phase_fraction_jacobian,
         )
         if not all(math.isfinite(value) for value in scalars):
             return False
@@ -187,8 +210,12 @@ def _lever_rule_closed(
             and row.tails_normalizable
             and row.inside_coexistence_tie_line
             and row.closed
+            and row.block_triangular_reduction_closed
+            and row.unified_parent_residual_closed
             and row.isotropic_molecular_density
             < row.nematic_molecular_density
+            and row.phase_fraction_jacobian > 0.0
+            and row.unified_residual_max_abs <= 1e-7
             and abs(row.nematic_fraction - expected_position) <= tolerance
             and abs(
                 row.isotropic_fraction + row.nematic_fraction - 1.0
@@ -225,12 +252,28 @@ def main(
             f"rho_N={row.nematic_molecular_density:.12g} "
             f"phi_I={row.isotropic_fraction:.12g} "
             f"phi_N={row.nematic_fraction:.12g} "
-            f"lever_residual={row.lever_residual:.12g}"
+            f"lever_residual={row.lever_residual:.12g} "
+            f"unified_residual={row.unified_residual_max_abs:.12g}"
         )
     closed = _lever_rule_closed(rows)
+    block_closed = bool(
+        rows
+        and all(row.block_triangular_reduction_closed for row in rows)
+    )
+    unified_closed = bool(
+        closed and all(row.unified_parent_residual_closed for row in rows)
+    )
     print("parent_positions=0,0.5,1")
     print(f"lever_rule_closed={str(closed).lower()}")
-    if not closed:
+    print(
+        "block_triangular_reduction_closed="
+        f"{str(block_closed).lower()}"
+    )
+    print(
+        "unified_parent_residual_closed="
+        f"{str(unified_closed).lower()}"
+    )
+    if not unified_closed:
         print("check=failed: exact-in-length parent tie line open")
         return 1
     print("check=passed: exact-in-length parent tie line closed")
