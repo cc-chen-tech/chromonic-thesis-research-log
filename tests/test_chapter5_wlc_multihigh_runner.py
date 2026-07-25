@@ -50,6 +50,28 @@ def test_exact_infinite_multihigh_runner_uses_separate_checkpoint():
     ).name == "chapter5-wlc-multihigh-p12-l400-exact-infinite.json"
 
 
+def test_finite_multihigh_source_signature_remains_checkpoint_compatible():
+    source = Chapter5WLCQuarticSourceData(
+        generator=np.eye(2),
+        gaunt_top4=np.stack([np.eye(2)] * 4),
+        interaction_weights=np.ones(4),
+        lambda_effective=1.0,
+        molecular_density=2.0,
+        spectral_gap_lower=0.2,
+        root_max_abs_residual=1e-12,
+    )
+
+    assert (
+        runner._multihigh_source_signature(
+            source,
+            np.eye(2),
+            4.0,
+            high_degree=12,
+        )
+        == "ab3de07632377b7e6c209367ec70409bcb57adb978af800d5dd034a8af18274a"
+    )
+
+
 def test_exact_infinite_production_direction_removes_length_cutoff():
     source = Chapter5WLCQuarticSourceData(
         generator=np.eye(2),

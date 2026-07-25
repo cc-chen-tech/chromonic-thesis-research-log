@@ -138,18 +138,23 @@ def _multihigh_source_signature(
     digest.update(_source_signature(source).encode("ascii"))
     digest.update(np.asarray(high_gaunt, dtype=float).tobytes())
     digest.update(float(high_weight).hex().encode("ascii"))
-    digest.update(
-        repr(
-            (
-                "chapter5-multihigh-15-ray-v1",
-                high_degree,
-                GAUNT_QUADRATURE_POINTS,
-                0 if exact_infinite_length else LENGTH_CUTOFF,
-                PRECISION_BITS,
-                "exact-infinite" if exact_infinite_length else "finite-tail",
-            )
-        ).encode("ascii")
+    signature_controls = (
+        (
+            "chapter5-multihigh-15-ray-v2-exact-infinite",
+            high_degree,
+            GAUNT_QUADRATURE_POINTS,
+            PRECISION_BITS,
+        )
+        if exact_infinite_length
+        else (
+            "chapter5-multihigh-15-ray-v1",
+            high_degree,
+            GAUNT_QUADRATURE_POINTS,
+            LENGTH_CUTOFF,
+            PRECISION_BITS,
+        )
     )
+    digest.update(repr(signature_controls).encode("ascii"))
     return digest.hexdigest()
 
 
