@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""Durable ten-ray L400 retained-low fixed-mass Hessian runner."""
+
+from __future__ import annotations
+
+import argparse
+from collections.abc import Sequence
+from fractions import Fraction
+import hashlib
+import json
+import math
+from pathlib import Path
+import time
+from typing import Any
+
+import numpy as np
+
+from chromonic.chapter5_wlc_low_hessian_reconstruction import (
+    bound_chapter5_wlc_symmetric_hessian_operator_norm,
+    chapter5_wlc_symmetric_hessian_direction_design,
+    reconstruct_chapter5_wlc_symmetric_hessian_intervals,
+)
+from chromonic.chapter6_wlc_arb_block_jet import (
+    _load_flint,
+    chapter6_arb_backend_available,
+)
+from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
+    _symmetric_tail_interval,
+    evaluate_chapter6_arb_fixed_mass_p2_jet,
+)
+
+try:
+    from scripts.check_chapter5_wlc_arb_p2_l400 import (
+        LENGTH_CUTOFF,
+        PRECISION_BITS,
+    )
+    from scripts.run_chapter5_wlc_quartic_directions_l400 import (
+        DEFAULT_SOURCE_CACHE,
+        Chapter5WLCQuarticSourceData,
+        _load_source_cache,
+        _outward_rescale_interval,
+        _parse_direction_indices,
+        _source_signature,
+        run_direction_index_queue,
+        run_direction_jobs,
+        run_selected_direction_job,
+    )
+except ModuleNotFoundError:
+    from check_chapter5_wlc_arb_p2_l400 import (
+        LENGTH_CUTOFF,
+        PRECISION_BITS,
+    )
+    from run_chapter5_wlc_quartic_directions_l400 import (
+        DEFAULT_SOURCE_CACHE,
+        Chapter5WLCQuarticSourceData,
+        _load_source_cache,
+        _outward_rescale_interval,
+        _parse_direction_indices,
+        _source_signature,
+        run_direction_index_queue,
+        run_direction_jobs,
+        run_selected_direction_job,
+    )
+
+
+DEFAULT_CHECKPOINT = Path(".chapter5-checkpoints/chapter5-wlc-low-hessian-l400.json")
+
+
+def _low_hessian_source_signature(
+    source: Chapter5WLCQuarticSourceData,
+) -> str:
+    design = chapter5_wlc_symmetric_hessian_direction_design()
+    digest = hashlib.sha256()
+    digest.update(_source_signature(source).encode("ascii"))
+    digest.update(
+        repr(
+            (
+                "chapter5-low-hessian-10-ray-v1",
+                design.directions,
+                LENGTH_CUTOFF,
+                PRECISION_BITS,
+            )
+        ).encode("ascii")
+    )
+    return digest.hexdigest()
+
+
+def _normalized_second_derivative_ball(jet: Any) -> Any:
+    arb, _, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = jet.precision_bits
+        aggregate_second = jet.finite_aggregate_coefficient_balls[
+            2
+        ] + _symmetric_tail_interval(
+            jet.aggregate_coefficient_tail_bounds[2],
+            arb,
+        )
+        transformed = (
+            aggregate_second
+            + jet.target_molecular_density_ball * jet.multiplier_coefficient_balls[2]
+        )
+        return math.factorial(2) * transformed / jet.target_molecular_density_ball
+    finally:
+        ctx.prec = previous
+
+
+def _production_evaluator(source: Chapter5WLCQuarticSourceData):
+    low_weights = np.asarray(source.interaction_weights, dtype=float)
+
+    def evaluate(index: int, direction: tuple[int, ...]) -> dict[str, Any]:
+        del index
+        started = time.monotonic()
+        squared_norm = sum(component * component for component in direction)
+        if squared_norm <= 0:
+            raise ValueError("production direction must be nonzero")
+        norm = math.sqrt(float(squared_norm))
+        common_gaunt = sum(
+            float(direction[mode])
+            / norm
+            * math.sqrt(float(low_weights[mode]))
+            * source.gaunt_top4[mode]
+            for mode in range(4)
+        )
+        jet = evaluate_chapter6_arb_fixed_mass_p2_jet(
+            generator=source.generator,
+            p2_gaunt_matrix=np.asarray(common_gaunt, dtype=float),
+            interaction_weight=1.0,
+            lambda_effective=source.lambda_effective,
+            activity_prefactor=1.0,
+            target_molecular_density=source.molecular_density,
+            spectral_gap_lower=source.spectral_gap_lower,
+            length_cutoff=LENGTH_CUTOFF,
+            precision_bits=PRECISION_BITS,
+        )
+        second = _normalized_second_derivative_ball(jet)
+        lower, upper = _outward_rescale_interval(
+            second.lower(),
+            second.upper(),
+            float(squared_norm),
+        )
+        return {
+            "lower": lower,
+            "upper": upper,
+            "jet_closed": bool(jet.closed and second.is_finite()),
+            "elapsed_seconds": time.monotonic() - started,
+        }
+
+    return evaluate
+
+
+def _print_completion(state: Any) -> None:
+    print(f"completed={state.completed_directions}/{state.total_directions}")
+    for result in state.results:
+        if result is None:
+            continue
+        print(
+            f"direction={result.index:02d} vector={result.direction} "
+            f"lower={result.lower:.12g} upper={result.upper:.12g} "
+            f"jet_closed={str(result.jet_closed).lower()} "
+            f"elapsed_seconds={result.elapsed_seconds:.3f}"
+        )
+    if not state.complete:
+        print("center_low_block_certified=false")
+        print("status=low_hessian_direction_run_checkpointed")
+        return
+    intervals = tuple(
+        (
+            Fraction.from_float(result.lower),
+            Fraction.from_float(result.upper),
+        )
+        for result in state.results
+        if result is not None
+    )
+    reconstruction = reconstruct_chapter5_wlc_symmetric_hessian_intervals(intervals)
+    bound = bound_chapter5_wlc_symmetric_hessian_operator_norm(
+        reconstruction.matrix_intervals
+    )
+    certified = bool(
+        all(result is not None and result.jet_closed for result in state.results)
+        and reconstruction.closed
+        and bound.closed
+        and bound.strict_contraction
+    )
+    print(
+        "center_low_response_operator_norm_upper=" f"{bound.operator_norm_upper:.12g}"
+    )
+    print(f"center_low_block_certified={str(certified).lower()}")
+    print(
+        "status="
+        + (
+            "low_hessian_center_block_closed"
+            if certified
+            else "low_hessian_center_block_open"
+        )
+    )
+
+
+def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--checkpoint", type=Path, default=DEFAULT_CHECKPOINT)
+    parser.add_argument(
+        "--source-cache",
+        type=Path,
+        default=DEFAULT_SOURCE_CACHE,
+    )
+    parser.add_argument("--max-new-directions", type=int)
+    parser.add_argument("--direction-index", type=int)
+    parser.add_argument("--direction-indices", type=_parse_direction_indices)
+    parser.add_argument("--status-only", action="store_true")
+    return parser.parse_args(argv)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    arguments = _arguments(argv)
+    run_selectors = sum(
+        value is not None
+        for value in (
+            arguments.max_new_directions,
+            arguments.direction_index,
+            arguments.direction_indices,
+        )
+    )
+    if run_selectors > 1:
+        raise ValueError("direction run selectors are mutually exclusive")
+    design = chapter5_wlc_symmetric_hessian_direction_design()
+    if arguments.status_only:
+        if not arguments.checkpoint.exists():
+            print(f"checkpoint={arguments.checkpoint}")
+            print("completed=0/10")
+        else:
+            payload = json.loads(arguments.checkpoint.read_text(encoding="utf-8"))
+            print(f"checkpoint={arguments.checkpoint}")
+            print(
+                f"completed={len(payload.get('results', {}))}/"
+                f"{int(payload.get('total_directions', 0))}"
+            )
+        print("center_low_block_certified=false")
+        print("status=status_only_does_not_reconstruct_hessian")
+        return 0
+    if not chapter6_arb_backend_available():
+        raise RuntimeError("python-flint is required for the production runner")
+    if not arguments.source_cache.exists():
+        raise RuntimeError("authoritative L400 source cache is missing")
+    source = _load_source_cache(arguments.source_cache)
+    signature = _low_hessian_source_signature(source)
+    evaluator = _production_evaluator(source)
+    if arguments.direction_indices is not None:
+        state = run_direction_index_queue(
+            checkpoint_path=arguments.checkpoint,
+            source_signature=signature,
+            directions=design.directions,
+            direction_indices=arguments.direction_indices,
+            evaluator=evaluator,
+        )
+    elif arguments.direction_index is not None:
+        state = run_selected_direction_job(
+            checkpoint_path=arguments.checkpoint,
+            source_signature=signature,
+            directions=design.directions,
+            direction_index=arguments.direction_index,
+            evaluator=evaluator,
+        )
+    else:
+        state = run_direction_jobs(
+            checkpoint_path=arguments.checkpoint,
+            source_signature=signature,
+            directions=design.directions,
+            evaluator=evaluator,
+            maximum_new_directions=arguments.max_new_directions,
+        )
+    _print_completion(state)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
