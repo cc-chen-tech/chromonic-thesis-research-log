@@ -17,6 +17,7 @@ import numpy as np
 
 from chromonic.chapter5_wlc import even_legendre_gaunt_slice
 from chromonic.chapter5_wlc_one_high_reconstruction import (
+    bound_chapter5_wlc_one_high_cubic_sector_frobenius,
     bound_chapter5_wlc_one_high_cubic_unit_sphere,
     chapter5_wlc_one_high_cubic_direction_design,
     reconstruct_chapter5_wlc_one_high_cubic_coefficient_intervals,
@@ -171,21 +172,34 @@ def _print_completion(state: Any) -> None:
     )
     enclosure = reconstruct_chapter5_wlc_one_high_cubic_coefficient_intervals(intervals)
     bound = bound_chapter5_wlc_one_high_cubic_unit_sphere(enclosure)
+    sector = bound_chapter5_wlc_one_high_cubic_sector_frobenius(
+        enclosure,
+    )
     closed = bool(
         all(result is not None and result.jet_closed for result in state.results)
         and enclosure.coefficient_intervals_closed
         and bound.directed_rounding_closed
     )
+    sector_closed = bool(closed and sector.directed_rounding_closed)
     print(
         "one_high_low_sphere_abs_upper="
         f"{bound.unit_sphere_absolute_upper_bound:.12g}"
     )
     print(f"one_high_low_sphere_bound_certified={str(closed).lower()}")
     print(
+        "one_high_low_cubic_frobenius_upper=" f"{sector.low_cubic_frobenius_upper:.12g}"
+    )
+    print("one_high_symmetric_slot_count=" f"{sector.symmetric_high_slot_count}")
+    print(
+        "one_high_sector_frobenius_upper="
+        f"{sector.one_high_sector_frobenius_upper:.12g}"
+    )
+    print("one_high_sector_frobenius_certified=" f"{str(sector_closed).lower()}")
+    print(
         "status="
         + (
-            "one_high_p10_low_sphere_bound_closed"
-            if closed
+            "one_high_p10_sector_frobenius_closed"
+            if sector_closed
             else "one_high_p10_low_sphere_bound_open"
         )
     )

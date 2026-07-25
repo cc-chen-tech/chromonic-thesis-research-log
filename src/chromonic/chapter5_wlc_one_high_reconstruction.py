@@ -40,6 +40,17 @@ class Chapter5WLCOneHighCubicUnitSphereBound:
     directed_rounding_closed: bool
 
 
+@dataclass(frozen=True)
+class Chapter5WLCOneHighCubicSectorFrobeniusBound:
+    coefficient_absolute_upper_bounds: tuple[float, ...]
+    tensor_entry_multiplicities: tuple[int, ...]
+    low_cubic_frobenius_upper: float
+    symmetric_high_slot_count: int
+    symmetric_high_slot_factor: float
+    one_high_sector_frobenius_upper: float
+    directed_rounding_closed: bool
+
+
 def _cubic_exponents() -> tuple[tuple[int, ...], ...]:
     exponents = []
     for first in range(4):
@@ -76,10 +87,7 @@ def _design_matrix(
 ) -> tuple[tuple[int, ...], ...]:
     return tuple(
         tuple(
-            math.prod(
-                component**power
-                for component, power in zip(direction, exponent)
-            )
+            math.prod(component**power for component, power in zip(direction, exponent))
             for exponent in exponents
         )
         for direction in directions
@@ -99,11 +107,7 @@ def _exact_inverse(
         raise RuntimeError("cubic direction design is not square")
     for column in range(size):
         pivot = next(
-            (
-                row
-                for row in range(column, size)
-                if augmented[row][column] != 0
-            ),
+            (row for row in range(column, size) if augmented[row][column] != 0),
             None,
         )
         if pivot is None:
@@ -113,9 +117,7 @@ def _exact_inverse(
             augmented[column],
         )
         pivot_value = augmented[column][column]
-        augmented[column] = [
-            value / pivot_value for value in augmented[column]
-        ]
+        augmented[column] = [value / pivot_value for value in augmented[column]]
         for row in range(size):
             if row == column:
                 continue
@@ -133,8 +135,9 @@ def _exact_inverse(
 
 
 @lru_cache(maxsize=1)
-def chapter5_wlc_one_high_cubic_direction_design(
-) -> Chapter5WLCOneHighCubicDirectionDesign:
+def chapter5_wlc_one_high_cubic_direction_design() -> (
+    Chapter5WLCOneHighCubicDirectionDesign
+):
     exponents = _cubic_exponents()
     directions = _cubic_directions()
     matrix = _design_matrix(directions, exponents)
@@ -159,10 +162,7 @@ def reconstruct_chapter5_wlc_one_high_cubic_coefficients(
     if len(values) != len(design.directions):
         raise ValueError("direction_values must contain exactly 20 values")
     return tuple(
-        sum(
-            inverse_entry * value
-            for inverse_entry, value in zip(inverse_row, values)
-        )
+        sum(inverse_entry * value for inverse_entry, value in zip(inverse_row, values))
         for inverse_row in design.inverse_matrix
     )
 
@@ -171,8 +171,7 @@ def reconstruct_chapter5_wlc_one_high_cubic_coefficient_intervals(
     direction_intervals: Iterable[tuple[Fraction, Fraction]],
 ) -> Chapter5WLCOneHighCubicCoefficientIntervals:
     intervals = tuple(
-        (Fraction(lower), Fraction(upper))
-        for lower, upper in direction_intervals
+        (Fraction(lower), Fraction(upper)) for lower, upper in direction_intervals
     )
     design = chapter5_wlc_one_high_cubic_direction_design()
     if len(intervals) != len(design.directions):
@@ -223,8 +222,7 @@ def bound_chapter5_wlc_one_high_cubic_unit_sphere(
     ):
         raise TypeError("enclosure must be one-high cubic coefficient intervals")
     if not (
-        enclosure.direction_intervals_closed
-        and enclosure.coefficient_intervals_closed
+        enclosure.direction_intervals_closed and enclosure.coefficient_intervals_closed
     ):
         raise ValueError("coefficient intervals must be closed")
     design = chapter5_wlc_one_high_cubic_direction_design()
@@ -279,5 +277,73 @@ def bound_chapter5_wlc_one_high_cubic_unit_sphere(
         monomial_sphere_factor_upper_bounds=factor_values,
         contribution_upper_bounds=contribution_values,
         unit_sphere_absolute_upper_bound=total_value,
+        directed_rounding_closed=closed,
+    )
+
+
+def bound_chapter5_wlc_one_high_cubic_sector_frobenius(
+    enclosure: Chapter5WLCOneHighCubicCoefficientIntervals,
+) -> Chapter5WLCOneHighCubicSectorFrobeniusBound:
+    """Bound the full symmetric one-high tensor in Frobenius norm.
+
+    If ``c_alpha`` is the cubic monomial coefficient, the corresponding
+    symmetric low-slot tensor entry is ``c_alpha / m_alpha``, where
+    ``m_alpha=3!/prod(alpha_i!)``.  Summing over ordered low slots therefore
+    contributes ``c_alpha^2/m_alpha``.  The distinguished high direction can
+    occupy any of four symmetric fourth-order slots, adding a factor
+    ``sqrt(4)=2`` to the sector Frobenius norm.
+    """
+
+    if not isinstance(
+        enclosure,
+        Chapter5WLCOneHighCubicCoefficientIntervals,
+    ):
+        raise TypeError("enclosure must be one-high cubic coefficient intervals")
+    if not (
+        enclosure.direction_intervals_closed and enclosure.coefficient_intervals_closed
+    ):
+        raise ValueError("coefficient intervals must be closed")
+    design = chapter5_wlc_one_high_cubic_direction_design()
+    if len(enclosure.coefficient_intervals) != len(design.exponents):
+        raise ValueError("coefficient enclosure must contain exactly 20 values")
+
+    coefficient_bounds = tuple(
+        max(abs(lower), abs(upper)) for lower, upper in enclosure.coefficient_intervals
+    )
+    multiplicities = tuple(
+        math.factorial(3) // math.prod(math.factorial(power) for power in exponent)
+        for exponent in design.exponents
+    )
+    squared = sum(
+        coefficient * coefficient / multiplicity
+        for coefficient, multiplicity in zip(
+            coefficient_bounds,
+            multiplicities,
+        )
+    )
+    with localcontext() as context:
+        context.prec = 80
+        context.rounding = ROUND_CEILING
+        low_decimal = _decimal_fraction(squared).sqrt()
+        sector_decimal = Decimal(2) * low_decimal
+    low = _upper_float(low_decimal)
+    sector = _upper_float(sector_decimal)
+    coefficient_values = tuple(
+        _upper_float(_decimal_fraction(value)) for value in coefficient_bounds
+    )
+    closed = bool(
+        math.isfinite(low)
+        and low >= 0.0
+        and math.isfinite(sector)
+        and Decimal.from_float(sector) >= Decimal(2) * low_decimal
+        and all(math.isfinite(value) and value >= 0.0 for value in coefficient_values)
+    )
+    return Chapter5WLCOneHighCubicSectorFrobeniusBound(
+        coefficient_absolute_upper_bounds=coefficient_values,
+        tensor_entry_multiplicities=multiplicities,
+        low_cubic_frobenius_upper=low,
+        symmetric_high_slot_count=4,
+        symmetric_high_slot_factor=2.0,
+        one_high_sector_frobenius_upper=sector,
         directed_rounding_closed=closed,
     )

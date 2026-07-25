@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -69,3 +70,31 @@ def test_one_high_runner_rejects_conflicting_direction_controls():
                 "1",
             ]
         )
+
+
+def test_completion_reports_full_symmetric_one_high_sector(capsys):
+    design = runner.chapter5_wlc_one_high_cubic_direction_design()
+    state = SimpleNamespace(
+        completed_directions=20,
+        total_directions=20,
+        complete=True,
+        results=tuple(
+            SimpleNamespace(
+                index=index,
+                direction=direction,
+                lower=0.0,
+                upper=0.0,
+                jet_closed=True,
+                elapsed_seconds=0.0,
+            )
+            for index, direction in enumerate(design.directions)
+        ),
+    )
+
+    runner._print_completion(state)
+
+    output = capsys.readouterr().out
+    assert "one_high_low_cubic_frobenius_upper=0" in output
+    assert "one_high_symmetric_slot_count=4" in output
+    assert "one_high_sector_frobenius_upper=0" in output
+    assert "one_high_sector_frobenius_certified=true" in output
