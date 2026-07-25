@@ -175,3 +175,62 @@ norm-one axes were migrated from v2; on those directions the old and new
 algorithms are identical.  Every mixed direction is recomputed.  The v3
 checkpoint therefore begins at `4/35` without mixing differently conditioned
 mixed-ray intervals.
+
+The first normalized mixed pair closed at the current runtime:
+
+```text
+(1, 1, 0, 0)  [-2.88748631626,  5.92898305506]
+(1,-1, 0, 0)  [-0.02442885563,  2.18451192975]
+```
+
+The asymmetric `(2,1,0,0)` ray also remains broad after unit-ray evaluation
+and rigorous rescaling,
+
+```text
+[-7.44067914784, 63.7056570500].
+```
+
+This large integer-ray interval is not itself the unit-sphere tensor bound;
+the exact inverse combines it with the signed pair and the two axes.  It does
+identify interval conditioning as a possible obstruction that must be judged
+only after the full reconstruction.
+
+An exact rational rank audit explains why the six asymmetric pair rays cannot
+simply be deleted.  The 40 projective directions whose coordinates lie in
+`{0,+1,-1}` span only a 29-dimensional subspace of the 35-dimensional
+quartic space.  The 29 sign directions already present in the design have
+rank 29.  Six unequal-amplitude pair directions are therefore necessary to
+separate the `x_i^3 x_j` and `x_i x_j^3` coefficients.  For a normalized pair
+with amplitude ratio `r`, the interval amplification relevant to that
+separation is
+
+```text
+(r^2+1)^2 / (r (r^2-1)).
+```
+
+Its optimum occurs at `r=1+sqrt(2)` with value four; the implemented `r=2`
+has factor `25/6`, only about four percent larger.  Thus replacing the
+asymmetric design by another rational ratio cannot remove a large interval
+loss by itself.
+
+## Finite-radius cover geometry and target
+
+The source-specific adaptive-cover adapter distinguishes the physical
+four-ball of radius `R` from a rectangular interval cell that contains a
+piece of its boundary.  A retained boundary box may have a corner outside
+the ball, but every cover box lies in `[-R,R]^4`, whose corner radius is
+`2R`.  The adapter permits that rectangular superset and then requires the
+spectral-gap and multiplier interval-Newton tests to close on the entire
+box.  Requiring every rectangular corner to remain inside `R` would make a
+finite axis-aligned cover of the ball boundary impossible.
+
+The uniform fourth-response target is now evaluated with directed rounding:
+
+```text
+C_max = low-response variation budget / R
+      = approximately 46.5.
+```
+
+The stored value is rounded downward and is accepted only when multiplying it
+back by the binary64 radius is no larger than the declared variation budget.
+This scalar is a proof target, not a completed ball enclosure.
