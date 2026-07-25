@@ -299,6 +299,7 @@ def test_parse_authoritative_outputs_reject_nonphysical_crossing(parser, text):
         "scripts.check_chapter5_wlc_infinite_fractionation",
         "scripts.check_chapter5_wlc_infinite_rigid_limit",
         "scripts.check_chapter5_wlc_infinite_common_tangent",
+        "scripts.check_chapter5_wlc_infinite_parent",
         "scripts.check_chapter5_wlc_branch_certificates",
         "scripts.check_chapter5_wlc_q0_fredholm",
         "scripts.check_chapter5_wlc_wavevector_identifiability",

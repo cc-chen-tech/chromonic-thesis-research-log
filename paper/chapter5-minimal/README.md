@@ -74,6 +74,18 @@ free-energy stationarity, the full nonlinear field residual, multiplier
 equality, pressure equality, and the common-tangent identity close at the same
 infinite-length coexistence endpoint.
 
+The parent tie-line layer has a separate exact-in-length checker:
+
+```bash
+PYTHONWARNINGS=error PYTHONPATH=src:. python3 \
+  scripts/check_chapter5_wlc_infinite_parent.py
+```
+
+It reconstructs the baseline endpoints and verifies the molecular lever rule
+at the isotropic endpoint, tie-line midpoint, and nematic endpoint.  This is a
+derived parent-composition audit, not an additional equation for the binodal
+endpoints.
+
 The conditional WLC-smoothed high-sector theorem has a separate fail-closed
 checker:
 

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
+from numbers import Real
 
 import numpy as np
 
@@ -121,6 +123,94 @@ class Chapter5WLCInfiniteCoexistenceRoot:
     candidate_root_count: int
     candidate_transition_directions: tuple[str, ...]
     candidate_density_brackets: tuple[tuple[float, float], ...]
+
+
+@dataclass(frozen=True)
+class Chapter5WLCInfiniteParentState:
+    """Parent composition reconstructed from one exact-in-length I-N tie line."""
+
+    coexistence_root: Chapter5WLCInfiniteCoexistenceRoot
+    parent_molecular_density: float
+    isotropic_molecular_density: float
+    nematic_molecular_density: float
+    isotropic_fraction: float
+    nematic_fraction: float
+    reconstructed_parent_molecular_density: float
+    lever_residual: float
+    inside_coexistence_tie_line: bool
+    closed: bool
+    status: str
+
+
+def evaluate_chapter5_wlc_infinite_parent_state(
+    root: Chapter5WLCInfiniteCoexistenceRoot,
+    parent_molecular_density: float,
+) -> Chapter5WLCInfiniteParentState:
+    """Apply the one-conserved-density lever rule to converged binodal endpoints."""
+
+    if not isinstance(root, Chapter5WLCInfiniteCoexistenceRoot):
+        raise TypeError("root must be a Chapter5WLCInfiniteCoexistenceRoot")
+    if not root.converged:
+        raise ValueError("root must be converged")
+    if not root.result.tails_normalizable:
+        raise ValueError("root must have normalizable aggregate-length tails")
+    if isinstance(parent_molecular_density, (bool, np.bool_)) or not isinstance(
+        parent_molecular_density,
+        (Real, np.integer, np.floating),
+    ):
+        raise TypeError("parent molecular density must be a finite real scalar")
+    parent_density = float(parent_molecular_density)
+    if not math.isfinite(parent_density):
+        raise ValueError("parent molecular density must be a finite real scalar")
+
+    rho_i = float(root.result.isotropic_molecular_density)
+    rho_n = float(root.result.nematic_molecular_density)
+    if not (
+        math.isfinite(rho_i)
+        and math.isfinite(rho_n)
+        and 0.0 < rho_i < rho_n
+    ):
+        raise ValueError("coexistence densities must be positive and ordered")
+    scale = max(1.0, abs(rho_i), abs(rho_n), abs(parent_density))
+    density_tolerance = 64.0 * np.finfo(float).eps * scale
+    if (
+        parent_density < rho_i - density_tolerance
+        or parent_density > rho_n + density_tolerance
+    ):
+        raise ValueError(
+            "parent molecular density lies outside the coexistence tie line"
+        )
+    fraction = (parent_density - rho_i) / (rho_n - rho_i)
+    nematic_fraction = float(np.clip(fraction, 0.0, 1.0))
+    isotropic_fraction = float(1.0 - nematic_fraction)
+    reconstructed = float(
+        isotropic_fraction * rho_i + nematic_fraction * rho_n
+    )
+    lever_residual = float(reconstructed - parent_density)
+    inside = bool(
+        rho_i - density_tolerance
+        <= parent_density
+        <= rho_n + density_tolerance
+        and 0.0 <= nematic_fraction <= 1.0
+    )
+    closed = bool(inside and abs(lever_residual) <= density_tolerance)
+    return Chapter5WLCInfiniteParentState(
+        coexistence_root=root,
+        parent_molecular_density=parent_density,
+        isotropic_molecular_density=rho_i,
+        nematic_molecular_density=rho_n,
+        isotropic_fraction=isotropic_fraction,
+        nematic_fraction=nematic_fraction,
+        reconstructed_parent_molecular_density=reconstructed,
+        lever_residual=lever_residual,
+        inside_coexistence_tie_line=inside,
+        closed=closed,
+        status=(
+            "chapter5_wlc_infinite_parent_state_closed"
+            if closed
+            else "chapter5_wlc_infinite_parent_state_open"
+        ),
+    )
 
 
 def spectral_geometric_moments(
