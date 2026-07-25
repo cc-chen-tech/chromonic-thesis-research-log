@@ -99,3 +99,34 @@ interval engine remains shared implementation, but a certificate computed at
 the different Chapter 6 ordered density can no longer be substituted through
 this interface.  This is infrastructure for the finite-radius low-ball proof;
 it is not yet that proof.
+
+## Mixed-direction gate correction
+
+The first `P2+P4` run returned a finite fourth-response interval
+
+```text
+[-2.88748624548, 5.92898297682]
+```
+
+and four finite multiplier-coefficient intervals, but the checkpoint marked
+the direction open.  The cause was not failure of the mass
+interval-Newton solve.  The runner had reused
+`Chapter6ArbP2CenterFourthResponse.closed`, which additionally asks whether a
+generic polarization of that *single diagonal direction* fits the complete
+low-variation budget.  That extra budget is appropriate for the old
+one-direction P2 proof, but not for exact 35-direction tensor
+reconstruction: applying it separately to every interpolation ray double
+counts the variation problem and can reject valid center data.
+
+The production direction gate now requires exactly:
+
+```text
+fixed-mass multiplier jet enclosed,
+center fourth-response interval enclosed.
+```
+
+The unit-sphere tensor budget is evaluated only after all 35 intervals are
+reconstructed.  A locked `--retry-open-direction` path can replace an earlier
+open result but cannot overwrite a closed one.  The `P2+P4` direction is being
+recomputed under this corrected semantic; until that retry completes, the
+stored false flag remains fail closed.
