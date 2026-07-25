@@ -64,6 +64,9 @@ SCHEMA_VERSION = 1
 DEFAULT_CHECKPOINT = Path(
     ".chapter5-checkpoints/chapter5-wlc-quartic-l400.json"
 )
+DEFAULT_SOURCE_CACHE = Path(
+    ".chapter5-checkpoints/chapter5-wlc-source-l400.npz"
+)
 
 
 @dataclass(frozen=True)
@@ -86,6 +89,17 @@ class Chapter5WLCQuarticRunnerState:
     results: tuple[Chapter5WLCQuarticDirectionResult | None, ...]
     complete: bool
     status: str
+
+
+@dataclass(frozen=True)
+class Chapter5WLCQuarticSourceData:
+    generator: np.ndarray
+    gaunt_top4: np.ndarray
+    interaction_weights: np.ndarray
+    lambda_effective: float
+    molecular_density: float
+    spectral_gap_lower: float
+    root_max_abs_residual: float
 
 
 def _direction_signature(directions: tuple[tuple[int, ...], ...]) -> str:
@@ -317,23 +331,28 @@ def run_direction_jobs(
     )
 
 
-def _source_signature(phase: Any) -> str:
-    state = phase.result.state
+def _source_signature(source: Chapter5WLCQuarticSourceData) -> str:
     digest = hashlib.sha256()
-    digest.update(np.asarray(state.propagator.generator, dtype=float).tobytes())
-    digest.update(np.asarray(state.field_coefficients, dtype=float).tobytes())
+    digest.update(np.asarray(source.generator, dtype=float).tobytes())
+    digest.update(np.asarray(source.gaunt_top4, dtype=float).tobytes())
+    digest.update(np.asarray(source.interaction_weights, dtype=float).tobytes())
     metadata = (
         MAXIMUM_DEGREE,
         LENGTH_CUTOFF,
         PRECISION_BITS,
-        float(phase.result.lambda_effective).hex(),
-        float(state.target_molecular_density).hex(),
+        float(source.lambda_effective).hex(),
+        float(source.molecular_density).hex(),
+        float(source.spectral_gap_lower).hex(),
+        float(source.root_max_abs_residual).hex(),
     )
     digest.update(repr(metadata).encode("ascii"))
     return digest.hexdigest()
 
 
-def _production_evaluator(phase: Any, occupation: Any):
+def _source_data_from_phase(
+    phase: Any,
+    occupation: Any,
+) -> Chapter5WLCQuarticSourceData:
     state = phase.result.state
     density = float(state.target_molecular_density)
     weights = np.asarray(
@@ -343,6 +362,107 @@ def _production_evaluator(phase: Any, occupation: Any):
         ],
         dtype=float,
     )
+    return Chapter5WLCQuarticSourceData(
+        generator=np.asarray(state.propagator.generator, dtype=float),
+        gaunt_top4=np.asarray(state.basis.gaunt_tensors[1:5], dtype=float),
+        interaction_weights=weights,
+        lambda_effective=float(phase.result.lambda_effective),
+        molecular_density=density,
+        spectral_gap_lower=float(occupation.spectral_decay_rate),
+        root_max_abs_residual=float(phase.result.max_abs_residual),
+    )
+
+
+def _save_source_cache(
+    path: Path,
+    source: Chapter5WLCQuarticSourceData,
+) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=path.name + ".",
+        suffix=".npz",
+        dir=path.parent,
+    )
+    os.close(descriptor)
+    try:
+        np.savez_compressed(
+            temporary_name,
+            generator=source.generator,
+            gaunt_top4=source.gaunt_top4,
+            interaction_weights=source.interaction_weights,
+            lambda_effective=np.asarray(source.lambda_effective),
+            molecular_density=np.asarray(source.molecular_density),
+            spectral_gap_lower=np.asarray(source.spectral_gap_lower),
+            root_max_abs_residual=np.asarray(source.root_max_abs_residual),
+        )
+        os.replace(temporary_name, path)
+    except BaseException:
+        try:
+            os.unlink(temporary_name)
+        except FileNotFoundError:
+            pass
+        raise
+
+
+def _load_source_cache(path: Path) -> Chapter5WLCQuarticSourceData:
+    with np.load(path, allow_pickle=False) as payload:
+        required = {
+            "generator",
+            "gaunt_top4",
+            "interaction_weights",
+            "lambda_effective",
+            "molecular_density",
+            "spectral_gap_lower",
+            "root_max_abs_residual",
+        }
+        if set(payload.files) != required:
+            raise ValueError("source cache fields do not match the schema")
+        source = Chapter5WLCQuarticSourceData(
+            generator=np.asarray(payload["generator"], dtype=float),
+            gaunt_top4=np.asarray(payload["gaunt_top4"], dtype=float),
+            interaction_weights=np.asarray(
+                payload["interaction_weights"],
+                dtype=float,
+            ),
+            lambda_effective=float(payload["lambda_effective"]),
+            molecular_density=float(payload["molecular_density"]),
+            spectral_gap_lower=float(payload["spectral_gap_lower"]),
+            root_max_abs_residual=float(payload["root_max_abs_residual"]),
+        )
+    dimension = MAXIMUM_DEGREE // 2 + 1
+    if (
+        source.generator.shape != (dimension, dimension)
+        or source.gaunt_top4.shape != (4, dimension, dimension)
+        or source.interaction_weights.shape != (4,)
+        or any(
+            np.any(~np.isfinite(values))
+            for values in (
+                source.generator,
+                source.gaunt_top4,
+                source.interaction_weights,
+            )
+        )
+        or not all(
+            math.isfinite(value)
+            for value in (
+                source.lambda_effective,
+                source.molecular_density,
+                source.spectral_gap_lower,
+                source.root_max_abs_residual,
+            )
+        )
+        or np.any(source.interaction_weights <= 0.0)
+        or source.molecular_density <= 0.0
+        or source.spectral_gap_lower <= 0.0
+        or not 0.0 <= source.root_max_abs_residual < 1e-8
+    ):
+        raise ValueError("source cache contains invalid L400 data")
+    return source
+
+
+def _production_evaluator(source: Chapter5WLCQuarticSourceData):
+    density = source.molecular_density
+    weights = source.interaction_weights
 
     def evaluate(index: int, direction: tuple[int, ...]) -> dict[str, Any]:
         del index
@@ -350,17 +470,17 @@ def _production_evaluator(phase: Any, occupation: Any):
         gaunt = sum(
             float(direction[mode])
             * math.sqrt(float(weights[mode]))
-            * state.basis.gaunt_tensors[mode + 1]
+            * source.gaunt_top4[mode]
             for mode in range(4)
         )
         jet = evaluate_chapter6_arb_fixed_mass_p2_jet(
-            generator=state.propagator.generator,
+            generator=source.generator,
             p2_gaunt_matrix=np.asarray(gaunt, dtype=float),
             interaction_weight=1.0,
-            lambda_effective=phase.result.lambda_effective,
+            lambda_effective=source.lambda_effective,
             activity_prefactor=1.0,
             target_molecular_density=density,
-            spectral_gap_lower=occupation.spectral_decay_rate,
+            spectral_gap_lower=source.spectral_gap_lower,
             length_cutoff=LENGTH_CUTOFF,
             precision_bits=PRECISION_BITS,
         )
@@ -386,6 +506,7 @@ def _production_evaluator(phase: Any, occupation: Any):
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--checkpoint", type=Path, default=DEFAULT_CHECKPOINT)
+    parser.add_argument("--source-cache", type=Path, default=DEFAULT_SOURCE_CACHE)
     parser.add_argument("--max-new-directions", type=int)
     parser.add_argument("--status-only", action="store_true")
     return parser.parse_args(argv)
@@ -424,18 +545,25 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not chapter6_arb_backend_available():
         raise RuntimeError("python-flint is required for the production runner")
     design = chapter5_wlc_quartic_direction_design()
-    phase = _authoritative_source()
-    occupation = evaluate_chapter6_continuum_occupation_bound(
-        phase,
-        field_error_bound=0.0,
-        angular_excluded_scale=1.0,
-        barta_grid_points=BARTA_GRID_POINTS,
-    )
+    if arguments.source_cache.exists():
+        source = _load_source_cache(arguments.source_cache)
+        print(f"source_cache={arguments.source_cache} status=loaded")
+    else:
+        phase = _authoritative_source()
+        occupation = evaluate_chapter6_continuum_occupation_bound(
+            phase,
+            field_error_bound=0.0,
+            angular_excluded_scale=1.0,
+            barta_grid_points=BARTA_GRID_POINTS,
+        )
+        source = _source_data_from_phase(phase, occupation)
+        _save_source_cache(arguments.source_cache, source)
+        print(f"source_cache={arguments.source_cache} status=created")
     state = run_direction_jobs(
         checkpoint_path=arguments.checkpoint,
-        source_signature=_source_signature(phase),
+        source_signature=_source_signature(source),
         directions=design.directions,
-        evaluator=_production_evaluator(phase, occupation),
+        evaluator=_production_evaluator(source),
         maximum_new_directions=arguments.max_new_directions,
     )
     _print_state(state)

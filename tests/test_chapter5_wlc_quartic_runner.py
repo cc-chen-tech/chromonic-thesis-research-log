@@ -1,9 +1,14 @@
 import json
 
+import numpy as np
 import pytest
 
 from scripts.run_chapter5_wlc_quartic_directions_l400 import (
+    Chapter5WLCQuarticSourceData,
+    _load_source_cache,
     _outward_binary64_interval,
+    _save_source_cache,
+    _source_signature,
     run_direction_jobs,
 )
 from chromonic.chapter5_wlc_quartic_reconstruction import (
@@ -184,3 +189,38 @@ def test_quartic_runner_rounds_arb_endpoints_outward():
 
     assert lower < -0.1
     assert upper > 0.2
+
+
+def test_quartic_runner_source_cache_round_trips_without_pickle(tmp_path):
+    dimension = 201
+    source = Chapter5WLCQuarticSourceData(
+        generator=np.eye(dimension),
+        gaunt_top4=np.stack(
+            [np.eye(dimension) * (index + 1) for index in range(4)]
+        ),
+        interaction_weights=np.array([1.0, 0.5, 0.25, 0.125]),
+        lambda_effective=1.5,
+        molecular_density=2.3,
+        spectral_gap_lower=0.2,
+        root_max_abs_residual=1e-12,
+    )
+    path = tmp_path / "source.npz"
+
+    _save_source_cache(path, source)
+    restored = _load_source_cache(path)
+
+    assert np.array_equal(restored.generator, source.generator)
+    assert np.array_equal(restored.gaunt_top4, source.gaunt_top4)
+    assert np.array_equal(
+        restored.interaction_weights,
+        source.interaction_weights,
+    )
+    assert _source_signature(restored) == _source_signature(source)
+
+
+def test_quartic_runner_source_cache_rejects_incomplete_payload(tmp_path):
+    path = tmp_path / "bad-source.npz"
+    np.savez(path, generator=np.eye(2))
+
+    with pytest.raises(ValueError, match="fields"):
+        _load_source_cache(path)
