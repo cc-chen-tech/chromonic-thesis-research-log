@@ -48,6 +48,7 @@ try:
         _load_source_cache,
         _source_signature,
         run_direction_jobs,
+        run_selected_direction_job,
     )
 except ModuleNotFoundError:
     from check_chapter5_wlc_arb_p2_l400 import (
@@ -65,6 +66,7 @@ except ModuleNotFoundError:
         _load_source_cache,
         _source_signature,
         run_direction_jobs,
+        run_selected_direction_job,
     )
 
 
@@ -198,12 +200,20 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         default=DEFAULT_SOURCE_CACHE,
     )
     parser.add_argument("--max-new-directions", type=int)
+    parser.add_argument("--direction-index", type=int)
     parser.add_argument("--status-only", action="store_true")
     return parser.parse_args(argv)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = _arguments(argv)
+    if (
+        arguments.direction_index is not None
+        and arguments.max_new_directions is not None
+    ):
+        raise ValueError(
+            "--direction-index and --max-new-directions are mutually exclusive"
+        )
     if arguments.status_only:
         if not arguments.checkpoint.exists():
             print(f"checkpoint={arguments.checkpoint}")
@@ -234,17 +244,28 @@ def main(argv: Sequence[str] | None = None) -> int:
         * onsager_legendre_eigenvalue(HIGH_DEGREE)
     )
     design = chapter5_wlc_one_high_cubic_direction_design()
-    state = run_direction_jobs(
-        checkpoint_path=arguments.checkpoint,
-        source_signature=_tensor_source_signature(
-            source,
-            high_gaunt,
-            high_weight,
-        ),
-        directions=design.directions,
-        evaluator=_production_evaluator(source, high_gaunt, high_weight),
-        maximum_new_directions=arguments.max_new_directions,
+    source_signature = _tensor_source_signature(
+        source,
+        high_gaunt,
+        high_weight,
     )
+    evaluator = _production_evaluator(source, high_gaunt, high_weight)
+    if arguments.direction_index is None:
+        state = run_direction_jobs(
+            checkpoint_path=arguments.checkpoint,
+            source_signature=source_signature,
+            directions=design.directions,
+            evaluator=evaluator,
+            maximum_new_directions=arguments.max_new_directions,
+        )
+    else:
+        state = run_selected_direction_job(
+            checkpoint_path=arguments.checkpoint,
+            source_signature=source_signature,
+            directions=design.directions,
+            direction_index=arguments.direction_index,
+            evaluator=evaluator,
+        )
     _print_completion(state)
     return 0
 

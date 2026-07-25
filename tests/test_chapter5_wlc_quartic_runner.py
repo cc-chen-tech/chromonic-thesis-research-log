@@ -11,6 +11,7 @@ from scripts.run_chapter5_wlc_quartic_directions_l400 import (
     _source_signature,
     reconstruct_multiplier_taylor_from_runner_state,
     run_direction_jobs,
+    run_selected_direction_job,
 )
 from chromonic.chapter5_wlc_quartic_reconstruction import (
     chapter5_wlc_quartic_direction_design,
@@ -104,6 +105,55 @@ def test_quartic_runner_does_not_recompute_completed_directions(tmp_path):
     )
     assert second.complete
     assert second.completed_directions == 2
+
+
+def test_selected_direction_job_merges_without_recomputing_prefix(tmp_path):
+    checkpoint = tmp_path / "checkpoint.json"
+    directions = (
+        (1, 0, 0, 0),
+        (0, 1, 0, 0),
+        (0, 0, 1, 0),
+        (0, 0, 0, 1),
+    )
+    first = run_direction_jobs(
+        checkpoint_path=checkpoint,
+        source_signature="source-a",
+        directions=directions,
+        evaluator=_synthetic_evaluator,
+        maximum_new_directions=1,
+    )
+    assert first.completed_directions == 1
+
+    calls = []
+
+    def selected(index, direction):
+        calls.append((index, direction))
+        return _synthetic_evaluator(index, direction)
+
+    merged = run_selected_direction_job(
+        checkpoint_path=checkpoint,
+        source_signature="source-a",
+        directions=directions,
+        direction_index=3,
+        evaluator=selected,
+    )
+
+    assert calls == [(3, directions[3])]
+    assert merged.completed_directions == 2
+    assert merged.results[0] is not None
+    assert merged.results[3] is not None
+
+    def forbidden(index, direction):
+        raise AssertionError((index, direction))
+
+    repeated = run_selected_direction_job(
+        checkpoint_path=checkpoint,
+        source_signature="source-a",
+        directions=directions,
+        direction_index=3,
+        evaluator=forbidden,
+    )
+    assert repeated.completed_directions == 2
 
 
 def test_quartic_runner_replays_multiplier_taylor_from_checkpoint(tmp_path):

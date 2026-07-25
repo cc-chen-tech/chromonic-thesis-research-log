@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from scripts import run_chapter5_wlc_one_high_p10_directions_l400 as runner
 
 
@@ -55,3 +57,15 @@ def test_status_only_never_promotes_checkpoint_count_to_tensor_certificate(
     assert "completed=20/20" in output
     assert "one_high_low_sphere_bound_certified=false" in output
     assert "status=status_only_does_not_reconstruct_tensor" in output
+
+
+def test_one_high_runner_rejects_conflicting_direction_controls():
+    with pytest.raises(ValueError, match="mutually exclusive"):
+        runner.main(
+            [
+                "--direction-index",
+                "3",
+                "--max-new-directions",
+                "1",
+            ]
+        )

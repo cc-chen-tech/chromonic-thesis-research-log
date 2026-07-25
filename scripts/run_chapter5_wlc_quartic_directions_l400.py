@@ -7,6 +7,7 @@ import argparse
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
+import fcntl
 import hashlib
 from importlib import metadata
 import json
@@ -421,6 +422,135 @@ def run_direction_jobs(
     )
 
 
+def run_selected_direction_job(
+    *,
+    checkpoint_path: Path,
+    source_signature: str,
+    directions: Sequence[Sequence[int]],
+    direction_index: int,
+    evaluator: Callable[[int, tuple[int, ...]], dict[str, Any]],
+    runtime_versions: dict[str, str] | None = None,
+    require_multiplier_coefficients: bool = False,
+) -> Chapter5WLCQuarticRunnerState:
+    """Evaluate one declared direction and merge it under a file lock.
+
+    The expensive evaluation happens outside the lock.  Distinct worker
+    processes may therefore compute different indices concurrently; each
+    result is merged only after the checkpoint metadata is revalidated.
+    """
+
+    path = Path(checkpoint_path)
+    if not isinstance(source_signature, str) or not source_signature:
+        raise ValueError("source_signature must be a nonempty string")
+    normalized_directions = tuple(
+        tuple(int(component) for component in direction)
+        for direction in directions
+    )
+    if (
+        not normalized_directions
+        or any(len(direction) != 4 for direction in normalized_directions)
+    ):
+        raise ValueError("direction design must contain nonempty 4-vectors")
+    if (
+        isinstance(direction_index, (bool, np.bool_))
+        or not isinstance(direction_index, (int, np.integer))
+        or not 0 <= int(direction_index) < len(normalized_directions)
+    ):
+        raise ValueError("direction_index must select one declared direction")
+    selected_index = int(direction_index)
+    design_signature = _direction_signature(normalized_directions)
+    versions = dict(
+        _runtime_versions() if runtime_versions is None else runtime_versions
+    )
+    if set(versions) != {"python", "numpy", "python_flint"} or any(
+        not isinstance(value, str) or not value for value in versions.values()
+    ):
+        raise ValueError(
+            "runtime_versions must name Python, NumPy, and python-flint"
+        )
+
+    lock_path = path.with_name(path.name + ".lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+
+    def load_or_create_locked() -> tuple[
+        dict[str, Any],
+        list[Chapter5WLCQuarticDirectionResult | None],
+    ]:
+        if path.exists():
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            if payload.get("schema_version") != SCHEMA_VERSION:
+                raise ValueError("checkpoint schema version does not match")
+            if payload.get("source_signature") != source_signature:
+                raise ValueError("checkpoint source signature does not match")
+            if payload.get("design_signature") != design_signature:
+                raise ValueError("checkpoint direction design does not match")
+            if payload.get("runtime_versions") != versions:
+                raise ValueError("checkpoint runtime versions do not match")
+        else:
+            payload = {
+                "schema_version": SCHEMA_VERSION,
+                "source_signature": source_signature,
+                "design_signature": design_signature,
+                "runtime_versions": versions,
+                "total_directions": len(normalized_directions),
+                "results": {},
+            }
+            _atomic_write_json(path, payload)
+        return (
+            payload,
+            _load_results(
+                payload,
+                normalized_directions,
+                require_multiplier_coefficients=(
+                    require_multiplier_coefficients
+                ),
+            ),
+        )
+
+    with lock_path.open("a+", encoding="utf-8") as lock_stream:
+        fcntl.flock(lock_stream.fileno(), fcntl.LOCK_EX)
+        payload, results = load_or_create_locked()
+        fcntl.flock(lock_stream.fileno(), fcntl.LOCK_UN)
+
+    if results[selected_index] is None:
+        evaluated = _validated_result(
+            selected_index,
+            normalized_directions[selected_index],
+            evaluator(
+                selected_index,
+                normalized_directions[selected_index],
+            ),
+            require_multiplier_coefficients=require_multiplier_coefficients,
+        )
+        with lock_path.open("a+", encoding="utf-8") as lock_stream:
+            fcntl.flock(lock_stream.fileno(), fcntl.LOCK_EX)
+            payload, results = load_or_create_locked()
+            if results[selected_index] is None:
+                results[selected_index] = evaluated
+                payload["results"][str(selected_index)] = _result_payload(
+                    evaluated
+                )
+                _atomic_write_json(path, payload)
+            fcntl.flock(lock_stream.fileno(), fcntl.LOCK_UN)
+
+    completed = sum(result is not None for result in results)
+    complete = completed == len(results)
+    return Chapter5WLCQuarticRunnerState(
+        checkpoint_path=path,
+        source_signature=source_signature,
+        design_signature=design_signature,
+        total_directions=len(results),
+        completed_directions=completed,
+        results=tuple(results),
+        complete=complete,
+        status=(
+            "chapter5_wlc_quartic_direction_run_complete"
+            if complete
+            else "chapter5_wlc_quartic_direction_run_checkpointed"
+        ),
+    )
+
+
 def reconstruct_multiplier_taylor_from_runner_state(
     state: Chapter5WLCQuarticRunnerState,
 ):
@@ -646,6 +776,7 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--checkpoint", type=Path, default=DEFAULT_CHECKPOINT)
     parser.add_argument("--source-cache", type=Path, default=DEFAULT_SOURCE_CACHE)
     parser.add_argument("--max-new-directions", type=int)
+    parser.add_argument("--direction-index", type=int)
     parser.add_argument("--status-only", action="store_true")
     return parser.parse_args(argv)
 
@@ -667,6 +798,13 @@ def _print_state(state: Chapter5WLCQuarticRunnerState) -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = _arguments(argv)
+    if (
+        arguments.direction_index is not None
+        and arguments.max_new_directions is not None
+    ):
+        raise ValueError(
+            "--direction-index and --max-new-directions are mutually exclusive"
+        )
     if arguments.status_only:
         if not arguments.checkpoint.exists():
             print(f"checkpoint={arguments.checkpoint}")
@@ -697,14 +835,25 @@ def main(argv: Sequence[str] | None = None) -> int:
         source = _source_data_from_phase(phase, occupation)
         _save_source_cache(arguments.source_cache, source)
         print(f"source_cache={arguments.source_cache} status=created")
-    state = run_direction_jobs(
-        checkpoint_path=arguments.checkpoint,
-        source_signature=_source_signature(source),
-        directions=design.directions,
-        evaluator=_production_evaluator(source),
-        maximum_new_directions=arguments.max_new_directions,
-        require_multiplier_coefficients=True,
-    )
+    evaluator = _production_evaluator(source)
+    if arguments.direction_index is None:
+        state = run_direction_jobs(
+            checkpoint_path=arguments.checkpoint,
+            source_signature=_source_signature(source),
+            directions=design.directions,
+            evaluator=evaluator,
+            maximum_new_directions=arguments.max_new_directions,
+            require_multiplier_coefficients=True,
+        )
+    else:
+        state = run_selected_direction_job(
+            checkpoint_path=arguments.checkpoint,
+            source_signature=_source_signature(source),
+            directions=design.directions,
+            direction_index=arguments.direction_index,
+            evaluator=evaluator,
+            require_multiplier_coefficients=True,
+        )
     _print_state(state)
     if not state.complete:
         print("check=checkpointed: rerun the same command to resume")
