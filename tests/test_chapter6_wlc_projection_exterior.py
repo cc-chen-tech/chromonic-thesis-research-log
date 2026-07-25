@@ -15,6 +15,7 @@ from chromonic.chapter6_wlc_projection_exterior import (
     evaluate_chapter6_arb_projection_exterior_one_high_jet,
     evaluate_chapter6_arb_projection_exterior_one_high_tensor,
     evaluate_chapter6_arb_rectangular_frobenius_upper,
+    evaluate_chapter6_structured_source_tail_shell_bound,
 )
 from chromonic.chapter6_wlc_arb_symmetric_cubic import (
     chapter6_p2468_anchored_cubic_frame,
@@ -217,3 +218,22 @@ def test_cubic_magnitude_reconstruction_is_finite():
     )
 
     assert upper > 0.0
+
+
+def test_structured_source_tail_preserves_shell_selection_rules():
+    result = evaluate_chapter6_structured_source_tail_shell_bound(
+        molecular_density=2.745984325468291,
+        angular_excluded_scale=0.7,
+    )
+
+    assert result.closed
+    assert result.finite_audit_degree == 360
+    assert result.explicit_source_degrees[0] == 62
+    assert result.explicit_source_degrees[-1] == 240
+    assert result.shell_operator_norm_upper.shape == (3, 3)
+    assert result.shell_operator_norm_upper[0, 0] < (
+        result.full_tail_linf_upper
+    )
+    assert result.remainder_linf_upper < result.full_tail_linf_upper
+    assert result.structured_source_tail_coupling_enclosed
+    assert not result.continuum_source_enclosed

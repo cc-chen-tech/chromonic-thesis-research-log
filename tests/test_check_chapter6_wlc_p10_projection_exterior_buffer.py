@@ -7,17 +7,17 @@ from scripts import (
 )
 
 
-def test_smoke_buffer_closes_only_for_truncated_source(capsys):
+def test_smoke_buffer_closes_conditional_stationary_source_tail(capsys):
     row = checker._evaluate_smoke_row()
 
     assert checker._failed_gate(row, expected_full=False) is None
-    assert row.infinite_angular_tail_for_truncated_source_enclosed
+    assert row.conditional_stationary_source_angular_tail_enclosed
     assert row.p10_projection_exterior_budget_positive
-    assert row.source_truncated_at_degree60
-    assert not row.structured_source_tail_coupling_enclosed
+    assert row.projected_source_maximum_degree == 60
+    assert row.structured_source_tail_coupling_enclosed
     assert not row.continuum_source_enclosed
     assert checker.main(["--mode", "smoke"]) == 0
-    assert "structured_source_tail_coupling_enclosed=0" in (
+    assert "structured_source_tail_coupling_enclosed=1" in (
         capsys.readouterr().out
     )
 
@@ -25,7 +25,7 @@ def test_smoke_buffer_closes_only_for_truncated_source(capsys):
 def test_buffer_rejects_continuum_source_promotion():
     row = replace(
         checker._evaluate_smoke_row(),
-        structured_source_tail_coupling_enclosed=True,
+        continuum_source_enclosed=True,
     )
 
     assert checker._failed_gate(row, expected_full=False) == "claim_boundary"

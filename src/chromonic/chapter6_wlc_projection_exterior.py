@@ -9,6 +9,10 @@ from typing import Any
 
 import numpy as np
 
+from chromonic.chapter5_wlc import even_legendre_wlc_basis
+from chromonic.chapter6_terminal_theorem import (
+    chapter6_onsager_even_eigenvalue_closed_form,
+)
 from chromonic.chapter6_wlc_arb_block_jet import (
     _load_flint,
     chapter6_enclose_binary64,
@@ -21,6 +25,9 @@ from chromonic.chapter6_wlc_arb_symmetric_cubic import (
 )
 from chromonic.chapter6_wlc_high_resolvent import (
     evaluate_chapter6_arb_symmetric_spectral_upper,
+)
+from chromonic.chapter6_wlc_source_tail import (
+    chapter6_axisymmetric_source_tail_bound,
 )
 
 
@@ -150,6 +157,52 @@ class Chapter6ArbRectangularFrobeniusUpper:
             and self.binary64_inputs_enclosed
             and self.status
             == "chapter6_arb_rectangular_frobenius_upper_closed"
+        )
+
+
+@dataclass(frozen=True)
+class Chapter6StructuredSourceTailShellBound:
+    """Gaunt-localized stationary-source tail over low/buffer/tail shells."""
+
+    source_maximum_degree: int
+    buffer_maximum_degree: int
+    explicit_tail_terminal_degree: int
+    finite_audit_degree: int
+    molecular_density: float
+    angular_excluded_scale: float
+    explicit_source_degrees: np.ndarray
+    explicit_coefficient_bounds: np.ndarray
+    remainder_linf_upper: float
+    full_tail_linf_upper: float
+    shell_operator_norm_upper: np.ndarray
+    every_finite_block_norm_enclosed: bool
+    gaunt_selection_rules_consumed: bool
+    structured_source_tail_coupling_enclosed: bool
+    continuum_source_enclosed: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        matrix = np.asarray(self.shell_operator_norm_upper, dtype=float)
+        return bool(
+            self.source_maximum_degree == 60
+            and self.buffer_maximum_degree == 120
+            and self.explicit_tail_terminal_degree >= 240
+            and self.finite_audit_degree
+            == (
+                self.buffer_maximum_degree
+                + self.explicit_tail_terminal_degree
+            )
+            and matrix.shape == (3, 3)
+            and np.array_equal(matrix, matrix.T)
+            and np.all(np.isfinite(matrix))
+            and np.all(matrix >= 0.0)
+            and self.every_finite_block_norm_enclosed
+            and self.gaunt_selection_rules_consumed
+            and self.structured_source_tail_coupling_enclosed
+            and not self.continuum_source_enclosed
+            and self.status
+            == "chapter6_structured_source_tail_shell_bound_closed"
         )
 
 
@@ -310,6 +363,164 @@ def evaluate_chapter6_arb_rectangular_frobenius_upper(
             "chapter6_arb_rectangular_frobenius_upper_closed"
             if closed
             else "chapter6_arb_rectangular_frobenius_upper_not_closed"
+        ),
+    )
+
+
+def evaluate_chapter6_structured_source_tail_shell_bound(
+    *,
+    molecular_density: float,
+    angular_excluded_scale: float,
+    source_maximum_degree: int = 60,
+    buffer_maximum_degree: int = 120,
+    explicit_tail_terminal_degree: int = 240,
+    precision_bits: int = 128,
+) -> Chapter6StructuredSourceTailShellBound:
+    """Bound stationary source modes above P60 without erasing bandwidth."""
+
+    density = _finite_real(molecular_density, "molecular_density")
+    excluded = _finite_real(
+        angular_excluded_scale,
+        "angular_excluded_scale",
+    )
+    if density <= 0.0 or excluded <= 0.0:
+        raise ValueError(
+            "molecular_density and angular_excluded_scale must be positive"
+        )
+    for value, name, minimum in (
+        (source_maximum_degree, "source_maximum_degree", 2),
+        (buffer_maximum_degree, "buffer_maximum_degree", 4),
+        (
+            explicit_tail_terminal_degree,
+            "explicit_tail_terminal_degree",
+            6,
+        ),
+    ):
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, int)
+            or value < minimum
+            or value % 2
+        ):
+            raise ValueError(f"{name} must be a positive even integer")
+    if source_maximum_degree != 60 or buffer_maximum_degree != 120:
+        raise ValueError("the current shell theorem requires P60/P120")
+    if explicit_tail_terminal_degree < 2 * buffer_maximum_degree:
+        raise ValueError(
+            "explicit_tail_terminal_degree must reach twice the buffer cutoff"
+        )
+
+    finite_degree = (
+        buffer_maximum_degree + explicit_tail_terminal_degree
+    )
+    basis = even_legendre_wlc_basis(
+        finite_degree,
+        8 * finite_degree + 8,
+    )
+    degrees = np.arange(
+        source_maximum_degree + 2,
+        explicit_tail_terminal_degree + 1,
+        2,
+        dtype=int,
+    )
+    prefactor = math.nextafter(2.0 * excluded * density, math.inf)
+    coefficient_bounds = np.asarray(
+        [
+            math.nextafter(
+                prefactor
+                * -chapter6_onsager_even_eigenvalue_closed_form(int(degree))
+                * math.sqrt(2.0 * degree + 1.0),
+                math.inf,
+            )
+            for degree in degrees
+        ],
+        dtype=float,
+    )
+    first_index = (source_maximum_degree + 2) // 2
+    last_index = explicit_tail_terminal_degree // 2 + 1
+    entrywise = np.einsum(
+        "k,kij->ij",
+        coefficient_bounds,
+        np.abs(basis.gaunt_tensors[first_index:last_index]),
+        optimize=True,
+    )
+    cuts = (
+        0,
+        source_maximum_degree // 2 + 1,
+        buffer_maximum_degree // 2 + 1,
+        finite_degree // 2 + 1,
+    )
+    shell = np.zeros((3, 3), dtype=float)
+    every_block = True
+    for row in range(3):
+        for column in range(row, 3):
+            result = evaluate_chapter6_arb_rectangular_frobenius_upper(
+                entrywise[
+                    cuts[row]:cuts[row + 1],
+                    cuts[column]:cuts[column + 1],
+                ],
+                precision_bits=precision_bits,
+            )
+            shell[row, column] = shell[column, row] = (
+                result.frobenius_norm_upper
+            )
+            every_block = bool(every_block and result.closed)
+
+    remainder = chapter6_axisymmetric_source_tail_bound(
+        explicit_tail_terminal_degree,
+        density,
+        excluded,
+    )
+    full_tail = chapter6_axisymmetric_source_tail_bound(
+        source_maximum_degree,
+        density,
+        excluded,
+    )
+    shell[0, 2] = shell[2, 0] = math.nextafter(
+        shell[0, 2] + remainder.field_linf_tail_bound,
+        math.inf,
+    )
+    shell[1, 2] = shell[2, 1] = math.nextafter(
+        shell[1, 2] + remainder.field_linf_tail_bound,
+        math.inf,
+    )
+    shell[2, 2] = math.nextafter(
+        full_tail.field_linf_tail_bound,
+        math.inf,
+    )
+    selection = bool(
+        remainder.closed
+        and full_tail.closed
+        and explicit_tail_terminal_degree >= 2 * buffer_maximum_degree
+        and finite_degree
+        >= buffer_maximum_degree + explicit_tail_terminal_degree
+    )
+    enclosed = bool(
+        every_block
+        and selection
+        and np.all(np.isfinite(shell))
+        and np.all(shell >= 0.0)
+    )
+    return Chapter6StructuredSourceTailShellBound(
+        source_maximum_degree=source_maximum_degree,
+        buffer_maximum_degree=buffer_maximum_degree,
+        explicit_tail_terminal_degree=explicit_tail_terminal_degree,
+        finite_audit_degree=finite_degree,
+        molecular_density=density,
+        angular_excluded_scale=excluded,
+        explicit_source_degrees=degrees,
+        explicit_coefficient_bounds=coefficient_bounds,
+        remainder_linf_upper=remainder.field_linf_tail_bound,
+        full_tail_linf_upper=full_tail.field_linf_tail_bound,
+        shell_operator_norm_upper=shell,
+        every_finite_block_norm_enclosed=every_block,
+        gaunt_selection_rules_consumed=selection,
+        structured_source_tail_coupling_enclosed=enclosed,
+        continuum_source_enclosed=False,
+        status=(
+            "chapter6_structured_source_tail_shell_bound_closed"
+            if enclosed
+            else "chapter6_structured_source_tail_shell_bound_not_closed"
         ),
     )
 

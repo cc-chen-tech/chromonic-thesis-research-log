@@ -158,7 +158,7 @@ strongly diffusion damped.
 
 This is not yet the continuum certificate.  The displayed result uses the
 source generator truncated at P60 and binary64 diagnostic block norms.  The
-next authoritative checker must:
+authoritative checker must:
 
 1. enclose every rectangular block norm outward with Arb;
 2. replace the finite P122--P180 tail block by the infinite diffusion bound;
@@ -170,12 +170,64 @@ every block independently.  Doing so destroys the selection rule.  The
 source-tail coupling must instead use its Legendre coefficient decay and
 Gaunt bandwidth.
 
+## Structured stationary-source tail
+
+The third input has now been reduced to a finite explicit calculation plus an
+analytic remainder.  Positivity of the orientation density gives
+
+```text
+|h_l| <= 2 a rho |kappa_l| sqrt(2l+1).
+```
+
+Modes P62 through P240 are inserted explicitly with absolute coefficient
+bounds and Gaunt matrices.  The shell selection rules imply:
+
+```text
+l > 120 cannot act inside low-low,
+l > 180 cannot connect low-buffer,
+l > 240 cannot act inside buffer-buffer.
+```
+
+Only blocks involving the infinite tail receive the residual P242-and-higher
+`L-infinity` allowance.  The resulting source-tail block majorant is
+
+```text
+[[0.00721265, 0.01271191, 0.02282172],
+ [0.01271191, 0.01154940, 0.03036279],
+ [0.02282172, 0.03036279, 0.06251809]].
+```
+
+Here the explicit terminal remainder is
+
+```text
+||h_(l>240)||_infinity <= 0.0159205327224125,
+```
+
+whereas the complete P62-and-higher scalar tail is
+`0.0625180907656837`.  The structured matrix prevents the latter number from
+being charged to low-low and low-buffer blocks where Gaunt selection makes
+it impossible.
+
+The new buffer checker now combines:
+
+1. the closed source-adjacent P2468 cell;
+2. Arb spectral and rectangular Frobenius block bounds;
+3. the infinite P122 diffusion block;
+4. this structured stationary-source tail;
+5. the marked correlated all-length tensor reconstruction.
+
+Its full authoritative run is queued.  Until that run closes, the structured
+source-tail object is established, but the final P10 projection-exterior
+budget remains pending.
+
 ## Claim boundary
 
 Established:
 
 - a marked block-semigroup comparison for paths that cross an angular cutoff;
 - its arbitrary-shell extension with an Arb-enclosed comparison spectrum;
+- a P62--P240 explicit stationary-source tail with a Gaunt-localized
+  P242-and-higher remainder;
 - direct all-length and fixed-mass correlated evaluation of that comparison;
 - exact cubic reconstruction from directional magnitude bounds;
 - a finite signed-matrix validation of the projection-exterior inequality.
@@ -183,8 +235,7 @@ Established:
 Not established:
 
 ```text
-L120 projection-exterior tensor within budget = 0
-structured source-tail coupling enclosed       = 0
+authoritative P10 exterior checker passed       = 0
 continuum source enclosed                     = 0
 continuum coercivity                           = 0
 ```

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the shell-localized P10 tail for the P60-truncated source."""
+"""Check the shell-localized P10 tail with a structured stationary source."""
 
 from __future__ import annotations
 
@@ -33,6 +33,7 @@ from chromonic.chapter6_wlc_projection_exterior import (
     evaluate_chapter6_arb_cubic_magnitude_frobenius_upper,
     evaluate_chapter6_arb_marked_block_projection_exterior_one_high_jet,
     evaluate_chapter6_arb_rectangular_frobenius_upper,
+    evaluate_chapter6_structured_source_tail_shell_bound,
 )
 from chromonic.chapter6_wlc_source_contraction import (
     evaluate_chapter6_fixed_density_susceptibility_block,
@@ -71,8 +72,8 @@ class Chapter6WLCP10ProjectionExteriorBufferRow:
     every_block_norm_enclosed: bool
     marked_shell_paths_enclosed: bool
     p10_projection_exterior_budget_positive: bool
-    source_truncated_at_degree60: bool
-    infinite_angular_tail_for_truncated_source_enclosed: bool
+    projected_source_maximum_degree: int
+    conditional_stationary_source_angular_tail_enclosed: bool
     structured_source_tail_coupling_enclosed: bool
     full_p2468_ball_enclosed: bool
     continuum_source_enclosed: bool
@@ -253,6 +254,23 @@ def _evaluate_full_row() -> Chapter6WLCP10ProjectionExteriorBufferRow:
         ),
         dtype=float,
     )
+    structured_source_tail = (
+        evaluate_chapter6_structured_source_tail_shell_bound(
+            molecular_density=state.target_molecular_density,
+            angular_excluded_scale=(
+                center_checker.CHAPTER6_ARB_P246_ANGULAR_EXCLUDED_SCALE
+            ),
+            source_maximum_degree=(
+                CHAPTER6_BUFFER_LOW_MAXIMUM_DEGREE
+            ),
+            buffer_maximum_degree=CHAPTER6_BUFFER_MAXIMUM_DEGREE,
+            explicit_tail_terminal_degree=240,
+            precision_bits=(
+                center_checker.CHAPTER6_ARB_P246_PRECISION_BITS
+            ),
+        )
+    )
+    base_comparison += structured_source_tail.shell_operator_norm_upper
 
     susceptibility = evaluate_chapter6_fixed_density_susceptibility_block(
         root,
@@ -287,6 +305,7 @@ def _evaluate_full_row() -> Chapter6WLCP10ProjectionExteriorBufferRow:
         buffer_spectral.closed
         and low_buffer_closed
         and buffer_tail_closed
+        and structured_source_tail.closed
     )
     for direction in frame.directions:
         coordinates = np.asarray(direction, dtype=float)
@@ -396,9 +415,11 @@ def _evaluate_full_row() -> Chapter6WLCP10ProjectionExteriorBufferRow:
         every_block_norm_enclosed=every_block,
         marked_shell_paths_enclosed=marked,
         p10_projection_exterior_budget_positive=budget,
-        source_truncated_at_degree60=True,
-        infinite_angular_tail_for_truncated_source_enclosed=closed,
-        structured_source_tail_coupling_enclosed=False,
+        projected_source_maximum_degree=60,
+        conditional_stationary_source_angular_tail_enclosed=closed,
+        structured_source_tail_coupling_enclosed=(
+            structured_source_tail.closed
+        ),
         full_p2468_ball_enclosed=False,
         continuum_source_enclosed=False,
         continuum_coercivity=False,
@@ -433,9 +454,9 @@ def _evaluate_smoke_row() -> Chapter6WLCP10ProjectionExteriorBufferRow:
         every_block_norm_enclosed=True,
         marked_shell_paths_enclosed=True,
         p10_projection_exterior_budget_positive=True,
-        source_truncated_at_degree60=True,
-        infinite_angular_tail_for_truncated_source_enclosed=True,
-        structured_source_tail_coupling_enclosed=False,
+        projected_source_maximum_degree=60,
+        conditional_stationary_source_angular_tail_enclosed=True,
+        structured_source_tail_coupling_enclosed=True,
         full_p2468_ball_enclosed=False,
         continuum_source_enclosed=False,
         continuum_coercivity=False,
@@ -484,14 +505,15 @@ def _failed_gate(
         and row.every_block_norm_enclosed
         and row.marked_shell_paths_enclosed
         and row.p10_projection_exterior_budget_positive
-        and row.infinite_angular_tail_for_truncated_source_enclosed
+        and row.conditional_stationary_source_angular_tail_enclosed
         and row.embedded_fourth_frobenius_upper < row.mixed_fourth_target
         and row.status == "closed"
     ):
         return "buffer_tail"
     if not (
-        row.source_truncated_at_degree60
-        and not row.structured_source_tail_coupling_enclosed
+        row.projected_source_maximum_degree == 60
+        and row.structured_source_tail_coupling_enclosed
+        and row.conditional_stationary_source_angular_tail_enclosed
         and not row.full_p2468_ball_enclosed
         and not row.continuum_source_enclosed
         and not row.continuum_coercivity
@@ -539,12 +561,18 @@ def main(
     )
     print(f"mixed_fourth_target={row.mixed_fourth_target:.15g}")
     print(f"target_margin_factor={row.target_margin_factor:.15g}")
-    print("source_truncated_at_degree60=1")
     print(
-        "infinite_angular_tail_for_truncated_source_enclosed="
-        f"{int(row.infinite_angular_tail_for_truncated_source_enclosed)}"
+        "projected_source_maximum_degree="
+        f"{row.projected_source_maximum_degree}"
     )
-    print("structured_source_tail_coupling_enclosed=0")
+    print(
+        "conditional_stationary_source_angular_tail_enclosed="
+        f"{int(row.conditional_stationary_source_angular_tail_enclosed)}"
+    )
+    print(
+        "structured_source_tail_coupling_enclosed="
+        f"{int(row.structured_source_tail_coupling_enclosed)}"
+    )
     print("full_p2468_ball_enclosed=0")
     print("continuum_source_enclosed=0")
     print("continuum_coercivity=0")
@@ -553,7 +581,7 @@ def main(
         print(f"first_failed_gate={failure}")
         print("check=failed: P10 projection-exterior buffer did not close")
         return 1
-    print("check=passed: truncated-source infinite angular tail enclosed")
+    print("check=passed: conditional stationary-source angular tail enclosed")
     return 0
 
 
