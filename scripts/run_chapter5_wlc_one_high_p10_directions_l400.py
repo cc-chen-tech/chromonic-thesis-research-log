@@ -46,7 +46,9 @@ try:
         DEFAULT_SOURCE_CACHE,
         Chapter5WLCQuarticSourceData,
         _load_source_cache,
+        _parse_direction_indices,
         _source_signature,
+        run_direction_index_queue,
         run_direction_jobs,
         run_selected_direction_job,
     )
@@ -64,15 +66,15 @@ except ModuleNotFoundError:
         DEFAULT_SOURCE_CACHE,
         Chapter5WLCQuarticSourceData,
         _load_source_cache,
+        _parse_direction_indices,
         _source_signature,
+        run_direction_index_queue,
         run_direction_jobs,
         run_selected_direction_job,
     )
 
 
-DEFAULT_CHECKPOINT = Path(
-    ".chapter5-checkpoints/chapter5-wlc-one-high-p10-l400.json"
-)
+DEFAULT_CHECKPOINT = Path(".chapter5-checkpoints/chapter5-wlc-one-high-p10-l400.json")
 
 
 def _tensor_source_signature(
@@ -167,9 +169,7 @@ def _print_completion(state: Any) -> None:
         for result in state.results
         if result is not None
     )
-    enclosure = reconstruct_chapter5_wlc_one_high_cubic_coefficient_intervals(
-        intervals
-    )
+    enclosure = reconstruct_chapter5_wlc_one_high_cubic_coefficient_intervals(intervals)
     bound = bound_chapter5_wlc_one_high_cubic_unit_sphere(enclosure)
     closed = bool(
         all(result is not None and result.jet_closed for result in state.results)
@@ -201,19 +201,23 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     )
     parser.add_argument("--max-new-directions", type=int)
     parser.add_argument("--direction-index", type=int)
+    parser.add_argument("--direction-indices", type=_parse_direction_indices)
     parser.add_argument("--status-only", action="store_true")
     return parser.parse_args(argv)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = _arguments(argv)
-    if (
-        arguments.direction_index is not None
-        and arguments.max_new_directions is not None
-    ):
-        raise ValueError(
-            "--direction-index and --max-new-directions are mutually exclusive"
+    run_selectors = sum(
+        value is not None
+        for value in (
+            arguments.max_new_directions,
+            arguments.direction_index,
+            arguments.direction_indices,
         )
+    )
+    if run_selectors > 1:
+        raise ValueError("direction run selectors are mutually exclusive")
     if arguments.status_only:
         if not arguments.checkpoint.exists():
             print(f"checkpoint={arguments.checkpoint}")
@@ -239,9 +243,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         quadrature_points=GAUNT_QUADRATURE_POINTS,
     )
     high_weight = float(
-        -2.0
-        * source.molecular_density
-        * onsager_legendre_eigenvalue(HIGH_DEGREE)
+        -2.0 * source.molecular_density * onsager_legendre_eigenvalue(HIGH_DEGREE)
     )
     design = chapter5_wlc_one_high_cubic_direction_design()
     source_signature = _tensor_source_signature(
@@ -250,7 +252,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         high_weight,
     )
     evaluator = _production_evaluator(source, high_gaunt, high_weight)
-    if arguments.direction_index is None:
+    if arguments.direction_indices is not None:
+        state = run_direction_index_queue(
+            checkpoint_path=arguments.checkpoint,
+            source_signature=source_signature,
+            directions=design.directions,
+            direction_indices=arguments.direction_indices,
+            evaluator=evaluator,
+        )
+    elif arguments.direction_index is None:
         state = run_direction_jobs(
             checkpoint_path=arguments.checkpoint,
             source_signature=source_signature,

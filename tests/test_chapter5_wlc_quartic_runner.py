@@ -18,6 +18,7 @@ from scripts.run_chapter5_wlc_quartic_directions_l400 import (
     load_chapter5_wlc_quartic_runner_state,
     migrate_chapter5_wlc_quartic_unit_axes,
     reconstruct_multiplier_taylor_from_runner_state,
+    run_direction_index_queue,
     run_direction_jobs,
     run_selected_direction_job,
 )
@@ -213,6 +214,43 @@ def test_selected_direction_job_can_replace_only_an_open_result(tmp_path):
     )
     assert repeated.results[0] is not None
     assert repeated.results[0].jet_closed
+
+
+def test_direction_index_queue_runs_declared_disjoint_order(tmp_path):
+    checkpoint = tmp_path / "checkpoint.json"
+    directions = (
+        (1, 0, 0, 0),
+        (0, 1, 0, 0),
+        (0, 0, 1, 0),
+        (0, 0, 0, 1),
+    )
+    calls = []
+
+    def evaluator(index, direction):
+        calls.append(index)
+        return _synthetic_evaluator(index, direction)
+
+    state = run_direction_index_queue(
+        checkpoint_path=checkpoint,
+        source_signature="source-a",
+        directions=directions,
+        direction_indices=(3, 1),
+        evaluator=evaluator,
+    )
+
+    assert calls == [3, 1]
+    assert state.completed_directions == 2
+    assert state.results[3] is not None
+    assert state.results[1] is not None
+
+    with pytest.raises(ValueError, match="unique"):
+        run_direction_index_queue(
+            checkpoint_path=checkpoint,
+            source_signature="source-a",
+            directions=directions,
+            direction_indices=(2, 2),
+            evaluator=evaluator,
+        )
 
 
 def test_quartic_runner_replays_multiplier_taylor_from_checkpoint(tmp_path):

@@ -645,6 +645,56 @@ def run_selected_direction_job(
     )
 
 
+def run_direction_index_queue(
+    *,
+    checkpoint_path: Path,
+    source_signature: str,
+    directions: Sequence[Sequence[int]],
+    direction_indices: Sequence[int],
+    evaluator: Callable[[int, tuple[int, ...]], dict[str, Any]],
+    runtime_versions: dict[str, str] | None = None,
+    require_multiplier_coefficients: bool = False,
+    replace_open_result: bool = False,
+) -> Chapter5WLCQuarticRunnerState:
+    """Run one explicit queue so multiple processes can use disjoint indices."""
+
+    normalized_directions = tuple(
+        tuple(int(component) for component in direction) for direction in directions
+    )
+    try:
+        raw_indices = tuple(direction_indices)
+    except TypeError as error:
+        raise TypeError("direction_indices must be a nonempty sequence") from error
+    if not raw_indices:
+        raise ValueError("direction_indices must be a nonempty sequence")
+    if any(
+        isinstance(index, (bool, np.bool_)) or not isinstance(index, (int, np.integer))
+        for index in raw_indices
+    ):
+        raise TypeError("direction_indices must contain integers")
+    indices = tuple(int(index) for index in raw_indices)
+    if len(set(indices)) != len(indices):
+        raise ValueError("direction_indices must be unique")
+    if any(not 0 <= index < len(normalized_directions) for index in indices):
+        raise ValueError("direction_indices contain an index outside the design")
+
+    state = None
+    for index in indices:
+        state = run_selected_direction_job(
+            checkpoint_path=checkpoint_path,
+            source_signature=source_signature,
+            directions=normalized_directions,
+            direction_index=index,
+            evaluator=evaluator,
+            runtime_versions=runtime_versions,
+            require_multiplier_coefficients=require_multiplier_coefficients,
+            replace_open_result=replace_open_result,
+        )
+    if state is None:  # pragma: no cover - guarded by nonempty validation
+        raise RuntimeError("direction queue did not run")
+    return state
+
+
 def reconstruct_multiplier_taylor_from_runner_state(
     state: Chapter5WLCQuarticRunnerState,
 ):
@@ -925,12 +975,25 @@ def _production_evaluator(source: Chapter5WLCQuarticSourceData):
     return evaluate
 
 
+def _parse_direction_indices(value: str) -> tuple[int, ...]:
+    try:
+        indices = tuple(int(item) for item in value.split(","))
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(
+            "direction indices must be comma-separated integers"
+        ) from error
+    if not indices:
+        raise argparse.ArgumentTypeError("direction index queue cannot be empty")
+    return indices
+
+
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--checkpoint", type=Path, default=DEFAULT_CHECKPOINT)
     parser.add_argument("--source-cache", type=Path, default=DEFAULT_SOURCE_CACHE)
     parser.add_argument("--max-new-directions", type=int)
     parser.add_argument("--direction-index", type=int)
+    parser.add_argument("--direction-indices", type=_parse_direction_indices)
     parser.add_argument("--retry-open-direction", action="store_true")
     parser.add_argument("--migrate-v2-unit-axes", action="store_true")
     parser.add_argument(
@@ -959,17 +1022,25 @@ def _print_state(state: Chapter5WLCQuarticRunnerState) -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = _arguments(argv)
-    if (
-        arguments.direction_index is not None
-        and arguments.max_new_directions is not None
+    run_selectors = sum(
+        value is not None
+        for value in (
+            arguments.max_new_directions,
+            arguments.direction_index,
+            arguments.direction_indices,
+        )
+    )
+    if run_selectors > 1:
+        raise ValueError("direction run selectors are mutually exclusive")
+    if arguments.retry_open_direction and (
+        arguments.direction_index is None and arguments.direction_indices is None
     ):
         raise ValueError(
-            "--direction-index and --max-new-directions are mutually exclusive"
+            "--retry-open-direction requires a selected direction or queue"
         )
-    if arguments.retry_open_direction and arguments.direction_index is None:
-        raise ValueError("--retry-open-direction requires --direction-index")
     if arguments.migrate_v2_unit_axes and (
         arguments.direction_index is not None
+        or arguments.direction_indices is not None
         or arguments.max_new_directions is not None
         or arguments.retry_open_direction
         or arguments.status_only
@@ -1015,7 +1086,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("check=passed: unchanged unit axes migrated to evaluator revision 2")
         return 0
     evaluator = _production_evaluator(source)
-    if arguments.direction_index is None:
+    if arguments.direction_indices is not None:
+        state = run_direction_index_queue(
+            checkpoint_path=arguments.checkpoint,
+            source_signature=_quartic_source_signature(source),
+            directions=design.directions,
+            direction_indices=arguments.direction_indices,
+            evaluator=evaluator,
+            require_multiplier_coefficients=True,
+            replace_open_result=arguments.retry_open_direction,
+        )
+    elif arguments.direction_index is None:
         state = run_direction_jobs(
             checkpoint_path=arguments.checkpoint,
             source_signature=_quartic_source_signature(source),
