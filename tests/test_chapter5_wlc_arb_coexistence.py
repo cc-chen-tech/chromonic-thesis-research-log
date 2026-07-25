@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -7,6 +9,7 @@ pytest.importorskip("flint")
 
 from chromonic.chapter5_wlc import even_legendre_wlc_basis
 from chromonic.chapter5_wlc_arb_coexistence import (
+    assemble_chapter5_wlc_arb_branch_atlas,
     certify_chapter5_wlc_arb_branch_tube,
     certify_chapter5_wlc_arb_local_root,
     evaluate_chapter5_wlc_arb_coexistence_box,
@@ -258,3 +261,33 @@ def test_arb_tangent_tube_certifies_a_nonzero_l10_branch_interval():
     )
     assert not wider.certified_uniform_unique
     assert wider.status == "chapter5_wlc_finite_modal_branch_tube_open"
+
+    open_atlas = assemble_chapter5_wlc_arb_branch_atlas(
+        tubes=(certificate,),
+        minimum_persistence_length=10.0,
+        maximum_persistence_length=300.0,
+    )
+    assert open_atlas.all_tubes_certified
+    assert not open_atlas.coverage_complete
+    assert open_atlas.uncovered_log_intervals
+    assert open_atlas.first_uncovered_persistence_interval == pytest.approx(
+        (10.0 * np.exp(1e-5), 300.0)
+    )
+    assert open_atlas.status == "chapter5_wlc_arb_branch_atlas_has_gaps"
+
+    second_center = 10.0 * np.exp(1.5e-5)
+    second = replace(
+        certificate,
+        tube_enclosure=replace(
+            certificate.tube_enclosure,
+            persistence_length=second_center,
+        ),
+    )
+    covered = assemble_chapter5_wlc_arb_branch_atlas(
+        tubes=(certificate, second),
+        minimum_persistence_length=10.0,
+        maximum_persistence_length=10.0 * np.exp(2e-5),
+    )
+    assert covered.coverage_complete
+    assert not covered.uncovered_log_intervals
+    assert covered.status == "chapter5_wlc_arb_branch_atlas_covered"

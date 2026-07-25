@@ -76,6 +76,20 @@ class Chapter5WLCArbBranchTubeCertificate:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter5WLCArbBranchAtlasCertificate:
+    """Fail-closed union of rigorously certified log-persistence tubes."""
+
+    tubes: tuple[Chapter5WLCArbBranchTubeCertificate, ...]
+    target_persistence_bounds: tuple[float, float]
+    covered_log_intervals: tuple[tuple[float, float], ...]
+    uncovered_log_intervals: tuple[tuple[float, float], ...]
+    first_uncovered_persistence_interval: tuple[float, float] | None
+    all_tubes_certified: bool
+    coverage_complete: bool
+    status: str
+
+
 def _load_flint() -> tuple[Any, Any, Any]:
     try:
         from flint import arb, arb_mat, ctx
@@ -1022,3 +1036,86 @@ def certify_chapter5_wlc_arb_branch_tube(
             else "chapter5_wlc_finite_modal_branch_tube_open"
         ),
     )
+
+
+def assemble_chapter5_wlc_arb_branch_atlas(
+    *,
+    tubes: tuple[Chapter5WLCArbBranchTubeCertificate, ...],
+    minimum_persistence_length: float,
+    maximum_persistence_length: float,
+) -> Chapter5WLCArbBranchAtlasCertificate:
+    """Assemble certified tubes and expose every uncovered interval."""
+
+    if not isinstance(tubes, tuple) or not tubes:
+        raise ValueError("tubes must be a nonempty tuple")
+    if any(
+        not isinstance(tube, Chapter5WLCArbBranchTubeCertificate)
+        for tube in tubes
+    ):
+        raise TypeError("tubes contain an invalid certificate")
+    lower_persistence = _positive_real_for_atlas(
+        minimum_persistence_length,
+        "minimum_persistence_length",
+    )
+    upper_persistence = _positive_real_for_atlas(
+        maximum_persistence_length,
+        "maximum_persistence_length",
+    )
+    if lower_persistence >= upper_persistence:
+        raise ValueError("atlas persistence bounds must be increasing")
+    target_lower = math.log(lower_persistence)
+    target_upper = math.log(upper_persistence)
+    ordered = tuple(
+        sorted(
+            tubes,
+            key=lambda item: item.tube_enclosure.persistence_length,
+        )
+    )
+    intervals = []
+    for tube in ordered:
+        center_log = math.log(tube.tube_enclosure.persistence_length)
+        half_width = tube.log_persistence_half_width
+        left = max(target_lower, center_log - half_width)
+        right = min(target_upper, center_log + half_width)
+        if right >= target_lower and left <= target_upper and left <= right:
+            intervals.append((left, right))
+    gaps = []
+    cursor = target_lower
+    for left, right in intervals:
+        if left > cursor:
+            gaps.append((cursor, left))
+        cursor = max(cursor, right)
+    if cursor < target_upper:
+        gaps.append((cursor, target_upper))
+    all_certified = all(tube.certified_uniform_unique for tube in ordered)
+    coverage = bool(all_certified and not gaps)
+    first_gap = (
+        (math.exp(gaps[0][0]), math.exp(gaps[0][1]))
+        if gaps
+        else None
+    )
+    return Chapter5WLCArbBranchAtlasCertificate(
+        tubes=ordered,
+        target_persistence_bounds=(lower_persistence, upper_persistence),
+        covered_log_intervals=tuple(intervals),
+        uncovered_log_intervals=tuple(gaps),
+        first_uncovered_persistence_interval=first_gap,
+        all_tubes_certified=all_certified,
+        coverage_complete=coverage,
+        status=(
+            "chapter5_wlc_arb_branch_atlas_covered"
+            if coverage
+            else "chapter5_wlc_arb_branch_atlas_uncertified_tube"
+            if not all_certified
+            else "chapter5_wlc_arb_branch_atlas_has_gaps"
+        ),
+    )
+
+
+def _positive_real_for_atlas(value: object, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, Real):
+        raise TypeError(f"{name} must be a finite positive real")
+    scalar = float(value)
+    if not math.isfinite(scalar) or scalar <= 0.0:
+        raise ValueError(f"{name} must be a finite positive real")
+    return scalar

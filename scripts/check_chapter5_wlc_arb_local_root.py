@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from chromonic.chapter5_wlc_arb_coexistence import (
+    assemble_chapter5_wlc_arb_branch_atlas,
     certify_chapter5_wlc_arb_branch_tube,
     certify_chapter5_wlc_arb_local_root,
 )
@@ -83,6 +84,11 @@ def main() -> None:
             radii,
         )
     )
+    atlas = assemble_chapter5_wlc_arb_branch_atlas(
+        tubes=(tube,),
+        minimum_persistence_length=10.0,
+        maximum_persistence_length=300.0,
+    )
     print("persistence_length=10")
     print("maximum_degree=20")
     print("dimension=13")
@@ -114,6 +120,18 @@ def main() -> None:
     print(
         "finite_modal_uniform_branch="
         f"{str(tube.certified_uniform_unique).lower()}"
+    )
+    first_gap = atlas.first_uncovered_persistence_interval
+    if first_gap is None:
+        print("first_uncovered_persistence_interval=none")
+    else:
+        print(
+            "first_uncovered_persistence_interval="
+            f"{first_gap[0]:.12g},{first_gap[1]:.12g}"
+        )
+    print(
+        "sampled_interval_atlas_complete="
+        f"{str(atlas.coverage_complete).lower()}"
     )
     if (
         not certificate.certified_unique

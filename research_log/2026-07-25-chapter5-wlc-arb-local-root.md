@@ -83,6 +83,16 @@ finite-modal problem in that nonzero persistence interval has one local root
 inside its affine predictor box.  The same construction at half-width
 `3e-5` fails strict inclusion and is reported open.
 
+Assembling this one certified tube against the declared target
+`10<=l_p<=300` fails closed.  The first uncovered interval is
+
+```text
+[10 exp(1e-5), 300] = [10.0001000005..., 300].
+```
+
+This is a quantitative stopping point, not a geometrically chosen
+neighborhood.  The old nine-point numerical atlas is not promoted.
+
 Reproduce with the python-flint runtime:
 
 ```bash
