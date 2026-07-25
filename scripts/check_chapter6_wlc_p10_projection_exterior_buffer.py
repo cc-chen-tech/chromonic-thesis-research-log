@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the shell-localized P10 tail with a structured stationary source."""
+"""Check a shell-localized high-mode tail with a structured stationary source."""
 
 from __future__ import annotations
 
@@ -42,6 +42,8 @@ from chromonic.chapter6_wlc_source_tail import _axisymmetric_generator
 
 
 CHAPTER6_P10_DEGREE = 10
+CHAPTER6_P12_DEGREE = 12
+CHAPTER6_DIRECT_HIGH_DEGREES = (CHAPTER6_P10_DEGREE, CHAPTER6_P12_DEGREE)
 CHAPTER6_BUFFER_LOW_MAXIMUM_DEGREE = 60
 CHAPTER6_BUFFER_MAXIMUM_DEGREE = 120
 CHAPTER6_BUFFER_FINITE_AUDIT_DEGREE = 180
@@ -49,6 +51,7 @@ CHAPTER6_BUFFER_FINITE_AUDIT_DEGREE = 180
 
 @dataclass(frozen=True)
 class Chapter6WLCP10ProjectionExteriorBufferRow:
+    high_degree: int
     precision_bits: int
     low_maximum_degree: int
     buffer_maximum_degree: int
@@ -85,6 +88,12 @@ class Chapter6WLCP10ProjectionExteriorBufferRow:
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=("smoke", "full"), default="smoke")
+    parser.add_argument(
+        "--high-degree",
+        choices=CHAPTER6_DIRECT_HIGH_DEGREES,
+        default=CHAPTER6_P10_DEGREE,
+        type=int,
+    )
     return parser.parse_args(argv)
 
 
@@ -159,7 +168,11 @@ def _direction_supremum_upper(
     return math.nextafter(value + allowance, math.inf)
 
 
-def _evaluate_full_row() -> Chapter6WLCP10ProjectionExteriorBufferRow:
+def _evaluate_full_row(
+    high_degree: int = CHAPTER6_P10_DEGREE,
+) -> Chapter6WLCP10ProjectionExteriorBufferRow:
+    if high_degree not in CHAPTER6_DIRECT_HIGH_DEGREES:
+        raise ValueError("high_degree must be 10 or 12")
     started = time.perf_counter()
     context = box_checker._authoritative_context()
     cell = evaluate_chapter6_arb_p2468_box_cell(
@@ -340,7 +353,7 @@ def _evaluate_full_row() -> Chapter6WLCP10ProjectionExteriorBufferRow:
         common_families.append((first, second, third))
         every_block = bool(every_block and closed)
 
-    p10_index = CHAPTER6_P10_DEGREE // 2
+    p10_index = high_degree // 2
     p10_weight = float(
         susceptibility.interaction_weights[p10_index - 1]
     )
@@ -350,7 +363,7 @@ def _evaluate_full_row() -> Chapter6WLCP10ProjectionExteriorBufferRow:
     )
     p10_sup = math.nextafter(
         math.sqrt(p10_weight)
-        * math.sqrt(2.0 * CHAPTER6_P10_DEGREE + 1.0),
+        * math.sqrt(2.0 * high_degree + 1.0),
         math.inf,
     )
     high_blocks, high_closed = _direction_block_norms(
@@ -393,6 +406,7 @@ def _evaluate_full_row() -> Chapter6WLCP10ProjectionExteriorBufferRow:
     budget = bool(embedded < target)
     closed = bool(every_block and marked and budget)
     return Chapter6WLCP10ProjectionExteriorBufferRow(
+        high_degree=high_degree,
         precision_bits=center_checker.CHAPTER6_ARB_P246_PRECISION_BITS,
         low_maximum_degree=CHAPTER6_BUFFER_LOW_MAXIMUM_DEGREE,
         buffer_maximum_degree=CHAPTER6_BUFFER_MAXIMUM_DEGREE,
@@ -429,10 +443,15 @@ def _evaluate_full_row() -> Chapter6WLCP10ProjectionExteriorBufferRow:
     )
 
 
-def _evaluate_smoke_row() -> Chapter6WLCP10ProjectionExteriorBufferRow:
+def _evaluate_smoke_row(
+    high_degree: int = CHAPTER6_P10_DEGREE,
+) -> Chapter6WLCP10ProjectionExteriorBufferRow:
+    if high_degree not in CHAPTER6_DIRECT_HIGH_DEGREES:
+        raise ValueError("high_degree must be 10 or 12")
     target = 2701.73608171408
     embedded = 10.0
     return Chapter6WLCP10ProjectionExteriorBufferRow(
+        high_degree=high_degree,
         precision_bits=128,
         low_maximum_degree=60,
         buffer_maximum_degree=120,
@@ -471,6 +490,7 @@ def _failed_gate(
     row: Chapter6WLCP10ProjectionExteriorBufferRow,
     *,
     expected_full: bool,
+    expected_high_degree: int = CHAPTER6_P10_DEGREE,
 ) -> str | None:
     finite = (
         row.spectral_gap_lower,
@@ -489,6 +509,7 @@ def _failed_gate(
     )
     if not (
         row.authoritative_source_evaluated == expected_full
+        and row.high_degree == expected_high_degree
         and row.precision_bits == 128
         and row.low_maximum_degree == 60
         and row.buffer_maximum_degree == 120
@@ -537,15 +558,25 @@ def main(
     full = arguments.mode == "full"
     try:
         row = evaluator() if evaluator is not None else (
-            _evaluate_full_row() if full else _evaluate_smoke_row()
+            _evaluate_full_row(arguments.high_degree)
+            if full
+            else _evaluate_smoke_row(arguments.high_degree)
         )
     except (ArithmeticError, RuntimeError, TypeError, ValueError) as error:
         print(f"source_error={type(error).__name__}")
         print("first_failed_gate=source")
-        print("check=failed: P10 projection-exterior buffer was not evaluated")
+        print(
+            "check=failed: "
+            f"P{arguments.high_degree} projection-exterior buffer was not evaluated"
+        )
         return 1
-    failure = _failed_gate(row, expected_full=full)
+    failure = _failed_gate(
+        row,
+        expected_full=full,
+        expected_high_degree=arguments.high_degree,
+    )
     print(f"mode={arguments.mode}")
+    print(f"high_degree={row.high_degree}")
     print(f"spectral_gap_lower={row.spectral_gap_lower:.15g}")
     print(
         "source_buffer_spectral_upper="
@@ -577,16 +608,22 @@ def main(
         "structured_source_tail_coupling_enclosed="
         f"{int(row.structured_source_tail_coupling_enclosed)}"
     )
-    print("combined_p10_budget_certified=0")
+    print("combined_high_mode_budget_certified=0")
     print("full_p2468_ball_enclosed=0")
     print("continuum_source_enclosed=0")
     print("continuum_coercivity=0")
     print(f"elapsed_seconds={row.elapsed_seconds:.6f}")
     if failure is not None:
         print(f"first_failed_gate={failure}")
-        print("check=failed: P10 projection-exterior buffer did not close")
+        print(
+            "check=failed: "
+            f"P{row.high_degree} projection-exterior buffer did not close"
+        )
         return 1
-    print("check=passed: conditional stationary-source angular tail enclosed")
+    print(
+        "check=passed: conditional stationary-source "
+        f"P{row.high_degree} tail enclosed"
+    )
     return 0
 
 

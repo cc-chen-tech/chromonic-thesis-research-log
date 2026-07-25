@@ -241,6 +241,33 @@ combined margin    = 5.14825243225740.
 Thus the P10 finite projection plus its conditional stationary-source angular
 tail closes on the source-adjacent P2468 box.
 
+The identical marked-shell construction was then evaluated for P12.  The
+authoritative 128-bit Arb run gives
+
+```text
+spectral gap lower                    = 0.199941992450430
+buffer spectral upper                 = -196.498238099992
+infinite-tail spectral upper          = -749.619501112790
+maximum directional exterior upper    = 48.3881648143187
+embedded exterior Frobenius upper     = 399.534980007842
+mixed fourth target                   = 2701.73608171408
+exterior-only margin factor           = 6.76220160162459
+elapsed time                          = 122.090996 s.
+```
+
+Combining this with the independently enclosed finite P12 response
+`3.13318174834171` gives the outward-rounded ledger
+
+```text
+combined P12 upper = 402.668161756184
+combined margin    = 6.70958456196491.
+```
+
+The P12 finite projection plus its conditional stationary-source angular tail
+therefore also closes on the same source-adjacent P2468 box.  The smaller P12
+budget relative to P10 is consistent with rotational diffusion damping higher
+harmonics; it is not by itself a monotonicity theorem for every higher degree.
+
 ## Claim boundary
 
 Established:
@@ -258,6 +285,8 @@ Not established:
 ```text
 authoritative P10 exterior checker passed       = 1
 combined source-adjacent P10 budget closed      = 1
+authoritative P12 exterior checker passed       = 1
+combined source-adjacent P12 budget closed      = 1
 full P2468 ball enclosed                        = 0
 continuum source enclosed                     = 0
 continuum coercivity                           = 0

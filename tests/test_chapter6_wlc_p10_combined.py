@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 from chromonic.chapter6_wlc_p10_combined import (
     evaluate_chapter6_wlc_p10_combined_budget,
 )
@@ -38,3 +40,33 @@ def test_combined_p10_budget_stays_open_when_exterior_is_not_enclosed():
 
     assert not result.closed
     assert not result.combined_source_adjacent_budget_certified
+
+
+def test_combined_p12_source_adjacent_budget_closes_with_dynamic_claim_label():
+    finite = 3.13318174834171
+    exterior = 399.534980007842
+    result = evaluate_chapter6_wlc_p10_combined_budget(
+        high_degree=12,
+        finite_projection_frobenius_upper=finite,
+        projection_exterior_frobenius_upper=exterior,
+        mixed_fourth_target=2701.73608171408,
+        finite_projection_enclosed=True,
+        conditional_stationary_source_angular_tail_enclosed=True,
+        structured_source_tail_coupling_enclosed=True,
+        source_adjacent_p2468_box_enclosed=True,
+    )
+
+    assert result.closed
+    assert result.high_degree == 12
+    assert result.combined_frobenius_upper == math.nextafter(
+        math.fsum((finite, exterior)),
+        math.inf,
+    )
+    assert result.target_margin_factor > 6.7
+    assert (
+        result.status
+        == "chapter6_wlc_p12_combined_source_adjacent_budget_closed"
+    )
+    assert not result.full_p2468_ball_enclosed
+    assert not result.continuum_source_enclosed
+    assert not result.continuum_coercivity

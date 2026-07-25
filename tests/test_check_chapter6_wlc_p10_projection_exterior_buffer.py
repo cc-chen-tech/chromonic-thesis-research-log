@@ -30,3 +30,22 @@ def test_buffer_rejects_continuum_source_promotion():
     )
 
     assert checker._failed_gate(row, expected_full=False) == "claim_boundary"
+
+
+def test_smoke_buffer_supports_p12_with_same_claim_boundary(capsys):
+    row = checker._evaluate_smoke_row(checker.CHAPTER6_P12_DEGREE)
+
+    assert checker._failed_gate(
+        row,
+        expected_full=False,
+        expected_high_degree=checker.CHAPTER6_P12_DEGREE,
+    ) is None
+    assert row.high_degree == 12
+    assert not row.full_p2468_ball_enclosed
+    assert checker.main(
+        ["--mode", "smoke", "--high-degree", "12"]
+    ) == 0
+    output = capsys.readouterr().out
+    assert "high_degree=12" in output
+    assert "combined_high_mode_budget_certified=0" in output
+    assert "check=passed: conditional stationary-source P12 tail enclosed" in output

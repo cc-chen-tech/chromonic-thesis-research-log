@@ -30,3 +30,22 @@ def test_checker_rejects_full_ball_claim_promotion():
         row,
         expected_full=False,
     ) == "claim_boundary"
+
+
+def test_smoke_row_supports_p12_without_claim_promotion(capsys):
+    row = checker._evaluate_smoke_row(checker.CHAPTER6_P12_DEGREE)
+
+    assert checker._failed_gate(
+        row,
+        expected_full=False,
+        expected_high_degree=checker.CHAPTER6_P12_DEGREE,
+    ) is None
+    assert row.high_degree == 12
+    assert not row.p10_full_p2468_ball_enclosed
+    assert checker.main(
+        ["--mode", "smoke", "--high-degree", "12"]
+    ) == 0
+    output = capsys.readouterr().out
+    assert "correlated_high_frobenius_upper=" in output
+    assert "source_adjacent_high_budget_positive=1" in output
+    assert "check=passed: source-adjacent correlated P12 box enclosed" in output

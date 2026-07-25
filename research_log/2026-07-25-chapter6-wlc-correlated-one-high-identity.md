@@ -218,6 +218,21 @@ elapsed time                         = 122.60 s.
 This is the finite P10 response on the source-adjacent P2468 box.  It is not
 the complete P2468 ball and does not contain the angular projection exterior.
 
+The same source-adjacent checker has now been parameterized for P12.  The
+authoritative 128-bit Arb run reports
+
+```text
+P12 embedded fourth Frobenius upper = 3.13318174834171
+maximum directional response upper  = 0.278529575385619
+mixed fourth target                  = 2701.73608171408
+finite-projection margin factor      = 862.297912702966
+elapsed time                         = 122.84 s.
+```
+
+This P12 number has exactly the same scope as the P10 number: a finite angular
+projection on one source-adjacent P2468 box.  It does not promote the result to
+the complete P2468 ball or a continuum source statement.
+
 The P2468 box cell now exports the same 20 complete Arb coefficient-block
 families while evaluating its existing 35 directional jets.  The wrapper
 

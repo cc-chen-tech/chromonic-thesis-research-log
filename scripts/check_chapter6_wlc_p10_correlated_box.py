@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the correlated P10 response on one source-adjacent P2468 box."""
+"""Check a correlated high-mode response on one source-adjacent P2468 box."""
 
 from __future__ import annotations
 
@@ -38,6 +38,8 @@ from chromonic.chapter6_wlc_source_contraction import (
 
 
 CHAPTER6_P10_DEGREE = 10
+CHAPTER6_P12_DEGREE = 12
+CHAPTER6_DIRECT_HIGH_DEGREES = (CHAPTER6_P10_DEGREE, CHAPTER6_P12_DEGREE)
 
 
 @dataclass(frozen=True)
@@ -71,10 +73,20 @@ class Chapter6WLCP10CorrelatedBoxRow:
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=("smoke", "full"), default="smoke")
+    parser.add_argument(
+        "--high-degree",
+        choices=CHAPTER6_DIRECT_HIGH_DEGREES,
+        default=CHAPTER6_P10_DEGREE,
+        type=int,
+    )
     return parser.parse_args(argv)
 
 
-def _evaluate_full_row() -> Chapter6WLCP10CorrelatedBoxRow:
+def _evaluate_full_row(
+    high_degree: int = CHAPTER6_P10_DEGREE,
+) -> Chapter6WLCP10CorrelatedBoxRow:
+    if high_degree not in CHAPTER6_DIRECT_HIGH_DEGREES:
+        raise ValueError("high_degree must be 10 or 12")
     if not chapter6_arb_backend_available():
         raise RuntimeError("python-flint is required for the full checker")
     started = time.perf_counter()
@@ -115,7 +127,7 @@ def _evaluate_full_row() -> Chapter6WLCP10CorrelatedBoxRow:
             center_checker.CHAPTER6_ARB_P246_MAIER_SAUPE_STRENGTH
         ),
     )
-    p10_index = CHAPTER6_P10_DEGREE // 2
+    p10_index = high_degree // 2
     gaunt = np.asarray(
         root.result.state.basis.gaunt_tensors[p10_index],
         dtype=float,
@@ -147,7 +159,7 @@ def _evaluate_full_row() -> Chapter6WLCP10CorrelatedBoxRow:
     target = context.mixed_fourth_tensor_target
     budget = bool(upper < target)
     return Chapter6WLCP10CorrelatedBoxRow(
-        high_degree=CHAPTER6_P10_DEGREE,
+        high_degree=high_degree,
         precision_bits=center_checker.CHAPTER6_ARB_P246_PRECISION_BITS,
         base_direction_count=context.frame.component_count,
         correlated_direction_count=correlated.direction_count,
@@ -178,11 +190,15 @@ def _evaluate_full_row() -> Chapter6WLCP10CorrelatedBoxRow:
     )
 
 
-def _evaluate_smoke_row() -> Chapter6WLCP10CorrelatedBoxRow:
+def _evaluate_smoke_row(
+    high_degree: int = CHAPTER6_P10_DEGREE,
+) -> Chapter6WLCP10CorrelatedBoxRow:
+    if high_degree not in CHAPTER6_DIRECT_HIGH_DEGREES:
+        raise ValueError("high_degree must be 10 or 12")
     upper = 1200.0
     target = 2701.73608171408
     return Chapter6WLCP10CorrelatedBoxRow(
-        high_degree=CHAPTER6_P10_DEGREE,
+        high_degree=high_degree,
         precision_bits=128,
         base_direction_count=35,
         correlated_direction_count=20,
@@ -213,6 +229,7 @@ def _failed_gate(
     row: Chapter6WLCP10CorrelatedBoxRow,
     *,
     expected_full: bool,
+    expected_high_degree: int = CHAPTER6_P10_DEGREE,
 ) -> str | None:
     finite = (
         row.spectral_gap_lower,
@@ -224,7 +241,7 @@ def _failed_gate(
     if not (
         row.authoritative_source_evaluated == expected_full
         and (row.arb_backend_available or not expected_full)
-        and row.high_degree == CHAPTER6_P10_DEGREE
+        and row.high_degree == expected_high_degree
         and row.precision_bits == 128
         and row.base_direction_count == 35
         and row.correlated_direction_count == 20
@@ -264,13 +281,19 @@ def main(
     arguments = _arguments(argv)
     full = arguments.mode == "full"
     row = evaluator() if evaluator is not None else (
-        _evaluate_full_row() if full else _evaluate_smoke_row()
+        _evaluate_full_row(arguments.high_degree)
+        if full
+        else _evaluate_smoke_row(arguments.high_degree)
     )
-    failure = _failed_gate(row, expected_full=full)
+    failure = _failed_gate(
+        row,
+        expected_full=full,
+        expected_high_degree=arguments.high_degree,
+    )
     print(f"mode={arguments.mode}")
     print(f"high_degree={row.high_degree}")
     print(
-        "p10_correlated_frobenius_upper="
+        "correlated_high_frobenius_upper="
         f"{row.p10_correlated_frobenius_upper:.15g}"
     )
     print(
@@ -280,7 +303,7 @@ def main(
     print(f"mixed_fourth_target={row.mixed_fourth_target:.15g}")
     print(f"target_margin_factor={row.target_margin_factor:.15g}")
     print(
-        "p10_source_adjacent_budget_positive="
+        "source_adjacent_high_budget_positive="
         f"{int(row.p10_source_adjacent_budget_positive)}"
     )
     print(
@@ -299,7 +322,10 @@ def main(
     if failure is not None:
         print(f"check=failed:{failure}")
         return 1
-    print("check=passed: source-adjacent correlated P10 box enclosed")
+    print(
+        "check=passed: source-adjacent correlated "
+        f"P{row.high_degree} box enclosed"
+    )
     return 0
 
 

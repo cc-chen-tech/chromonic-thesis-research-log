@@ -1,4 +1,4 @@
-"""Combined finite and projection-exterior P10 response budget."""
+"""Combined finite and projection-exterior high-mode response budget."""
 
 from __future__ import annotations
 
@@ -9,8 +9,9 @@ from numbers import Real
 
 @dataclass(frozen=True)
 class Chapter6WLCP10CombinedBudget:
-    """One source-adjacent P10 tensor plus its conditional angular tail."""
+    """One source-adjacent high-mode tensor plus its conditional angular tail."""
 
+    high_degree: int
     finite_projection_frobenius_upper: float
     projection_exterior_frobenius_upper: float
     combined_frobenius_upper: float
@@ -39,7 +40,10 @@ class Chapter6WLCP10CombinedBudget:
             and not self.continuum_source_enclosed
             and not self.continuum_coercivity
             and self.status
-            == "chapter6_wlc_p10_combined_source_adjacent_budget_closed"
+            == (
+                f"chapter6_wlc_p{self.high_degree}_combined_"
+                "source_adjacent_budget_closed"
+            )
         )
 
 
@@ -54,6 +58,7 @@ def _positive_real(value: object, name: str) -> float:
 
 def evaluate_chapter6_wlc_p10_combined_budget(
     *,
+    high_degree: int = 10,
     finite_projection_frobenius_upper: float,
     projection_exterior_frobenius_upper: float,
     mixed_fourth_target: float,
@@ -64,6 +69,8 @@ def evaluate_chapter6_wlc_p10_combined_budget(
 ) -> Chapter6WLCP10CombinedBudget:
     """Add two outward Frobenius bounds and retain the exact claim boundary."""
 
+    if isinstance(high_degree, bool) or high_degree not in (10, 12):
+        raise ValueError("high_degree must be 10 or 12")
     finite = _positive_real(
         finite_projection_frobenius_upper,
         "finite_projection_frobenius_upper",
@@ -99,6 +106,7 @@ def evaluate_chapter6_wlc_p10_combined_budget(
         and combined < target
     )
     return Chapter6WLCP10CombinedBudget(
+        high_degree=high_degree,
         finite_projection_frobenius_upper=finite,
         projection_exterior_frobenius_upper=exterior,
         combined_frobenius_upper=combined,
@@ -119,8 +127,8 @@ def evaluate_chapter6_wlc_p10_combined_budget(
         continuum_source_enclosed=False,
         continuum_coercivity=False,
         status=(
-            "chapter6_wlc_p10_combined_source_adjacent_budget_closed"
+            f"chapter6_wlc_p{high_degree}_combined_source_adjacent_budget_closed"
             if certified
-            else "chapter6_wlc_p10_combined_source_adjacent_budget_open"
+            else f"chapter6_wlc_p{high_degree}_combined_source_adjacent_budget_open"
         ),
     )
