@@ -69,3 +69,33 @@ intervals have completed and the exact reconstruction has been bounded on the
 unit sphere.  Even a closed center quartic would not by itself certify the
 full retained `P100` ball or its finite-radius variation; high-mode correlated
 response and a fifth-response bound remain separate Gate 5 requirements.
+
+## Runtime-consistent replay and Chapter 5 source binding
+
+The production sweep was restarted as
+`.chapter5-checkpoints/chapter5-wlc-quartic-l400-v2.json` under the current
+Python 3.9.6 / NumPy 2.0.2 / python-flint 0.6.0 environment.  Results from the
+older Python 3.12 / NumPy 2.3.5 checkpoint are not mixed into this run.  The
+current checkpoint has closed the first three axes:
+
+```text
+P2   [ 0.536150623113,  2.76860420033]
+P4   [-0.0845861573471, 0.00203233154025]
+P6   [-0.00963333908294, 0.00192162235908]
+```
+
+Every direction now also stores the first four fixed-mass multiplier
+coefficients.  A read-only replay interface validates the source hash,
+direction design, runtime versions, total count, interval orientation, and
+multiplier data before reconstructing the four-dimensional multiplier Taylor
+jet.  An incomplete checkpoint fails closed; at the three-direction
+checkpoint the Chapter 5 low-ball context checker reports
+`checkpoint is incomplete: 3/35 directions`.
+
+`chapter5_wlc_arb_low_ball.py` then binds a completed replay to the actual
+Chapter 5 L400 source density, generator, Gaunt matrices, interaction weights,
+spectral gap, multiplier, and physical energy radius.  The generic Chapter 6
+interval engine remains shared implementation, but a certificate computed at
+the different Chapter 6 ordered density can no longer be substituted through
+this interface.  This is infrastructure for the finite-radius low-ball proof;
+it is not yet that proof.
