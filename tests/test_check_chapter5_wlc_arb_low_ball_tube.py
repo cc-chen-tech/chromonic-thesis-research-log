@@ -1,0 +1,82 @@
+from types import SimpleNamespace
+
+from scripts import check_chapter5_wlc_arb_low_ball_tube as checker
+
+
+def _tube(**overrides):
+    values = {
+        "physical_energy_radius": 0.002,
+        "initial_counts": (1, 1, 1, 1),
+        "maximum_depth": 0,
+        "initial_retained_box_count": 1,
+        "retained_leaf_count": 1,
+        "failed_leaves": (),
+        "maximum_total_frobenius_upper": 2.0,
+        "maximum_quadratic_tensor_eigenvalue": 3.0,
+        "cover_ledger_closed": True,
+        "every_retained_leaf_enclosed": True,
+        "aggregate_length_tail_enclosed": True,
+        "p2468_ball_tensor_tube_enclosed": True,
+        "closed": True,
+    }
+    values.update(overrides)
+    return SimpleNamespace(**values)
+
+
+def test_low_ball_tube_report_promotes_only_complete_source_bound_cover():
+    report = checker.assemble_chapter5_wlc_arb_low_ball_tube_report(
+        target_molecular_density=2.365,
+        source_context_closed=True,
+        maximum_uniform_fourth_response=46.5,
+        low_response_variation_budget=0.096,
+        target_directed_rounding_closed=True,
+        tube=_tube(),
+        authoritative_source_evaluated=True,
+    )
+
+    assert report.closed
+    assert report.finite_p2468_ball_certified
+    assert not report.continuum_source_enclosed
+    assert not report.continuum_coercivity
+    assert report.status == "chapter5_wlc_arb_low_ball_tube_closed"
+
+
+def test_low_ball_tube_report_fails_closed_for_unresolved_leaf():
+    report = checker.assemble_chapter5_wlc_arb_low_ball_tube_report(
+        target_molecular_density=2.365,
+        source_context_closed=True,
+        maximum_uniform_fourth_response=46.5,
+        low_response_variation_budget=0.096,
+        target_directed_rounding_closed=True,
+        tube=_tube(
+            failed_leaves=(SimpleNamespace(failure_reason="cell_not_closed"),),
+            every_retained_leaf_enclosed=False,
+            p2468_ball_tensor_tube_enclosed=False,
+            closed=False,
+        ),
+        authoritative_source_evaluated=True,
+    )
+
+    assert not report.closed
+    assert not report.finite_p2468_ball_certified
+    assert report.failed_leaf_count == 1
+    assert report.status == "chapter5_wlc_arb_low_ball_tube_open"
+
+
+def test_low_ball_tube_checker_prints_claim_boundary(capsys):
+    report = checker.assemble_chapter5_wlc_arb_low_ball_tube_report(
+        target_molecular_density=2.365,
+        source_context_closed=True,
+        maximum_uniform_fourth_response=46.5,
+        low_response_variation_budget=0.096,
+        target_directed_rounding_closed=True,
+        tube=_tube(),
+        authoritative_source_evaluated=False,
+    )
+
+    assert checker.main([], evaluator=lambda: report) == 0
+    output = capsys.readouterr().out
+    assert "finite_p2468_ball_certified=true" in output
+    assert "continuum_source_enclosed=false" in output
+    assert "continuum_coercivity=false" in output
+    assert "check=passed" in output
