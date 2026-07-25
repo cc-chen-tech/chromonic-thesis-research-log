@@ -15,6 +15,7 @@ from chromonic.chapter6_wlc_correlated_response import (
 )
 from chromonic.chapter6_wlc_arb_symmetric_cubic import (
     chapter6_p2468_anchored_cubic_frame,
+    evaluate_chapter6_arb_symmetric_cubic_tensor_nd,
 )
 
 
@@ -175,3 +176,19 @@ def test_arb_correlated_center_tensor_builds_paths_from_multiplier_jets():
     assert result.direction_count == frame.component_count
     assert result.embedded_fourth_frobenius_upper > 0.0
     assert not result.fixed_mass_tensor_certified
+
+
+def test_arb_cubic_frobenius_remains_finite_when_components_cross_zero():
+    arb, _, _ = _load_flint()
+    frame = chapter6_p2468_anchored_cubic_frame()
+    result = evaluate_chapter6_arb_symmetric_cubic_tensor_nd(
+        tuple(
+            arb(0, str(0.01 * (index + 1)))
+            for index in range(frame.component_count)
+        ),
+        frame=frame,
+    )
+
+    assert result.closed
+    assert math.isfinite(result.frobenius_norm_upper_bound)
+    assert result.frobenius_norm_upper_bound > 0.0

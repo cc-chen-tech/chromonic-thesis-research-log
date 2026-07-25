@@ -216,9 +216,30 @@ The new buffer checker now combines:
 4. this structured stationary-source tail;
 5. the marked correlated all-length tensor reconstruction.
 
-Its full authoritative run is queued.  Until that run closes, the structured
-source-tail object is established, but the final P10 projection-exterior
-budget remains pending.
+The full authoritative run now closes:
+
+```text
+spectral gap lower                    = 0.199941992450430
+buffer spectral upper                 = -196.498238099992
+infinite-tail spectral upper          = -749.619501112790
+maximum directional exterior upper    = 62.5027285052295
+embedded exterior Frobenius upper     = 516.076697192882
+mixed fourth target                   = 2701.73608171408
+exterior-only margin factor           = 5.23514449772631
+elapsed time                          = 121.792042 s.
+```
+
+The finite source-adjacent P10 response independently closes at
+`8.71032855313857`.  Since both numbers are outward Frobenius upper bounds,
+their outward-rounded sum gives
+
+```text
+combined P10 upper = 524.787025746021
+combined margin    = 5.14825243225740.
+```
+
+Thus the P10 finite projection plus its conditional stationary-source angular
+tail closes on the source-adjacent P2468 box.
 
 ## Claim boundary
 
@@ -235,7 +256,9 @@ Established:
 Not established:
 
 ```text
-authoritative P10 exterior checker passed       = 0
+authoritative P10 exterior checker passed       = 1
+combined source-adjacent P10 budget closed      = 1
+full P2468 ball enclosed                        = 0
 continuum source enclosed                     = 0
 continuum coercivity                           = 0
 ```

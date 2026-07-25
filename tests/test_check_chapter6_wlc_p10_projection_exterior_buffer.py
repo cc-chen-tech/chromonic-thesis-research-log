@@ -15,6 +15,7 @@ def test_smoke_buffer_closes_conditional_stationary_source_tail(capsys):
     assert row.p10_projection_exterior_budget_positive
     assert row.projected_source_maximum_degree == 60
     assert row.structured_source_tail_coupling_enclosed
+    assert not row.combined_p10_budget_certified
     assert not row.continuum_source_enclosed
     assert checker.main(["--mode", "smoke"]) == 0
     assert "structured_source_tail_coupling_enclosed=1" in (

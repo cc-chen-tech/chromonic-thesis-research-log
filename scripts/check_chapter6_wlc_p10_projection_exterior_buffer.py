@@ -75,6 +75,7 @@ class Chapter6WLCP10ProjectionExteriorBufferRow:
     projected_source_maximum_degree: int
     conditional_stationary_source_angular_tail_enclosed: bool
     structured_source_tail_coupling_enclosed: bool
+    combined_p10_budget_certified: bool
     full_p2468_ball_enclosed: bool
     continuum_source_enclosed: bool
     continuum_coercivity: bool
@@ -420,6 +421,7 @@ def _evaluate_full_row() -> Chapter6WLCP10ProjectionExteriorBufferRow:
         structured_source_tail_coupling_enclosed=(
             structured_source_tail.closed
         ),
+        combined_p10_budget_certified=False,
         full_p2468_ball_enclosed=False,
         continuum_source_enclosed=False,
         continuum_coercivity=False,
@@ -457,6 +459,7 @@ def _evaluate_smoke_row() -> Chapter6WLCP10ProjectionExteriorBufferRow:
         projected_source_maximum_degree=60,
         conditional_stationary_source_angular_tail_enclosed=True,
         structured_source_tail_coupling_enclosed=True,
+        combined_p10_budget_certified=False,
         full_p2468_ball_enclosed=False,
         continuum_source_enclosed=False,
         continuum_coercivity=False,
@@ -514,6 +517,7 @@ def _failed_gate(
         row.projected_source_maximum_degree == 60
         and row.structured_source_tail_coupling_enclosed
         and row.conditional_stationary_source_angular_tail_enclosed
+        and not row.combined_p10_budget_certified
         and not row.full_p2468_ball_enclosed
         and not row.continuum_source_enclosed
         and not row.continuum_coercivity
@@ -573,6 +577,7 @@ def main(
         "structured_source_tail_coupling_enclosed="
         f"{int(row.structured_source_tail_coupling_enclosed)}"
     )
+    print("combined_p10_budget_certified=0")
     print("full_p2468_ball_enclosed=0")
     print("continuum_source_enclosed=0")
     print("continuum_coercivity=0")

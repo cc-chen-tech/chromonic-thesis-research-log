@@ -290,7 +290,8 @@ def evaluate_chapter6_arb_symmetric_cubic_tensor_nd(
         multiplicity = math.factorial(3) // math.prod(
             math.factorial(entry) for entry in alpha
         )
-        frobenius_squared += multiplicity * abs(component) ** 2
+        component_upper = arb(abs(component).upper())
+        frobenius_squared += multiplicity * component_upper**2
     frobenius = math.nextafter(
         float(frobenius_squared.sqrt().upper()),
         math.inf,

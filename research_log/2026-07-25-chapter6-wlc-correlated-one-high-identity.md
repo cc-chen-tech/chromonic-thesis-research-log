@@ -195,6 +195,29 @@ The P10 budget checker uses this embedded norm, not the smaller fixed-slot
 cubic norm.  This correction changes only the final norm accounting; it does
 not change any Arb jet, resolvent identity, or reconstructed component.
 
+The first authoritative source-adjacent P10 run exposed a python-flint 0.9
+edge case: `abs(component)` returns `nan` when an Arb component interval
+crosses zero.  The cubic Frobenius calculation now follows the existing
+fourth-tensor convention and squares
+
+```text
+arb(abs(component).upper())
+```
+
+instead.  A dedicated crossing-zero regression test closes.  The corrected
+authoritative run reports
+
+```text
+P10 embedded fourth Frobenius upper = 8.71032855313857
+maximum directional response upper  = 0.786272937897593
+mixed fourth target                  = 2701.73608171408
+finite-projection margin factor      = 310.176139192886
+elapsed time                         = 122.60 s.
+```
+
+This is the finite P10 response on the source-adjacent P2468 box.  It is not
+the complete P2468 ball and does not contain the angular projection exterior.
+
 The P2468 box cell now exports the same 20 complete Arb coefficient-block
 families while evaluating its existing 35 directional jets.  The wrapper
 
