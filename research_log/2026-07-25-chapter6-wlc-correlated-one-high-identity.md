@@ -164,3 +164,48 @@ continuum_coercivity=0
 Wiring the Arb kernel to the P2468 base-cell coefficient blocks and
 reconstructing the one-high trilinear tensor are the next implementation
 gates.
+
+## Authoritative Chapter 5 P2/P10 bridge
+
+The kernel is now connected to the cached authoritative `L=400`,
+`l_p=10` Chapter 5 source.  The common direction is the energy-whitened
+`P2` mode.  Its multiplier coefficients through cubic order come from the
+closed fixed-mass Arb jet.  The high direction is the first mode outside the
+`P2,P4,P6,P8` low block, namely energy-whitened `P10`.
+
+The production command is
+
+```bash
+PYTHONPATH=src:. PYTHONWARNINGS=error .venv/bin/python \
+  scripts/check_chapter5_wlc_arb_p2_p10_correlated_l400.py --mode full
+```
+
+On the cached source with residual `3.18e-12`, 128-bit Arb arithmetic and
+length cutoff 180, it reports
+
+```text
+normalized_one_high_interval=
+[-0.00620853295555,-0.00614534556365]
+fixed_mass_common_path_certified=true
+one_high_response_certified=true
+uniform_high_tensor_certified=false
+continuum_source_enclosed=false
+continuum_coercivity=false
+```
+
+The sign is resolved and the absolute upper bound is
+`0.00620853295555`.  The run took about 16 minutes on the local Accelerate
+machine.  The source cache avoids repeating the preceding `L=400`
+continuation, while the fixed-mass and doubled-block Arb jets are recomputed.
+
+This closes one real low/high tensor entry, not the angular truncation
+theorem.  The still-missing objects are:
+
+1. the complete symmetric cubic low-direction dependence for one high leg;
+2. a uniform bound over `P10,P12,...`;
+3. terms containing two, three, or four high legs;
+4. the outward fifth-response bound on the working field ball.
+
+Consequently this result is evidence that the first tested high coupling is
+small, but it is not a substitute for the uniform tensor norm required by
+the continuum source certificate.

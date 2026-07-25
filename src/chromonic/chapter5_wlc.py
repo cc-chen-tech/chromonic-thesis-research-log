@@ -250,6 +250,58 @@ def even_legendre_wlc_basis(
     )
 
 
+def even_legendre_gaunt_slice(
+    maximum_degree: int,
+    direction_degree: int,
+    quadrature_points: int,
+) -> np.ndarray:
+    """Return one even-Legendre Gaunt multiplication matrix.
+
+    This avoids materializing the complete cubic Gaunt tensor when only the
+    first omitted angular mode is needed by a low/high response certificate.
+    """
+
+    if not isinstance(maximum_degree, (int, np.integer)):
+        raise TypeError("maximum_degree must be an integer")
+    if maximum_degree < 0 or maximum_degree % 2 != 0:
+        raise ValueError("maximum_degree must be a nonnegative even integer")
+    if not isinstance(direction_degree, (int, np.integer)):
+        raise TypeError("direction_degree must be an integer")
+    direction = int(direction_degree)
+    if direction < 0 or direction % 2 != 0 or direction > maximum_degree:
+        raise ValueError(
+            "direction_degree must be even and lie in [0, maximum_degree]"
+        )
+    if quadrature_points < 2:
+        raise ValueError("quadrature_points must be at least 2")
+
+    degrees = np.arange(0, maximum_degree + 1, 2, dtype=int)
+    grid = axisymmetric_grid(quadrature_points)
+    basis_values = np.empty((len(degrees), len(grid.nodes)), dtype=float)
+    for index, degree in enumerate(degrees):
+        coefficients = np.zeros(degree + 1, dtype=float)
+        coefficients[degree] = 1.0
+        basis_values[index] = np.sqrt(2.0 * degree + 1.0) * (
+            np.polynomial.legendre.legval(grid.nodes, coefficients)
+        )
+    direction_coefficients = np.zeros(direction + 1, dtype=float)
+    direction_coefficients[direction] = 1.0
+    direction_values = np.sqrt(2.0 * direction + 1.0) * (
+        np.polynomial.legendre.legval(
+            grid.nodes,
+            direction_coefficients,
+        )
+    )
+    return np.einsum(
+        "x,ix,jx,x->ij",
+        direction_values,
+        basis_values,
+        basis_values,
+        grid.weights,
+        optimize=True,
+    )
+
+
 def _shifted_divided_difference(
     eigenvalues: np.ndarray,
     contour_length: float,

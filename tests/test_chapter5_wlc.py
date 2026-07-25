@@ -8,6 +8,7 @@ from chromonic.chapter5_wlc import (
     evaluate_chapter5_wlc_coexistence_point,
     evaluate_chapter5_wlc_phase_residual,
     evaluate_chapter5_wlc_propagator,
+    even_legendre_gaunt_slice,
     even_legendre_wlc_basis,
     scan_chapter5_wlc_refinement,
     solve_chapter5_wlc_fixed_composition,
@@ -54,6 +55,19 @@ def test_wlc_gaunt_tensor_matches_direct_triple_products():
             direct,
             abs=2e-13,
         )
+
+
+def test_even_legendre_gaunt_slice_matches_full_basis_tensor():
+    basis = even_legendre_wlc_basis(maximum_degree=12, quadrature_points=64)
+
+    sliced = even_legendre_gaunt_slice(
+        maximum_degree=12,
+        direction_degree=10,
+        quadrature_points=64,
+    )
+
+    assert sliced.shape == (7, 7)
+    assert np.allclose(sliced, basis.gaunt_tensors[5], atol=2e-13)
 
 
 def test_analytic_onsager_modes_match_direct_kernel_action():

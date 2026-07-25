@@ -10,6 +10,10 @@ from chromonic.chapter6_wlc_arb_block_jet import (
 )
 from chromonic.chapter6_wlc_correlated_response import (
     evaluate_chapter6_arb_correlated_one_high_jet,
+    evaluate_chapter6_arb_source_correlated_one_high_jet,
+)
+from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
+    evaluate_chapter6_arb_fixed_mass_p2_jet,
 )
 
 
@@ -90,3 +94,42 @@ def test_arb_correlated_one_high_jet_rejects_nonpositive_gap():
             spectral_gap_lower=0.0,
             precision_bits=128,
         )
+
+
+def test_arb_source_correlated_one_high_jet_uses_fixed_mass_common_path():
+    generator = [[-0.7, 0.0], [0.0, -1.4]]
+    common = [[-0.1, 0.0], [0.0, 0.0]]
+    high = [[-0.2, 0.0], [0.0, 0.0]]
+    fixed_mass = evaluate_chapter6_arb_fixed_mass_p2_jet(
+        generator=generator,
+        p2_gaunt_matrix=common,
+        interaction_weight=1.0,
+        lambda_effective=0.0,
+        activity_prefactor=0.8,
+        target_molecular_density=(
+            0.8 * math.exp(-0.7) / (1.0 - math.exp(-0.7)) ** 2
+        ),
+        spectral_gap_lower=0.7,
+        length_cutoff=160,
+        precision_bits=128,
+    )
+
+    result = evaluate_chapter6_arb_source_correlated_one_high_jet(
+        generator=generator,
+        common_gaunt_matrix=common,
+        common_interaction_weight=1.0,
+        high_gaunt_matrix=high,
+        high_interaction_weight=1.0,
+        fixed_mass_jet=fixed_mass,
+        activity_prefactor=0.8,
+        target_molecular_density=(
+            0.8 * math.exp(-0.7) / (1.0 - math.exp(-0.7)) ** 2
+        ),
+        spectral_gap_lower=0.7,
+        precision_bits=128,
+    )
+
+    assert fixed_mass.closed
+    assert result.closed
+    assert result.high_multiplier_derivatives_required == 0
+    assert result.normalized_one_high_third_derivative_ball.is_finite()

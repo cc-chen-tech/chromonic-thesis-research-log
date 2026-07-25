@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
-from numbers import Real
+from numbers import Integral, Real
 from typing import Any
 
 import numpy as np
@@ -12,6 +12,7 @@ import numpy as np
 from chromonic.chapter6_wlc_arb_block_jet import (
     _load_flint,
     _validated_arb_coefficient_blocks,
+    chapter6_enclose_binary64,
     evaluate_chapter6_arb_matrix_exponential_jet_balls,
 )
 
@@ -393,6 +394,158 @@ def _arb_extract_square_block(
                 column_offset + column,
             ]
     return block
+
+
+def _arb_matrix_from_binary64(values: np.ndarray, arb_mat: Any) -> Any:
+    rows, columns = values.shape
+    matrix = arb_mat(rows, columns)
+    for row in range(rows):
+        for column in range(columns):
+            matrix[row, column] = chapter6_enclose_binary64(
+                float(values[row, column])
+            )
+    return matrix
+
+
+def _subtract_arb_diagonal(
+    matrix: Any,
+    shift: Any,
+    arb_mat: Any,
+) -> Any:
+    result = arb_mat(matrix.nrows(), matrix.ncols())
+    for row in range(matrix.nrows()):
+        for column in range(matrix.ncols()):
+            result[row, column] = matrix[row, column]
+        result[row, row] -= shift
+    return result
+
+
+def evaluate_chapter6_arb_source_correlated_one_high_jet(
+    *,
+    generator: object,
+    common_gaunt_matrix: object,
+    common_interaction_weight: float,
+    high_gaunt_matrix: object,
+    high_interaction_weight: float,
+    fixed_mass_jet: object,
+    activity_prefactor: float,
+    target_molecular_density: float,
+    spectral_gap_lower: float,
+    precision_bits: int = 128,
+) -> Chapter6ArbCorrelatedOneHighJet:
+    """Wire a source and a certified common fixed-mass path to one high mode.
+
+    The common and high inputs are Gaunt multiplication matrices.  Both are
+    whitened by ``sqrt(interaction_weight)`` with the field sign convention
+    used by :func:`evaluate_chapter6_arb_fixed_mass_p2_jet`.  Only the common
+    path needs multiplier derivatives; the envelope identity removes all
+    multiplier derivatives involving the high direction.
+    """
+
+    from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
+        Chapter6ArbFixedMassP2Jet,
+    )
+
+    if (
+        not isinstance(fixed_mass_jet, Chapter6ArbFixedMassP2Jet)
+        or not fixed_mass_jet.closed
+        or len(fixed_mass_jet.multiplier_coefficient_balls) < 4
+    ):
+        raise ValueError(
+            "fixed_mass_jet must be a closed common-path jet through order three"
+        )
+    generator_values = _symmetric_matrix(generator, "generator")
+    common_values = _symmetric_matrix(
+        common_gaunt_matrix,
+        "common_gaunt_matrix",
+    )
+    high_values = _symmetric_matrix(
+        high_gaunt_matrix,
+        "high_gaunt_matrix",
+    )
+    if (
+        common_values.shape != generator_values.shape
+        or high_values.shape != generator_values.shape
+    ):
+        raise ValueError("source Gaunt matrices must match the generator")
+    common_weight = _positive_real(
+        common_interaction_weight,
+        "common_interaction_weight",
+    )
+    high_weight = _positive_real(
+        high_interaction_weight,
+        "high_interaction_weight",
+    )
+    activity = _positive_real(activity_prefactor, "activity_prefactor")
+    density = _positive_real(
+        target_molecular_density,
+        "target_molecular_density",
+    )
+    gap = _positive_real(spectral_gap_lower, "spectral_gap_lower")
+    if (
+        isinstance(precision_bits, bool)
+        or not isinstance(precision_bits, Integral)
+        or int(precision_bits) < 64
+    ):
+        raise ValueError("precision_bits must be an integer of at least 64")
+    precision = int(precision_bits)
+    if not fixed_mass_jet.target_molecular_density_ball.contains(density):
+        raise ValueError(
+            "target_molecular_density must match the fixed-mass common path"
+        )
+
+    arb, arb_mat, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = precision
+        generator_ball = _arb_matrix_from_binary64(
+            generator_values,
+            arb_mat,
+        )
+        common_ball = _arb_matrix_from_binary64(common_values, arb_mat)
+        high_ball = _arb_matrix_from_binary64(high_values, arb_mat)
+        common_direction = (
+            common_ball
+            * -chapter6_enclose_binary64(common_weight).sqrt()
+        )
+        high_direction = (
+            high_ball
+            * -chapter6_enclose_binary64(high_weight).sqrt()
+        )
+        multipliers = fixed_mass_jet.multiplier_coefficient_balls
+        blocks = [
+            _subtract_arb_diagonal(
+                generator_ball,
+                multipliers[0],
+                arb_mat,
+            ),
+            _subtract_arb_diagonal(
+                common_direction,
+                multipliers[1],
+                arb_mat,
+            ),
+        ]
+        for order in (2, 3):
+            blocks.append(
+                _subtract_arb_diagonal(
+                    _arb_zero_matrix(generator_ball.nrows(), arb_mat),
+                    multipliers[order],
+                    arb_mat,
+                )
+            )
+        activity_ball = chapter6_enclose_binary64(activity)
+        density_ball = chapter6_enclose_binary64(density)
+    finally:
+        ctx.prec = previous
+
+    return evaluate_chapter6_arb_correlated_one_high_jet(
+        generator_coefficient_blocks=tuple(blocks),
+        high_direction_ball=high_direction,
+        activity_ball=activity_ball,
+        molecular_density_ball=density_ball,
+        spectral_gap_lower=gap,
+        precision_bits=precision,
+    )
 
 
 def evaluate_chapter6_arb_correlated_one_high_jet(
