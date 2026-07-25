@@ -58,6 +58,28 @@ must allocate one common budget among the retained-low, one-high, and
 multihigh contributions.  They nevertheless turn the infinite P12+ problem
 into four explicit normalized comparison tasks.
 
+## Fail-closed certificate consumer
+
+`evaluate_chapter5_wlc_factorized_high_sector(...)` now applies the exact
+orthogonal sum only after receiving both
+
+```text
+normalized_fixed_slot_response_constant = C_k
+normalized_comparison_enclosed           = true.
+```
+
+It reports the outward-rounded total
+
+```text
+sqrt(binomial(4,k)) C_k Q^(k/2)
+```
+
+and closes only if that number lies below the declared sector budget.  A
+single-degree, source-center or floating-point diagnostic must pass
+`normalized_comparison_enclosed=false`; even a numerically tiny value then
+remains an open certificate.  This makes the missing theorem executable
+without promoting the ongoing P12 production sweep to an all-degree claim.
+
 ## Claim boundary
 
 Closed:
