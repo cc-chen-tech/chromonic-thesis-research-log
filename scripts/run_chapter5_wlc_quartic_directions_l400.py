@@ -133,6 +133,22 @@ def _direction_signature(directions: tuple[tuple[int, ...], ...]) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
+def _validated_direction_design(
+    directions: Sequence[Sequence[int]],
+) -> tuple[tuple[int, ...], ...]:
+    normalized = tuple(
+        tuple(int(component) for component in direction) for direction in directions
+    )
+    if not normalized:
+        raise ValueError("direction design must be nonempty")
+    dimension = len(normalized[0])
+    if dimension <= 0 or any(len(direction) != dimension for direction in normalized):
+        raise ValueError(
+            "direction design must contain nonempty vectors of one dimension"
+        )
+    return normalized
+
+
 def _runtime_versions() -> dict[str, str]:
     try:
         flint_version = metadata.version("python-flint")
@@ -360,13 +376,7 @@ def load_chapter5_wlc_quartic_runner_state(
         raise FileNotFoundError(path)
     if not isinstance(source_signature, str) or not source_signature:
         raise ValueError("source_signature must be a nonempty string")
-    normalized_directions = tuple(
-        tuple(int(component) for component in direction) for direction in directions
-    )
-    if not normalized_directions or any(
-        len(direction) != 4 for direction in normalized_directions
-    ):
-        raise ValueError("direction design must contain nonempty 4-vectors")
+    normalized_directions = _validated_direction_design(directions)
     versions = dict(
         _runtime_versions() if runtime_versions is None else runtime_versions
     )
@@ -442,13 +452,7 @@ def run_direction_jobs(
         maximum_new = int(maximum_new_directions)
     else:
         maximum_new = None
-    normalized_directions = tuple(
-        tuple(int(component) for component in direction) for direction in directions
-    )
-    if not normalized_directions or any(
-        len(direction) != 4 for direction in normalized_directions
-    ):
-        raise ValueError("direction design must contain nonempty 4-vectors")
+    normalized_directions = _validated_direction_design(directions)
     design_signature = _direction_signature(normalized_directions)
     versions = dict(
         _runtime_versions() if runtime_versions is None else runtime_versions
@@ -544,13 +548,7 @@ def run_selected_direction_job(
     if not isinstance(replace_open_result, (bool, np.bool_)):
         raise TypeError("replace_open_result must be boolean")
     replace_open = bool(replace_open_result)
-    normalized_directions = tuple(
-        tuple(int(component) for component in direction) for direction in directions
-    )
-    if not normalized_directions or any(
-        len(direction) != 4 for direction in normalized_directions
-    ):
-        raise ValueError("direction design must contain nonempty 4-vectors")
+    normalized_directions = _validated_direction_design(directions)
     if (
         isinstance(direction_index, (bool, np.bool_))
         or not isinstance(direction_index, (int, np.integer))

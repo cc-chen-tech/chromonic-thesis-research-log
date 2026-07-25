@@ -114,6 +114,32 @@ def test_quartic_runner_does_not_recompute_completed_directions(tmp_path):
     assert second.completed_directions == 2
 
 
+def test_direction_checkpoint_engine_supports_consistent_five_vectors(tmp_path):
+    checkpoint = tmp_path / "five-dimensional.json"
+    directions = (
+        (0, 0, 0, 0, 1),
+        (1, 0, 0, 0, 1),
+        (-1, 0, 0, 0, 1),
+    )
+
+    produced = run_direction_jobs(
+        checkpoint_path=checkpoint,
+        source_signature="source-five",
+        directions=directions,
+        evaluator=_synthetic_evaluator,
+    )
+    loaded = load_chapter5_wlc_quartic_runner_state(
+        checkpoint_path=checkpoint,
+        source_signature="source-five",
+        directions=directions,
+        require_complete=True,
+    )
+
+    assert produced.complete
+    assert loaded.complete
+    assert tuple(result.direction for result in loaded.results) == directions
+
+
 def test_selected_direction_job_merges_without_recomputing_prefix(tmp_path):
     checkpoint = tmp_path / "checkpoint.json"
     directions = (
