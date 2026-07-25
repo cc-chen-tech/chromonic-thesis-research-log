@@ -20,13 +20,9 @@ from chromonic.chapter5_wlc_low_hessian_reconstruction import (
     chapter5_wlc_symmetric_hessian_direction_design,
     reconstruct_chapter5_wlc_symmetric_hessian_intervals,
 )
-from chromonic.chapter6_wlc_arb_block_jet import (
-    _load_flint,
-    chapter6_arb_backend_available,
-)
+from chromonic.chapter6_wlc_arb_block_jet import chapter6_arb_backend_available
 from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
-    _symmetric_tail_interval,
-    evaluate_chapter6_arb_fixed_mass_p2_jet,
+    evaluate_chapter6_arb_fixed_mass_direction_jet,
 )
 
 try:
@@ -75,7 +71,7 @@ def _low_hessian_source_signature(
     digest.update(
         repr(
             (
-                "chapter5-low-hessian-10-ray-v1",
+                "chapter5-low-hessian-10-ray-v2-order2",
                 design.directions,
                 LENGTH_CUTOFF,
                 PRECISION_BITS,
@@ -86,23 +82,9 @@ def _low_hessian_source_signature(
 
 
 def _normalized_second_derivative_ball(jet: Any) -> Any:
-    arb, _, ctx = _load_flint()
-    previous = ctx.prec
-    try:
-        ctx.prec = jet.precision_bits
-        aggregate_second = jet.finite_aggregate_coefficient_balls[
-            2
-        ] + _symmetric_tail_interval(
-            jet.aggregate_coefficient_tail_bounds[2],
-            arb,
-        )
-        transformed = (
-            aggregate_second
-            + jet.target_molecular_density_ball * jet.multiplier_coefficient_balls[2]
-        )
-        return math.factorial(2) * transformed / jet.target_molecular_density_ball
-    finally:
-        ctx.prec = previous
+    if jet.order < 2 or not jet.closed:
+        raise ValueError("fixed-mass direction jet must close through order two")
+    return jet.normalized_second_derivative_ball
 
 
 def _production_evaluator(source: Chapter5WLCQuarticSourceData):
@@ -122,16 +104,18 @@ def _production_evaluator(source: Chapter5WLCQuarticSourceData):
             * source.gaunt_top4[mode]
             for mode in range(4)
         )
-        jet = evaluate_chapter6_arb_fixed_mass_p2_jet(
+        jet = evaluate_chapter6_arb_fixed_mass_direction_jet(
             generator=source.generator,
-            p2_gaunt_matrix=np.asarray(common_gaunt, dtype=float),
-            interaction_weight=1.0,
+            gaunt_matrices=(np.asarray(common_gaunt, dtype=float),),
+            interaction_weights=(1.0,),
+            direction_coordinates=(1.0,),
             lambda_effective=source.lambda_effective,
             activity_prefactor=1.0,
             target_molecular_density=source.molecular_density,
             spectral_gap_lower=source.spectral_gap_lower,
             length_cutoff=LENGTH_CUTOFF,
             precision_bits=PRECISION_BITS,
+            maximum_order=2,
         )
         second = _normalized_second_derivative_ball(jet)
         lower, upper = _outward_rescale_interval(

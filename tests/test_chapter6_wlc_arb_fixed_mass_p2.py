@@ -69,17 +69,12 @@ class Chapter6ArbFiniteLengthMassJetTests(unittest.TestCase):
                 for n in range(1, maximum_length + 1)
             )
             self.assertTrue(
-                result.aggregate_coefficient_balls[order].contains(
-                    expected_aggregate
-                )
+                result.aggregate_coefficient_balls[order].contains(expected_aggregate)
             )
         expected_susceptibility = sum(
-            activity * n**2 * math.exp(n * base)
-            for n in range(1, maximum_length + 1)
+            activity * n**2 * math.exp(n * base) for n in range(1, maximum_length + 1)
         )
-        self.assertTrue(
-            result.susceptibility_ball.contains(expected_susceptibility)
-        )
+        self.assertTrue(result.susceptibility_ball.contains(expected_susceptibility))
         self.assertGreater(float(result.susceptibility_ball.lower()), 0.0)
         self.assertTrue(result.recurrence_closed)
         self.assertTrue(result.susceptibility_positive)
@@ -247,9 +242,7 @@ class Chapter6ArbInfiniteLengthMassJetTests(unittest.TestCase):
             self.assertTrue(ball.contains(expected))
         for ball, expected in zip(result.mass_coefficient_balls, expected_mass):
             self.assertTrue(ball.contains(expected))
-        expected_susceptibility = (
-            activity * ratio * (1.0 + ratio) / (1.0 - ratio) ** 3
-        )
+        expected_susceptibility = activity * ratio * (1.0 + ratio) / (1.0 - ratio) ** 3
         self.assertTrue(result.susceptibility_ball.contains(expected_susceptibility))
         self.assertTrue(result.closed)
         self.assertTrue(result.infinite_length_sum_certified)
@@ -414,9 +407,7 @@ class Chapter6ArbMassJetTailTests(unittest.TestCase):
             )
             for order in range(5):
                 direct[order] += activity * n * qn * coefficients[order]
-                direct_aggregate[order] += (
-                    activity * qn * coefficients[order]
-                )
+                direct_aggregate[order] += activity * qn * coefficients[order]
             susceptibility += activity * n**2 * qn
 
         for order, bound in enumerate(result.mass_coefficient_tail_bounds):
@@ -536,6 +527,32 @@ class Chapter6ArbFixedMassP2JetTests(unittest.TestCase):
             )
         )
 
+    def test_scalar_second_order_path_avoids_fourth_order_promotion(self) -> None:
+        activity = 0.7
+        source_lambda = 0.8
+        ratio = math.exp(-source_lambda)
+        target = activity * ratio / (1.0 - ratio) ** 2
+        result = fixed_mass_module.evaluate_chapter6_arb_fixed_mass_direction_jet(
+            generator=((0.0,),),
+            gaunt_matrices=(((1.0,),),),
+            interaction_weights=(0.04,),
+            direction_coordinates=(1.0,),
+            lambda_effective=source_lambda,
+            activity_prefactor=activity,
+            target_molecular_density=target,
+            spectral_gap_lower=source_lambda,
+            length_cutoff=1,
+            precision_bits=128,
+            exact_infinite_length=True,
+            maximum_order=2,
+        )
+
+        self.assertTrue(result.closed)
+        self.assertEqual(result.order, 2)
+        self.assertEqual(len(result.multiplier_coefficient_balls), 3)
+        self.assertTrue(result.normalized_second_derivative_ball.contains(0.0))
+        self.assertIsNone(result.normalized_fourth_derivative_ball)
+
     def test_authoritative_multiplier_coefficients_are_enclosed(self) -> None:
         result = self.result
         self.assertIsInstance(result, Chapter6ArbFixedMassP2Jet)
@@ -596,9 +613,7 @@ class Chapter6ArbFixedMassP2JetTests(unittest.TestCase):
         self.assertFalse(result.finite_low_tensor_certified)
         self.assertFalse(result.continuum_source_enclosed)
         self.assertFalse(result.continuum_coercivity)
-        self.assertFalse(
-            replace(result, finite_low_tensor_certified=True).closed
-        )
+        self.assertFalse(replace(result, finite_low_tensor_certified=True).closed)
 
     def test_center_p2_fourth_response_fits_outward_budget(self) -> None:
         response = self.response

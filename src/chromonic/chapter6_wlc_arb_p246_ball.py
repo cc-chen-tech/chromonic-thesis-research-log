@@ -231,9 +231,7 @@ def _generator_blocks_with_predictor(
         for row in range(generator_ball.nrows()):
             for column in range(generator_ball.ncols()):
                 block[row, column] = known[row, column]
-            block[row, row] -= residual_multiplier_coefficients[
-                coefficient_order
-            ]
+            block[row, row] -= residual_multiplier_coefficients[coefficient_order]
         blocks.append(block)
     return tuple(blocks)
 
@@ -261,9 +259,7 @@ def _evaluate_box_direction_jet(
     arb_mat: Any,
 ) -> Chapter6ArbFixedMassDirectionJet:
     norm_ball = arb(sum(entry * entry for entry in direction)).sqrt()
-    normalized_coordinate_balls = tuple(
-        arb(entry) / norm_ball for entry in direction
-    )
+    normalized_coordinate_balls = tuple(arb(entry) / norm_ball for entry in direction)
     direction_ball = arb_mat(parameter_generator.nrows(), parameter_generator.ncols())
     for coordinate_ball, matrix in zip(
         normalized_coordinate_balls,
@@ -279,9 +275,9 @@ def _evaluate_box_direction_jet(
             known_direction_blocks[1][row, column] = direction_ball[row, column]
         known_direction_blocks[1][row, row] -= predictor_direction_coefficients[1]
         for order in range(2, 5):
-            known_direction_blocks[order][row, row] -= (
-                predictor_direction_coefficients[order]
-            )
+            known_direction_blocks[order][row, row] -= predictor_direction_coefficients[
+                order
+            ]
     known_direction_blocks = tuple(known_direction_blocks)
 
     multiplier_coefficients = [lambda_newton]
@@ -313,12 +309,9 @@ def _evaluate_box_direction_jet(
             exact_infinite_length,
             infinite_geometric_split_length,
         )
-        known = (
-            trial_finite.mass_coefficient_balls[order]
-            + _symmetric_tail_interval(
-                trial_tail.mass_coefficient_tail_bounds[order],
-                arb,
-            )
+        known = trial_finite.mass_coefficient_balls[order] + _symmetric_tail_interval(
+            trial_tail.mass_coefficient_tail_bounds[order],
+            arb,
         )
         multiplier_coefficients.append(known / susceptibility)
 
@@ -339,30 +332,33 @@ def _evaluate_box_direction_jet(
             exact_infinite_length,
             infinite_geometric_split_length,
         )
-        residual = (
-            final_finite.mass_coefficient_balls[order]
-            + _symmetric_tail_interval(
-                final_tail.mass_coefficient_tail_bounds[order],
-                arb,
-            )
+        residual = final_finite.mass_coefficient_balls[
+            order
+        ] + _symmetric_tail_interval(
+            final_tail.mass_coefficient_tail_bounds[order],
+            arb,
         )
         residuals.append(residual)
         residual_gates.append(bool(residual.contains(0)))
 
-    aggregate_fourth = (
-        final_finite.aggregate_coefficient_balls[4]
-        + _symmetric_tail_interval(
-            final_tail.aggregate_coefficient_tail_bounds[4],
-            arb,
-        )
+    aggregate_second = final_finite.aggregate_coefficient_balls[
+        2
+    ] + _symmetric_tail_interval(
+        final_tail.aggregate_coefficient_tail_bounds[2],
+        arb,
     )
-    transformed = (
-        aggregate_fourth
-        + target_ball
-        * (
-            multiplier_coefficients[4]
-            + predictor_direction_coefficients[4]
-        )
+    transformed_second = aggregate_second + target_ball * (
+        multiplier_coefficients[2] + predictor_direction_coefficients[2]
+    )
+    normalized_second = math.factorial(2) * transformed_second / target_ball
+    aggregate_fourth = final_finite.aggregate_coefficient_balls[
+        4
+    ] + _symmetric_tail_interval(
+        final_tail.aggregate_coefficient_tail_bounds[4],
+        arb,
+    )
+    transformed = aggregate_fourth + target_ball * (
+        multiplier_coefficients[4] + predictor_direction_coefficients[4]
     )
     normalized_fourth = math.factorial(4) * transformed / target_ball
     multiplier_derivatives = tuple(
@@ -375,6 +371,7 @@ def _evaluate_box_direction_jet(
         base_mass_enclosed
         and susceptibility_positive
         and all(residual_gates)
+        and normalized_second.is_finite()
         and normalized_fourth.is_finite()
     )
     maximum_multiplier_radius = max(
@@ -385,6 +382,7 @@ def _evaluate_box_direction_jet(
     )
     direction_norm = math.sqrt(sum(entry * entry for entry in direction))
     return Chapter6ArbFixedMassDirectionJet(
+        order=4,
         direction_coordinates=tuple(entry / direction_norm for entry in direction),
         length_cutoff=length_cutoff,
         precision_bits=precision_bits,
@@ -395,9 +393,7 @@ def _evaluate_box_direction_jet(
         target_molecular_density_ball=target_ball,
         multiplier_coefficient_balls=tuple(multiplier_coefficients),
         multiplier_derivative_balls=multiplier_derivatives,
-        finite_aggregate_coefficient_balls=(
-            final_finite.aggregate_coefficient_balls
-        ),
+        finite_aggregate_coefficient_balls=(final_finite.aggregate_coefficient_balls),
         aggregate_coefficient_tail_bounds=(
             final_tail.aggregate_coefficient_tail_bounds
         ),
@@ -406,6 +402,7 @@ def _evaluate_box_direction_jet(
         base_mass_residual_ball=base_residual,
         substituted_mass_residual_balls=tuple(residuals),
         all_length_susceptibility_ball=susceptibility,
+        normalized_second_derivative_ball=normalized_second,
         normalized_fourth_derivative_ball=normalized_fourth,
         mass_residuals_enclosed=tuple(residual_gates),
         maximum_multiplier_radius=maximum_multiplier_radius,
@@ -612,9 +609,7 @@ def evaluate_chapter6_arb_p246_box_cell(
             domain_finite.susceptibility_ball
             + _positive_tail_interval(base_tail.susceptibility_tail_bound, arb)
         )
-        susceptibility_positive = bool(
-            float(domain_susceptibility.lower()) > 0.0
-        )
+        susceptibility_positive = bool(float(domain_susceptibility.lower()) > 0.0)
         if not susceptibility_positive:
             raise RuntimeError("P246 box susceptibility interval contains zero")
 
@@ -643,9 +638,7 @@ def evaluate_chapter6_arb_p246_box_cell(
             )
             - target_ball
         )
-        lambda_newton = (
-            predictor_ball + predictor_residual / domain_susceptibility
-        )
+        lambda_newton = predictor_ball + predictor_residual / domain_susceptibility
         newton_enclosed = _strictly_inside(lambda_newton, lambda_domain)
         if not newton_enclosed:
             raise RuntimeError(
@@ -672,9 +665,8 @@ def evaluate_chapter6_arb_p246_box_cell(
             exact_infinite_length,
             geometric_split,
         )
-        susceptibility = (
-            base_finite.susceptibility_ball
-            + _positive_tail_interval(base_tail.susceptibility_tail_bound, arb)
+        susceptibility = base_finite.susceptibility_ball + _positive_tail_interval(
+            base_tail.susceptibility_tail_bound, arb
         )
         base_residual = (
             base_finite.mass_coefficient_balls[0]
@@ -687,9 +679,7 @@ def evaluate_chapter6_arb_p246_box_cell(
         directional_jets_list = []
         for direction in CHAPTER6_P246_TENSOR_DIRECTIONS:
             norm = arb(sum(entry * entry for entry in direction)).sqrt()
-            normalized_direction = tuple(
-                arb(entry) / norm for entry in direction
-            )
+            normalized_direction = tuple(arb(entry) / norm for entry in direction)
             if multiplier_taylor is None:
                 predictor_direction = (arb(0),) * 5
             else:
@@ -702,39 +692,37 @@ def evaluate_chapter6_arb_p246_box_cell(
                     )
                 )
                 predictor_direction = tuple(predictor_direction)
-            directional_jets_list.append(_evaluate_box_direction_jet(
-                direction=direction,
-                parameter_generator=parameter_generator,
-                direction_matrices=centered_direction_matrices,
-                predictor_direction_coefficients=predictor_direction,
-                lambda_domain=lambda_domain,
-                lambda_newton=lambda_newton,
-                activity_ball=activity_ball,
-                target_ball=target_ball,
-                base_tail=base_tail,
-                base_finite=base_finite,
-                base_residual=base_residual,
-                susceptibility=susceptibility,
-                spectral_gap_lower=cell_gap,
-                length_cutoff=cutoff,
-                precision_bits=precision,
-                exact_infinite_length=exact_infinite_length,
-                infinite_geometric_split_length=geometric_split,
-                arb=arb,
-                arb_mat=arb_mat,
-            ))
+            directional_jets_list.append(
+                _evaluate_box_direction_jet(
+                    direction=direction,
+                    parameter_generator=parameter_generator,
+                    direction_matrices=centered_direction_matrices,
+                    predictor_direction_coefficients=predictor_direction,
+                    lambda_domain=lambda_domain,
+                    lambda_newton=lambda_newton,
+                    activity_ball=activity_ball,
+                    target_ball=target_ball,
+                    base_tail=base_tail,
+                    base_finite=base_finite,
+                    base_residual=base_residual,
+                    susceptibility=susceptibility,
+                    spectral_gap_lower=cell_gap,
+                    length_cutoff=cutoff,
+                    precision_bits=precision,
+                    exact_infinite_length=exact_infinite_length,
+                    infinite_geometric_split_length=geometric_split,
+                    arb=arb,
+                    arb_mat=arb_mat,
+                )
+            )
         directional_jets = tuple(directional_jets_list)
         every_jet_enclosed = bool(
-            len(directional_jets) == 15
-            and all(jet.closed for jet in directional_jets)
+            len(directional_jets) == 15 and all(jet.closed for jet in directional_jets)
         )
         if not every_jet_enclosed:
             raise RuntimeError("at least one P246 box directional jet did not close")
         tensor = evaluate_chapter6_arb_symmetric_fourth_tensor(
-            tuple(
-                jet.normalized_fourth_derivative_ball
-                for jet in directional_jets
-            )
+            tuple(jet.normalized_fourth_derivative_ball for jet in directional_jets)
         )
         cell_enclosed = bool(
             newton_enclosed
@@ -806,10 +794,7 @@ def _box_intersects_closed_ball(
 
 
 def _partition_axis(radius: float, count: int) -> tuple[float, ...]:
-    return tuple(
-        -radius + (2.0 * radius * index) / count
-        for index in range(count + 1)
-    )
+    return tuple(-radius + (2.0 * radius * index) / count for index in range(count + 1))
 
 
 def _split_bounds(
@@ -910,12 +895,9 @@ def evaluate_chapter6_arb_p246_ball_tube(
         infinite_geometric_split_length,
         "infinite_geometric_split_length",
     )
-    if (
-        len(initial_counts) != 3
-        or any(
-            isinstance(value, bool) or not isinstance(value, Integral) or value <= 0
-            for value in initial_counts
-        )
+    if len(initial_counts) != 3 or any(
+        isinstance(value, bool) or not isinstance(value, Integral) or value <= 0
+        for value in initial_counts
     ):
         raise ValueError("initial_counts must contain three positive integers")
     counts = tuple(int(value) for value in initial_counts)
@@ -943,9 +925,7 @@ def evaluate_chapter6_arb_p246_ball_tube(
         validated_weights,
         affine_slopes,
     )
-    multiplier_taylor = evaluate_chapter6_arb_multiplier_taylor(
-        center.directional_jets
-    )
+    multiplier_taylor = evaluate_chapter6_arb_multiplier_taylor(center.directional_jets)
 
     axes = tuple(_partition_axis(radius, count) for count in counts)
     initial_leaves = []
@@ -1029,9 +1009,7 @@ def evaluate_chapter6_arb_p246_ball_tube(
         )
         children = _split_bounds(bounds, split_axis)
         retained_children = tuple(
-            child
-            for child in children
-            if _box_intersects_closed_ball(child, radius)
+            child for child in children if _box_intersects_closed_ball(child, radius)
         )
         if not retained_children:
             cover_ledger_closed = False
@@ -1054,9 +1032,7 @@ def evaluate_chapter6_arb_p246_ball_tube(
         and all(cell.closed for cell in cells)
     )
     if cells:
-        maximum_frobenius = max(
-            cell.frobenius_norm_upper_bound for cell in cells
-        )
+        maximum_frobenius = max(cell.frobenius_norm_upper_bound for cell in cells)
         charge = math.nextafter(maximum_frobenius * radius, math.inf)
         remaining = math.nextafter(allowance - charge, -math.inf)
     else:
