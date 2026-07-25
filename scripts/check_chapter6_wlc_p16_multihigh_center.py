@@ -8,6 +8,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 import math
 import time
+from typing import Any
 
 try:
     from scripts import check_chapter6_wlc_arb_p246_center as center_checker
@@ -81,16 +82,28 @@ class Chapter6WLCP16MultiHighCenterRow:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter6WLCP16MultiHighContext:
+    root: Any
+    state: Any
+    frame: Any
+    gaunt_matrices: tuple[Any, ...]
+    interaction_weights: tuple[float, ...]
+    directional_jets: tuple[Any, ...]
+    spectral_gap_lower: float
+    activity_prefactor: float
+    mixed_fourth_tensor_target: float
+
+
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=("smoke", "full"), default="smoke")
     return parser.parse_args(argv)
 
 
-def _evaluate_full_row() -> Chapter6WLCP16MultiHighCenterRow:
+def _authoritative_context() -> Chapter6WLCP16MultiHighContext:
     if not chapter6_arb_backend_available():
         raise RuntimeError("python-flint is required for the full checker")
-    started = time.perf_counter()
     root = source_checker._authoritative_l60_root()
     occupation = evaluate_chapter6_continuum_occupation_bound(
         root,
@@ -119,6 +132,9 @@ def _evaluate_full_row() -> Chapter6WLCP16MultiHighCenterRow:
         block.interaction_weights[index - 1] for index in basis_indices
     )
     frame = chapter6_symmetric_fourth_frame(CHAPTER6_P2468_P16_DIMENSION)
+    activity = math.exp(
+        -center_checker.CHAPTER6_ARB_P246_BETA_STACKING_ENERGY
+    )
     jets = tuple(
         evaluate_chapter6_arb_fixed_mass_direction_jet(
             generator=state.propagator.generator,
@@ -126,9 +142,7 @@ def _evaluate_full_row() -> Chapter6WLCP16MultiHighCenterRow:
             interaction_weights=weights,
             direction_coordinates=direction,
             lambda_effective=root.result.lambda_effective,
-            activity_prefactor=math.exp(
-                -center_checker.CHAPTER6_ARB_P246_BETA_STACKING_ENERGY
-            ),
+            activity_prefactor=activity,
             target_molecular_density=state.target_molecular_density,
             spectral_gap_lower=occupation.spectral_decay_rate,
             length_cutoff=1,
@@ -138,6 +152,34 @@ def _evaluate_full_row() -> Chapter6WLCP16MultiHighCenterRow:
         )
         for direction in frame.directions
     )
+    target = evaluate_chapter6_wlc_mixed_fourth_response_target(
+        working_energy_radius=(
+            center_checker.CHAPTER6_ARB_P246_WORKING_ENERGY_RADIUS
+        ),
+        outward_tensor_variation_allowance=(
+            center_checker.CHAPTER6_ARB_P246_OUTWARD_ALLOWANCE
+        ),
+        pure_low_fourth_tensor_upper=754.80607229,
+    ).mixed_fourth_tensor_target
+    return Chapter6WLCP16MultiHighContext(
+        root=root,
+        state=state,
+        frame=frame,
+        gaunt_matrices=gaunts,
+        interaction_weights=weights,
+        directional_jets=jets,
+        spectral_gap_lower=occupation.spectral_decay_rate,
+        activity_prefactor=activity,
+        mixed_fourth_tensor_target=target,
+    )
+
+
+def _evaluate_full_row() -> Chapter6WLCP16MultiHighCenterRow:
+    started = time.perf_counter()
+    context = _authoritative_context()
+    root = context.root
+    frame = context.frame
+    jets = context.directional_jets
     every_jet = bool(
         len(jets) == frame.component_count and all(jet.closed for jet in jets)
     )
@@ -160,15 +202,7 @@ def _evaluate_full_row() -> Chapter6WLCP16MultiHighCenterRow:
         tensor.component_balls,
         lambda alpha: alpha[4] > 0,
     )
-    target = evaluate_chapter6_wlc_mixed_fourth_response_target(
-        working_energy_radius=(
-            center_checker.CHAPTER6_ARB_P246_WORKING_ENERGY_RADIUS
-        ),
-        outward_tensor_variation_allowance=(
-            center_checker.CHAPTER6_ARB_P246_OUTWARD_ALLOWANCE
-        ),
-        pure_low_fourth_tensor_upper=754.80607229,
-    ).mixed_fourth_tensor_target
+    target = context.mixed_fourth_tensor_target
     multihigh_closed = bool(
         tensor.closed
         and all(value < target for value in multiplicity[1:])
@@ -179,7 +213,7 @@ def _evaluate_full_row() -> Chapter6WLCP16MultiHighCenterRow:
         direction_count=len(jets),
         component_count=frame.component_count,
         root_max_abs_residual=float(root.result.max_abs_residual),
-        certified_spectral_gap=occupation.spectral_decay_rate,
+        certified_spectral_gap=context.spectral_gap_lower,
         total_frobenius_upper=tensor.frobenius_norm_upper_bound,
         pure_p2468_frobenius_upper=pure,
         p16_containing_frobenius_upper=containing,
