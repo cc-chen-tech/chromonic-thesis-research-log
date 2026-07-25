@@ -22,6 +22,10 @@ from chromonic.chapter6_wlc_arb_p2468_box import (
     Chapter6ArbP2468BoxCell,
     evaluate_chapter6_arb_p2468_box_cell,
 )
+from chromonic.chapter6_wlc_arb_p2468_ball import (
+    Chapter6ArbP2468BallTube,
+    evaluate_chapter6_arb_p2468_ball_tube,
+)
 from chromonic.chapter6_wlc_arb_symmetric_tensor import (
     Chapter6SymmetricFourthFrame,
     chapter6_p2468_anchored_fourth_frame,
@@ -219,4 +223,56 @@ def evaluate_chapter5_wlc_arb_low_ball_cell(
         length_cutoff=length_cutoff,
         exact_infinite_length=False,
         precision_bits=precision_bits,
+    )
+
+
+def evaluate_chapter5_wlc_arb_low_ball_tube(
+    context: Chapter5WLCArbLowBallContext,
+    *,
+    mixed_fourth_tensor_target: float,
+    quadratic_tensor_ceiling: float,
+    initial_counts: tuple[int, int, int, int] = (16, 4, 2, 2),
+    maximum_depth: int = 2,
+    effect_scales: tuple[float, float, float, float] = (
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+    ),
+    lambda_domain_radius: float = 0.01,
+    length_cutoff: int = 180,
+    precision_bits: int = 128,
+) -> Chapter6ArbP2468BallTube:
+    """Cover the physical Chapter 5 P2468 ball with source-bound cells.
+
+    This adapter deliberately accepts a validated Chapter 5 context rather
+    than raw matrices.  It therefore reuses only the generic cover geometry;
+    every retained leaf is evaluated at the same L400 Chapter 5 source.
+    A returned open tube remains an open scientific gate.
+    """
+
+    if not isinstance(context, Chapter5WLCArbLowBallContext):
+        raise TypeError("context has the wrong type")
+    if not context.closed:
+        raise ValueError("context must be closed")
+
+    def evaluate_cell(
+        coordinate_bounds: tuple[tuple[float, float], ...],
+    ) -> Chapter6ArbP2468BoxCell:
+        return evaluate_chapter5_wlc_arb_low_ball_cell(
+            context,
+            coordinate_bounds=coordinate_bounds,
+            lambda_domain_radius=lambda_domain_radius,
+            length_cutoff=length_cutoff,
+            precision_bits=precision_bits,
+        )
+
+    return evaluate_chapter6_arb_p2468_ball_tube(
+        cell_evaluator=evaluate_cell,
+        physical_energy_radius=context.physical_energy_radius,
+        mixed_fourth_tensor_target=mixed_fourth_tensor_target,
+        quadratic_tensor_ceiling=quadratic_tensor_ceiling,
+        initial_counts=initial_counts,
+        maximum_depth=maximum_depth,
+        effect_scales=effect_scales,
     )

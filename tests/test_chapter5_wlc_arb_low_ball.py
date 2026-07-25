@@ -1,3 +1,4 @@
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -6,6 +7,7 @@ import pytest
 
 from chromonic.chapter5_wlc_arb_low_ball import (
     build_chapter5_wlc_arb_low_ball_context,
+    evaluate_chapter5_wlc_arb_low_ball_tube,
     evaluate_chapter5_wlc_arb_low_ball_cell,
 )
 from chromonic.chapter6_wlc_arb_multiplier_taylor import (
@@ -114,6 +116,66 @@ def test_chapter5_low_ball_cell_passes_source_specific_context_to_engine():
     assert keyword["exact_infinite_length"] is False
     assert keyword["length_cutoff"] == 180
     assert keyword["precision_bits"] == 160
+
+
+def test_chapter5_low_ball_tube_reuses_only_source_bound_cell_evaluator():
+    context = _context()
+    sentinel = SimpleNamespace(closed=False)
+    synthetic_cell = SimpleNamespace(closed=True)
+
+    with (
+        patch(
+            "chromonic.chapter5_wlc_arb_low_ball."
+            "evaluate_chapter5_wlc_arb_low_ball_cell",
+            return_value=synthetic_cell,
+        ) as cell_evaluator,
+        patch(
+            "chromonic.chapter5_wlc_arb_low_ball."
+            "evaluate_chapter6_arb_p2468_ball_tube",
+            return_value=sentinel,
+        ) as tube_evaluator,
+    ):
+        result = evaluate_chapter5_wlc_arb_low_ball_tube(
+            context,
+            mixed_fourth_tensor_target=4.0,
+            quadratic_tensor_ceiling=5.0,
+            initial_counts=(2, 3, 4, 5),
+            maximum_depth=3,
+            effect_scales=(1.0, 2.0, 3.0, 4.0),
+            lambda_domain_radius=0.02,
+            length_cutoff=190,
+            precision_bits=160,
+        )
+        keyword = tube_evaluator.call_args.kwargs
+        bounds = ((-0.001, 0.001),) * 4
+        assert keyword["cell_evaluator"](bounds) is synthetic_cell
+
+    assert result is sentinel
+    assert keyword["physical_energy_radius"] == context.physical_energy_radius
+    assert keyword["mixed_fourth_tensor_target"] == 4.0
+    assert keyword["quadratic_tensor_ceiling"] == 5.0
+    assert keyword["initial_counts"] == (2, 3, 4, 5)
+    assert keyword["maximum_depth"] == 3
+    assert keyword["effect_scales"] == (1.0, 2.0, 3.0, 4.0)
+
+    cell_keyword = cell_evaluator.call_args.kwargs
+    assert cell_evaluator.call_args.args == (context,)
+    assert cell_keyword["coordinate_bounds"] == bounds
+    assert cell_keyword["lambda_domain_radius"] == 0.02
+    assert cell_keyword["length_cutoff"] == 190
+    assert cell_keyword["precision_bits"] == 160
+
+
+def test_chapter5_low_ball_tube_rejects_unclosed_context():
+    context = _context()
+    invalid = replace(context, closed=False)
+
+    with pytest.raises(ValueError, match="context must be closed"):
+        evaluate_chapter5_wlc_arb_low_ball_tube(
+            invalid,
+            mixed_fourth_tensor_target=4.0,
+            quadratic_tensor_ceiling=5.0,
+        )
 
 
 def test_chapter5_low_ball_context_loads_only_matching_complete_artifacts(
