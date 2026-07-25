@@ -61,6 +61,7 @@ try:
     from scripts.run_chapter5_wlc_quartic_directions_l400 import (
         DEFAULT_CHECKPOINT as DEFAULT_LOW_CHECKPOINT,
         DEFAULT_SOURCE_CACHE,
+        EXACT_INFINITE_CHECKPOINT as EXACT_INFINITE_LOW_CHECKPOINT,
         Chapter5WLCQuarticSourceData,
         _load_source_cache,
         _outward_rescale_interval,
@@ -91,6 +92,7 @@ except ModuleNotFoundError:
     from run_chapter5_wlc_quartic_directions_l400 import (
         DEFAULT_CHECKPOINT as DEFAULT_LOW_CHECKPOINT,
         DEFAULT_SOURCE_CACHE,
+        EXACT_INFINITE_CHECKPOINT as EXACT_INFINITE_LOW_CHECKPOINT,
         Chapter5WLCQuarticSourceData,
         _load_source_cache,
         _outward_rescale_interval,
@@ -106,6 +108,19 @@ except ModuleNotFoundError:
 
 DEFAULT_HIGH_DEGREE = 12
 DEFAULT_CHECKPOINT = Path(".chapter5-checkpoints/chapter5-wlc-multihigh-p12-l400.json")
+
+
+def _low_checkpoint_for_reconstruction(
+    *,
+    exact_infinite_length: bool,
+) -> Path:
+    """Select a pure-low tensor with matching aggregate-length semantics."""
+
+    return (
+        EXACT_INFINITE_LOW_CHECKPOINT
+        if exact_infinite_length
+        else DEFAULT_LOW_CHECKPOINT
+    )
 
 
 def _checkpoint_for_high_degree(
@@ -267,11 +282,17 @@ def _known_tensor_enclosures(
     high_gaunt: np.ndarray,
     high_weight: float,
     high_degree: int,
+    exact_infinite_length: bool = False,
 ):
     low_design = chapter5_wlc_quartic_direction_design()
     low_state = load_chapter5_wlc_quartic_runner_state(
-        checkpoint_path=DEFAULT_LOW_CHECKPOINT,
-        source_signature=_quartic_source_signature(source),
+        checkpoint_path=_low_checkpoint_for_reconstruction(
+            exact_infinite_length=exact_infinite_length,
+        ),
+        source_signature=_quartic_source_signature(
+            source,
+            exact_infinite_length=exact_infinite_length,
+        ),
         directions=low_design.directions,
         require_complete=True,
         require_multiplier_coefficients=True,
@@ -491,6 +512,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             high_gaunt=high_gaunt,
             high_weight=high_weight,
             high_degree=high_degree,
+            exact_infinite_length=arguments.exact_infinite_length,
         )
     else:
         low = None

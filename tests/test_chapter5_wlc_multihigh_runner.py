@@ -50,6 +50,15 @@ def test_exact_infinite_multihigh_runner_uses_separate_checkpoint():
     ).name == "chapter5-wlc-multihigh-p12-l400-exact-infinite.json"
 
 
+def test_exact_infinite_multihigh_reconstruction_uses_exact_low_checkpoint():
+    assert runner._low_checkpoint_for_reconstruction(
+        exact_infinite_length=False,
+    ) == runner.DEFAULT_LOW_CHECKPOINT
+    assert runner._low_checkpoint_for_reconstruction(
+        exact_infinite_length=True,
+    ).name == "chapter5-wlc-quartic-l400-exact-infinite.json"
+
+
 def test_finite_multihigh_source_signature_remains_checkpoint_compatible():
     source = Chapter5WLCQuarticSourceData(
         generator=np.eye(2),
