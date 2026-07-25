@@ -234,3 +234,49 @@ C_max = low-response variation budget / R
 The stored value is rounded downward and is accepted only when multiplying it
 back by the binary64 radius is no larger than the declared variation budget.
 This scalar is a proof target, not a completed ball enclosure.
+
+## Completed 35-direction center tensor
+
+The runtime-consistent v3 production sweep is now complete.  Every one of the
+35 exact interpolation directions closed its fixed-mass multiplier jet and
+fourth-response interval under `PYTHONWARNINGS=error`.  A fresh read-only
+replay then verified the checkpoint signature, reconstructed the multiplier
+Taylor polynomial, and applied the exact rational quartic inverse:
+
+```text
+completed directions                 = 35/35
+multiplier Taylor enclosed           = true
+quartic unit-sphere absolute upper   = 40.0607652929
+quartic tensor Frobenius upper       = 18.0213297997
+uniform center-tensor target         = 46.5
+center-tensor budget positive        = true
+```
+
+The Frobenius calculation restores the symmetric tensor multiplicities.  If
+`c_alpha` denotes the monomial coefficient of a degree-four multi-index, its
+ordered tensor contribution is `c_alpha^2/m_alpha`, with
+
+```text
+m_alpha = 4! / product_i alpha_i!.
+```
+
+Thus the retained `P2,P4,P6,P8` source-center tensor consumes less than
+39 percent of the declared fourth-response ceiling.  This closes the exact
+finite-dimensional center tensor; it is stronger than a sampled-direction
+maximum and does not rely on the looser quartic unit-sphere triangle bound.
+
+The following flags remain independent:
+
+```text
+P2468 tensor uniformly over the finite ball = false
+P10 uniformly over that finite ball         = false
+P12-and-higher one-high sector              = false
+P12-and-higher multihigh sectors            = false
+continuum stationary source                 = false
+continuum angular error                     = false
+```
+
+The complete multiplier Taylor replay has also been bound back to the L400
+source context.  The source-specific context checker passes, so the next
+authoritative calculation is the interval cover of the physical P2468 ball;
+the center result alone is not promoted to that ball certificate.
