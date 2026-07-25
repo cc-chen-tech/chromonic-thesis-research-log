@@ -10,9 +10,11 @@ from chromonic.chapter6_wlc_correlated_response import (
     evaluate_chapter6_arb_correlated_one_high_jet,
 )
 from chromonic.chapter6_wlc_projection_exterior import (
+    evaluate_chapter6_arb_cubic_magnitude_frobenius_upper,
     evaluate_chapter6_arb_marked_block_projection_exterior_one_high_jet,
     evaluate_chapter6_arb_projection_exterior_one_high_jet,
     evaluate_chapter6_arb_projection_exterior_one_high_tensor,
+    evaluate_chapter6_arb_rectangular_frobenius_upper,
 )
 from chromonic.chapter6_wlc_arb_symmetric_cubic import (
     chapter6_p2468_anchored_cubic_frame,
@@ -192,3 +194,26 @@ def test_marked_multiblock_majorant_retains_finite_buffer():
     assert result.base_comparison_spectral_upper < 0.0
     assert result.exterior_response_upper > 0.0
     assert result.finite_projection_error_certified
+
+
+def test_arb_rectangular_frobenius_upper_contains_operator_norm():
+    import numpy as np
+
+    matrix = np.array(((1.0, -2.0, 0.5), (0.25, 3.0, -0.75)))
+    result = evaluate_chapter6_arb_rectangular_frobenius_upper(matrix)
+
+    assert result.closed
+    assert result.row_count == 2
+    assert result.column_count == 3
+    assert result.frobenius_norm_upper >= np.linalg.norm(matrix, ord=2)
+    assert result.frobenius_norm_upper >= np.linalg.norm(matrix, ord="fro")
+
+
+def test_cubic_magnitude_reconstruction_is_finite():
+    frame = chapter6_p2468_anchored_cubic_frame()
+    upper = evaluate_chapter6_arb_cubic_magnitude_frobenius_upper(
+        tuple(0.01 * (index + 1) for index in range(frame.component_count)),
+        frame=frame,
+    )
+
+    assert upper > 0.0

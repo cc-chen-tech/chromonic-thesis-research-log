@@ -129,6 +129,30 @@ class Chapter6ArbMarkedBlockProjectionExteriorJet:
         )
 
 
+@dataclass(frozen=True)
+class Chapter6ArbRectangularFrobeniusUpper:
+    """Arb Frobenius upper bound for one binary64 rectangular block."""
+
+    row_count: int
+    column_count: int
+    precision_bits: int
+    frobenius_norm_upper: float
+    binary64_inputs_enclosed: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.row_count > 0
+            and self.column_count > 0
+            and math.isfinite(self.frobenius_norm_upper)
+            and self.frobenius_norm_upper >= 0.0
+            and self.binary64_inputs_enclosed
+            and self.status
+            == "chapter6_arb_rectangular_frobenius_upper_closed"
+        )
+
+
 def _finite_real(value: object, name: str) -> float:
     if isinstance(value, bool) or not isinstance(value, Real):
         raise TypeError(f"{name} must be a finite real scalar")
@@ -234,6 +258,60 @@ def _marked_multiblock_matrix(values: np.ndarray, arb_mat: Any) -> Any:
         float(values[tail, tail])
     )
     return result
+
+
+def evaluate_chapter6_arb_rectangular_frobenius_upper(
+    values: object,
+    precision_bits: int = 128,
+) -> Chapter6ArbRectangularFrobeniusUpper:
+    """Enclose binary64 entries and bound their operator norm by Frobenius."""
+
+    matrix = np.asarray(values, dtype=float)
+    if (
+        matrix.ndim != 2
+        or matrix.shape[0] == 0
+        or matrix.shape[1] == 0
+        or np.any(~np.isfinite(matrix))
+    ):
+        raise ValueError("values must be a finite nonempty rectangular matrix")
+    if (
+        isinstance(precision_bits, bool)
+        or not isinstance(precision_bits, int)
+        or precision_bits < 64
+    ):
+        raise ValueError("precision_bits must be an integer of at least 64")
+
+    arb, _, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = int(precision_bits)
+        squared = arb(0)
+        inputs_enclosed = True
+        for value in matrix.flat:
+            ball = chapter6_enclose_binary64(float(value))
+            squared += ball**2
+            inputs_enclosed = bool(
+                inputs_enclosed and ball.contains(float(value))
+            )
+        upper = math.nextafter(float(squared.sqrt().upper()), math.inf)
+    finally:
+        ctx.prec = previous
+
+    closed = bool(
+        inputs_enclosed and math.isfinite(upper) and upper >= 0.0
+    )
+    return Chapter6ArbRectangularFrobeniusUpper(
+        row_count=matrix.shape[0],
+        column_count=matrix.shape[1],
+        precision_bits=int(precision_bits),
+        frobenius_norm_upper=upper,
+        binary64_inputs_enclosed=inputs_enclosed,
+        status=(
+            "chapter6_arb_rectangular_frobenius_upper_closed"
+            if closed
+            else "chapter6_arb_rectangular_frobenius_upper_not_closed"
+        ),
+    )
 
 
 def evaluate_chapter6_arb_marked_block_projection_exterior_one_high_jet(
@@ -624,3 +702,60 @@ def evaluate_chapter6_arb_projection_exterior_one_high_tensor(
             else "chapter6_arb_projection_exterior_one_high_tensor_not_closed"
         ),
     )
+
+
+def evaluate_chapter6_arb_cubic_magnitude_frobenius_upper(
+    directional_upper_bounds: object,
+    *,
+    frame: Chapter6SymmetricCubicFrame,
+    precision_bits: int = 128,
+) -> float:
+    """Reconstruct a cubic Frobenius bound from absolute directional bounds."""
+
+    if not isinstance(frame, Chapter6SymmetricCubicFrame):
+        raise TypeError("frame must be a Chapter6SymmetricCubicFrame")
+    if not frame.exact_frame_certified:
+        raise ValueError("frame must be exact")
+    try:
+        raw_bounds = tuple(directional_upper_bounds)
+    except TypeError as error:
+        raise TypeError("directional_upper_bounds must be a sequence") from error
+    if len(raw_bounds) != frame.component_count:
+        raise ValueError("directional_upper_bounds must match the cubic frame")
+    bounds = tuple(
+        _nonnegative_real(value, f"directional_upper_bounds[{index}]")
+        for index, value in enumerate(raw_bounds)
+    )
+
+    arb, _, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = int(precision_bits)
+        homogeneous = tuple(
+            chapter6_enclose_binary64(bound)
+            * arb(sum(entry * entry for entry in direction)).sqrt() ** 3
+            for bound, direction in zip(bounds, frame.directions)
+        )
+        component_uppers = []
+        for inverse_row in frame.reconstruction_inverse:
+            upper = arb(0)
+            for coefficient, directional in zip(inverse_row, homogeneous):
+                if coefficient.numerator:
+                    upper += (
+                        arb(abs(coefficient.numerator))
+                        / arb(coefficient.denominator)
+                        * directional
+                    )
+            component_uppers.append(upper)
+        squared = arb(0)
+        for alpha, component in zip(frame.multi_indices, component_uppers):
+            multiplicity = math.factorial(3) // math.prod(
+                math.factorial(entry) for entry in alpha
+            )
+            squared += multiplicity * component**2
+        upper = math.nextafter(float(squared.sqrt().upper()), math.inf)
+    finally:
+        ctx.prec = previous
+    if not math.isfinite(upper) or upper < 0.0:
+        raise RuntimeError("cubic magnitude reconstruction did not close")
+    return upper
