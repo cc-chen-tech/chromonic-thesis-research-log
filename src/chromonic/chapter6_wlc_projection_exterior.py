@@ -7,6 +7,8 @@ import math
 from numbers import Real
 from typing import Any
 
+import numpy as np
+
 from chromonic.chapter6_wlc_arb_block_jet import (
     _load_flint,
     chapter6_enclose_binary64,
@@ -16,6 +18,9 @@ from chromonic.chapter6_wlc_correlated_response import (
 )
 from chromonic.chapter6_wlc_arb_symmetric_cubic import (
     Chapter6SymmetricCubicFrame,
+)
+from chromonic.chapter6_wlc_high_resolvent import (
+    evaluate_chapter6_arb_symmetric_spectral_upper,
 )
 
 
@@ -83,6 +88,47 @@ class Chapter6ArbProjectionExteriorOneHighTensor:
         )
 
 
+@dataclass(frozen=True)
+class Chapter6ArbMarkedBlockProjectionExteriorJet:
+    """Projection-exterior response retaining multiple finite angular shells."""
+
+    block_count: int
+    finite_block_count: int
+    tail_block_index: int
+    endpoint_block_index: int
+    marked_dimension: int
+    precision_bits: int
+    base_comparison_spectral_upper: float
+    marked_majorant_gap_lower: float
+    exterior_response_ball: Any
+    exterior_response_upper: float
+    base_comparison_spectrum_enclosed: bool
+    marked_path_majorant_enclosed: bool
+    finite_projection_error_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.block_count == self.finite_block_count + 1
+            and self.tail_block_index == self.block_count - 1
+            and 0 <= self.endpoint_block_index < self.finite_block_count
+            and self.marked_dimension == 2 * self.finite_block_count + 1
+            and self.base_comparison_spectral_upper < 0.0
+            and self.marked_majorant_gap_lower > 0.0
+            and self.exterior_response_upper >= 0.0
+            and self.base_comparison_spectrum_enclosed
+            and self.marked_path_majorant_enclosed
+            and self.finite_projection_error_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_arb_marked_block_projection_exterior_jet_closed"
+        )
+
+
 def _finite_real(value: object, name: str) -> float:
     if isinstance(value, bool) or not isinstance(value, Real):
         raise TypeError(f"{name} must be a finite real scalar")
@@ -113,6 +159,29 @@ def _block_norm_matrix(value: object, name: str) -> tuple[float, ...]:
     )
 
 
+def _symmetric_comparison_matrix(
+    value: object,
+    name: str,
+    *,
+    diagonal_may_be_negative: bool,
+) -> np.ndarray:
+    matrix = np.asarray(value, dtype=float)
+    if (
+        matrix.ndim != 2
+        or matrix.shape[0] < 2
+        or matrix.shape[0] != matrix.shape[1]
+        or np.any(~np.isfinite(matrix))
+        or not np.array_equal(matrix, matrix.T)
+    ):
+        raise ValueError(f"{name} must be a finite symmetric square matrix")
+    off_diagonal = matrix - np.diag(np.diag(matrix))
+    if np.any(off_diagonal < 0.0):
+        raise ValueError(f"{name} off-diagonal entries must be nonnegative")
+    if not diagonal_may_be_negative and np.any(np.diag(matrix) < 0.0):
+        raise ValueError(f"{name} diagonal entries must be nonnegative")
+    return matrix
+
+
 def _marked_matrix(
     pp: Any,
     pq: Any,
@@ -130,6 +199,170 @@ def _marked_matrix(
     result[2, 1] = pq
     result[2, 2] = pp
     return result
+
+
+def _marked_multiblock_matrix(values: np.ndarray, arb_mat: Any) -> Any:
+    """Mark visits to the final block while retaining all finite shells."""
+
+    count = values.shape[0]
+    finite = count - 1
+    tail = finite
+    marked_tail = finite
+    visited_offset = finite + 1
+    result = arb_mat(2 * finite + 1, 2 * finite + 1)
+
+    for output in range(finite):
+        for input_index in range(finite):
+            value = chapter6_enclose_binary64(
+                float(values[output, input_index])
+            )
+            result[output, input_index] = value
+            result[
+                visited_offset + output,
+                visited_offset + input_index,
+            ] = value
+        result[marked_tail, output] = chapter6_enclose_binary64(
+            float(values[tail, output])
+        )
+        result[marked_tail, visited_offset + output] = (
+            chapter6_enclose_binary64(float(values[tail, output]))
+        )
+        result[visited_offset + output, marked_tail] = (
+            chapter6_enclose_binary64(float(values[output, tail]))
+        )
+    result[marked_tail, marked_tail] = chapter6_enclose_binary64(
+        float(values[tail, tail])
+    )
+    return result
+
+
+def evaluate_chapter6_arb_marked_block_projection_exterior_one_high_jet(
+    *,
+    base_comparison_matrix: object,
+    common_taylor_block_norm_matrices: object,
+    high_block_norm_matrix: object,
+    endpoint_block_index: int,
+    activity_prefactor: float,
+    molecular_density: float,
+    precision_bits: int = 128,
+) -> Chapter6ArbMarkedBlockProjectionExteriorJet:
+    """Retain a finite shell decomposition and mark visits to the last block."""
+
+    base = _symmetric_comparison_matrix(
+        base_comparison_matrix,
+        "base_comparison_matrix",
+        diagonal_may_be_negative=True,
+    )
+    count = base.shape[0]
+    finite = count - 1
+    if (
+        isinstance(endpoint_block_index, bool)
+        or not isinstance(endpoint_block_index, int)
+        or not 0 <= endpoint_block_index < finite
+    ):
+        raise ValueError("endpoint_block_index must select a finite block")
+    try:
+        raw_common = tuple(common_taylor_block_norm_matrices)
+    except TypeError as error:
+        raise TypeError(
+            "common_taylor_block_norm_matrices must contain three matrices"
+        ) from error
+    if len(raw_common) != 3:
+        raise ValueError(
+            "common_taylor_block_norm_matrices must contain three matrices"
+        )
+    common = tuple(
+        _symmetric_comparison_matrix(
+            value,
+            f"common_taylor_block_norm_matrices[{index}]",
+            diagonal_may_be_negative=False,
+        )
+        for index, value in enumerate(raw_common)
+    )
+    high = _symmetric_comparison_matrix(
+        high_block_norm_matrix,
+        "high_block_norm_matrix",
+        diagonal_may_be_negative=False,
+    )
+    if any(matrix.shape != base.shape for matrix in (*common, high)):
+        raise ValueError("every block comparison matrix must have one shape")
+    activity = _nonnegative_real(activity_prefactor, "activity_prefactor")
+    density = _finite_real(molecular_density, "molecular_density")
+    if activity <= 0.0 or density <= 0.0:
+        raise ValueError("activity_prefactor and molecular_density must be positive")
+    if (
+        isinstance(precision_bits, bool)
+        or not isinstance(precision_bits, int)
+        or precision_bits < 64
+    ):
+        raise ValueError("precision_bits must be an integer of at least 64")
+
+    spectral = evaluate_chapter6_arb_symmetric_spectral_upper(
+        base,
+        precision_bits=precision_bits,
+    )
+    spectral_upper = spectral.maximum_eigenvalue_upper_bound
+    if spectral_upper >= 0.0:
+        raise ValueError("the marked block comparison semigroup must decay")
+    gap = math.nextafter(-spectral_upper, 0.0)
+
+    arb, arb_mat, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = int(precision_bits)
+        blocks = (
+            _marked_multiblock_matrix(base, arb_mat),
+            *(
+                _marked_multiblock_matrix(matrix, arb_mat)
+                for matrix in common
+            ),
+        )
+        high_direction = _marked_multiblock_matrix(high, arb_mat)
+        output_row = finite + 1 + endpoint_block_index
+        result = evaluate_chapter6_arb_correlated_one_high_jet(
+            generator_coefficient_blocks=blocks,
+            high_direction_ball=high_direction,
+            activity_ball=chapter6_enclose_binary64(activity),
+            molecular_density_ball=chapter6_enclose_binary64(density),
+            spectral_gap_lower=gap,
+            precision_bits=precision_bits,
+            output_row=output_row,
+            output_column=endpoint_block_index,
+        )
+        response = result.normalized_one_high_third_derivative_ball
+        upper = math.nextafter(float(abs(response).upper()), math.inf)
+    finally:
+        ctx.prec = previous
+
+    enclosed = bool(
+        spectral.closed
+        and result.closed
+        and response.is_finite()
+        and math.isfinite(upper)
+        and upper >= 0.0
+    )
+    return Chapter6ArbMarkedBlockProjectionExteriorJet(
+        block_count=count,
+        finite_block_count=finite,
+        tail_block_index=count - 1,
+        endpoint_block_index=endpoint_block_index,
+        marked_dimension=2 * finite + 1,
+        precision_bits=int(precision_bits),
+        base_comparison_spectral_upper=spectral_upper,
+        marked_majorant_gap_lower=gap,
+        exterior_response_ball=response,
+        exterior_response_upper=upper,
+        base_comparison_spectrum_enclosed=spectral.closed,
+        marked_path_majorant_enclosed=enclosed,
+        finite_projection_error_certified=enclosed,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_arb_marked_block_projection_exterior_jet_closed"
+            if enclosed
+            else "chapter6_arb_marked_block_projection_exterior_jet_not_closed"
+        ),
+    )
 
 
 def evaluate_chapter6_arb_projection_exterior_one_high_jet(

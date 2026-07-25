@@ -10,6 +10,7 @@ from chromonic.chapter6_wlc_correlated_response import (
     evaluate_chapter6_arb_correlated_one_high_jet,
 )
 from chromonic.chapter6_wlc_projection_exterior import (
+    evaluate_chapter6_arb_marked_block_projection_exterior_one_high_jet,
     evaluate_chapter6_arb_projection_exterior_one_high_jet,
     evaluate_chapter6_arb_projection_exterior_one_high_tensor,
 )
@@ -146,3 +147,48 @@ def test_marked_directional_bounds_reconstruct_finite_cubic_error():
     assert result.maximum_directional_exterior_upper > 0.0
     assert result.finite_projection_error_certified
     assert not result.continuum_coercivity
+
+
+def test_marked_multiblock_majorant_retains_finite_buffer():
+    result = (
+        evaluate_chapter6_arb_marked_block_projection_exterior_one_high_jet(
+            base_comparison_matrix=(
+                (-0.8, 0.1, 0.0),
+                (0.1, -2.0, 0.2),
+                (0.0, 0.2, -4.0),
+            ),
+            common_taylor_block_norm_matrices=(
+                (
+                    (0.08, 0.03, 0.0),
+                    (0.03, 0.04, 0.01),
+                    (0.0, 0.01, 0.02),
+                ),
+                (
+                    (0.01, 0.0, 0.0),
+                    (0.0, 0.005, 0.0),
+                    (0.0, 0.0, 0.003),
+                ),
+                (
+                    (0.001, 0.0, 0.0),
+                    (0.0, 0.0005, 0.0),
+                    (0.0, 0.0, 0.0002),
+                ),
+            ),
+            high_block_norm_matrix=(
+                (0.2, 0.05, 0.0),
+                (0.05, 0.1, 0.03),
+                (0.0, 0.03, 0.08),
+            ),
+            endpoint_block_index=0,
+            activity_prefactor=0.8,
+            molecular_density=2.0,
+        )
+    )
+
+    assert result.closed
+    assert result.block_count == 3
+    assert result.finite_block_count == 2
+    assert result.marked_dimension == 5
+    assert result.base_comparison_spectral_upper < 0.0
+    assert result.exterior_response_upper > 0.0
+    assert result.finite_projection_error_certified

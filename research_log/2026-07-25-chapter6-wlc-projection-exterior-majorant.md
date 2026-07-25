@@ -134,11 +134,48 @@ low harmonics into `Q_tail`; every tail path must first occupy the
 diffusion-damped buffer.  A marked three-block system can preserve this
 selection rule while retaining the same all-length correlated Arb kernel.
 
+## Buffer result
+
+The marked theorem has now been generalized from two blocks to an arbitrary
+finite shell decomposition followed by one marked tail block.  Arb encloses
+the largest eigenvalue of the symmetric block-comparison matrix before the
+all-length resolvent is evaluated.
+
+For the three-block split above, using the P60-truncated source generator,
+direction-resolved P2468 block norms, and the transported multiplier bounds
+gives
+
+```text
+maximum directional exterior upper = 0.00296341379719509
+fixed-slot cubic Frobenius upper    = 0.0166059832440937
+embedded fourth Frobenius upper     = 0.0332119664881874.
+```
+
+The improvement from `13641.99` to `0.03322` is the quantitative selection
+rule that the two-block compression erased.  A tail path must enter the
+`P62--P120` buffer before it can reach degrees above P120, and that buffer is
+strongly diffusion damped.
+
+This is not yet the continuum certificate.  The displayed result uses the
+source generator truncated at P60 and binary64 diagnostic block norms.  The
+next authoritative checker must:
+
+1. enclose every rectangular block norm outward with Arb;
+2. replace the finite P122--P180 tail block by the infinite diffusion bound;
+3. add the structured coupling caused by the stationary source field above
+   P60.
+
+The existing scalar `L-infinity` source-tail bound must not be inserted into
+every block independently.  Doing so destroys the selection rule.  The
+source-tail coupling must instead use its Legendre coefficient decay and
+Gaunt bandwidth.
+
 ## Claim boundary
 
 Established:
 
 - a marked block-semigroup comparison for paths that cross an angular cutoff;
+- its arbitrary-shell extension with an Arb-enclosed comparison spectrum;
 - direct all-length and fixed-mass correlated evaluation of that comparison;
 - exact cubic reconstruction from directional magnitude bounds;
 - a finite signed-matrix validation of the projection-exterior inequality.
@@ -147,6 +184,7 @@ Not established:
 
 ```text
 L120 projection-exterior tensor within budget = 0
+structured source-tail coupling enclosed       = 0
 continuum source enclosed                     = 0
 continuum coercivity                           = 0
 ```
