@@ -9,6 +9,7 @@ the Chapter 5 nematic.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal, ROUND_FLOOR, localcontext
 import math
 from numbers import Real
 from typing import Any
@@ -30,6 +31,21 @@ from chromonic.chapter6_wlc_arb_symmetric_tensor import (
     Chapter6SymmetricFourthFrame,
     chapter6_p2468_anchored_fourth_frame,
 )
+
+
+@dataclass(frozen=True)
+class Chapter5WLCLowBallVariationTarget:
+    """Directed fourth-response ceiling for the physical low-mode ball."""
+
+    physical_energy_radius: float
+    low_response_variation_budget: float
+    maximum_uniform_fourth_response: float
+    reconstructed_variation_upper: float
+    directed_rounding_closed: bool
+    finite_low_ball_certified: bool
+    continuum_source_enclosed: bool
+    closed: bool
+    status: str
 
 
 @dataclass(frozen=True)
@@ -66,6 +82,57 @@ def _positive_real(value: object, name: str) -> float:
     if scalar <= 0.0:
         raise ValueError(f"{name} must be positive")
     return scalar
+
+
+def evaluate_chapter5_wlc_low_ball_variation_target(
+    *,
+    physical_energy_radius: float,
+    low_response_variation_budget: float,
+) -> Chapter5WLCLowBallVariationTarget:
+    """Compute a downward-rounded uniform fourth-response ceiling.
+
+    The retained response variation is bounded by ``R sup ||D^4 F||``.
+    Consequently a verified fourth-response upper bound strictly below the
+    returned ceiling consumes no more than the declared low-response budget.
+    This object is only the scalar target; it does not certify the ball.
+    """
+
+    radius = _positive_real(
+        physical_energy_radius,
+        "physical_energy_radius",
+    )
+    budget = _positive_real(
+        low_response_variation_budget,
+        "low_response_variation_budget",
+    )
+    with localcontext() as context:
+        context.prec = 80
+        context.rounding = ROUND_FLOOR
+        exact_ceiling = Decimal.from_float(budget) / Decimal.from_float(radius)
+    ceiling = math.nextafter(float(exact_ceiling), -math.inf)
+    reconstructed = math.nextafter(ceiling * radius, math.inf)
+    directed = bool(
+        math.isfinite(ceiling)
+        and ceiling > 0.0
+        and math.isfinite(reconstructed)
+        and Decimal.from_float(ceiling) * Decimal.from_float(radius)
+        <= Decimal.from_float(budget)
+    )
+    return Chapter5WLCLowBallVariationTarget(
+        physical_energy_radius=radius,
+        low_response_variation_budget=budget,
+        maximum_uniform_fourth_response=ceiling,
+        reconstructed_variation_upper=reconstructed,
+        directed_rounding_closed=directed,
+        finite_low_ball_certified=False,
+        continuum_source_enclosed=False,
+        closed=directed,
+        status=(
+            "chapter5_wlc_low_ball_variation_target_closed"
+            if directed
+            else "chapter5_wlc_low_ball_variation_target_open"
+        ),
+    )
 
 
 def build_chapter5_wlc_arb_low_ball_context(

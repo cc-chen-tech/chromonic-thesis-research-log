@@ -9,6 +9,7 @@ from chromonic.chapter5_wlc_arb_low_ball import (
     build_chapter5_wlc_arb_low_ball_context,
     evaluate_chapter5_wlc_arb_low_ball_tube,
     evaluate_chapter5_wlc_arb_low_ball_cell,
+    evaluate_chapter5_wlc_low_ball_variation_target,
 )
 from chromonic.chapter6_wlc_arb_multiplier_taylor import (
     evaluate_chapter6_arb_multiplier_taylor_nd_from_directional_balls,
@@ -80,6 +81,41 @@ def test_chapter5_low_ball_context_extracts_certified_linear_predictor():
     for axis, slope in enumerate(context.affine_multiplier_slopes):
         alpha = tuple(int(index == axis) for index in range(4))
         assert linear.coefficient_balls[alpha].contains(slope)
+
+
+def test_chapter5_low_ball_variation_target_rounds_ceiling_downward():
+    target = evaluate_chapter5_wlc_low_ball_variation_target(
+        physical_energy_radius=0.00207509192075,
+        low_response_variation_budget=0.09649177431506893,
+    )
+
+    assert target.closed
+    assert target.maximum_uniform_fourth_response < (
+        target.low_response_variation_budget / target.physical_energy_radius
+    )
+    assert (
+        target.maximum_uniform_fourth_response * target.physical_energy_radius
+        <= target.low_response_variation_budget
+    )
+    assert target.reconstructed_variation_upper <= target.low_response_variation_budget
+    assert target.directed_rounding_closed
+    assert not target.finite_low_ball_certified
+    assert not target.continuum_source_enclosed
+
+
+@pytest.mark.parametrize(
+    ("radius", "budget"),
+    ((0.0, 1.0), (1.0, 0.0), (float("inf"), 1.0)),
+)
+def test_chapter5_low_ball_variation_target_rejects_invalid_inputs(
+    radius,
+    budget,
+):
+    with pytest.raises(ValueError):
+        evaluate_chapter5_wlc_low_ball_variation_target(
+            physical_energy_radius=radius,
+            low_response_variation_budget=budget,
+        )
 
 
 def test_chapter5_low_ball_cell_rejects_box_outside_certified_radius():
