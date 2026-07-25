@@ -175,15 +175,9 @@ def evaluate_chapter5_wlc_infinite_parent_branch(
         )
         modal_error = float(refinement.modal_errors[index])
         transition = str(root.transition_direction)
-        phase_residual = float(
-            getattr(nematic_phase, "max_abs_residual", 0.0)
-        )
-        multiplier_residual = float(
-            getattr(coexistence, "multiplier_residual", 0.0)
-        )
-        pressure_residual = float(
-            getattr(coexistence, "pressure_residual", 0.0)
-        )
+        phase_residual = float(nematic_phase.max_abs_residual)
+        multiplier_residual = float(coexistence.multiplier_residual)
+        pressure_residual = float(coexistence.pressure_residual)
         unified_residual = float(parent_residual.max_abs_residual)
         lever_residual = float(parent_residual.lever_residual)
         closed = bool(
