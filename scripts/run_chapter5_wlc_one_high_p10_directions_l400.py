@@ -16,6 +16,9 @@ from typing import Any
 import numpy as np
 
 from chromonic.chapter5_wlc import even_legendre_gaunt_slice
+from chromonic.chapter5_wlc_arb_low_ball import (
+    evaluate_chapter5_wlc_low_ball_variation_target,
+)
 from chromonic.chapter5_wlc_one_high_reconstruction import (
     bound_chapter5_wlc_one_high_cubic_sector_frobenius,
     bound_chapter5_wlc_one_high_cubic_unit_sphere,
@@ -36,8 +39,10 @@ from chromonic.odf import onsager_legendre_eigenvalue
 try:
     from scripts.check_chapter5_wlc_arb_p2_l400 import (
         LENGTH_CUTOFF,
+        LOW_VARIATION_TRIAL,
         MAXIMUM_DEGREE,
         PRECISION_BITS,
+        WORKING_ENERGY_RADIUS,
     )
     from scripts.check_chapter5_wlc_arb_p2_p10_correlated_l400 import (
         GAUNT_QUADRATURE_POINTS,
@@ -56,8 +61,10 @@ try:
 except ModuleNotFoundError:
     from check_chapter5_wlc_arb_p2_l400 import (
         LENGTH_CUTOFF,
+        LOW_VARIATION_TRIAL,
         MAXIMUM_DEGREE,
         PRECISION_BITS,
+        WORKING_ENERGY_RADIUS,
     )
     from check_chapter5_wlc_arb_p2_p10_correlated_l400 import (
         GAUNT_QUADRATURE_POINTS,
@@ -181,6 +188,16 @@ def _print_completion(state: Any) -> None:
         and bound.directed_rounding_closed
     )
     sector_closed = bool(closed and sector.directed_rounding_closed)
+    target = evaluate_chapter5_wlc_low_ball_variation_target(
+        physical_energy_radius=WORKING_ENERGY_RADIUS,
+        low_response_variation_budget=LOW_VARIATION_TRIAL,
+    )
+    budget_positive = bool(
+        sector_closed
+        and target.closed
+        and sector.one_high_sector_frobenius_upper
+        < target.maximum_uniform_fourth_response
+    )
     print(
         "one_high_low_sphere_abs_upper="
         f"{bound.unit_sphere_absolute_upper_bound:.12g}"
@@ -195,11 +212,13 @@ def _print_completion(state: Any) -> None:
         f"{sector.one_high_sector_frobenius_upper:.12g}"
     )
     print("one_high_sector_frobenius_certified=" f"{str(sector_closed).lower()}")
+    print("one_high_sector_target=" f"{target.maximum_uniform_fourth_response:.12g}")
+    print("one_high_sector_budget_positive=" f"{str(budget_positive).lower()}")
     print(
         "status="
         + (
-            "one_high_p10_sector_frobenius_closed"
-            if sector_closed
+            "one_high_p10_sector_budget_closed"
+            if budget_positive
             else "one_high_p10_low_sphere_bound_open"
         )
     )

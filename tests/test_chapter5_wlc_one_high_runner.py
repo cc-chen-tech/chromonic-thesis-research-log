@@ -98,3 +98,5 @@ def test_completion_reports_full_symmetric_one_high_sector(capsys):
     assert "one_high_symmetric_slot_count=4" in output
     assert "one_high_sector_frobenius_upper=0" in output
     assert "one_high_sector_frobenius_certified=true" in output
+    assert "one_high_sector_target=" in output
+    assert "one_high_sector_budget_positive=true" in output
