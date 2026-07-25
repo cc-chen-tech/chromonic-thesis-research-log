@@ -30,7 +30,7 @@ PYTHONPATH=src:. PYTHONWARNINGS=error .venv/bin/python \
 ```
 
 Every completed direction is written atomically with the source, design and
-runtime signatures.  The current checkpoint is `7/20`.
+runtime signatures.  The current checkpoint is `8/20`.
 
 The four pure axes are:
 
@@ -55,14 +55,27 @@ where `Q(v)=D_(P10)D_v^3F`.  Exact interval combinations give
 [P2 P4^2] Q in [-0.0112674419981,-0.0110842484263].
 ```
 
-The next completed direction is
+The next signed pair is
 
 ```text
 Q(P2+P6) in [-0.0229321075168,-0.0228125900902].
+Q(P2-P6) in [ 0.00903614305201,0.00911760276364].
 ```
 
-Its signed partner is still required before the two `P2/P6` cross
-coefficients can be separated.
+Exact interval combinations now separate the two cross coefficients:
+
+```text
+[P2^2 P6] Q in [-0.0160309196994,-0.0159291618159]
+[P2 P6^2] Q in [-0.000802636668745,-0.000638960707730].
+```
+
+Equivalently, after dividing by the cubic permutation factor three, the
+corresponding symmetric tensor entries obey
+
+```text
+T(P10,P2,P2,P6) in [-0.00534363989980,-0.00530972060530]
+T(P10,P2,P6,P6) in [-0.000267545556248,-0.000212986902577].
+```
 
 ## Claim boundary
 
