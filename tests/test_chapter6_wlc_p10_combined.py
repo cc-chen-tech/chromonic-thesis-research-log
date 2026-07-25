@@ -70,3 +70,23 @@ def test_combined_p12_source_adjacent_budget_closes_with_dynamic_claim_label():
     assert not result.full_p2468_ball_enclosed
     assert not result.continuum_source_enclosed
     assert not result.continuum_coercivity
+
+
+def test_combined_p14_source_adjacent_budget_uses_same_claim_boundary():
+    result = evaluate_chapter6_wlc_p10_combined_budget(
+        high_degree=14,
+        finite_projection_frobenius_upper=2.0,
+        projection_exterior_frobenius_upper=300.0,
+        mixed_fourth_target=2701.73608171408,
+        finite_projection_enclosed=True,
+        conditional_stationary_source_angular_tail_enclosed=True,
+        structured_source_tail_coupling_enclosed=True,
+        source_adjacent_p2468_box_enclosed=True,
+    )
+
+    assert result.closed
+    assert result.high_degree == 14
+    assert result.combined_source_adjacent_budget_certified
+    assert not result.full_p2468_ball_enclosed
+    assert not result.continuum_source_enclosed
+    assert not result.continuum_coercivity

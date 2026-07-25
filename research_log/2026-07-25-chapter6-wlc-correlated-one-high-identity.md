@@ -233,6 +233,21 @@ This P12 number has exactly the same scope as the P10 number: a finite angular
 projection on one source-adjacent P2468 box.  It does not promote the result to
 the complete P2468 ball or a continuum source statement.
 
+The P14 replay closes as well:
+
+```text
+P14 embedded fourth Frobenius upper = 1.23390303268436
+maximum directional response upper  = 0.107855434413068
+mixed fourth target                  = 2701.73608171408
+finite-projection margin factor      = 2189.58541323661
+elapsed time                         = 123.55 s.
+```
+
+P10, P12, and P14 therefore form three independently enclosed finite
+high-harmonic data points.  Their decrease is evidence for diffusion damping,
+but no monotonicity or summability claim for P16 and higher is inferred from
+these three values.
+
 The P2468 box cell now exports the same 20 complete Arb coefficient-block
 families while evaluating its existing 35 directional jets.  The wrapper
 

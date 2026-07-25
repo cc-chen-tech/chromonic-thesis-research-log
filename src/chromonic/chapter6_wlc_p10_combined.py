@@ -69,8 +69,8 @@ def evaluate_chapter6_wlc_p10_combined_budget(
 ) -> Chapter6WLCP10CombinedBudget:
     """Add two outward Frobenius bounds and retain the exact claim boundary."""
 
-    if isinstance(high_degree, bool) or high_degree not in (10, 12):
-        raise ValueError("high_degree must be 10 or 12")
+    if isinstance(high_degree, bool) or high_degree not in (10, 12, 14):
+        raise ValueError("high_degree must be 10, 12, or 14")
     finite = _positive_real(
         finite_projection_frobenius_upper,
         "finite_projection_frobenius_upper",

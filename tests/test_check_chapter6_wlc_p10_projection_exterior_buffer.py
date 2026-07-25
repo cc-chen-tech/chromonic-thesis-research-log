@@ -49,3 +49,15 @@ def test_smoke_buffer_supports_p12_with_same_claim_boundary(capsys):
     assert "high_degree=12" in output
     assert "combined_high_mode_budget_certified=0" in output
     assert "check=passed: conditional stationary-source P12 tail enclosed" in output
+
+
+def test_smoke_buffer_supports_p14_with_same_claim_boundary():
+    row = checker._evaluate_smoke_row(checker.CHAPTER6_P14_DEGREE)
+
+    assert checker._failed_gate(
+        row,
+        expected_full=False,
+        expected_high_degree=checker.CHAPTER6_P14_DEGREE,
+    ) is None
+    assert row.high_degree == 14
+    assert not row.full_p2468_ball_enclosed

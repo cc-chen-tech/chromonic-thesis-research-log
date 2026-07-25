@@ -268,6 +268,26 @@ therefore also closes on the same source-adjacent P2468 box.  The smaller P12
 budget relative to P10 is consistent with rotational diffusion damping higher
 harmonics; it is not by itself a monotonicity theorem for every higher degree.
 
+The P14 checker gives a third independently enclosed point:
+
+```text
+maximum directional exterior upper    = 38.8777769729194
+embedded exterior Frobenius upper     = 321.009174341040
+exterior-only margin factor           = 8.41638276307879
+elapsed time                          = 122.474474 s.
+```
+
+Together with the finite P14 response `1.23390303268436`, the outward ledger is
+
+```text
+combined P14 upper = 322.243077373724
+combined margin    = 8.38415553790382.
+```
+
+This closes the P14 source-adjacent mode under the same conditional
+stationary-source hypothesis.  It does not sum the P16, P18, and higher
+sectors; that summable high-mode lift remains a separate analytic obligation.
+
 ## Claim boundary
 
 Established:
@@ -287,6 +307,9 @@ authoritative P10 exterior checker passed       = 1
 combined source-adjacent P10 budget closed      = 1
 authoritative P12 exterior checker passed       = 1
 combined source-adjacent P12 budget closed      = 1
+authoritative P14 exterior checker passed       = 1
+combined source-adjacent P14 budget closed      = 1
+P16-and-higher sectors summed                   = 0
 full P2468 ball enclosed                        = 0
 continuum source enclosed                     = 0
 continuum coercivity                           = 0

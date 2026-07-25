@@ -39,7 +39,12 @@ from chromonic.chapter6_wlc_source_contraction import (
 
 CHAPTER6_P10_DEGREE = 10
 CHAPTER6_P12_DEGREE = 12
-CHAPTER6_DIRECT_HIGH_DEGREES = (CHAPTER6_P10_DEGREE, CHAPTER6_P12_DEGREE)
+CHAPTER6_P14_DEGREE = 14
+CHAPTER6_DIRECT_HIGH_DEGREES = (
+    CHAPTER6_P10_DEGREE,
+    CHAPTER6_P12_DEGREE,
+    CHAPTER6_P14_DEGREE,
+)
 
 
 @dataclass(frozen=True)
@@ -86,7 +91,7 @@ def _evaluate_full_row(
     high_degree: int = CHAPTER6_P10_DEGREE,
 ) -> Chapter6WLCP10CorrelatedBoxRow:
     if high_degree not in CHAPTER6_DIRECT_HIGH_DEGREES:
-        raise ValueError("high_degree must be 10 or 12")
+        raise ValueError("high_degree must be 10, 12, or 14")
     if not chapter6_arb_backend_available():
         raise RuntimeError("python-flint is required for the full checker")
     started = time.perf_counter()
@@ -194,7 +199,7 @@ def _evaluate_smoke_row(
     high_degree: int = CHAPTER6_P10_DEGREE,
 ) -> Chapter6WLCP10CorrelatedBoxRow:
     if high_degree not in CHAPTER6_DIRECT_HIGH_DEGREES:
-        raise ValueError("high_degree must be 10 or 12")
+        raise ValueError("high_degree must be 10, 12, or 14")
     upper = 1200.0
     target = 2701.73608171408
     return Chapter6WLCP10CorrelatedBoxRow(

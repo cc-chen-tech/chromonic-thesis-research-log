@@ -43,7 +43,12 @@ from chromonic.chapter6_wlc_source_tail import _axisymmetric_generator
 
 CHAPTER6_P10_DEGREE = 10
 CHAPTER6_P12_DEGREE = 12
-CHAPTER6_DIRECT_HIGH_DEGREES = (CHAPTER6_P10_DEGREE, CHAPTER6_P12_DEGREE)
+CHAPTER6_P14_DEGREE = 14
+CHAPTER6_DIRECT_HIGH_DEGREES = (
+    CHAPTER6_P10_DEGREE,
+    CHAPTER6_P12_DEGREE,
+    CHAPTER6_P14_DEGREE,
+)
 CHAPTER6_BUFFER_LOW_MAXIMUM_DEGREE = 60
 CHAPTER6_BUFFER_MAXIMUM_DEGREE = 120
 CHAPTER6_BUFFER_FINITE_AUDIT_DEGREE = 180
@@ -172,7 +177,7 @@ def _evaluate_full_row(
     high_degree: int = CHAPTER6_P10_DEGREE,
 ) -> Chapter6WLCP10ProjectionExteriorBufferRow:
     if high_degree not in CHAPTER6_DIRECT_HIGH_DEGREES:
-        raise ValueError("high_degree must be 10 or 12")
+        raise ValueError("high_degree must be 10, 12, or 14")
     started = time.perf_counter()
     context = box_checker._authoritative_context()
     cell = evaluate_chapter6_arb_p2468_box_cell(
@@ -447,7 +452,7 @@ def _evaluate_smoke_row(
     high_degree: int = CHAPTER6_P10_DEGREE,
 ) -> Chapter6WLCP10ProjectionExteriorBufferRow:
     if high_degree not in CHAPTER6_DIRECT_HIGH_DEGREES:
-        raise ValueError("high_degree must be 10 or 12")
+        raise ValueError("high_degree must be 10, 12, or 14")
     target = 2701.73608171408
     embedded = 10.0
     return Chapter6WLCP10ProjectionExteriorBufferRow(
