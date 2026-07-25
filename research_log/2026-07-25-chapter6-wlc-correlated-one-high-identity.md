@@ -257,3 +257,17 @@ one_high_low_sphere_bound_certified=false
 
 This independently reproduces the dedicated `P2^3 P10` checker interval in
 the common four-coordinate runner.
+
+The first four coordinate axes are now closed:
+
+| Common direction | Arb lower | Arb upper | elapsed (s) |
+|---|---:|---:|---:|
+| `P2` | `-0.00620853295555` | `-0.00614534556365` | `912.941` |
+| `P4` | `-0.00313702463609` | `-0.00313139092213` | `902.669` |
+| `P6` | `4.79524480834e-06` | `6.06455919172e-06` | `904.021` |
+| `P8` | `0.000159340123218` | `0.000159932391853` | `913.123` |
+
+Thus the checkpoint is `4/20`.  The signs of the pure responses already
+change between the lower and higher low modes, so the mixed coefficients
+cannot be inferred from the axes.  The remaining 16 exact-design directions
+are still required before the unit-sphere bound can be evaluated.
