@@ -1,0 +1,206 @@
+"""Factorized Hilbert-space envelopes for Chapter 6 multihigh sectors."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+from numbers import Integral, Real
+
+
+@dataclass(frozen=True)
+class Chapter6MultiHighNormalizedTarget:
+    high_multiplicity: int
+    symmetric_slot_count: int
+    high_generator_square_sum_upper: float
+    mixed_fourth_target: float
+    normalized_sector_factor_upper: float
+    maximum_normalized_response_constant: float
+    orthogonal_high_degree_product_sum_enclosed: bool
+    onsager_high_square_tail_enclosed: bool
+    normalized_target_reduction_closed: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.orthogonal_high_degree_product_sum_enclosed
+            and self.onsager_high_square_tail_enclosed
+            and self.normalized_target_reduction_closed
+            and self.maximum_normalized_response_constant > 0.0
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_multihigh_normalized_target_closed"
+        )
+
+
+@dataclass(frozen=True)
+class Chapter6MultiHighFactorizedSector:
+    target: Chapter6MultiHighNormalizedTarget
+    normalized_fixed_slot_response_constant: float
+    sector_frobenius_upper: float
+    target_margin_factor: float
+    normalized_comparison_enclosed: bool
+    sector_budget_positive: bool
+    factorized_multihigh_sector_certified: bool
+    full_p2468_ball_enclosed: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.target.closed
+            and self.normalized_comparison_enclosed
+            and self.sector_budget_positive
+            and self.factorized_multihigh_sector_certified
+            and self.sector_frobenius_upper
+            < self.target.mixed_fourth_target
+            and not self.full_p2468_ball_enclosed
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_multihigh_factorized_sector_closed"
+        )
+
+
+def _positive_real(value: object, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, Real):
+        raise TypeError(f"{name} must be a finite positive real scalar")
+    scalar = float(value)
+    if not math.isfinite(scalar) or scalar <= 0.0:
+        raise ValueError(f"{name} must be a finite positive real scalar")
+    return scalar
+
+
+def _high_multiplicity(value: object) -> int:
+    if isinstance(value, bool) or not isinstance(value, Integral):
+        raise TypeError("high_multiplicity must be an integer from two to four")
+    multiplicity = int(value)
+    if multiplicity not in (2, 3, 4):
+        raise ValueError("high_multiplicity must be an integer from two to four")
+    return multiplicity
+
+
+def _outward_high_power(square_sum_upper: float, multiplicity: int) -> float:
+    if multiplicity == 2:
+        return square_sum_upper
+    if multiplicity == 3:
+        root = math.nextafter(math.sqrt(square_sum_upper), math.inf)
+        return math.nextafter(square_sum_upper * root, math.inf)
+    return math.nextafter(square_sum_upper * square_sum_upper, math.inf)
+
+
+def evaluate_chapter6_multihigh_normalized_target(
+    *,
+    high_multiplicity: int,
+    high_generator_square_sum_upper: float,
+    mixed_fourth_target: float,
+    onsager_high_square_tail_enclosed: bool,
+) -> Chapter6MultiHighNormalizedTarget:
+    """Reduce one infinite multihigh sector to a normalized scalar constant.
+
+    If a fixed-slot response with ``k`` high arguments obeys
+
+    ``||T(h_l1,...,h_lk,.,...)|| <= C_k product_j h_lj``,
+
+    orthogonality of the Legendre coordinates gives
+
+    ``||T_k||_F <= sqrt(binomial(4,k)) C_k Q^(k/2)``,
+
+    where ``Q`` encloses ``sum_l h_l^2``.
+    """
+
+    multiplicity = _high_multiplicity(high_multiplicity)
+    square_sum = _positive_real(
+        high_generator_square_sum_upper,
+        "high_generator_square_sum_upper",
+    )
+    target = _positive_real(mixed_fourth_target, "mixed_fourth_target")
+    if not isinstance(onsager_high_square_tail_enclosed, bool):
+        raise TypeError("onsager_high_square_tail_enclosed must be boolean")
+    slots = math.comb(4, multiplicity)
+    product_sum = _outward_high_power(square_sum, multiplicity)
+    slot_root = math.nextafter(math.sqrt(float(slots)), math.inf)
+    factor = math.nextafter(slot_root * product_sum, math.inf)
+    maximum_constant = math.nextafter(target / factor, 0.0)
+    reduction = bool(
+        onsager_high_square_tail_enclosed
+        and factor > 0.0
+        and maximum_constant > 0.0
+    )
+    return Chapter6MultiHighNormalizedTarget(
+        high_multiplicity=multiplicity,
+        symmetric_slot_count=slots,
+        high_generator_square_sum_upper=square_sum,
+        mixed_fourth_target=target,
+        normalized_sector_factor_upper=factor,
+        maximum_normalized_response_constant=maximum_constant,
+        orthogonal_high_degree_product_sum_enclosed=True,
+        onsager_high_square_tail_enclosed=(
+            onsager_high_square_tail_enclosed
+        ),
+        normalized_target_reduction_closed=reduction,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_multihigh_normalized_target_closed"
+            if reduction
+            else "chapter6_multihigh_normalized_target_open"
+        ),
+    )
+
+
+def evaluate_chapter6_multihigh_factorized_sector(
+    *,
+    high_multiplicity: int,
+    normalized_fixed_slot_response_constant: float,
+    high_generator_square_sum_upper: float,
+    mixed_fourth_target: float,
+    normalized_comparison_enclosed: bool,
+    onsager_high_square_tail_enclosed: bool,
+) -> Chapter6MultiHighFactorizedSector:
+    """Apply a checked normalized response constant to one high-degree sector."""
+
+    constant = _positive_real(
+        normalized_fixed_slot_response_constant,
+        "normalized_fixed_slot_response_constant",
+    )
+    if not isinstance(normalized_comparison_enclosed, bool):
+        raise TypeError("normalized_comparison_enclosed must be boolean")
+    target = evaluate_chapter6_multihigh_normalized_target(
+        high_multiplicity=high_multiplicity,
+        high_generator_square_sum_upper=high_generator_square_sum_upper,
+        mixed_fourth_target=mixed_fourth_target,
+        onsager_high_square_tail_enclosed=(
+            onsager_high_square_tail_enclosed
+        ),
+    )
+    sector = math.nextafter(
+        target.normalized_sector_factor_upper * constant,
+        math.inf,
+    )
+    budget = bool(sector < target.mixed_fourth_target)
+    certified = bool(
+        target.closed and normalized_comparison_enclosed and budget
+    )
+    return Chapter6MultiHighFactorizedSector(
+        target=target,
+        normalized_fixed_slot_response_constant=constant,
+        sector_frobenius_upper=sector,
+        target_margin_factor=float(target.mixed_fourth_target / sector),
+        normalized_comparison_enclosed=normalized_comparison_enclosed,
+        sector_budget_positive=budget,
+        factorized_multihigh_sector_certified=certified,
+        full_p2468_ball_enclosed=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_multihigh_factorized_sector_closed"
+            if certified
+            else "chapter6_multihigh_factorized_sector_open"
+        ),
+    )
