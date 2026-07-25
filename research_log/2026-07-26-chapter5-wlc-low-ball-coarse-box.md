@@ -46,6 +46,21 @@ message means that one uncorrelated four-dimensional interval box is too wide
 for this interval extension; it does not mean that the susceptibility
 vanishes somewhere in the physical ball.
 
+### Artifact-binding correction
+
+That diagnostic removed the aggregate-length cutoff inside each box, but the
+multiplier Taylor jet used to centre the box still came from the earlier
+finite-tail 35-direction checkpoint.  The jet is a valid enclosure, so the
+failure above is reproducible and sound; however, its width is not the width
+of the fully exact-infinite Taylor replay now in production.
+
+The loader now binds `--exact-infinite-length` to both the exact-infinite box
+evaluator and the separately signed exact-infinite multiplier checkpoint.
+Consequently the result above excludes only the mixed
+exact-length/finite-Taylor one-box route.  A fully exact one-box verdict must
+wait for all 35 exact multiplier directions and must be rerun rather than
+inferred from this diagnostic.
+
 The checker now persists and prints every failed-leaf reason so later
 refinement attempts cannot collapse distinct numerical failures into a bare
 `infinity`.
@@ -72,7 +87,10 @@ The active alternatives are:
 Established:
 
 - a reproducible finite-tail failure of the one-box cover;
-- an exact-infinite diagnosis of the first failed gate;
+- an exact-infinite-length diagnosis with the legacy finite-tail multiplier
+  Taylor enclosure;
+- an artifact-binding fix that prevents this mixed ledger from being called
+  the fully exact replay;
 - fail-closed reporting with persistent failure reasons.
 
 Not established:
