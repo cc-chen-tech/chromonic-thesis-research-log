@@ -135,7 +135,9 @@ def _evaluate_full_report(
     *,
     exact_infinite_length: bool = False,
 ) -> Chapter5WLCArbLowBallTubeReport:
-    context = load_chapter5_wlc_arb_low_ball_context_from_artifacts()
+    context = load_chapter5_wlc_arb_low_ball_context_from_artifacts(
+        exact_infinite_length=exact_infinite_length,
+    )
     target = evaluate_chapter5_wlc_low_ball_variation_target(
         physical_energy_radius=WORKING_ENERGY_RADIUS,
         low_response_variation_budget=LOW_VARIATION_TRIAL,

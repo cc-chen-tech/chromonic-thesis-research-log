@@ -20,6 +20,7 @@ try:
     from scripts.run_chapter5_wlc_quartic_directions_l400 import (
         DEFAULT_CHECKPOINT,
         DEFAULT_SOURCE_CACHE,
+        EXACT_INFINITE_CHECKPOINT,
         _load_source_cache,
         _quartic_source_signature,
         load_chapter5_wlc_quartic_runner_state,
@@ -32,6 +33,7 @@ except ModuleNotFoundError:  # Direct execution sets sys.path[0] to scripts/.
     from run_chapter5_wlc_quartic_directions_l400 import (  # type: ignore[no-redef]
         DEFAULT_CHECKPOINT,
         DEFAULT_SOURCE_CACHE,
+        EXACT_INFINITE_CHECKPOINT,
         _load_source_cache,
         _quartic_source_signature,
         load_chapter5_wlc_quartic_runner_state,
@@ -44,14 +46,21 @@ def load_chapter5_wlc_arb_low_ball_context_from_artifacts(
     source_cache_path: Path = DEFAULT_SOURCE_CACHE,
     quartic_checkpoint_path: Path = DEFAULT_CHECKPOINT,
     physical_energy_radius: float = WORKING_ENERGY_RADIUS,
+    exact_infinite_length: bool = False,
 ) -> Chapter5WLCArbLowBallContext:
     """Validate matching production artifacts and bind the Chapter 5 source."""
 
     source = _load_source_cache(Path(source_cache_path))
+    checkpoint = Path(quartic_checkpoint_path)
+    if exact_infinite_length and checkpoint == DEFAULT_CHECKPOINT:
+        checkpoint = EXACT_INFINITE_CHECKPOINT
     design = chapter5_wlc_quartic_direction_design()
     state = load_chapter5_wlc_quartic_runner_state(
-        checkpoint_path=Path(quartic_checkpoint_path),
-        source_signature=_quartic_source_signature(source),
+        checkpoint_path=checkpoint,
+        source_signature=_quartic_source_signature(
+            source,
+            exact_infinite_length=exact_infinite_length,
+        ),
         directions=design.directions,
         require_complete=True,
         require_multiplier_coefficients=True,
