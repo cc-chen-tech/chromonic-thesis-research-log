@@ -119,6 +119,73 @@ class Chapter6ArbP2468BoxCell:
         )
 
 
+@dataclass(frozen=True)
+class Chapter6ArbP2468CorrelatedBoxCell:
+    """Source-adjacent box retaining only the 20 cubic common directions."""
+
+    coordinate_bounds: tuple[tuple[float, float], ...]
+    coordinate_balls: tuple[Any, ...]
+    affine_multiplier_slopes: tuple[float, ...]
+    lambda_predictor: float
+    lambda_domain_ball: Any
+    lambda_newton_image_ball: Any
+    generator_displacement_upper_bound: float
+    lambda_displacement_upper_bound: float
+    spectral_gap_lower: float
+    infinite_geometric_split_length: int
+    susceptibility_ball: Any
+    activity_ball: Any
+    target_molecular_density_ball: Any
+    correlated_common_generator_block_families: tuple[
+        tuple[Any, Any, Any, Any],
+        ...,
+    ]
+    directional_jets: tuple[Chapter6ArbFixedMassDirectionJet, ...]
+    precision_bits: int
+    lambda_interval_newton_enclosed: bool
+    susceptibility_positive: bool
+    every_correlated_directional_jet_enclosed: bool
+    aggregate_length_tail_enclosed: bool
+    infinite_length_sum_certified: bool
+    length_cutoff_removed: bool
+    multiplier_taylor_enclosed: bool
+    correlated_common_paths_enclosed: bool
+    p2468_correlated_box_cell_enclosed: bool
+    p2468_full_box_tensor_enclosed: bool
+    p2468_ball_tensor_tube_enclosed: bool
+    finite_low_tensor_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def direction_count(self) -> int:
+        return len(self.directional_jets)
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.direction_count == 20
+            and len(self.correlated_common_generator_block_families) == 20
+            and all(jet.closed for jet in self.directional_jets)
+            and self.lambda_interval_newton_enclosed
+            and self.susceptibility_positive
+            and self.every_correlated_directional_jet_enclosed
+            and self.aggregate_length_tail_enclosed
+            and self.infinite_length_sum_certified == self.length_cutoff_removed
+            and self.multiplier_taylor_enclosed
+            and self.correlated_common_paths_enclosed
+            and self.p2468_correlated_box_cell_enclosed
+            and not self.p2468_full_box_tensor_enclosed
+            and not self.p2468_ball_tensor_tube_enclosed
+            and not self.finite_low_tensor_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_arb_p2468_correlated_box_cell_enclosed"
+        )
+
+
 def _positive_real(value: object, name: str) -> float:
     if isinstance(value, bool) or not isinstance(value, Real):
         raise TypeError(f"{name} must be a finite positive real scalar")
@@ -169,7 +236,7 @@ def _sector_frobenius_upper(
     return math.nextafter(float(squared.sqrt().upper()), math.inf)
 
 
-def evaluate_chapter6_arb_p2468_box_cell(
+def _evaluate_chapter6_arb_p2468_box_cell(
     generator: object,
     gaunt_matrices: object,
     interaction_weights: object,
@@ -187,8 +254,9 @@ def evaluate_chapter6_arb_p2468_box_cell(
     exact_infinite_length: bool = False,
     infinite_geometric_split_length: int = 0,
     precision_bits: int = 128,
-) -> Chapter6ArbP2468BoxCell:
-    """Enclose one all-length P2468 parameter and response box."""
+    correlated_only: bool = False,
+) -> Chapter6ArbP2468BoxCell | Chapter6ArbP2468CorrelatedBoxCell:
+    """Enclose one all-length P2468 full or correlated response box."""
 
     bounds = _validated_bounds(coordinate_bounds)
     activity = _positive_real(activity_prefactor, "activity_prefactor")
@@ -218,6 +286,8 @@ def evaluate_chapter6_arb_p2468_box_cell(
         raise ValueError("length_cutoff must be a positive integer")
     if not isinstance(exact_infinite_length, bool):
         raise TypeError("exact_infinite_length must be boolean")
+    if not isinstance(correlated_only, bool):
+        raise TypeError("correlated_only must be boolean")
     if (
         isinstance(infinite_geometric_split_length, bool)
         or not isinstance(infinite_geometric_split_length, int)
@@ -451,7 +521,10 @@ def evaluate_chapter6_arb_p2468_box_cell(
         correlated_block_families = {}
         cubic_frame = chapter6_p2468_anchored_cubic_frame()
         cubic_directions = set(cubic_frame.directions)
-        for direction in frame.directions:
+        evaluated_directions = (
+            cubic_frame.directions if correlated_only else frame.directions
+        )
+        for direction in evaluated_directions:
             norm = arb(sum(entry * entry for entry in direction)).sqrt()
             normalized_direction = tuple(
                 arb(entry) / norm for entry in direction
@@ -532,29 +605,17 @@ def evaluate_chapter6_arb_p2468_box_cell(
                     )
                 )
         directional_jets = tuple(jets)
+        expected_direction_count = (
+            cubic_frame.component_count
+            if correlated_only
+            else frame.component_count
+        )
         every_jet = bool(
-            len(directional_jets) == frame.component_count
+            len(directional_jets) == expected_direction_count
             and all(jet.closed for jet in directional_jets)
         )
         if not every_jet:
             raise RuntimeError("at least one P2468 box jet did not close")
-        multiplier_derivative_bounds = (
-            evaluate_chapter6_arb_directional_taylor_frobenius_upper(
-                tuple(
-                    tuple(coefficients[order] for coefficients in (
-                        actual_multiplier_coefficients
-                    ))
-                    for order in range(4)
-                ),
-                frame,
-            )
-        )
-        multiplier_derivatives_enclosed = bool(
-            all(
-                math.isfinite(bound) and bound > 0.0
-                for bound in multiplier_derivative_bounds
-            )
-        )
         ordered_correlated_blocks = tuple(
             correlated_block_families[direction]
             for direction in cubic_frame.directions
@@ -571,23 +632,100 @@ def evaluate_chapter6_arb_p2468_box_cell(
                 for blocks in ordered_correlated_blocks
             )
         )
-        tensor = evaluate_chapter6_arb_symmetric_fourth_tensor_nd(
-            tuple(
-                jet.normalized_fourth_derivative_ball
-                for jet in directional_jets
-            ),
-            frame=frame,
-        )
-        pure = _sector_frobenius_upper(tensor.component_balls, mixed=False)
-        mixed = _sector_frobenius_upper(tensor.component_balls, mixed=True)
-        enclosed = bool(
+        correlated_enclosed = bool(
             newton_enclosed
             and susceptibility_positive
             and every_jet
-            and tensor.closed
+            and correlated_paths_enclosed
         )
+        if not correlated_only:
+            multiplier_derivative_bounds = (
+                evaluate_chapter6_arb_directional_taylor_frobenius_upper(
+                    tuple(
+                        tuple(
+                            coefficients[order]
+                            for coefficients in actual_multiplier_coefficients
+                        )
+                        for order in range(4)
+                    ),
+                    frame,
+                )
+            )
+            multiplier_derivatives_enclosed = bool(
+                all(
+                    math.isfinite(bound) and bound > 0.0
+                    for bound in multiplier_derivative_bounds
+                )
+            )
+            tensor = evaluate_chapter6_arb_symmetric_fourth_tensor_nd(
+                tuple(
+                    jet.normalized_fourth_derivative_ball
+                    for jet in directional_jets
+                ),
+                frame=frame,
+            )
+            pure = _sector_frobenius_upper(
+                tensor.component_balls,
+                mixed=False,
+            )
+            mixed = _sector_frobenius_upper(
+                tensor.component_balls,
+                mixed=True,
+            )
+            enclosed = bool(correlated_enclosed and tensor.closed)
     finally:
         ctx.prec = previous
+
+    aggregate_tail_enclosed = bool(
+        every_jet
+        and all(jet.spectral_gap_lower > 0.0 for jet in directional_jets)
+    )
+    infinite_length_sum_certified = all(
+        jet.infinite_length_sum_certified for jet in directional_jets
+    )
+    length_cutoff_removed = all(
+        jet.length_cutoff_removed for jet in directional_jets
+    )
+    if correlated_only:
+        return Chapter6ArbP2468CorrelatedBoxCell(
+            coordinate_bounds=bounds,
+            coordinate_balls=coordinate_balls,
+            affine_multiplier_slopes=slopes,
+            lambda_predictor=predictor,
+            lambda_domain_ball=lambda_domain,
+            lambda_newton_image_ball=lambda_newton,
+            generator_displacement_upper_bound=generator_shift_upper,
+            lambda_displacement_upper_bound=lambda_shift_upper,
+            spectral_gap_lower=cell_gap,
+            infinite_geometric_split_length=infinite_geometric_split_length,
+            susceptibility_ball=susceptibility,
+            activity_ball=activity_ball,
+            target_molecular_density_ball=target_ball,
+            correlated_common_generator_block_families=(
+                ordered_correlated_blocks
+            ),
+            directional_jets=directional_jets,
+            precision_bits=precision_bits,
+            lambda_interval_newton_enclosed=newton_enclosed,
+            susceptibility_positive=susceptibility_positive,
+            every_correlated_directional_jet_enclosed=every_jet,
+            aggregate_length_tail_enclosed=aggregate_tail_enclosed,
+            infinite_length_sum_certified=infinite_length_sum_certified,
+            length_cutoff_removed=length_cutoff_removed,
+            multiplier_taylor_enclosed=multiplier_taylor.closed,
+            correlated_common_paths_enclosed=correlated_paths_enclosed,
+            p2468_correlated_box_cell_enclosed=correlated_enclosed,
+            p2468_full_box_tensor_enclosed=False,
+            p2468_ball_tensor_tube_enclosed=False,
+            finite_low_tensor_certified=False,
+            continuum_source_enclosed=False,
+            continuum_coercivity=False,
+            status=(
+                "chapter6_arb_p2468_correlated_box_cell_enclosed"
+                if correlated_enclosed
+                else "chapter6_arb_p2468_correlated_box_cell_not_enclosed"
+            ),
+        )
 
     return Chapter6ArbP2468BoxCell(
         coordinate_bounds=bounds,
@@ -617,19 +755,9 @@ def evaluate_chapter6_arb_p2468_box_cell(
         lambda_interval_newton_enclosed=newton_enclosed,
         susceptibility_positive=susceptibility_positive,
         every_directional_jet_enclosed=every_jet,
-        aggregate_length_tail_enclosed=bool(
-            every_jet
-            and all(
-                jet.spectral_gap_lower > 0.0
-                for jet in directional_jets
-            )
-        ),
-        infinite_length_sum_certified=all(
-            jet.infinite_length_sum_certified for jet in directional_jets
-        ),
-        length_cutoff_removed=all(
-            jet.length_cutoff_removed for jet in directional_jets
-        ),
+        aggregate_length_tail_enclosed=aggregate_tail_enclosed,
+        infinite_length_sum_certified=infinite_length_sum_certified,
+        length_cutoff_removed=length_cutoff_removed,
         multiplier_taylor_enclosed=multiplier_taylor.closed,
         multiplier_derivative_tensors_enclosed=(
             multiplier_derivatives_enclosed
@@ -649,15 +777,112 @@ def evaluate_chapter6_arb_p2468_box_cell(
     )
 
 
+def evaluate_chapter6_arb_p2468_box_cell(
+    generator: object,
+    gaunt_matrices: object,
+    interaction_weights: object,
+    activity_prefactor: float,
+    target_molecular_density: float,
+    coordinate_bounds: object,
+    lambda_predictor: float,
+    lambda_domain_radius: float,
+    reference_spectral_gap: float,
+    source_lambda: float,
+    affine_multiplier_slopes: object,
+    multiplier_taylor: Chapter6ArbMultiplierTaylorND,
+    frame: Chapter6SymmetricFourthFrame,
+    length_cutoff: int = 200,
+    exact_infinite_length: bool = False,
+    infinite_geometric_split_length: int = 0,
+    precision_bits: int = 128,
+) -> Chapter6ArbP2468BoxCell:
+    """Enclose all 35 fourth-response directions on one P2468 box."""
+
+    result = _evaluate_chapter6_arb_p2468_box_cell(
+        generator=generator,
+        gaunt_matrices=gaunt_matrices,
+        interaction_weights=interaction_weights,
+        activity_prefactor=activity_prefactor,
+        target_molecular_density=target_molecular_density,
+        coordinate_bounds=coordinate_bounds,
+        lambda_predictor=lambda_predictor,
+        lambda_domain_radius=lambda_domain_radius,
+        reference_spectral_gap=reference_spectral_gap,
+        source_lambda=source_lambda,
+        affine_multiplier_slopes=affine_multiplier_slopes,
+        multiplier_taylor=multiplier_taylor,
+        frame=frame,
+        length_cutoff=length_cutoff,
+        exact_infinite_length=exact_infinite_length,
+        infinite_geometric_split_length=infinite_geometric_split_length,
+        precision_bits=precision_bits,
+        correlated_only=False,
+    )
+    if not isinstance(result, Chapter6ArbP2468BoxCell):
+        raise RuntimeError("full P2468 box evaluation returned the wrong type")
+    return result
+
+
+def evaluate_chapter6_arb_p2468_correlated_box_cell(
+    generator: object,
+    gaunt_matrices: object,
+    interaction_weights: object,
+    activity_prefactor: float,
+    target_molecular_density: float,
+    coordinate_bounds: object,
+    lambda_predictor: float,
+    lambda_domain_radius: float,
+    reference_spectral_gap: float,
+    source_lambda: float,
+    affine_multiplier_slopes: object,
+    multiplier_taylor: Chapter6ArbMultiplierTaylorND,
+    frame: Chapter6SymmetricFourthFrame,
+    length_cutoff: int = 200,
+    exact_infinite_length: bool = False,
+    infinite_geometric_split_length: int = 0,
+    precision_bits: int = 128,
+) -> Chapter6ArbP2468CorrelatedBoxCell:
+    """Enclose only the 20 cubic common directions needed by one-high response."""
+
+    result = _evaluate_chapter6_arb_p2468_box_cell(
+        generator=generator,
+        gaunt_matrices=gaunt_matrices,
+        interaction_weights=interaction_weights,
+        activity_prefactor=activity_prefactor,
+        target_molecular_density=target_molecular_density,
+        coordinate_bounds=coordinate_bounds,
+        lambda_predictor=lambda_predictor,
+        lambda_domain_radius=lambda_domain_radius,
+        reference_spectral_gap=reference_spectral_gap,
+        source_lambda=source_lambda,
+        affine_multiplier_slopes=affine_multiplier_slopes,
+        multiplier_taylor=multiplier_taylor,
+        frame=frame,
+        length_cutoff=length_cutoff,
+        exact_infinite_length=exact_infinite_length,
+        infinite_geometric_split_length=infinite_geometric_split_length,
+        precision_bits=precision_bits,
+        correlated_only=True,
+    )
+    if not isinstance(result, Chapter6ArbP2468CorrelatedBoxCell):
+        raise RuntimeError(
+            "correlated P2468 box evaluation returned the wrong type"
+        )
+    return result
+
+
 def evaluate_chapter6_arb_p2468_correlated_high_cell(
-    cell: Chapter6ArbP2468BoxCell,
+    cell: Chapter6ArbP2468BoxCell | Chapter6ArbP2468CorrelatedBoxCell,
     *,
     high_direction_ball: object,
 ) -> Chapter6ArbCorrelatedOneHighTensor:
     """Enclose one high direction over a checked P2468 base cell."""
 
-    if not isinstance(cell, Chapter6ArbP2468BoxCell):
-        raise TypeError("cell must be a Chapter6ArbP2468BoxCell")
+    if not isinstance(
+        cell,
+        (Chapter6ArbP2468BoxCell, Chapter6ArbP2468CorrelatedBoxCell),
+    ):
+        raise TypeError("cell must be a closed P2468 box cell")
     if not cell.closed:
         raise ValueError("cell must be closed")
     if not cell.correlated_common_paths_enclosed:
@@ -671,5 +896,9 @@ def evaluate_chapter6_arb_p2468_correlated_high_cell(
         molecular_density_ball=cell.target_molecular_density_ball,
         spectral_gap_lower=cell.spectral_gap_lower,
         frame=chapter6_p2468_anchored_cubic_frame(),
-        precision_bits=cell.directional_jets[0].precision_bits,
+        precision_bits=(
+            cell.precision_bits
+            if isinstance(cell, Chapter6ArbP2468CorrelatedBoxCell)
+            else cell.directional_jets[0].precision_bits
+        ),
     )

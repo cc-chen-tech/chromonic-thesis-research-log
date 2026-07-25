@@ -30,7 +30,7 @@ from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
     _arb_matrix_from_binary64,
 )
 from chromonic.chapter6_wlc_arb_p2468_box import (
-    evaluate_chapter6_arb_p2468_box_cell,
+    evaluate_chapter6_arb_p2468_correlated_box_cell,
     evaluate_chapter6_arb_p2468_correlated_high_cell,
 )
 from chromonic.chapter5_wlc import even_legendre_wlc_basis
@@ -112,12 +112,32 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
 def _evaluate_full_rows(
     high_degrees: object,
 ) -> tuple[Chapter6WLCP10CorrelatedBoxRow, ...]:
+    return _evaluate_root_rows(
+        source_checker._authoritative_l60_root(),
+        high_degrees,
+    )
+
+
+def _evaluate_root_rows(
+    root: object,
+    high_degrees: object,
+) -> tuple[Chapter6WLCP10CorrelatedBoxRow, ...]:
+    _, _, rows = _evaluate_root_batch(root, high_degrees)
+    return rows
+
+
+def _evaluate_root_batch(
+    root: object,
+    high_degrees: object,
+) -> tuple[object, object, tuple[Chapter6WLCP10CorrelatedBoxRow, ...]]:
     degrees = _validated_high_degrees(high_degrees)
     if not chapter6_arb_backend_available():
         raise RuntimeError("python-flint is required for the full checker")
+    if not getattr(root, "converged", False):
+        raise ValueError("the source root must be converged")
     started = time.perf_counter()
-    context = box_checker._authoritative_context()
-    cell = evaluate_chapter6_arb_p2468_box_cell(
+    context = box_checker._authoritative_context_from_root(root)
+    cell = evaluate_chapter6_arb_p2468_correlated_box_cell(
         generator=context.generator,
         gaunt_matrices=context.gaunt_matrices,
         interaction_weights=context.interaction_weights,
@@ -140,7 +160,6 @@ def _evaluate_full_rows(
         precision_bits=center_checker.CHAPTER6_ARB_P246_PRECISION_BITS,
     )
 
-    root = source_checker._authoritative_l60_root()
     source_basis = root.result.state.basis
     source_dimension = len(source_basis.degrees)
     maximum_degree = max(degrees)
@@ -235,7 +254,7 @@ def _evaluate_full_rows(
             )
     finally:
         ctx.prec = previous
-    return tuple(rows)
+    return context, cell, tuple(rows)
 
 
 def _evaluate_full_row(

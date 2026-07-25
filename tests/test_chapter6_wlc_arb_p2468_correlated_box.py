@@ -1,0 +1,79 @@
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from chromonic.chapter6_wlc_arb_p2468_box import (
+    Chapter6ArbP2468CorrelatedBoxCell,
+    evaluate_chapter6_arb_p2468_correlated_box_cell,
+)
+
+
+def test_correlated_box_cell_closes_only_the_twenty_common_directions():
+    cell = Chapter6ArbP2468CorrelatedBoxCell(
+        coordinate_bounds=((-1.0, 0.0),) * 4,
+        coordinate_balls=(object(),) * 4,
+        affine_multiplier_slopes=(0.0,) * 4,
+        lambda_predictor=1.0,
+        lambda_domain_ball=object(),
+        lambda_newton_image_ball=object(),
+        generator_displacement_upper_bound=0.1,
+        lambda_displacement_upper_bound=0.1,
+        spectral_gap_lower=0.2,
+        infinite_geometric_split_length=0,
+        susceptibility_ball=object(),
+        activity_ball=object(),
+        target_molecular_density_ball=object(),
+        correlated_common_generator_block_families=(
+            (object(), object(), object(), object()),
+        )
+        * 20,
+        directional_jets=(_ClosedJet(),) * 20,
+        precision_bits=128,
+        lambda_interval_newton_enclosed=True,
+        susceptibility_positive=True,
+        every_correlated_directional_jet_enclosed=True,
+        aggregate_length_tail_enclosed=True,
+        infinite_length_sum_certified=False,
+        length_cutoff_removed=False,
+        multiplier_taylor_enclosed=True,
+        correlated_common_paths_enclosed=True,
+        p2468_correlated_box_cell_enclosed=True,
+        p2468_full_box_tensor_enclosed=False,
+        p2468_ball_tensor_tube_enclosed=False,
+        finite_low_tensor_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status="chapter6_arb_p2468_correlated_box_cell_enclosed",
+    )
+
+    assert cell.direction_count == 20
+    assert cell.closed
+    assert not cell.p2468_full_box_tensor_enclosed
+    assert not cell.continuum_source_enclosed
+
+
+class _ClosedJet:
+    closed = True
+    spectral_gap_lower = 0.2
+    infinite_length_sum_certified = False
+    length_cutoff_removed = False
+
+
+def test_correlated_box_evaluator_fails_closed_before_arb_setup():
+    with pytest.raises(TypeError, match="multiplier_taylor"):
+        evaluate_chapter6_arb_p2468_correlated_box_cell(
+            generator=np.eye(2),
+            gaunt_matrices=(np.eye(2),) * 4,
+            interaction_weights=(1.0,) * 4,
+            activity_prefactor=1.0,
+            target_molecular_density=1.0,
+            coordinate_bounds=((-0.1, 0.1),) * 4,
+            lambda_predictor=1.0,
+            lambda_domain_radius=0.1,
+            reference_spectral_gap=1.0,
+            source_lambda=1.0,
+            affine_multiplier_slopes=(0.0,) * 4,
+            multiplier_taylor=object(),
+            frame=object(),
+        )
