@@ -216,7 +216,8 @@ The new buffer checker now combines:
 4. this structured stationary-source tail;
 5. the marked correlated all-length tensor reconstruction.
 
-The full authoritative run now closes:
+The original full authoritative run closes the subset of paths that visit the
+infinite P122-and-higher tail:
 
 ```text
 spectral gap lower                    = 0.199941992450430
@@ -230,19 +231,19 @@ elapsed time                          = 121.792042 s.
 ```
 
 The finite source-adjacent P10 response independently closes at
-`8.71032855313857`.  Since both numbers are outward Frobenius upper bounds,
-their outward-rounded sum gives
+`8.71032855313857`.  Their outward-rounded arithmetic sum is
 
 ```text
-combined P10 upper = 524.787025746021
-combined margin    = 5.14825243225740.
+candidate P10 sum    = 524.787025746021
+candidate margin     = 5.14825243225740.
 ```
 
-Thus the P10 finite projection plus its conditional stationary-source angular
-tail closes on the source-adjacent P2468 box.
+This candidate is not a certificate.  The signed finite cell ends at P60,
+whereas the marked result above records only paths that visit P122 and higher.
+Paths that enter P62--P120 and return to P60 without visiting P122 were omitted.
 
-The identical marked-shell construction was then evaluated for P12.  The
-authoritative 128-bit Arb run gives
+The identical P122-and-higher marked-shell construction was evaluated for P12.
+The authoritative 128-bit Arb run gives
 
 ```text
 spectral gap lower                    = 0.199941992450430
@@ -255,18 +256,14 @@ exterior-only margin factor           = 6.76220160162459
 elapsed time                          = 122.090996 s.
 ```
 
-Combining this with the independently enclosed finite P12 response
-`3.13318174834171` gives the outward-rounded ledger
+The arithmetic sum with the L60 finite P12 response `3.13318174834171` is
 
 ```text
-combined P12 upper = 402.668161756184
-combined margin    = 6.70958456196491.
+candidate P12 sum = 402.668161756184
+candidate margin  = 6.70958456196491.
 ```
 
-The P12 finite projection plus its conditional stationary-source angular tail
-therefore also closes on the same source-adjacent P2468 box.  The smaller P12
-budget relative to P10 is consistent with rotational diffusion damping higher
-harmonics; it is not by itself a monotonicity theorem for every higher degree.
+It has the same P62--P120 gap and is not a certificate.
 
 The P14 checker gives a third independently enclosed point:
 
@@ -277,16 +274,40 @@ exterior-only margin factor           = 8.41638276307879
 elapsed time                          = 122.474474 s.
 ```
 
-Together with the finite P14 response `1.23390303268436`, the outward ledger is
+Together with the L60 finite P14 response `1.23390303268436`, the arithmetic
+ledger is
 
 ```text
-combined P14 upper = 322.243077373724
-combined margin    = 8.38415553790382.
+candidate P14 sum = 322.243077373724
+candidate margin  = 8.38415553790382.
 ```
 
-This closes the P14 source-adjacent mode under the same conditional
-stationary-source hypothesis.  It does not sum the P16, P18, and higher
-sectors; that summable high-mode lift remains a separate analytic obligation.
+This also has the P62--P120 gap.  The numerical decrease across P10, P12, and
+P14 remains evidence for diffusion damping, but none of the three candidate
+sums is a matched projection certificate.
+
+## P60-departure audit
+
+The marked comparison has now been generalized to mark the first transition
+out of P60, rather than only a visit to the final P122+ block.  A three-block
+signed test verifies that it contains paths which enter the buffer and return
+without ever reaching the final tail.
+
+Applied to P10, the complete absolute departure majorant is rigorous but far
+too loose:
+
+```text
+maximum directional P60-departure upper = 266468.678115718
+embedded fourth Frobenius upper          = 2201297.12464458
+mixed fourth target                      = 2701.73608171408
+target margin factor                     = 0.00122733821412241
+every P60-departure path enclosed        = 1
+budget positive                          = 0.
+```
+
+The next constructive route is therefore a signed L120 source-adjacent
+projection paired with the already enclosed P122+ tail.  The complete absolute
+P60-departure majorant is an exclusion result, not a physical divergence.
 
 ## Claim boundary
 
@@ -303,12 +324,14 @@ Established:
 Not established:
 
 ```text
-authoritative P10 exterior checker passed       = 1
-combined source-adjacent P10 budget closed      = 1
-authoritative P12 exterior checker passed       = 1
-combined source-adjacent P12 budget closed      = 1
-authoritative P14 exterior checker passed       = 1
-combined source-adjacent P14 budget closed      = 1
+P10 P122+ marked tail enclosed                  = 1
+P12 P122+ marked tail enclosed                  = 1
+P14 P122+ marked tail enclosed                  = 1
+complete P10 P60-departure paths enclosed       = 1
+complete P10 P60-departure budget positive      = 0
+matched L120 plus P122+ P10 certificate         = 0
+matched L120 plus P122+ P12 certificate         = 0
+matched L120 plus P122+ P14 certificate         = 0
 P16-and-higher sectors summed                   = 0
 full P2468 ball enclosed                        = 0
 continuum source enclosed                     = 0

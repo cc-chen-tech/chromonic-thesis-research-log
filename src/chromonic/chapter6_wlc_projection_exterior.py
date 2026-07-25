@@ -137,6 +137,44 @@ class Chapter6ArbMarkedBlockProjectionExteriorJet:
 
 
 @dataclass(frozen=True)
+class Chapter6ArbMarkedBlockDepartureJet:
+    """Response from every path that leaves one protected angular block."""
+
+    block_count: int
+    endpoint_block_index: int
+    marked_dimension: int
+    precision_bits: int
+    base_comparison_spectral_upper: float
+    marked_majorant_gap_lower: float
+    departure_response_ball: Any
+    departure_response_upper: float
+    base_comparison_spectrum_enclosed: bool
+    every_departure_path_enclosed: bool
+    finite_projection_error_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.block_count >= 2
+            and 0 <= self.endpoint_block_index < self.block_count
+            and self.marked_dimension == self.block_count + 1
+            and self.base_comparison_spectral_upper < 0.0
+            and self.marked_majorant_gap_lower > 0.0
+            and self.departure_response_upper >= 0.0
+            and self.base_comparison_spectrum_enclosed
+            and self.every_departure_path_enclosed
+            and self.finite_projection_error_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_arb_marked_block_departure_jet_closed"
+        )
+
+
+@dataclass(frozen=True)
 class Chapter6ArbRectangularFrobeniusUpper:
     """Arb Frobenius upper bound for one binary64 rectangular block."""
 
@@ -310,6 +348,35 @@ def _marked_multiblock_matrix(values: np.ndarray, arb_mat: Any) -> Any:
     result[marked_tail, marked_tail] = chapter6_enclose_binary64(
         float(values[tail, tail])
     )
+    return result
+
+
+def _marked_departure_matrix(
+    values: np.ndarray,
+    endpoint_block_index: int,
+    arb_mat: Any,
+) -> Any:
+    """Mark the first transition out of one protected endpoint block."""
+
+    count = values.shape[0]
+    endpoint = endpoint_block_index
+    visited_offset = 1
+    result = arb_mat(count + 1, count + 1)
+    result[0, 0] = chapter6_enclose_binary64(
+        float(values[endpoint, endpoint])
+    )
+    for output in range(count):
+        if output != endpoint:
+            result[visited_offset + output, 0] = chapter6_enclose_binary64(
+                float(values[output, endpoint])
+            )
+        for input_index in range(count):
+            result[
+                visited_offset + output,
+                visited_offset + input_index,
+            ] = chapter6_enclose_binary64(
+                float(values[output, input_index])
+            )
     return result
 
 
@@ -650,6 +717,146 @@ def evaluate_chapter6_arb_marked_block_projection_exterior_one_high_jet(
             "chapter6_arb_marked_block_projection_exterior_jet_closed"
             if enclosed
             else "chapter6_arb_marked_block_projection_exterior_jet_not_closed"
+        ),
+    )
+
+
+def evaluate_chapter6_arb_marked_block_departure_one_high_jet(
+    *,
+    base_comparison_matrix: object,
+    common_taylor_block_norm_matrices: object,
+    high_block_norm_matrix: object,
+    endpoint_block_index: int,
+    activity_prefactor: float,
+    molecular_density: float,
+    precision_bits: int = 128,
+) -> Chapter6ArbMarkedBlockDepartureJet:
+    """Bound paths that start and end in one block but leave it at least once."""
+
+    base = _symmetric_comparison_matrix(
+        base_comparison_matrix,
+        "base_comparison_matrix",
+        diagonal_may_be_negative=True,
+    )
+    count = base.shape[0]
+    if (
+        isinstance(endpoint_block_index, bool)
+        or not isinstance(endpoint_block_index, int)
+        or not 0 <= endpoint_block_index < count
+    ):
+        raise ValueError("endpoint_block_index must select one block")
+    try:
+        raw_common = tuple(common_taylor_block_norm_matrices)
+    except TypeError as error:
+        raise TypeError(
+            "common_taylor_block_norm_matrices must contain three matrices"
+        ) from error
+    if len(raw_common) != 3:
+        raise ValueError(
+            "common_taylor_block_norm_matrices must contain three matrices"
+        )
+    common = tuple(
+        _symmetric_comparison_matrix(
+            value,
+            f"common_taylor_block_norm_matrices[{index}]",
+            diagonal_may_be_negative=False,
+        )
+        for index, value in enumerate(raw_common)
+    )
+    high = _symmetric_comparison_matrix(
+        high_block_norm_matrix,
+        "high_block_norm_matrix",
+        diagonal_may_be_negative=False,
+    )
+    if any(matrix.shape != base.shape for matrix in (*common, high)):
+        raise ValueError("every block comparison matrix must have one shape")
+    activity = _nonnegative_real(activity_prefactor, "activity_prefactor")
+    density = _finite_real(molecular_density, "molecular_density")
+    if activity <= 0.0 or density <= 0.0:
+        raise ValueError("activity_prefactor and molecular_density must be positive")
+    if (
+        isinstance(precision_bits, bool)
+        or not isinstance(precision_bits, int)
+        or precision_bits < 64
+    ):
+        raise ValueError("precision_bits must be an integer of at least 64")
+
+    spectral = evaluate_chapter6_arb_symmetric_spectral_upper(
+        base,
+        precision_bits=precision_bits,
+    )
+    spectral_upper = max(
+        spectral.maximum_eigenvalue_upper_bound,
+        float(base[endpoint_block_index, endpoint_block_index]),
+    )
+    if spectral_upper >= 0.0:
+        raise ValueError("the marked block comparison semigroup must decay")
+    gap = math.nextafter(-spectral_upper, 0.0)
+
+    arb, arb_mat, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = int(precision_bits)
+        blocks = (
+            _marked_departure_matrix(
+                base,
+                endpoint_block_index,
+                arb_mat,
+            ),
+            *(
+                _marked_departure_matrix(
+                    matrix,
+                    endpoint_block_index,
+                    arb_mat,
+                )
+                for matrix in common
+            ),
+        )
+        high_direction = _marked_departure_matrix(
+            high,
+            endpoint_block_index,
+            arb_mat,
+        )
+        result = evaluate_chapter6_arb_correlated_one_high_jet(
+            generator_coefficient_blocks=blocks,
+            high_direction_ball=high_direction,
+            activity_ball=chapter6_enclose_binary64(activity),
+            molecular_density_ball=chapter6_enclose_binary64(density),
+            spectral_gap_lower=gap,
+            precision_bits=precision_bits,
+            output_row=1 + endpoint_block_index,
+            output_column=0,
+        )
+        response = result.normalized_one_high_third_derivative_ball
+        upper = math.nextafter(float(abs(response).upper()), math.inf)
+    finally:
+        ctx.prec = previous
+
+    enclosed = bool(
+        spectral.closed
+        and result.closed
+        and response.is_finite()
+        and math.isfinite(upper)
+        and upper >= 0.0
+    )
+    return Chapter6ArbMarkedBlockDepartureJet(
+        block_count=count,
+        endpoint_block_index=endpoint_block_index,
+        marked_dimension=count + 1,
+        precision_bits=int(precision_bits),
+        base_comparison_spectral_upper=spectral_upper,
+        marked_majorant_gap_lower=gap,
+        departure_response_ball=response,
+        departure_response_upper=upper,
+        base_comparison_spectrum_enclosed=spectral.closed,
+        every_departure_path_enclosed=enclosed,
+        finite_projection_error_certified=enclosed,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_arb_marked_block_departure_jet_closed"
+            if enclosed
+            else "chapter6_arb_marked_block_departure_jet_not_closed"
         ),
     )
 

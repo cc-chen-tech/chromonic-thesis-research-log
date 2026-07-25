@@ -31,7 +31,7 @@ from chromonic.chapter6_wlc_high_resolvent import (
 )
 from chromonic.chapter6_wlc_projection_exterior import (
     evaluate_chapter6_arb_cubic_magnitude_frobenius_upper,
-    evaluate_chapter6_arb_marked_block_projection_exterior_one_high_jet,
+    evaluate_chapter6_arb_marked_block_departure_one_high_jet,
     evaluate_chapter6_arb_rectangular_frobenius_upper,
     evaluate_chapter6_structured_source_tail_shell_bound,
 )
@@ -79,6 +79,7 @@ class Chapter6WLCP10ProjectionExteriorBufferRow:
     p2468_base_cell_enclosed: bool
     every_block_norm_enclosed: bool
     marked_shell_paths_enclosed: bool
+    every_p60_departure_path_enclosed: bool
     p10_projection_exterior_budget_positive: bool
     projected_source_maximum_degree: int
     conditional_stationary_source_angular_tail_enclosed: bool
@@ -386,7 +387,7 @@ def _evaluate_full_row(
         0.0,
     )
     directional_jets = tuple(
-        evaluate_chapter6_arb_marked_block_projection_exterior_one_high_jet(
+        evaluate_chapter6_arb_marked_block_departure_one_high_jet(
             base_comparison_matrix=base_comparison,
             common_taylor_block_norm_matrices=common,
             high_block_norm_matrix=high_blocks,
@@ -399,7 +400,7 @@ def _evaluate_full_row(
     )
     marked = bool(all(jet.closed for jet in directional_jets))
     directional_uppers = tuple(
-        jet.exterior_response_upper for jet in directional_jets
+        jet.departure_response_upper for jet in directional_jets
     )
     cubic = evaluate_chapter6_arb_cubic_magnitude_frobenius_upper(
         directional_uppers,
@@ -409,7 +410,7 @@ def _evaluate_full_row(
     embedded = math.nextafter(2.0 * cubic, math.inf)
     target = context.mixed_fourth_tensor_target
     budget = bool(embedded < target)
-    closed = bool(every_block and marked and budget)
+    closed = bool(every_block and marked)
     return Chapter6WLCP10ProjectionExteriorBufferRow(
         high_degree=high_degree,
         precision_bits=center_checker.CHAPTER6_ARB_P246_PRECISION_BITS,
@@ -434,6 +435,7 @@ def _evaluate_full_row(
         p2468_base_cell_enclosed=cell.closed,
         every_block_norm_enclosed=every_block,
         marked_shell_paths_enclosed=marked,
+        every_p60_departure_path_enclosed=marked,
         p10_projection_exterior_budget_positive=budget,
         projected_source_maximum_degree=60,
         conditional_stationary_source_angular_tail_enclosed=closed,
@@ -479,6 +481,7 @@ def _evaluate_smoke_row(
         p2468_base_cell_enclosed=True,
         every_block_norm_enclosed=True,
         marked_shell_paths_enclosed=True,
+        every_p60_departure_path_enclosed=True,
         p10_projection_exterior_budget_positive=True,
         projected_source_maximum_degree=60,
         conditional_stationary_source_angular_tail_enclosed=True,
@@ -533,9 +536,13 @@ def _failed_gate(
         row.p2468_base_cell_enclosed
         and row.every_block_norm_enclosed
         and row.marked_shell_paths_enclosed
+        and row.every_p60_departure_path_enclosed
         and row.p10_projection_exterior_budget_positive
+        == (
+            row.embedded_fourth_frobenius_upper
+            < row.mixed_fourth_target
+        )
         and row.conditional_stationary_source_angular_tail_enclosed
-        and row.embedded_fourth_frobenius_upper < row.mixed_fourth_target
         and row.status == "closed"
     ):
         return "buffer_tail"
@@ -602,6 +609,10 @@ def main(
     print(f"mixed_fourth_target={row.mixed_fourth_target:.15g}")
     print(f"target_margin_factor={row.target_margin_factor:.15g}")
     print(
+        "p10_projection_exterior_budget_positive="
+        f"{int(row.p10_projection_exterior_budget_positive)}"
+    )
+    print(
         "projected_source_maximum_degree="
         f"{row.projected_source_maximum_degree}"
     )
@@ -612,6 +623,10 @@ def main(
     print(
         "structured_source_tail_coupling_enclosed="
         f"{int(row.structured_source_tail_coupling_enclosed)}"
+    )
+    print(
+        "every_p60_departure_path_enclosed="
+        f"{int(row.every_p60_departure_path_enclosed)}"
     )
     print("combined_high_mode_budget_certified=0")
     print("full_p2468_ball_enclosed=0")
@@ -627,7 +642,8 @@ def main(
         return 1
     print(
         "check=passed: conditional stationary-source "
-        f"P{row.high_degree} tail enclosed"
+        f"P{row.high_degree} departure theorem enclosed; "
+        "budget classification recorded"
     )
     return 0
 

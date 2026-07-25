@@ -21,6 +21,7 @@ class Chapter6WLCP10CombinedBudget:
     conditional_stationary_source_angular_tail_enclosed: bool
     structured_source_tail_coupling_enclosed: bool
     source_adjacent_p2468_box_enclosed: bool
+    projection_exterior_matches_finite_projection: bool
     combined_source_adjacent_budget_certified: bool
     full_p2468_ball_enclosed: bool
     continuum_source_enclosed: bool
@@ -34,6 +35,7 @@ class Chapter6WLCP10CombinedBudget:
             and self.conditional_stationary_source_angular_tail_enclosed
             and self.structured_source_tail_coupling_enclosed
             and self.source_adjacent_p2468_box_enclosed
+            and self.projection_exterior_matches_finite_projection
             and self.combined_source_adjacent_budget_certified
             and self.combined_frobenius_upper < self.mixed_fourth_target
             and not self.full_p2468_ball_enclosed
@@ -66,6 +68,7 @@ def evaluate_chapter6_wlc_p10_combined_budget(
     conditional_stationary_source_angular_tail_enclosed: bool,
     structured_source_tail_coupling_enclosed: bool,
     source_adjacent_p2468_box_enclosed: bool,
+    projection_exterior_matches_finite_projection: bool,
 ) -> Chapter6WLCP10CombinedBudget:
     """Add two outward Frobenius bounds and retain the exact claim boundary."""
 
@@ -94,6 +97,10 @@ def evaluate_chapter6_wlc_p10_combined_budget(
             source_adjacent_p2468_box_enclosed,
             "source_adjacent_p2468_box_enclosed",
         ),
+        (
+            projection_exterior_matches_finite_projection,
+            "projection_exterior_matches_finite_projection",
+        ),
     ):
         if not isinstance(value, bool):
             raise TypeError(f"{name} must be boolean")
@@ -103,6 +110,7 @@ def evaluate_chapter6_wlc_p10_combined_budget(
         and conditional_stationary_source_angular_tail_enclosed
         and structured_source_tail_coupling_enclosed
         and source_adjacent_p2468_box_enclosed
+        and projection_exterior_matches_finite_projection
         and combined < target
     )
     return Chapter6WLCP10CombinedBudget(
@@ -121,6 +129,9 @@ def evaluate_chapter6_wlc_p10_combined_budget(
         ),
         source_adjacent_p2468_box_enclosed=(
             source_adjacent_p2468_box_enclosed
+        ),
+        projection_exterior_matches_finite_projection=(
+            projection_exterior_matches_finite_projection
         ),
         combined_source_adjacent_budget_certified=certified,
         full_p2468_ball_enclosed=False,
