@@ -271,3 +271,30 @@ Thus the checkpoint is `4/20`.  The signs of the pure responses already
 change between the lower and higher low modes, so the mixed coefficients
 cannot be inferred from the axes.  The remaining 16 exact-design directions
 are still required before the unit-sphere bound can be evaluated.
+
+The first signed pair then closes:
+
+```text
+Q(P2+P4) in [-0.0391804586835,-0.0390023322396]
+Q(P2-P4) in [ 0.0043548835601, 0.00441676947599]
+```
+
+where `Q(v)=D_(P10)D_v^3 F`.  Exact interval combinations with the two pure
+axes give the monomial-coefficient enclosures
+
+```text
+[P2^2 P4] Q in [-0.0186672231576,-0.0185415832638]
+[P2 P4^2] Q in [-0.0112674419981,-0.0110842484263].
+```
+
+Equivalently, the symmetric tensor entries after division by the
+multinomial factor three are
+
+```text
+T(P2,P2,P4;P10) in [-0.00622240771921,-0.00618052775459]
+T(P2,P4,P4;P10) in [-0.00375581399935,-0.00369474947542].
+```
+
+These cross entries are comparable to or larger than the corresponding pure
+axes, so an axis-only bound would be invalid.  The checkpoint is now `6/20`;
+the other five signed pairs and four three-mode directions remain open.
