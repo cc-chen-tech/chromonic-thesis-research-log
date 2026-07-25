@@ -154,6 +154,26 @@ def test_chapter5_low_ball_cell_passes_source_specific_context_to_engine():
     assert keyword["precision_bits"] == 160
 
 
+def test_chapter5_low_ball_cell_can_remove_length_cutoff_exactly():
+    context = _context()
+    sentinel = SimpleNamespace(closed=True)
+
+    with patch(
+        "chromonic.chapter5_wlc_arb_low_ball." "evaluate_chapter6_arb_p2468_box_cell",
+        return_value=sentinel,
+    ) as evaluator:
+        result = evaluate_chapter5_wlc_arb_low_ball_cell(
+            context,
+            coordinate_bounds=((-0.001, 0.001),) * 4,
+            exact_infinite_length=True,
+        )
+
+    assert result is sentinel
+    keyword = evaluator.call_args.kwargs
+    assert keyword["exact_infinite_length"] is True
+    assert keyword["length_cutoff"] == 180
+
+
 def test_chapter5_low_ball_tube_reuses_only_source_bound_cell_evaluator():
     context = _context()
     sentinel = SimpleNamespace(closed=False)
@@ -191,6 +211,7 @@ def test_chapter5_low_ball_tube_reuses_only_source_bound_cell_evaluator():
             lambda_domain_radius=0.02,
             length_cutoff=190,
             precision_bits=160,
+            exact_infinite_length=True,
         )
         keyword = tube_evaluator.call_args.kwargs
         assert keyword["cell_evaluator"](boundary_bounds) is synthetic_cell
@@ -210,6 +231,7 @@ def test_chapter5_low_ball_tube_reuses_only_source_bound_cell_evaluator():
     assert cell_keyword["lambda_domain_radius"] == 0.02
     assert cell_keyword["length_cutoff"] == 190
     assert cell_keyword["precision_bits"] == 160
+    assert cell_keyword["exact_infinite_length"] is True
 
 
 def test_chapter5_low_ball_tube_rejects_unclosed_context():

@@ -262,6 +262,7 @@ def evaluate_chapter5_wlc_arb_low_ball_cell(
     lambda_domain_radius: float = 0.01,
     length_cutoff: int = 180,
     precision_bits: int = 128,
+    exact_infinite_length: bool = False,
 ) -> Chapter6ArbP2468BoxCell:
     """Evaluate one Chapter 5 low-mode box with fail-closed source checks."""
 
@@ -276,6 +277,7 @@ def evaluate_chapter5_wlc_arb_low_ball_cell(
         lambda_domain_radius=lambda_domain_radius,
         length_cutoff=length_cutoff,
         precision_bits=precision_bits,
+        exact_infinite_length=exact_infinite_length,
     )
 
 
@@ -287,6 +289,7 @@ def _evaluate_chapter5_wlc_arb_low_ball_cell_with_radius_limit(
     lambda_domain_radius: float,
     length_cutoff: int,
     precision_bits: int,
+    exact_infinite_length: bool,
 ) -> Chapter6ArbP2468BoxCell:
     """Evaluate a source-bound cell inside an explicit rectangular radius."""
 
@@ -317,7 +320,7 @@ def _evaluate_chapter5_wlc_arb_low_ball_cell_with_radius_limit(
         multiplier_taylor=context.multiplier_taylor,
         frame=context.frame,
         length_cutoff=length_cutoff,
-        exact_infinite_length=False,
+        exact_infinite_length=exact_infinite_length,
         precision_bits=precision_bits,
     )
 
@@ -338,6 +341,7 @@ def evaluate_chapter5_wlc_arb_low_ball_tube(
     lambda_domain_radius: float = 0.01,
     length_cutoff: int = 180,
     precision_bits: int = 128,
+    exact_infinite_length: bool = False,
 ) -> Chapter6ArbP2468BallTube:
     """Cover the physical Chapter 5 P2468 ball with source-bound cells.
 
@@ -370,6 +374,7 @@ def evaluate_chapter5_wlc_arb_low_ball_tube(
             lambda_domain_radius=lambda_domain_radius,
             length_cutoff=length_cutoff,
             precision_bits=precision_bits,
+            exact_infinite_length=exact_infinite_length,
         )
 
     return evaluate_chapter6_arb_p2468_ball_tube(

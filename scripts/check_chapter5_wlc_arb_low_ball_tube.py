@@ -127,7 +127,10 @@ def assemble_chapter5_wlc_arb_low_ball_tube_report(
     )
 
 
-def _evaluate_full_report() -> Chapter5WLCArbLowBallTubeReport:
+def _evaluate_full_report(
+    *,
+    exact_infinite_length: bool = False,
+) -> Chapter5WLCArbLowBallTubeReport:
     context = load_chapter5_wlc_arb_low_ball_context_from_artifacts()
     target = evaluate_chapter5_wlc_low_ball_variation_target(
         physical_energy_radius=WORKING_ENERGY_RADIUS,
@@ -139,6 +142,7 @@ def _evaluate_full_report() -> Chapter5WLCArbLowBallTubeReport:
         quadratic_tensor_ceiling=target.maximum_uniform_fourth_response,
         initial_counts=(1, 1, 1, 1),
         maximum_depth=0,
+        exact_infinite_length=exact_infinite_length,
     )
     return assemble_chapter5_wlc_arb_low_ball_tube_report(
         target_molecular_density=context.target_molecular_density,
@@ -185,6 +189,7 @@ def _evaluate_smoke_report() -> Chapter5WLCArbLowBallTubeReport:
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=("smoke", "full"), default="smoke")
+    parser.add_argument("--exact-infinite-length", action="store_true")
     return parser.parse_args(argv)
 
 
@@ -194,20 +199,23 @@ def main(
 ) -> int:
     arguments = _arguments(argv)
     try:
-        report = (
-            evaluator()
-            if evaluator is not None
-            else (
-                _evaluate_full_report()
-                if arguments.mode == "full"
-                else _evaluate_smoke_report()
+        if evaluator is not None:
+            report = evaluator()
+        elif arguments.mode == "full":
+            report = _evaluate_full_report(
+                exact_infinite_length=arguments.exact_infinite_length,
             )
-        )
+        else:
+            report = _evaluate_smoke_report()
     except (FileNotFoundError, TypeError, ValueError, RuntimeError) as error:
         print(f"check=failed: {error}")
         return 1
     expected_authoritative = arguments.mode == "full" and evaluator is None
     print(f"mode={arguments.mode}")
+    print(
+        "exact_infinite_length="
+        f"{str(arguments.exact_infinite_length).lower()}"
+    )
     print(f"target_molecular_density={report.target_molecular_density:.15g}")
     print(f"physical_energy_radius={report.physical_energy_radius:.15g}")
     print(

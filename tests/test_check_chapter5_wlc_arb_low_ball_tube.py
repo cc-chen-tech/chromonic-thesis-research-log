@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from scripts import check_chapter5_wlc_arb_low_ball_tube as checker
 
@@ -80,3 +81,30 @@ def test_low_ball_tube_checker_prints_claim_boundary(capsys):
     assert "continuum_source_enclosed=false" in output
     assert "continuum_coercivity=false" in output
     assert "check=passed" in output
+
+
+def test_full_low_ball_checker_forwards_exact_infinite_length(capsys):
+    report = checker.assemble_chapter5_wlc_arb_low_ball_tube_report(
+        target_molecular_density=2.365,
+        source_context_closed=True,
+        maximum_uniform_fourth_response=46.5,
+        low_response_variation_budget=0.096,
+        target_directed_rounding_closed=True,
+        tube=_tube(),
+        authoritative_source_evaluated=True,
+    )
+
+    with patch.object(
+        checker,
+        "_evaluate_full_report",
+        return_value=report,
+    ) as evaluator:
+        assert (
+            checker.main(
+                ["--mode", "full", "--exact-infinite-length"],
+            )
+            == 0
+        )
+
+    evaluator.assert_called_once_with(exact_infinite_length=True)
+    assert "check=passed" in capsys.readouterr().out
