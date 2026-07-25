@@ -202,9 +202,38 @@ def evaluate_chapter5_wlc_arb_low_ball_cell(
         raise TypeError("context has the wrong type")
     if not context.closed:
         raise ValueError("context must be closed")
+    return _evaluate_chapter5_wlc_arb_low_ball_cell_with_radius_limit(
+        context,
+        coordinate_bounds=coordinate_bounds,
+        coordinate_radius_limit=context.physical_energy_radius,
+        lambda_domain_radius=lambda_domain_radius,
+        length_cutoff=length_cutoff,
+        precision_bits=precision_bits,
+    )
+
+
+def _evaluate_chapter5_wlc_arb_low_ball_cell_with_radius_limit(
+    context: Chapter5WLCArbLowBallContext,
+    *,
+    coordinate_bounds: object,
+    coordinate_radius_limit: float,
+    lambda_domain_radius: float,
+    length_cutoff: int,
+    precision_bits: int,
+) -> Chapter6ArbP2468BoxCell:
+    """Evaluate a source-bound cell inside an explicit rectangular radius."""
+
+    if not isinstance(context, Chapter5WLCArbLowBallContext):
+        raise TypeError("context has the wrong type")
+    if not context.closed:
+        raise ValueError("context must be closed")
+    radius_limit = _positive_real(
+        coordinate_radius_limit,
+        "coordinate_radius_limit",
+    )
     bounds = _validated_coordinate_bounds(
         coordinate_bounds,
-        context.physical_energy_radius,
+        radius_limit,
     )
     return evaluate_chapter6_arb_p2468_box_cell(
         generator=context.generator,
@@ -259,9 +288,18 @@ def evaluate_chapter5_wlc_arb_low_ball_tube(
     def evaluate_cell(
         coordinate_bounds: tuple[tuple[float, float], ...],
     ) -> Chapter6ArbP2468BoxCell:
-        return evaluate_chapter5_wlc_arb_low_ball_cell(
+        # The adaptive cover uses boxes intersecting the physical ball.  A
+        # boundary box can have corners outside that ball, but it remains in
+        # the enclosing four-cube and hence has Euclidean radius at most 2R.
+        # The interval engine independently verifies the spectral gap and
+        # multiplier Newton image on the entire rectangular superset.
+        return _evaluate_chapter5_wlc_arb_low_ball_cell_with_radius_limit(
             context,
             coordinate_bounds=coordinate_bounds,
+            coordinate_radius_limit=math.nextafter(
+                2.0 * context.physical_energy_radius,
+                math.inf,
+            ),
             lambda_domain_radius=lambda_domain_radius,
             length_cutoff=length_cutoff,
             precision_bits=precision_bits,

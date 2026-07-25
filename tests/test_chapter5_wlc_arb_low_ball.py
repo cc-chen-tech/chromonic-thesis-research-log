@@ -122,11 +122,21 @@ def test_chapter5_low_ball_tube_reuses_only_source_bound_cell_evaluator():
     context = _context()
     sentinel = SimpleNamespace(closed=False)
     synthetic_cell = SimpleNamespace(closed=True)
+    boundary_bounds = (
+        (0.009, 0.01),
+        (-0.001, 0.001),
+        (-0.001, 0.001),
+        (-0.001, 0.001),
+    )
+    assert (
+        sum(max(abs(lower), abs(upper)) ** 2 for lower, upper in boundary_bounds) ** 0.5
+        > context.physical_energy_radius
+    )
 
     with (
         patch(
             "chromonic.chapter5_wlc_arb_low_ball."
-            "evaluate_chapter5_wlc_arb_low_ball_cell",
+            "evaluate_chapter6_arb_p2468_box_cell",
             return_value=synthetic_cell,
         ) as cell_evaluator,
         patch(
@@ -147,8 +157,7 @@ def test_chapter5_low_ball_tube_reuses_only_source_bound_cell_evaluator():
             precision_bits=160,
         )
         keyword = tube_evaluator.call_args.kwargs
-        bounds = ((-0.001, 0.001),) * 4
-        assert keyword["cell_evaluator"](bounds) is synthetic_cell
+        assert keyword["cell_evaluator"](boundary_bounds) is synthetic_cell
 
     assert result is sentinel
     assert keyword["physical_energy_radius"] == context.physical_energy_radius
@@ -159,8 +168,9 @@ def test_chapter5_low_ball_tube_reuses_only_source_bound_cell_evaluator():
     assert keyword["effect_scales"] == (1.0, 2.0, 3.0, 4.0)
 
     cell_keyword = cell_evaluator.call_args.kwargs
-    assert cell_evaluator.call_args.args == (context,)
-    assert cell_keyword["coordinate_bounds"] == bounds
+    assert cell_keyword["coordinate_bounds"] == boundary_bounds
+    assert cell_keyword["generator"] is context.generator
+    assert cell_keyword["target_molecular_density"] == 2.365
     assert cell_keyword["lambda_domain_radius"] == 0.02
     assert cell_keyword["length_cutoff"] == 190
     assert cell_keyword["precision_bits"] == 160
