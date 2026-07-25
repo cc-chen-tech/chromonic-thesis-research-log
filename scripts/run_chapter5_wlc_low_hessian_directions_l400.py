@@ -17,6 +17,7 @@ import numpy as np
 
 from chromonic.chapter5_wlc_low_hessian_reconstruction import (
     bound_chapter5_wlc_symmetric_hessian_operator_norm,
+    bound_chapter5_wlc_symmetric_hessian_spectral_norm,
     chapter5_wlc_symmetric_hessian_direction_design,
     reconstruct_chapter5_wlc_symmetric_hessian_intervals,
 )
@@ -157,17 +158,33 @@ def _print_completion(state: Any) -> None:
         if result is not None
     )
     reconstruction = reconstruct_chapter5_wlc_symmetric_hessian_intervals(intervals)
-    bound = bound_chapter5_wlc_symmetric_hessian_operator_norm(
+    row_sum_bound = bound_chapter5_wlc_symmetric_hessian_operator_norm(
+        reconstruction.matrix_intervals
+    )
+    spectral_bound = bound_chapter5_wlc_symmetric_hessian_spectral_norm(
         reconstruction.matrix_intervals
     )
     certified = bool(
         all(result is not None and result.jet_closed for result in state.results)
         and reconstruction.closed
-        and bound.closed
-        and bound.strict_contraction
+        and row_sum_bound.closed
+        and spectral_bound.closed
+        and spectral_bound.strict_contraction
     )
     print(
-        "center_low_response_operator_norm_upper=" f"{bound.operator_norm_upper:.12g}"
+        "center_low_response_row_sum_upper=" f"{row_sum_bound.operator_norm_upper:.12g}"
+    )
+    print(
+        "center_low_response_midpoint_spectral_upper="
+        f"{spectral_bound.midpoint_spectral_upper:.12g}"
+    )
+    print(
+        "center_low_response_interval_perturbation_upper="
+        f"{spectral_bound.interval_perturbation_operator_upper:.12g}"
+    )
+    print(
+        "center_low_response_operator_norm_upper="
+        f"{spectral_bound.operator_norm_upper:.12g}"
     )
     print(f"center_low_block_certified={str(certified).lower()}")
     print(

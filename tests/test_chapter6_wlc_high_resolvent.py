@@ -274,6 +274,22 @@ def test_arb_symmetric_spectral_upper_encloses_binary64_matrix() -> None:
     not chapter6_arb_backend_available(),
     reason="python-flint is required for the Arb spectral certificate",
 )
+def test_arb_symmetric_spectral_upper_accepts_repeated_eigenvalues() -> None:
+    matrix = np.diag([0.5, 0.05, 0.05, 0.0])
+
+    certificate = evaluate_chapter6_arb_symmetric_spectral_upper(matrix)
+
+    assert certificate.eigenvalue_count == 4
+    assert certificate.maximum_eigenvalue_upper_bound >= 0.5
+    assert certificate.maximum_eigenvalue_upper_bound < 0.500000000001
+    assert certificate.every_eigenvalue_enclosed
+    assert certificate.closed
+
+
+@pytest.mark.skipif(
+    not chapter6_arb_backend_available(),
+    reason="python-flint is required for the Arb spectral certificate",
+)
 def test_arb_symmetric_top_two_enclosure_orders_separated_eigenvalues() -> None:
     matrix = np.diag([1.25, -0.5, -3.0])
 

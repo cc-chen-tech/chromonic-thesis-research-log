@@ -8,6 +8,8 @@ import itertools
 import math
 from typing import Iterable
 
+import numpy as np
+
 
 Interval = tuple[Fraction, Fraction]
 IntervalMatrix = tuple[tuple[Interval, ...], ...]
@@ -56,6 +58,35 @@ class Chapter5WLCSymmetricHessianOperatorBound:
             and self.directed_rounding_closed
             and math.isfinite(self.operator_norm_upper)
             and self.status == "chapter5_wlc_symmetric_hessian_operator_bound_closed"
+        )
+
+
+@dataclass(frozen=True)
+class Chapter5WLCSymmetricHessianSpectralBound:
+    """Weyl enclosure from an Arb midpoint spectrum and interval radius."""
+
+    dimension: int
+    midpoint_matrix: np.ndarray
+    interval_perturbation_row_sum_uppers: tuple[float, ...]
+    midpoint_maximum_eigenvalue_upper: float
+    midpoint_negative_minimum_eigenvalue_upper: float
+    midpoint_spectral_upper: float
+    interval_perturbation_operator_upper: float
+    operator_norm_upper: float
+    midpoint_spectrum_enclosed: bool
+    interval_matrix_closed: bool
+    strict_contraction: bool
+    directed_rounding_closed: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.midpoint_spectrum_enclosed
+            and self.interval_matrix_closed
+            and self.directed_rounding_closed
+            and math.isfinite(self.operator_norm_upper)
+            and self.status == "chapter5_wlc_symmetric_hessian_spectral_bound_closed"
         )
 
 
@@ -192,5 +223,85 @@ def bound_chapter5_wlc_symmetric_hessian_operator_norm(
             "chapter5_wlc_symmetric_hessian_operator_bound_closed"
             if directed
             else "chapter5_wlc_symmetric_hessian_operator_bound_open"
+        ),
+    )
+
+
+def bound_chapter5_wlc_symmetric_hessian_spectral_norm(
+    matrix_intervals: object,
+) -> Chapter5WLCSymmetricHessianSpectralBound:
+    """Enclose the symmetric interval-matrix two-norm without a row-sum loss.
+
+    Write every admissible matrix as ``H=C+E``, where ``C`` is the binary64
+    midpoint matrix.  Arb encloses both extreme eigenvalues of the exact
+    binary64 matrix, while exact rational endpoint subtraction bounds
+    ``||E||_2`` by its maximum absolute row sum.  Weyl's inequality then gives
+
+    ``||H||_2 <= ||C||_2 + ||E||_2``.
+    """
+
+    from chromonic.chapter6_wlc_high_resolvent import (
+        evaluate_chapter6_arb_symmetric_spectral_upper,
+    )
+
+    matrix = _validated_matrix(matrix_intervals)
+    midpoint = np.empty((4, 4), dtype=float)
+    exact_radius = [[Fraction(0) for _ in range(4)] for _ in range(4)]
+    for row in range(4):
+        for column in range(4):
+            lower, upper = matrix[row][column]
+            center = float((lower + upper) / 2)
+            center_fraction = Fraction.from_float(center)
+            midpoint[row, column] = center
+            exact_radius[row][column] = max(
+                abs(lower - center_fraction),
+                abs(upper - center_fraction),
+            )
+    midpoint = 0.5 * (midpoint + midpoint.T)
+    maximum = evaluate_chapter6_arb_symmetric_spectral_upper(midpoint)
+    negative_minimum = evaluate_chapter6_arb_symmetric_spectral_upper(-midpoint)
+    maximum_upper = maximum.maximum_eigenvalue_upper_bound
+    negative_minimum_upper = negative_minimum.maximum_eigenvalue_upper_bound
+    midpoint_spectral = math.nextafter(
+        max(maximum_upper, negative_minimum_upper),
+        math.inf,
+    )
+    exact_rows = tuple(sum(row) for row in exact_radius)
+    radius_rows = tuple(math.nextafter(float(value), math.inf) for value in exact_rows)
+    perturbation = math.nextafter(max(radius_rows), math.inf)
+    operator_upper = math.nextafter(
+        midpoint_spectral + perturbation,
+        math.inf,
+    )
+    directed = bool(
+        math.isfinite(midpoint_spectral)
+        and math.isfinite(perturbation)
+        and math.isfinite(operator_upper)
+        and all(
+            Fraction.from_float(row_upper) >= exact
+            for row_upper, exact in zip(radius_rows, exact_rows)
+        )
+    )
+    midpoint_copy = midpoint.copy()
+    midpoint_copy.setflags(write=False)
+    spectrum_enclosed = bool(maximum.closed and negative_minimum.closed)
+    closed = bool(spectrum_enclosed and directed)
+    return Chapter5WLCSymmetricHessianSpectralBound(
+        dimension=4,
+        midpoint_matrix=midpoint_copy,
+        interval_perturbation_row_sum_uppers=radius_rows,
+        midpoint_maximum_eigenvalue_upper=maximum_upper,
+        midpoint_negative_minimum_eigenvalue_upper=negative_minimum_upper,
+        midpoint_spectral_upper=midpoint_spectral,
+        interval_perturbation_operator_upper=perturbation,
+        operator_norm_upper=operator_upper,
+        midpoint_spectrum_enclosed=spectrum_enclosed,
+        interval_matrix_closed=True,
+        strict_contraction=bool(closed and operator_upper < 1.0),
+        directed_rounding_closed=directed,
+        status=(
+            "chapter5_wlc_symmetric_hessian_spectral_bound_closed"
+            if closed
+            else "chapter5_wlc_symmetric_hessian_spectral_bound_open"
         ),
     )

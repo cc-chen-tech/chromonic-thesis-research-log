@@ -4,6 +4,7 @@ import pytest
 
 from chromonic.chapter5_wlc_low_hessian_reconstruction import (
     bound_chapter5_wlc_symmetric_hessian_operator_norm,
+    bound_chapter5_wlc_symmetric_hessian_spectral_norm,
     chapter5_wlc_symmetric_hessian_direction_design,
     reconstruct_chapter5_wlc_symmetric_hessian_intervals,
 )
@@ -73,6 +74,27 @@ def test_symmetric_hessian_operator_bound_uses_interval_row_sum():
     assert result.operator_norm_upper >= 0.9
     assert result.operator_norm_upper < 0.900000000001
     assert result.strict_contraction
+
+
+def test_symmetric_hessian_spectral_bound_is_tighter_than_the_row_sum():
+    matrix = (
+        (Fraction(2, 5), Fraction(1, 5), Fraction(0), Fraction(0)),
+        (Fraction(1, 5), Fraction(1, 10), Fraction(0), Fraction(0)),
+        (Fraction(0), Fraction(0), Fraction(1, 25), Fraction(0)),
+        (Fraction(0), Fraction(0), Fraction(0), Fraction(3, 100)),
+    )
+    intervals = tuple(tuple(_point(matrix[i][j]) for j in range(4)) for i in range(4))
+
+    row_sum = bound_chapter5_wlc_symmetric_hessian_operator_norm(intervals)
+    spectral = bound_chapter5_wlc_symmetric_hessian_spectral_norm(intervals)
+
+    assert spectral.closed
+    assert spectral.midpoint_spectral_upper >= 0.5
+    assert spectral.operator_norm_upper >= 0.5
+    assert spectral.operator_norm_upper < 0.500000000001
+    assert spectral.operator_norm_upper < row_sum.operator_norm_upper
+    assert spectral.interval_perturbation_operator_upper >= 0.0
+    assert spectral.strict_contraction
 
 
 def test_symmetric_hessian_reconstruction_rejects_missing_or_reversed_data():

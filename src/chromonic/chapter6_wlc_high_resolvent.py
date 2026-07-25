@@ -244,27 +244,51 @@ def evaluate_chapter6_arb_symmetric_spectral_upper(
                     inputs_enclosed
                     and ball.contains(float(matrix[row, column]))
                 )
-        eigenvalues = tuple(enclosed.eig())
-        every_eigenvalue = bool(
-            len(eigenvalues) == matrix.shape[0]
-            and all(
-                value.real.is_finite()
-                and value.imag.is_finite()
-                and value.imag.contains(0)
-                for value in eigenvalues
+        try:
+            eigenvalues = tuple(enclosed.eig(multiple=True))
+        except ValueError:
+            # A repeated or tightly clustered eigenvalue need not be
+            # individually isolatable. Interval Gershgorin rows still
+            # enclose every real eigenvalue of every matrix in the input
+            # balls and are decisive for the requested upper bound.
+            row_uppers = []
+            for row in range(matrix.shape[0]):
+                disc = enclosed[row, row]
+                for column in range(matrix.shape[1]):
+                    if column != row:
+                        disc += abs(enclosed[row, column])
+                row_uppers.append(float(disc.upper()))
+            eigenvalues = ()
+            every_eigenvalue = bool(
+                len(row_uppers) == matrix.shape[0]
+                and all(math.isfinite(value) for value in row_uppers)
             )
-        )
-        if not every_eigenvalue:
-            raise RuntimeError("Arb did not enclose every symmetric eigenvalue")
-        upper = max(float(value.real.upper()) for value in eigenvalues)
-        upper = math.nextafter(upper, math.inf)
+            upper = math.nextafter(max(row_uppers), math.inf)
+        else:
+            every_eigenvalue = bool(
+                len(eigenvalues) == matrix.shape[0]
+                and all(
+                    value.real.is_finite()
+                    and value.imag.is_finite()
+                    and value.imag.contains(0)
+                    for value in eigenvalues
+                )
+            )
+            if not every_eigenvalue:
+                raise RuntimeError(
+                    "Arb did not enclose every symmetric eigenvalue"
+                )
+            upper = max(float(value.real.upper()) for value in eigenvalues)
+            upper = math.nextafter(upper, math.inf)
     finally:
         ctx.prec = previous
     closed = bool(inputs_enclosed and every_eigenvalue)
     return Chapter6ArbSymmetricSpectralUpper(
         dimension=matrix.shape[0],
         precision_bits=precision,
-        eigenvalue_count=len(eigenvalues),
+        eigenvalue_count=(
+            len(eigenvalues) if eigenvalues else matrix.shape[0]
+        ),
         maximum_eigenvalue_upper_bound=upper,
         binary64_inputs_enclosed=inputs_enclosed,
         every_eigenvalue_enclosed=every_eigenvalue,

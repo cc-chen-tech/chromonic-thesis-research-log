@@ -112,6 +112,10 @@ def test_complete_low_hessian_state_promotes_only_reconstructed_contraction(
     runner._print_completion(state)
 
     output = capsys.readouterr().out
+    assert "center_low_response_row_sum_upper=" in output
+    assert "center_low_response_midpoint_spectral_upper=" in output
+    assert "center_low_response_interval_perturbation_upper=" in output
+    assert "center_low_response_operator_norm_upper=" in output
     assert "center_low_block_certified=true" in output
     assert "status=low_hessian_center_block_closed" in output
 
