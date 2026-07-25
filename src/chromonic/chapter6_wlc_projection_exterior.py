@@ -223,9 +223,13 @@ class Chapter6StructuredSourceTailShellBound:
     def closed(self) -> bool:
         matrix = np.asarray(self.shell_operator_norm_upper, dtype=float)
         return bool(
-            self.source_maximum_degree == 60
-            and self.buffer_maximum_degree == 120
-            and self.explicit_tail_terminal_degree >= 240
+            self.source_maximum_degree >= 2
+            and self.source_maximum_degree % 2 == 0
+            and self.buffer_maximum_degree > self.source_maximum_degree
+            and self.buffer_maximum_degree % 2 == 0
+            and self.explicit_tail_terminal_degree
+            >= 2 * self.buffer_maximum_degree
+            and self.explicit_tail_terminal_degree % 2 == 0
             and self.finite_audit_degree
             == (
                 self.buffer_maximum_degree
@@ -443,7 +447,14 @@ def evaluate_chapter6_structured_source_tail_shell_bound(
     explicit_tail_terminal_degree: int = 240,
     precision_bits: int = 128,
 ) -> Chapter6StructuredSourceTailShellBound:
-    """Bound stationary source modes above P60 without erasing bandwidth."""
+    """Bound stationary source modes above a low shell without erasing bandwidth.
+
+    The explicit source tail is retained through a degree at least twice the
+    buffer cutoff.  Gaunt triangle selection then excludes the remaining
+    analytic source tail from the low--low, low--buffer, and buffer--buffer
+    blocks.  Only blocks touching the infinite tail shell receive the scalar
+    remainder.
+    """
 
     density = _finite_real(molecular_density, "molecular_density")
     excluded = _finite_real(
@@ -470,8 +481,10 @@ def evaluate_chapter6_structured_source_tail_shell_bound(
             or value % 2
         ):
             raise ValueError(f"{name} must be a positive even integer")
-    if source_maximum_degree != 60 or buffer_maximum_degree != 120:
-        raise ValueError("the current shell theorem requires P60/P120")
+    if buffer_maximum_degree <= source_maximum_degree:
+        raise ValueError(
+            "buffer_maximum_degree must exceed source_maximum_degree"
+        )
     if explicit_tail_terminal_degree < 2 * buffer_maximum_degree:
         raise ValueError(
             "explicit_tail_terminal_degree must reach twice the buffer cutoff"

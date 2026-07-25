@@ -345,3 +345,23 @@ def test_structured_source_tail_preserves_shell_selection_rules():
     assert result.remainder_linf_upper < result.full_tail_linf_upper
     assert result.structured_source_tail_coupling_enclosed
     assert not result.continuum_source_enclosed
+
+
+def test_structured_source_tail_accepts_a_valid_custom_even_shell_split():
+    result = evaluate_chapter6_structured_source_tail_shell_bound(
+        molecular_density=2.365513476625477,
+        angular_excluded_scale=1.0,
+        source_maximum_degree=8,
+        buffer_maximum_degree=16,
+        explicit_tail_terminal_degree=32,
+    )
+
+    assert result.closed
+    assert result.source_maximum_degree == 8
+    assert result.buffer_maximum_degree == 16
+    assert result.explicit_tail_terminal_degree == 32
+    assert result.finite_audit_degree == 48
+    assert result.explicit_source_degrees[0] == 10
+    assert result.explicit_source_degrees[-1] == 32
+    assert result.gaunt_selection_rules_consumed
+    assert result.structured_source_tail_coupling_enclosed
