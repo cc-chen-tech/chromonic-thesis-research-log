@@ -8,6 +8,9 @@ import pytest
 
 from scripts.run_chapter5_wlc_quartic_directions_l400 import (
     Chapter5WLCQuarticSourceData,
+    DEFAULT_CHECKPOINT,
+    EXACT_INFINITE_CHECKPOINT,
+    _exact_infinite_production_evaluator,
     _load_source_cache,
     _outward_binary64_interval,
     _outward_rescale_interval,
@@ -561,6 +564,77 @@ def test_quartic_production_direction_does_not_require_polarized_budget():
         3.0 * np.eye(2),
     )
     assert jet_evaluator.call_args.kwargs["interaction_weight"] == 0.2
+    assert result["lower"] < -3.0 * norm**4
+    assert result["upper"] > 6.0 * norm**4
+    for order, (lower, upper) in enumerate(
+        result["multiplier_coefficient_intervals"],
+        start=1,
+    ):
+        assert lower < -0.1 * norm**order
+        assert upper > 0.1 * norm**order
+
+
+def test_quartic_finite_signature_remains_checkpoint_compatible():
+    source = Chapter5WLCQuarticSourceData(
+        generator=np.eye(2),
+        gaunt_top4=np.stack([np.eye(2)] * 4),
+        interaction_weights=np.ones(4),
+        lambda_effective=1.0,
+        molecular_density=2.0,
+        spectral_gap_lower=0.2,
+        root_max_abs_residual=1e-12,
+    )
+
+    assert (
+        _quartic_source_signature(source)
+        == "ee2f8893bb3a523a3f8c2997efa97df00f53c45ad264fd23183474274db5e466"
+    )
+    assert _quartic_source_signature(
+        source,
+        exact_infinite_length=True,
+    ) != _quartic_source_signature(source)
+    assert EXACT_INFINITE_CHECKPOINT != DEFAULT_CHECKPOINT
+
+
+def test_exact_infinite_quartic_direction_removes_length_cutoff():
+    source = Chapter5WLCQuarticSourceData(
+        generator=np.eye(2),
+        gaunt_top4=np.stack([np.eye(2)] * 4),
+        interaction_weights=np.ones(4),
+        lambda_effective=1.0,
+        molecular_density=2.0,
+        spectral_gap_lower=0.2,
+        root_max_abs_residual=1e-12,
+    )
+    jet = SimpleNamespace(
+        closed=True,
+        infinite_length_sum_certified=True,
+        length_cutoff_removed=True,
+        normalized_fourth_derivative_ball=SimpleNamespace(
+            lower=lambda: -3.0,
+            upper=lambda: 6.0,
+        ),
+        multiplier_coefficient_balls=(
+            None,
+            *[SimpleNamespace(lower=lambda: -0.1, upper=lambda: 0.1)] * 4,
+        ),
+    )
+    direction = (2, 1, 0, 0)
+
+    with patch(
+        "scripts.run_chapter5_wlc_quartic_directions_l400."
+        "evaluate_chapter6_arb_fixed_mass_direction_jet",
+        return_value=jet,
+    ) as evaluator:
+        result = _exact_infinite_production_evaluator(source)(0, direction)
+
+    keyword = evaluator.call_args.kwargs
+    assert keyword["direction_coordinates"] == direction
+    assert keyword["normalize_direction_coordinates"] is True
+    assert keyword["exact_infinite_length"] is True
+    assert keyword["maximum_order"] == 4
+    assert result["jet_closed"]
+    norm = math.sqrt(5.0)
     assert result["lower"] < -3.0 * norm**4
     assert result["upper"] > 6.0 * norm**4
     for order, (lower, upper) in enumerate(

@@ -35,6 +35,7 @@ from chromonic.chapter6_wlc_arb_block_jet import (
     chapter6_arb_backend_available,
 )
 from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
+    evaluate_chapter6_arb_fixed_mass_direction_jet,
     evaluate_chapter6_arb_fixed_mass_p2_jet,
     evaluate_chapter6_arb_p2_center_fourth_response,
 )
@@ -79,6 +80,9 @@ SCHEMA_VERSION = 1
 EVALUATOR_REVISION = 2
 LEGACY_V2_CHECKPOINT = Path(".chapter5-checkpoints/chapter5-wlc-quartic-l400-v2.json")
 DEFAULT_CHECKPOINT = Path(".chapter5-checkpoints/chapter5-wlc-quartic-l400-v3.json")
+EXACT_INFINITE_CHECKPOINT = Path(
+    ".chapter5-checkpoints/chapter5-wlc-quartic-l400-exact-infinite.json"
+)
 DEFAULT_SOURCE_CACHE = Path(".chapter5-checkpoints/chapter5-wlc-source-l400.npz")
 
 
@@ -750,12 +754,21 @@ def _source_signature(source: Chapter5WLCQuarticSourceData) -> str:
     return digest.hexdigest()
 
 
-def _quartic_source_signature(source: Chapter5WLCQuarticSourceData) -> str:
+def _quartic_source_signature(
+    source: Chapter5WLCQuarticSourceData,
+    *,
+    exact_infinite_length: bool = False,
+) -> str:
     """Bind a checkpoint to the normalized-ray evaluator semantics."""
 
     digest = hashlib.sha256()
     digest.update(_source_signature(source).encode("ascii"))
-    digest.update(f"quartic-evaluator-revision={EVALUATOR_REVISION}".encode("ascii"))
+    revision = (
+        "quartic-evaluator-revision=3-exact-infinite"
+        if exact_infinite_length
+        else f"quartic-evaluator-revision={EVALUATOR_REVISION}"
+    )
+    digest.update(revision.encode("ascii"))
     return digest.hexdigest()
 
 
@@ -977,6 +990,66 @@ def _production_evaluator(source: Chapter5WLCQuarticSourceData):
     return evaluate
 
 
+def _exact_infinite_production_evaluator(
+    source: Chapter5WLCQuarticSourceData,
+):
+    density = source.molecular_density
+    weights = tuple(float(value) for value in source.interaction_weights)
+    gaunts = tuple(np.asarray(value, dtype=float) for value in source.gaunt_top4)
+
+    def evaluate(index: int, direction: tuple[int, ...]) -> dict[str, Any]:
+        del index
+        started = time.monotonic()
+        squared_norm = sum(component * component for component in direction)
+        if squared_norm <= 0:
+            raise ValueError("production direction must be nonzero")
+        jet = evaluate_chapter6_arb_fixed_mass_direction_jet(
+            generator=source.generator,
+            gaunt_matrices=gaunts,
+            interaction_weights=weights,
+            direction_coordinates=direction,
+            lambda_effective=source.lambda_effective,
+            activity_prefactor=1.0,
+            target_molecular_density=density,
+            spectral_gap_lower=source.spectral_gap_lower,
+            length_cutoff=1,
+            precision_bits=PRECISION_BITS,
+            normalize_direction_coordinates=True,
+            exact_infinite_length=True,
+            maximum_order=4,
+        )
+        fourth = jet.normalized_fourth_derivative_ball
+        if fourth is None:
+            raise RuntimeError("exact infinite fourth derivative was not evaluated")
+        norm = math.sqrt(float(squared_norm))
+        lower, upper = _outward_rescale_interval(
+            fourth.lower(),
+            fourth.upper(),
+            norm**4,
+        )
+        multiplier_intervals = tuple(
+            _outward_rescale_interval(
+                jet.multiplier_coefficient_balls[order].lower(),
+                jet.multiplier_coefficient_balls[order].upper(),
+                norm**order,
+            )
+            for order in range(1, 5)
+        )
+        return {
+            "lower": lower,
+            "upper": upper,
+            "multiplier_coefficient_intervals": multiplier_intervals,
+            "jet_closed": bool(
+                jet.closed
+                and jet.infinite_length_sum_certified
+                and jet.length_cutoff_removed
+            ),
+            "elapsed_seconds": time.monotonic() - started,
+        }
+
+    return evaluate
+
+
 def _parse_direction_indices(value: str) -> tuple[int, ...]:
     try:
         indices = tuple(int(item) for item in value.split(","))
@@ -1004,6 +1077,7 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         default=LEGACY_V2_CHECKPOINT,
     )
     parser.add_argument("--status-only", action="store_true")
+    parser.add_argument("--exact-infinite-length", action="store_true")
     return parser.parse_args(argv)
 
 
@@ -1024,6 +1098,12 @@ def _print_state(state: Chapter5WLCQuarticRunnerState) -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = _arguments(argv)
+    checkpoint = (
+        EXACT_INFINITE_CHECKPOINT
+        if arguments.exact_infinite_length
+        and arguments.checkpoint == DEFAULT_CHECKPOINT
+        else arguments.checkpoint
+    )
     run_selectors = sum(
         value is not None
         for value in (
@@ -1046,17 +1126,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         or arguments.max_new_directions is not None
         or arguments.retry_open_direction
         or arguments.status_only
+        or arguments.exact_infinite_length
     ):
         raise ValueError("--migrate-v2-unit-axes cannot be combined with run options")
     if arguments.status_only:
-        if not arguments.checkpoint.exists():
-            print(f"checkpoint={arguments.checkpoint}")
+        if not checkpoint.exists():
+            print(f"checkpoint={checkpoint}")
             print("status=missing")
             return 1
-        payload = json.loads(arguments.checkpoint.read_text(encoding="utf-8"))
+        payload = json.loads(checkpoint.read_text(encoding="utf-8"))
         completed = len(payload.get("results", {}))
         total = int(payload.get("total_directions", 0))
-        print(f"checkpoint={arguments.checkpoint}")
+        print(f"checkpoint={checkpoint}")
         print(f"completed={completed}/{total}")
         print(f"complete={str(completed == total and total > 0).lower()}")
         return 0
@@ -1087,11 +1168,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         _print_state(state)
         print("check=passed: unchanged unit axes migrated to evaluator revision 2")
         return 0
-    evaluator = _production_evaluator(source)
+    evaluator = (
+        _exact_infinite_production_evaluator(source)
+        if arguments.exact_infinite_length
+        else _production_evaluator(source)
+    )
+    source_signature = _quartic_source_signature(
+        source,
+        exact_infinite_length=arguments.exact_infinite_length,
+    )
     if arguments.direction_indices is not None:
         state = run_direction_index_queue(
-            checkpoint_path=arguments.checkpoint,
-            source_signature=_quartic_source_signature(source),
+            checkpoint_path=checkpoint,
+            source_signature=source_signature,
             directions=design.directions,
             direction_indices=arguments.direction_indices,
             evaluator=evaluator,
@@ -1100,8 +1189,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     elif arguments.direction_index is None:
         state = run_direction_jobs(
-            checkpoint_path=arguments.checkpoint,
-            source_signature=_quartic_source_signature(source),
+            checkpoint_path=checkpoint,
+            source_signature=source_signature,
             directions=design.directions,
             evaluator=evaluator,
             maximum_new_directions=arguments.max_new_directions,
@@ -1109,8 +1198,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     else:
         state = run_selected_direction_job(
-            checkpoint_path=arguments.checkpoint,
-            source_signature=_quartic_source_signature(source),
+            checkpoint_path=checkpoint,
+            source_signature=source_signature,
             directions=design.directions,
             direction_index=arguments.direction_index,
             evaluator=evaluator,
