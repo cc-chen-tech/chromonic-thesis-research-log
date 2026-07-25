@@ -7,6 +7,7 @@ pytest.importorskip("flint")
 
 from chromonic.chapter5_wlc import even_legendre_wlc_basis
 from chromonic.chapter5_wlc_arb_coexistence import (
+    certify_chapter5_wlc_arb_branch_tube,
     certify_chapter5_wlc_arb_local_root,
     evaluate_chapter5_wlc_arb_coexistence_box,
 )
@@ -89,6 +90,25 @@ def test_arb_full_residual_and_jacobian_enclose_binary64_values():
 
     center_residual = residual(center)
     jacobian = _finite_difference_jacobian(residual, center)
+    log_step = 1e-6
+    log_persistence_derivative = (
+        evaluate_chapter5_wlc_full_coexistence_vector(
+            basis=basis,
+            variable_vector=center,
+            beta=1.0,
+            stacking_energy=0.0,
+            excluded_volume_scale=1.0,
+            persistence_length=10.0 * np.exp(log_step),
+        ).residual_vector
+        - evaluate_chapter5_wlc_full_coexistence_vector(
+            basis=basis,
+            variable_vector=center,
+            beta=1.0,
+            stacking_energy=0.0,
+            excluded_volume_scale=1.0,
+            persistence_length=10.0 * np.exp(-log_step),
+        ).residual_vector
+    ) / (2.0 * log_step)
 
     assert result.residual_interval_certified
     assert result.jacobian_interval_certified
@@ -96,6 +116,14 @@ def test_arb_full_residual_and_jacobian_enclose_binary64_values():
     assert np.all(result.residual_upper >= center_residual)
     assert np.all(result.jacobian_lower <= jacobian + 2e-7)
     assert np.all(result.jacobian_upper >= jacobian - 2e-7)
+    assert np.all(
+        result.log_persistence_derivative_lower
+        <= log_persistence_derivative + 2e-7
+    )
+    assert np.all(
+        result.log_persistence_derivative_upper
+        >= log_persistence_derivative - 2e-7
+    )
     assert result.isotropic_tail_gap_lower > 0.0
     assert result.nematic_tail_gap_lower > 0.0
 
@@ -157,3 +185,76 @@ def test_arb_krawczyk_certifies_the_l10_p20_binodal_root_unique():
         certificate.status
         == "chapter5_wlc_finite_modal_unique_root_certified"
     )
+
+
+def test_arb_tangent_tube_certifies_a_nonzero_l10_branch_interval():
+    center = np.array(
+        [
+            1.9715789006159528,
+            2.3655134575319896,
+            -0.6637579295445922,
+            -0.05288006094323031,
+            -0.007450535404823409,
+            -0.00115576851520927,
+            -0.0001783751591893984,
+            -2.6542134235240752e-05,
+            -3.7817772448405646e-06,
+            -5.177732112989061e-07,
+            -6.862313706822265e-08,
+            -8.866819505954499e-09,
+            1.3167241623616368,
+        ],
+        dtype=float,
+    )
+    tangent = np.array(
+        [
+            -0.5567425010678015,
+            -0.3769241168528435,
+            -0.06069722838967804,
+            -0.027052274169955887,
+            -0.007748930761508248,
+            -0.0019023896913786481,
+            -0.0004120069099709286,
+            -7.99467513396703e-05,
+            -1.4123766556269414e-05,
+            -2.311003255582843e-06,
+            -3.5606882157814265e-07,
+            -5.236283224396608e-08,
+            0.37718627088032053,
+        ],
+        dtype=float,
+    )
+    certificate = certify_chapter5_wlc_arb_branch_tube(
+        center=center,
+        log_persistence_tangent=tangent,
+        remainder_radii=np.full(center.size, 1e-6),
+        maximum_degree=20,
+        persistence_length=10.0,
+        log_persistence_half_width=1e-5,
+        precision_bits=160,
+    )
+
+    assert certificate.certified_uniform_unique
+    assert certificate.krawczyk.krawczyk_strictly_inside
+    assert certificate.tube_enclosure.tails_normalizable
+    assert certificate.log_persistence_half_width == 1e-5
+    relative_image_radius = max(
+        max(abs(float(lower)), abs(float(upper))) / radius
+        for lower, upper, radius in zip(
+            certificate.krawczyk.krawczyk_lower,
+            certificate.krawczyk.krawczyk_upper,
+            certificate.remainder_radii,
+        )
+    )
+    assert relative_image_radius < 0.69
+    wider = certify_chapter5_wlc_arb_branch_tube(
+        center=center,
+        log_persistence_tangent=tangent,
+        remainder_radii=np.full(center.size, 1e-6),
+        maximum_degree=20,
+        persistence_length=10.0,
+        log_persistence_half_width=3e-5,
+        precision_bits=160,
+    )
+    assert not wider.certified_uniform_unique
+    assert wider.status == "chapter5_wlc_finite_modal_branch_tube_open"

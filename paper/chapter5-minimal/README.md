@@ -118,8 +118,10 @@ PYTHONWARNINGS=error PYTHONPATH=src \
 
 It encloses the complete `P20`, exact-in-aggregate-length residual and
 Jacobian and proves one unique root in a componentwise radius-`1e-6` box at
-`l_p=10`.  This strengthens the baseline finite-modal local statement; it
-does not close the continuum-angular error or the persistence-interval atlas.
+`l_p=10`.  Its tangent-coordinate extension also proves a uniform local
+branch for `|log(l_p/10)|<=1e-5`.  This strengthens the baseline finite-modal
+local statement; it does not close the continuum-angular error or an
+overlapping persistence-interval atlas through `l_p=300`.
 
 ## Artifact Ownership
 
