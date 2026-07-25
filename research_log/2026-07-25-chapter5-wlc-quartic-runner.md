@@ -130,3 +130,16 @@ reconstructed.  A locked `--retry-open-direction` path can replace an earlier
 open result but cannot overwrite a closed one.  The `P2+P4` direction is being
 recomputed under this corrected semantic; until that retry completes, the
 stored false flag remains fail closed.
+
+The retry subsequently reproduced the same containing response interval and
+multiplier intervals and changed only the corrected gate:
+
+```text
+P2+P4 interval               [-2.88748624548, 5.92898297682]
+fixed-mass center enclosed   true
+elapsed                      632.765 s
+```
+
+This confirms that the first false flag was bookkeeping from the unrelated
+single-direction budget, not an interval-Newton failure or a changed
+scientific value.
