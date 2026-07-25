@@ -78,6 +78,45 @@ def test_incomplete_low_hessian_state_never_promotes(capsys):
     assert "status=low_hessian_direction_run_checkpointed" in output
 
 
+def test_complete_low_hessian_state_promotes_only_reconstructed_contraction(
+    capsys,
+):
+    design = runner.chapter5_wlc_symmetric_hessian_direction_design()
+    matrix = [
+        [0.4 if row == column else 0.01 for column in range(4)]
+        for row in range(4)
+    ]
+    results = []
+    for index, direction in enumerate(design.directions):
+        value = sum(
+            direction[row] * matrix[row][column] * direction[column]
+            for row in range(4)
+            for column in range(4)
+        )
+        results.append(
+            SimpleNamespace(
+                index=index,
+                direction=direction,
+                lower=value,
+                upper=value,
+                jet_closed=True,
+                elapsed_seconds=0.0,
+            )
+        )
+    state = SimpleNamespace(
+        completed_directions=10,
+        total_directions=10,
+        complete=True,
+        results=tuple(results),
+    )
+
+    runner._print_completion(state)
+
+    output = capsys.readouterr().out
+    assert "center_low_block_certified=true" in output
+    assert "status=low_hessian_center_block_closed" in output
+
+
 @pytest.mark.skipif(
     not chapter6_arb_backend_available(),
     reason="python-flint is not installed",
