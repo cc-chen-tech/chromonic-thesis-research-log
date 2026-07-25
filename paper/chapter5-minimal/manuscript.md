@@ -301,6 +301,27 @@ source therefore remain unproved. The numerical values and absolute-interval
 bookkeeping are recorded in the
 [sampled low-direction record](../../research_log/2026-07-19-chapter5-wlc-arb-low-directions-l400.md).
 
+There is now an exact route that preserves the cancellations lost by a
+termwise absolute-value estimate. If the one-step transfer operator is
+`B=exp(G-lambda I)` and `R=(I-B)^(-1)`, the annealed all-length sum is
+`R-I`, and its derivative in one high angular direction is exactly
+
+```text
+D_h sum_(n>=1) B^n = R (D_h B) R.
+```
+
+After the fixed-mass envelope theorem is applied, three additional common
+field derivatives require only the pure-common multiplier jet
+`lambda_f,lambda_ff,lambda_fff`; no multiplier derivative containing the high
+direction occurs. A block-Toeplitz Arb implementation encloses this
+correlated finite-modal, infinite-length response and passes a commuting
+exact test. This closes the algebraic and interval kernel needed for a future
+mixed-direction enclosure. It does not yet supply the common-path coefficient
+blocks over the whole retained low-mode ball, a uniform fixed-mass tensor
+norm, or a continuum source/coercivity certificate. The identity,
+implementation, and precise open gates are recorded in the
+[correlated-response record](../../research_log/2026-07-25-chapter6-wlc-correlated-one-high-identity.md).
+
 The unresolved high-angular block can now be reduced more sharply. If the
 ordered fixed-mass response satisfies the Sobolev estimate
 `<g,Sg> <= C_WLC <g,(-Delta)^(-1)g>`, positivity and the exact Onsager
