@@ -49,6 +49,40 @@ class Chapter5WLCHighTailTargets:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter5WLCFactorizedHighSector:
+    """One infinite high-multiplicity sector after an enclosed comparison."""
+
+    target: Chapter5WLCHighMultiplicityTarget
+    normalized_fixed_slot_response_constant: float
+    sector_frobenius_upper: float
+    target_margin_factor: float
+    normalized_comparison_enclosed: bool
+    sector_budget_positive: bool
+    factorized_high_sector_certified: bool
+    finite_low_ball_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.normalized_comparison_enclosed
+            and self.sector_budget_positive
+            and self.factorized_high_sector_certified
+            and self.sector_frobenius_upper
+            < (
+                self.target.normalized_sector_factor_upper
+                * self.target.maximum_normalized_response_constant
+            )
+            and not self.finite_low_ball_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status == "chapter5_wlc_factorized_high_sector_closed"
+        )
+
+
 def _positive_real(value: object, name: str) -> float:
     if isinstance(value, (bool, np.bool_)) or not isinstance(
         value,
@@ -71,6 +105,18 @@ def _minimum_high_degree(value: object) -> int:
     if degree < 4 or degree % 2:
         raise ValueError("minimum_high_degree must be an even integer at least 4")
     return degree
+
+
+def _high_multiplicity(value: object) -> int:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(
+        value,
+        (Integral, np.integer),
+    ):
+        raise TypeError("high_multiplicity must be an integer from one to four")
+    multiplicity = int(value)
+    if multiplicity not in (1, 2, 3, 4):
+        raise ValueError("high_multiplicity must be an integer from one to four")
+    return multiplicity
 
 
 def _outward_sector_factor(square_sum: float, multiplicity: int) -> float:
@@ -162,5 +208,72 @@ def evaluate_chapter5_wlc_high_tail_targets(
             "chapter5_wlc_high_tail_targets_closed"
             if closed
             else "chapter5_wlc_high_tail_targets_open"
+        ),
+    )
+
+
+def evaluate_chapter5_wlc_factorized_high_sector(
+    *,
+    molecular_density: float,
+    minimum_high_degree: int,
+    low_variation_coefficient_budget: float,
+    high_multiplicity: int,
+    normalized_fixed_slot_response_constant: float,
+    normalized_comparison_enclosed: bool,
+    terminal_degree: int = 4096,
+) -> Chapter5WLCFactorizedHighSector:
+    """Consume a uniform response comparison without promoting weaker data.
+
+    If an independently enclosed fixed-slot estimate has the form
+
+    ``||T(h_l1,...,h_lk,.,...)|| <= C_k product_j h_lj``,
+
+    the exact orthogonal high-degree reduction bounds the complete sector by
+    ``sqrt(binomial(4,k)) C_k Q^(k/2)``.  A single-degree or source-center
+    calculation must pass ``normalized_comparison_enclosed=False`` and
+    therefore cannot close this certificate.
+    """
+
+    multiplicity = _high_multiplicity(high_multiplicity)
+    constant = _positive_real(
+        normalized_fixed_slot_response_constant,
+        "normalized_fixed_slot_response_constant",
+    )
+    if not isinstance(normalized_comparison_enclosed, bool):
+        raise TypeError("normalized_comparison_enclosed must be boolean")
+    targets = evaluate_chapter5_wlc_high_tail_targets(
+        molecular_density=molecular_density,
+        minimum_high_degree=minimum_high_degree,
+        low_variation_coefficient_budget=low_variation_coefficient_budget,
+        terminal_degree=terminal_degree,
+    )
+    target = targets.targets[multiplicity - 1]
+    sector = math.nextafter(
+        target.normalized_sector_factor_upper * constant,
+        math.inf,
+    )
+    budget = bool(
+        sector
+        < (
+            target.normalized_sector_factor_upper
+            * target.maximum_normalized_response_constant
+        )
+    )
+    certified = bool(targets.closed and normalized_comparison_enclosed and budget)
+    return Chapter5WLCFactorizedHighSector(
+        target=target,
+        normalized_fixed_slot_response_constant=constant,
+        sector_frobenius_upper=sector,
+        target_margin_factor=float(low_variation_coefficient_budget / sector),
+        normalized_comparison_enclosed=normalized_comparison_enclosed,
+        sector_budget_positive=budget,
+        factorized_high_sector_certified=certified,
+        finite_low_ball_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter5_wlc_factorized_high_sector_closed"
+            if certified
+            else "chapter5_wlc_factorized_high_sector_open"
         ),
     )

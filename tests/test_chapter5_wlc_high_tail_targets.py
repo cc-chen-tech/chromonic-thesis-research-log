@@ -3,6 +3,7 @@ import math
 import pytest
 
 from chromonic.chapter5_wlc_high_tail_targets import (
+    evaluate_chapter5_wlc_factorized_high_sector,
     evaluate_chapter5_wlc_high_tail_targets,
 )
 
@@ -78,3 +79,79 @@ def test_chapter5_high_tail_targets_reject_invalid_inputs(replacement):
 
     with pytest.raises((TypeError, ValueError)):
         evaluate_chapter5_wlc_high_tail_targets(**arguments)
+
+
+def test_chapter5_factorized_high_sector_consumes_only_closed_comparison():
+    result = evaluate_chapter5_wlc_factorized_high_sector(
+        molecular_density=2.365513476625477,
+        minimum_high_degree=12,
+        low_variation_coefficient_budget=46.5,
+        high_multiplicity=2,
+        normalized_fixed_slot_response_constant=10.0,
+        normalized_comparison_enclosed=True,
+    )
+
+    assert result.closed
+    assert result.target.high_multiplicity == 2
+    assert result.sector_frobenius_upper < 46.5
+    assert result.target_margin_factor > 1.0
+    assert result.normalized_comparison_enclosed
+    assert result.factorized_high_sector_certified
+    assert not result.finite_low_ball_certified
+    assert not result.continuum_source_enclosed
+    assert not result.continuum_coercivity
+
+
+def test_chapter5_factorized_high_sector_fails_closed_without_uniform_proof():
+    result = evaluate_chapter5_wlc_factorized_high_sector(
+        molecular_density=2.365513476625477,
+        minimum_high_degree=12,
+        low_variation_coefficient_budget=46.5,
+        high_multiplicity=1,
+        normalized_fixed_slot_response_constant=0.01,
+        normalized_comparison_enclosed=False,
+    )
+
+    assert result.sector_budget_positive
+    assert not result.factorized_high_sector_certified
+    assert not result.closed
+    assert result.status == "chapter5_wlc_factorized_high_sector_open"
+
+
+def test_chapter5_factorized_high_sector_rejects_constant_above_target():
+    result = evaluate_chapter5_wlc_factorized_high_sector(
+        molecular_density=2.365513476625477,
+        minimum_high_degree=12,
+        low_variation_coefficient_budget=46.5,
+        high_multiplicity=4,
+        normalized_fixed_slot_response_constant=1e6,
+        normalized_comparison_enclosed=True,
+    )
+
+    assert not result.sector_budget_positive
+    assert not result.factorized_high_sector_certified
+    assert not result.closed
+
+
+@pytest.mark.parametrize(
+    "replacement",
+    (
+        {"high_multiplicity": 0},
+        {"high_multiplicity": 5},
+        {"normalized_fixed_slot_response_constant": 0.0},
+        {"normalized_comparison_enclosed": 1},
+    ),
+)
+def test_chapter5_factorized_high_sector_rejects_invalid_inputs(replacement):
+    arguments = {
+        "molecular_density": 2.365513476625477,
+        "minimum_high_degree": 12,
+        "low_variation_coefficient_budget": 46.5,
+        "high_multiplicity": 2,
+        "normalized_fixed_slot_response_constant": 10.0,
+        "normalized_comparison_enclosed": True,
+    }
+    arguments.update(replacement)
+
+    with pytest.raises((TypeError, ValueError)):
+        evaluate_chapter5_wlc_factorized_high_sector(**arguments)
