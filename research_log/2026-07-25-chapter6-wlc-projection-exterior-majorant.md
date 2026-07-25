@@ -1,0 +1,157 @@
+# Chapter 6 WLC: marked projection-exterior majorant
+
+## Result
+
+The finite P10 correlated tensor still omits paths that leave the angular
+projection.  A new positive comparison theorem now bounds such paths without
+splitting the all-length response into unrelated principal and transverse
+charges.
+
+For a projection `P` and its exterior `Q`, suppose the base generator has
+
+```text
+sup spec(PAP) <= a,
+sup spec(QAQ) <= d,
+||QAP|| <= c.
+```
+
+Introduce three comparison states:
+
+```text
+P0 = projected paths that have not visited Q,
+Q  = paths currently in the exterior block,
+P1 = projected paths that have already visited Q.
+```
+
+The Metzler comparison generator is
+
+```text
+       input:  P0   Q   P1
+output:
+P0             a   0    0
+Q              c   d    c
+P1             0   c    a.                           (1)
+```
+
+Every common or high insertion is lifted by the same state rule, replacing
+each operator block by its operator-norm upper bound.  Positivity of the
+Dyson series then implies that the `(P1,P0)` entry contains every path that
+starts and ends in the projected sector and visits `Q` at least once.
+
+The existing exact correlated identity
+
+```text
+R (D_h exp A) R,      R=(I-exp A)^(-1),
+```
+
+is evaluated directly on this marked comparison system with Arb.  Common
+derivatives through order three remain correlated inside the two resolvents.
+The result is therefore a pathwise projection-exterior majorant, rather than
+the previously excluded sum of independent principal, multiplier, and
+transverse absolute bounds.
+
+## Cubic reconstruction
+
+For each of the 20 anchored P2468 cubic directions, the marked response gives
+an absolute directional error bound.  The exact rational cubic reconstruction
+is then applied with absolute inverse coefficients.  This avoids representing
+a symmetric error interval as `abs([-u,u])`, which python-flint does not
+evaluate as a finite nonnegative ball.
+
+The fixed-high-slot cubic Frobenius result is multiplied by two when embedded
+in the complete symmetric fourth tensor:
+
+```text
+||T_one-high||_F = 2 ||T(h,.,.,.)||_F.
+```
+
+## Validation
+
+A two-dimensional signed matrix example was evaluated in three ways:
+
+1. the complete correlated response;
+2. its one-dimensional projected response;
+3. the marked projection-exterior majorant.
+
+The marked result contains the absolute difference between the first two.
+The remote python-flint suite reports:
+
+```text
+10 passed
+```
+
+for the projection-exterior, correlated-response, and cubic reconstruction
+tests.
+
+## Current L120 diagnostic
+
+Using the current source-adjacent constants, the `L=120` split has strong
+rotational diffusion:
+
+```text
+projected spectral upper       = -0.199941992450403
+exterior spectral upper        = -751.50
+base cross-norm upper          = 0.93
+marked comparison gap lower    = 0.198790789724512
+```
+
+The finite P10 direction has approximate block norms
+
+```text
+PP = 0.263970,
+PQ = QP = 0.094868,
+QQ = 0.251086.
+```
+
+Using the transported common multiplier bounds and direction-resolved P2468
+block norms gives the conservative marked result
+
+```text
+maximum directional exterior upper = 1212.89392386505
+fixed-slot cubic Frobenius upper    = 6820.99700319704
+embedded fourth Frobenius upper     = 13641.9940063941
+current mixed fourth target         = 2701.73608171408.
+```
+
+The theorem closes, but this two-block specialization does not fit the tensor
+budget.  This is not evidence of a physical divergence: collapsing every
+degree through P120 into one projected norm erases the fact that P8/P10 can
+reach the exterior only from a thin high-degree boundary layer.
+
+## Next reduction
+
+The next comparison must retain the buffer split
+
+```text
+P_low    : L <= 60,
+P_buffer : 62 <= L <= 120,
+Q_tail   : L > 120.
+```
+
+The known source has bandwidth 60 and the perturbations have bandwidth at
+most 10.  Consequently there is no direct perturbative jump from genuinely
+low harmonics into `Q_tail`; every tail path must first occupy the
+diffusion-damped buffer.  A marked three-block system can preserve this
+selection rule while retaining the same all-length correlated Arb kernel.
+
+## Claim boundary
+
+Established:
+
+- a marked block-semigroup comparison for paths that cross an angular cutoff;
+- direct all-length and fixed-mass correlated evaluation of that comparison;
+- exact cubic reconstruction from directional magnitude bounds;
+- a finite signed-matrix validation of the projection-exterior inequality.
+
+Not established:
+
+```text
+L120 projection-exterior tensor within budget = 0
+continuum source enclosed                     = 0
+continuum coercivity                           = 0
+```
+
+The displayed WLC constants are a source-adjacent diagnostic.  The current
+two-block majorant is intentionally recorded as insufficient; it must not be
+added to the finite P10 result as if it were a completed continuum tail
+certificate.

@@ -440,6 +440,8 @@ def evaluate_chapter6_arb_correlated_one_high_jet(
     molecular_density_ball: object,
     spectral_gap_lower: float,
     precision_bits: int = 128,
+    output_row: int = 0,
+    output_column: int = 0,
 ) -> Chapter6ArbCorrelatedOneHighJet:
     """Enclose ``D_h D_f^3 F`` after summing every chain length.
 
@@ -466,6 +468,16 @@ def evaluate_chapter6_arb_correlated_one_high_jet(
             "generator_coefficient_blocks must contain orders zero through three"
         )
     size = blocks[0].nrows()
+    for value, name in (
+        (output_row, "output_row"),
+        (output_column, "output_column"),
+    ):
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, int)
+            or not 0 <= value < size
+        ):
+            raise ValueError(f"{name} must index the coefficient matrix")
     if (
         not isinstance(high_direction_ball, arb_mat)
         or high_direction_ball.nrows() != size
@@ -530,7 +542,7 @@ def evaluate_chapter6_arb_correlated_one_high_jet(
         )
         coefficient = (
             activity_ball
-            * correlated[3][0, 0]
+            * correlated[3][output_row, output_column]
             / molecular_density_ball
         )
         derivative = math.factorial(3) * coefficient

@@ -1,0 +1,148 @@
+from __future__ import annotations
+
+import pytest
+
+from chromonic.chapter6_wlc_arb_block_jet import (
+    _load_flint,
+    chapter6_arb_backend_available,
+)
+from chromonic.chapter6_wlc_correlated_response import (
+    evaluate_chapter6_arb_correlated_one_high_jet,
+)
+from chromonic.chapter6_wlc_projection_exterior import (
+    evaluate_chapter6_arb_projection_exterior_one_high_jet,
+    evaluate_chapter6_arb_projection_exterior_one_high_tensor,
+)
+from chromonic.chapter6_wlc_arb_symmetric_cubic import (
+    chapter6_p2468_anchored_cubic_frame,
+)
+
+
+pytestmark = pytest.mark.skipif(
+    not chapter6_arb_backend_available(),
+    reason="python-flint is required for projection-exterior tests",
+)
+
+
+def _matrix(values, arb_mat):
+    result = arb_mat(len(values), len(values[0]))
+    for row, entries in enumerate(values):
+        for column, value in enumerate(entries):
+            result[row, column] = value
+    return result
+
+
+def test_marked_majorant_contains_exact_projection_exterior_response():
+    arb, arb_mat, _ = _load_flint()
+    base = _matrix(
+        ((arb("-0.8"), arb("0.12")), (arb("0.12"), arb("-3.0"))),
+        arb_mat,
+    )
+    common = (
+        _matrix(
+            ((arb("0.08"), arb("-0.03")), (arb("-0.03"), arb("0.04"))),
+            arb_mat,
+        ),
+        _matrix(
+            ((arb("-0.01"), arb("0.002")), (arb("0.002"), arb("0.005"))),
+            arb_mat,
+        ),
+        _matrix(
+            ((arb("0.001"), arb(0)), (arb(0), arb("-0.0005"))),
+            arb_mat,
+        ),
+    )
+    high = _matrix(
+        ((arb("0.2"), arb("-0.05")), (arb("-0.05"), arb("0.1"))),
+        arb_mat,
+    )
+    full = evaluate_chapter6_arb_correlated_one_high_jet(
+        generator_coefficient_blocks=(base, *common),
+        high_direction_ball=high,
+        activity_ball=arb("0.8"),
+        molecular_density_ball=arb("2.0"),
+        spectral_gap_lower=0.7,
+    )
+    projected = evaluate_chapter6_arb_correlated_one_high_jet(
+        generator_coefficient_blocks=tuple(
+            _matrix(((block[0, 0],),), arb_mat)
+            for block in (base, *common)
+        ),
+        high_direction_ball=_matrix(((high[0, 0],),), arb_mat),
+        activity_ball=arb("0.8"),
+        molecular_density_ball=arb("2.0"),
+        spectral_gap_lower=0.7,
+    )
+    exact_exterior = (
+        full.normalized_one_high_third_derivative_ball
+        - projected.normalized_one_high_third_derivative_ball
+    )
+    majorant = evaluate_chapter6_arb_projection_exterior_one_high_jet(
+        projected_spectral_upper=-0.8,
+        exterior_spectral_upper=-3.0,
+        base_cross_norm_upper=0.12,
+        common_taylor_block_norms=(
+            ((0.08, 0.03), (0.03, 0.04)),
+            ((0.01, 0.002), (0.002, 0.005)),
+            ((0.001, 0.0), (0.0, 0.0005)),
+        ),
+        high_block_norms=((0.2, 0.05), (0.05, 0.1)),
+        activity_prefactor=0.8,
+        molecular_density=2.0,
+    )
+
+    assert majorant.closed
+    assert majorant.exterior_response_upper >= float(
+        abs(exact_exterior).upper()
+    )
+    assert majorant.marked_majorant_spectral_upper < 0.0
+    assert majorant.finite_projection_error_certified
+    assert not majorant.continuum_source_enclosed
+
+
+def test_marked_majorant_rejects_nondecaying_comparison():
+    with pytest.raises(ValueError, match="must decay"):
+        evaluate_chapter6_arb_projection_exterior_one_high_jet(
+            projected_spectral_upper=-0.1,
+            exterior_spectral_upper=-0.2,
+            base_cross_norm_upper=1.0,
+            common_taylor_block_norms=(
+                ((0.1, 0.1), (0.1, 0.1)),
+                ((0.1, 0.1), (0.1, 0.1)),
+                ((0.1, 0.1), (0.1, 0.1)),
+            ),
+            high_block_norms=((0.1, 0.1), (0.1, 0.1)),
+            activity_prefactor=0.8,
+            molecular_density=2.0,
+        )
+
+
+def test_marked_directional_bounds_reconstruct_finite_cubic_error():
+    frame = chapter6_p2468_anchored_cubic_frame()
+    common = (
+        ((0.08, 0.03), (0.03, 0.04)),
+        ((0.01, 0.002), (0.002, 0.005)),
+        ((0.001, 0.0), (0.0, 0.0005)),
+    )
+    result = evaluate_chapter6_arb_projection_exterior_one_high_tensor(
+        projected_spectral_upper=-0.8,
+        exterior_spectral_upper=-3.0,
+        base_cross_norm_upper=0.12,
+        common_taylor_block_norm_families=(
+            (common,) * frame.component_count
+        ),
+        high_block_norms=((0.2, 0.05), (0.05, 0.1)),
+        activity_prefactor=0.8,
+        molecular_density=2.0,
+        frame=frame,
+    )
+
+    assert result.closed
+    assert result.direction_count == frame.component_count
+    assert result.fixed_slot_cubic_frobenius_upper > 0.0
+    assert result.embedded_fourth_frobenius_upper >= (
+        2.0 * result.fixed_slot_cubic_frobenius_upper
+    )
+    assert result.maximum_directional_exterior_upper > 0.0
+    assert result.finite_projection_error_certified
+    assert not result.continuum_coercivity
