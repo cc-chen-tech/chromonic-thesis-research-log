@@ -72,6 +72,22 @@ def test_one_high_runner_rejects_conflicting_direction_controls():
         )
 
 
+@pytest.mark.parametrize("value", ("9", "11", "0"))
+def test_one_high_runner_rejects_nonproduction_high_degree(value):
+    with pytest.raises(ValueError, match="even integer at least 10"):
+        runner._parse_high_degree(value)
+
+
+def test_one_high_runner_separates_checkpoints_by_high_degree():
+    assert runner._checkpoint_for_high_degree(10) == runner.DEFAULT_CHECKPOINT
+    assert runner._checkpoint_for_high_degree(12).name == (
+        "chapter5-wlc-one-high-p12-l400.json"
+    )
+    assert runner._checkpoint_for_high_degree(14).name == (
+        "chapter5-wlc-one-high-p14-l400.json"
+    )
+
+
 def test_completion_reports_full_symmetric_one_high_sector(capsys):
     design = runner.chapter5_wlc_one_high_cubic_direction_design()
     state = SimpleNamespace(
@@ -91,7 +107,7 @@ def test_completion_reports_full_symmetric_one_high_sector(capsys):
         ),
     )
 
-    runner._print_completion(state)
+    runner._print_completion(state, high_degree=12)
 
     output = capsys.readouterr().out
     assert "one_high_low_cubic_frobenius_upper=0" in output
@@ -100,3 +116,4 @@ def test_completion_reports_full_symmetric_one_high_sector(capsys):
     assert "one_high_sector_frobenius_certified=true" in output
     assert "one_high_sector_target=" in output
     assert "one_high_sector_budget_positive=true" in output
+    assert "status=one_high_p12_sector_budget_closed" in output

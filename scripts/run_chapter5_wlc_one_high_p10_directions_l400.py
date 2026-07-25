@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Durable 20-direction runner for the L400 one-P10/three-low tensor."""
+"""Durable 20-direction runner for one L400 high/three-low tensor.
+
+P10 remains the default production mode.  Higher even modes use the same
+exact cubic design but receive distinct source signatures and checkpoints.
+"""
 
 from __future__ import annotations
 
@@ -85,10 +89,27 @@ except ModuleNotFoundError:
 DEFAULT_CHECKPOINT = Path(".chapter5-checkpoints/chapter5-wlc-one-high-p10-l400.json")
 
 
+def _parse_high_degree(value: str) -> int:
+    degree = int(value)
+    if degree < 10 or degree % 2:
+        raise ValueError("high degree must be an even integer at least 10")
+    return degree
+
+
+def _checkpoint_for_high_degree(high_degree: int) -> Path:
+    if high_degree == HIGH_DEGREE:
+        return DEFAULT_CHECKPOINT
+    return Path(
+        ".chapter5-checkpoints/" f"chapter5-wlc-one-high-p{high_degree}-l400.json"
+    )
+
+
 def _tensor_source_signature(
     source: Chapter5WLCQuarticSourceData,
     high_gaunt: np.ndarray,
     high_weight: float,
+    *,
+    high_degree: int,
 ) -> str:
     digest = hashlib.sha256()
     digest.update(_source_signature(source).encode("ascii"))
@@ -97,7 +118,7 @@ def _tensor_source_signature(
     digest.update(
         repr(
             (
-                HIGH_DEGREE,
+                high_degree,
                 GAUNT_QUADRATURE_POINTS,
                 LENGTH_CUTOFF,
                 PRECISION_BITS,
@@ -157,7 +178,7 @@ def _production_evaluator(
     return evaluate
 
 
-def _print_completion(state: Any) -> None:
+def _print_completion(state: Any, *, high_degree: int = HIGH_DEGREE) -> None:
     print(f"completed={state.completed_directions}/{state.total_directions}")
     for result in state.results:
         if result is None:
@@ -170,7 +191,7 @@ def _print_completion(state: Any) -> None:
         )
     if not state.complete:
         print("one_high_low_sphere_bound_certified=false")
-        print("status=one_high_p10_direction_run_checkpointed")
+        print(f"status=one_high_p{high_degree}_direction_run_checkpointed")
         return
     intervals = tuple(
         (Fraction(result.lower), Fraction(result.upper))
@@ -218,15 +239,24 @@ def _print_completion(state: Any) -> None:
         "status="
         + (
             "one_high_p10_sector_budget_closed"
-            if budget_positive
-            else "one_high_p10_low_sphere_bound_open"
+            if budget_positive and high_degree == 10
+            else (
+                f"one_high_p{high_degree}_sector_budget_closed"
+                if budget_positive
+                else f"one_high_p{high_degree}_low_sphere_bound_open"
+            )
         )
     )
 
 
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--checkpoint", type=Path, default=DEFAULT_CHECKPOINT)
+    parser.add_argument("--checkpoint", type=Path)
+    parser.add_argument(
+        "--high-degree",
+        type=_parse_high_degree,
+        default=HIGH_DEGREE,
+    )
     parser.add_argument(
         "--source-cache",
         type=Path,
@@ -241,6 +271,12 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
 
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = _arguments(argv)
+    high_degree = int(arguments.high_degree)
+    checkpoint = (
+        arguments.checkpoint
+        if arguments.checkpoint is not None
+        else _checkpoint_for_high_degree(high_degree)
+    )
     run_selectors = sum(
         value is not None
         for value in (
@@ -252,15 +288,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     if run_selectors > 1:
         raise ValueError("direction run selectors are mutually exclusive")
     if arguments.status_only:
-        if not arguments.checkpoint.exists():
-            print(f"checkpoint={arguments.checkpoint}")
+        if not checkpoint.exists():
+            print(f"checkpoint={checkpoint}")
             print("completed=0/20")
             print("one_high_low_sphere_bound_certified=false")
             return 0
-        payload = json.loads(arguments.checkpoint.read_text(encoding="utf-8"))
+        payload = json.loads(checkpoint.read_text(encoding="utf-8"))
         completed = len(payload.get("results", {}))
         total = int(payload.get("total_directions", 0))
-        print(f"checkpoint={arguments.checkpoint}")
+        print(f"checkpoint={checkpoint}")
         print(f"completed={completed}/{total}")
         print("one_high_low_sphere_bound_certified=false")
         print("status=status_only_does_not_reconstruct_tensor")
@@ -272,22 +308,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     source = _load_source_cache(arguments.source_cache)
     high_gaunt = even_legendre_gaunt_slice(
         maximum_degree=MAXIMUM_DEGREE,
-        direction_degree=HIGH_DEGREE,
+        direction_degree=high_degree,
         quadrature_points=GAUNT_QUADRATURE_POINTS,
     )
     high_weight = float(
-        -2.0 * source.molecular_density * onsager_legendre_eigenvalue(HIGH_DEGREE)
+        -2.0 * source.molecular_density * onsager_legendre_eigenvalue(high_degree)
     )
     design = chapter5_wlc_one_high_cubic_direction_design()
     source_signature = _tensor_source_signature(
         source,
         high_gaunt,
         high_weight,
+        high_degree=high_degree,
     )
     evaluator = _production_evaluator(source, high_gaunt, high_weight)
     if arguments.direction_indices is not None:
         state = run_direction_index_queue(
-            checkpoint_path=arguments.checkpoint,
+            checkpoint_path=checkpoint,
             source_signature=source_signature,
             directions=design.directions,
             direction_indices=arguments.direction_indices,
@@ -295,7 +332,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     elif arguments.direction_index is None:
         state = run_direction_jobs(
-            checkpoint_path=arguments.checkpoint,
+            checkpoint_path=checkpoint,
             source_signature=source_signature,
             directions=design.directions,
             evaluator=evaluator,
@@ -303,13 +340,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     else:
         state = run_selected_direction_job(
-            checkpoint_path=arguments.checkpoint,
+            checkpoint_path=checkpoint,
             source_signature=source_signature,
             directions=design.directions,
             direction_index=arguments.direction_index,
             evaluator=evaluator,
         )
-    _print_completion(state)
+    _print_completion(state, high_degree=high_degree)
     return 0
 
 
