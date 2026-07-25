@@ -160,6 +160,27 @@ existence or uniqueness theorem.  The derivation and independent numerical
 identity check are recorded in the
 [finite-amplitude common-tangent record](../../research_log/2026-07-18-chapter5-wlc-infinite-common-tangent.md).
 
+### Parent composition on a solved tie line
+
+The parent molecular density is not an additional endpoint condition in this
+one-conserved-density annealed model.  Once a normalizable pair
+`rho_I<rho_N` has solved (D), any parent `rho_0` inside the tie line has
+
+```text
+phi_N=(rho_0-rho_I)/(rho_N-rho_I),  phi_I=1-phi_N,
+rho_0=phi_I rho_I+phi_N rho_N.                         (D1)
+```
+
+Thus changing the parent inside a fixed tie line changes the phase amounts,
+not the binodal endpoints.  Aggregate lengths are not separately conserved
+components: internal annealed aggregation equilibrium and equality of the
+physical monomer multiplier already transmit chemical equilibrium to every
+length.  The exact-in-length parent-state checker reconstructs the two
+endpoints and the midpoint with zero displayed lever residual.  This algebraic
+phase-fraction uniqueness does not imply global uniqueness of the endpoint
+pair.  Details and fail-closed input gates are in the
+[parent tie-line record](../../research_log/2026-07-25-chapter5-wlc-infinite-parent-tie-line.md).
+
 ## Proposition E: Pointwise Nondegeneracy and Global-Certificate No-Go
 
 Write the complete finite-modal coexistence variables as
