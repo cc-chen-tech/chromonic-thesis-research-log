@@ -134,6 +134,9 @@ def assemble_chapter5_wlc_arb_low_ball_tube_report(
 def _evaluate_full_report(
     *,
     exact_infinite_length: bool = False,
+    initial_counts: tuple[int, int, int, int] = (1, 1, 1, 1),
+    maximum_depth: int = 0,
+    lambda_domain_radius: float = 0.01,
 ) -> Chapter5WLCArbLowBallTubeReport:
     context = load_chapter5_wlc_arb_low_ball_context_from_artifacts(
         exact_infinite_length=exact_infinite_length,
@@ -146,8 +149,9 @@ def _evaluate_full_report(
         context,
         mixed_fourth_tensor_target=target.maximum_uniform_fourth_response,
         quadratic_tensor_ceiling=target.maximum_uniform_fourth_response,
-        initial_counts=(1, 1, 1, 1),
-        maximum_depth=0,
+        initial_counts=initial_counts,
+        maximum_depth=maximum_depth,
+        lambda_domain_radius=lambda_domain_radius,
         exact_infinite_length=exact_infinite_length,
     )
     return assemble_chapter5_wlc_arb_low_ball_tube_report(
@@ -193,9 +197,53 @@ def _evaluate_smoke_report() -> Chapter5WLCArbLowBallTubeReport:
 
 
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
+    def counts(value: str) -> tuple[int, int, int, int]:
+        try:
+            parsed = tuple(int(item) for item in value.split(","))
+        except ValueError as error:
+            raise argparse.ArgumentTypeError(
+                "initial counts must be four comma-separated integers"
+            ) from error
+        if len(parsed) != 4 or any(item <= 0 for item in parsed):
+            raise argparse.ArgumentTypeError(
+                "initial counts must be four positive integers"
+            )
+        return parsed  # type: ignore[return-value]
+
+    def nonnegative_integer(value: str) -> int:
+        parsed = int(value)
+        if parsed < 0:
+            raise argparse.ArgumentTypeError(
+                "maximum depth must be nonnegative"
+            )
+        return parsed
+
+    def positive_float(value: str) -> float:
+        parsed = float(value)
+        if not math.isfinite(parsed) or parsed <= 0.0:
+            raise argparse.ArgumentTypeError(
+                "lambda domain radius must be positive"
+            )
+        return parsed
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=("smoke", "full"), default="smoke")
     parser.add_argument("--exact-infinite-length", action="store_true")
+    parser.add_argument(
+        "--initial-counts",
+        type=counts,
+        default=(1, 1, 1, 1),
+    )
+    parser.add_argument(
+        "--maximum-depth",
+        type=nonnegative_integer,
+        default=0,
+    )
+    parser.add_argument(
+        "--lambda-domain-radius",
+        type=positive_float,
+        default=0.01,
+    )
     return parser.parse_args(argv)
 
 
@@ -210,6 +258,9 @@ def main(
         elif arguments.mode == "full":
             report = _evaluate_full_report(
                 exact_infinite_length=arguments.exact_infinite_length,
+                initial_counts=arguments.initial_counts,
+                maximum_depth=arguments.maximum_depth,
+                lambda_domain_radius=arguments.lambda_domain_radius,
             )
         else:
             report = _evaluate_smoke_report()
@@ -222,6 +273,11 @@ def main(
         "exact_infinite_length="
         f"{str(arguments.exact_infinite_length).lower()}"
     )
+    print(
+        "initial_counts="
+        + ",".join(str(value) for value in report.initial_counts)
+    )
+    print(f"maximum_depth={report.maximum_depth}")
     print(f"target_molecular_density={report.target_molecular_density:.15g}")
     print(f"physical_energy_radius={report.physical_energy_radius:.15g}")
     print(

@@ -102,10 +102,25 @@ def test_full_low_ball_checker_forwards_exact_infinite_length(capsys):
     ) as evaluator:
         assert (
             checker.main(
-                ["--mode", "full", "--exact-infinite-length"],
+                [
+                    "--mode",
+                    "full",
+                    "--exact-infinite-length",
+                    "--initial-counts",
+                    "2,3,4,5",
+                    "--maximum-depth",
+                    "6",
+                    "--lambda-domain-radius",
+                    "0.004",
+                ],
             )
             == 0
         )
 
-    evaluator.assert_called_once_with(exact_infinite_length=True)
+    evaluator.assert_called_once_with(
+        exact_infinite_length=True,
+        initial_counts=(2, 3, 4, 5),
+        maximum_depth=6,
+        lambda_domain_radius=0.004,
+    )
     assert "check=passed" in capsys.readouterr().out
