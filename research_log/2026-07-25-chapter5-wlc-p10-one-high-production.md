@@ -30,7 +30,9 @@ PYTHONPATH=src:. PYTHONWARNINGS=error .venv/bin/python \
 ```
 
 Every completed direction is written atomically with the source, design and
-runtime signatures.  The current checkpoint is `8/20`.
+runtime signatures.  The production checkpoint is now complete at `20/20`;
+every fixed-mass path and every one-high response interval closed under
+`PYTHONWARNINGS=error`.
 
 The four pure axes are:
 
@@ -92,4 +94,49 @@ two-, three-, or four-high sectors = 0
 outward fifth response on the working ball = 0
 continuum source = 0
 continuum coercivity = 0
+```
+
+## Completed tensor and P10 sector budget
+
+The complete replay reconstructs all 20 cubic coefficients through the exact
+rational inverse.  Two different norms are reported:
+
+```text
+low-sphere polynomial absolute upper = 0.0402331068647
+low cubic Frobenius upper             = 0.0195041718303
+```
+
+The second value restores the symmetric tensor multiplicity.  If
+`c_alpha` is a cubic monomial coefficient and
+
+```text
+m_alpha = 3! / product_i alpha_i!,
+```
+
+then the ordered low-slot Frobenius contribution is
+`c_alpha^2/m_alpha`.  The distinguished P10 direction can occupy any of the
+four symmetric fourth-order slots, so the complete one-high sector gains the
+factor `sqrt(4)=2`:
+
+```text
+P10 one-high sector Frobenius upper = 0.0390083436606
+uniform fourth-response target      = 46.5
+P10 sector budget positive          = true
+```
+
+The margin factor is about `1192`.  Thus the complete source-center P10
+one-high sector is rigorously too small to exhaust the declared low-variation
+budget.  This is a substantive closed sub-gate: it replaces the earlier
+single `P10/P2^3` entry and the partial 20-direction ledger by a full
+four-mode tensor certificate.
+
+It still does not establish:
+
+```text
+P10 response uniformly over the finite P2468 ball = 0
+P12-and-higher one-high comparison                = 0
+P12-and-higher multihigh sectors                  = 0
+finite P2468 ball                                 = 0
+continuum source                                  = 0
+continuum coercivity                              = 0
 ```
