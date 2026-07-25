@@ -368,3 +368,15 @@ def test_chapter5_low_ball_checker_reports_incomplete_artifact_without_traceback
     assert exit_code == 1
     assert "check=failed" in output
     assert "3/35 directions" in output
+
+
+def test_chapter5_low_ball_context_checker_forwards_exact_replay(capsys):
+    with patch(
+        "scripts.check_chapter5_wlc_arb_low_ball."
+        "load_chapter5_wlc_arb_low_ball_context_from_artifacts",
+        return_value=_context(),
+    ) as loader:
+        assert low_ball_main(["--exact-infinite-length"]) == 0
+
+    assert loader.call_args.kwargs["exact_infinite_length"] is True
+    assert "check=passed" in capsys.readouterr().out

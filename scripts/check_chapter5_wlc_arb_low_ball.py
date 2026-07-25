@@ -91,6 +91,7 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         type=Path,
         default=DEFAULT_CHECKPOINT,
     )
+    parser.add_argument("--exact-infinite-length", action="store_true")
     return parser.parse_args(argv)
 
 
@@ -100,6 +101,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         context = load_chapter5_wlc_arb_low_ball_context_from_artifacts(
             source_cache_path=arguments.source_cache,
             quartic_checkpoint_path=arguments.quartic_checkpoint,
+            exact_infinite_length=arguments.exact_infinite_length,
         )
     except (FileNotFoundError, TypeError, ValueError, RuntimeError) as error:
         print(f"check=failed: {error}")
@@ -108,6 +110,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(f"source_lambda={context.source_lambda:.12g}")
     print(f"reference_spectral_gap={context.reference_spectral_gap:.12g}")
     print(f"physical_energy_radius={context.physical_energy_radius:.12g}")
+    print(
+        "exact_infinite_length="
+        f"{str(arguments.exact_infinite_length).lower()}"
+    )
     print(
         "affine_multiplier_slopes="
         + ",".join(f"{value:.12g}" for value in context.affine_multiplier_slopes)
