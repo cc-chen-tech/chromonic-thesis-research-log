@@ -9,6 +9,7 @@ from scripts.run_chapter5_wlc_quartic_directions_l400 import (
     _outward_binary64_interval,
     _save_source_cache,
     _source_signature,
+    load_chapter5_wlc_quartic_runner_state,
     reconstruct_multiplier_taylor_from_runner_state,
     run_direction_jobs,
     run_selected_direction_job,
@@ -171,6 +172,53 @@ def test_quartic_runner_replays_multiplier_taylor_from_checkpoint(tmp_path):
     assert taylor.closed
     assert taylor.dimension == 4
     assert len(taylor.homogeneous_polynomials) == 4
+
+
+def test_quartic_runner_loads_complete_checkpoint_without_evaluation(tmp_path):
+    checkpoint = tmp_path / "checkpoint.json"
+    design = chapter5_wlc_quartic_direction_design()
+    produced = run_direction_jobs(
+        checkpoint_path=checkpoint,
+        source_signature="source-a",
+        directions=design.directions,
+        evaluator=_synthetic_evaluator,
+    )
+    assert produced.complete
+
+    loaded = load_chapter5_wlc_quartic_runner_state(
+        checkpoint_path=checkpoint,
+        source_signature="source-a",
+        directions=design.directions,
+        require_complete=True,
+        require_multiplier_coefficients=True,
+    )
+
+    assert loaded.complete
+    assert loaded.completed_directions == len(design.directions)
+    assert loaded.results == produced.results
+
+
+def test_quartic_runner_read_only_load_fails_closed_on_partial_checkpoint(
+    tmp_path,
+):
+    checkpoint = tmp_path / "checkpoint.json"
+    design = chapter5_wlc_quartic_direction_design()
+    run_direction_jobs(
+        checkpoint_path=checkpoint,
+        source_signature="source-a",
+        directions=design.directions,
+        evaluator=_synthetic_evaluator,
+        maximum_new_directions=1,
+    )
+
+    with pytest.raises(ValueError, match="incomplete"):
+        load_chapter5_wlc_quartic_runner_state(
+            checkpoint_path=checkpoint,
+            source_signature="source-a",
+            directions=design.directions,
+            require_complete=True,
+            require_multiplier_coefficients=True,
+        )
 
 
 def test_quartic_runner_rejects_source_or_design_mismatch(tmp_path):

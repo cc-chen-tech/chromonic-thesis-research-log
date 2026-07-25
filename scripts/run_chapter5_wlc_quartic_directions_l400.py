@@ -318,6 +318,82 @@ def _load_results(
     return results
 
 
+def load_chapter5_wlc_quartic_runner_state(
+    *,
+    checkpoint_path: Path,
+    source_signature: str,
+    directions: Sequence[Sequence[int]],
+    runtime_versions: dict[str, str] | None = None,
+    require_complete: bool = False,
+    require_multiplier_coefficients: bool = False,
+) -> Chapter5WLCQuarticRunnerState:
+    """Load and validate one durable direction sweep without evaluating work."""
+
+    path = Path(checkpoint_path)
+    if not path.is_file():
+        raise FileNotFoundError(path)
+    if not isinstance(source_signature, str) or not source_signature:
+        raise ValueError("source_signature must be a nonempty string")
+    normalized_directions = tuple(
+        tuple(int(component) for component in direction)
+        for direction in directions
+    )
+    if (
+        not normalized_directions
+        or any(len(direction) != 4 for direction in normalized_directions)
+    ):
+        raise ValueError("direction design must contain nonempty 4-vectors")
+    versions = dict(
+        _runtime_versions() if runtime_versions is None else runtime_versions
+    )
+    if set(versions) != {"python", "numpy", "python_flint"} or any(
+        not isinstance(value, str) or not value for value in versions.values()
+    ):
+        raise ValueError(
+            "runtime_versions must name Python, NumPy, and python-flint"
+        )
+    design_signature = _direction_signature(normalized_directions)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if payload.get("schema_version") != SCHEMA_VERSION:
+        raise ValueError("checkpoint schema version does not match")
+    if payload.get("source_signature") != source_signature:
+        raise ValueError("checkpoint source signature does not match")
+    if payload.get("design_signature") != design_signature:
+        raise ValueError("checkpoint direction design does not match")
+    if payload.get("runtime_versions") != versions:
+        raise ValueError("checkpoint runtime versions do not match")
+    if payload.get("total_directions") != len(normalized_directions):
+        raise ValueError("checkpoint total direction count does not match")
+    results = tuple(
+        _load_results(
+            payload,
+            normalized_directions,
+            require_multiplier_coefficients=require_multiplier_coefficients,
+        )
+    )
+    completed = sum(result is not None for result in results)
+    complete = completed == len(results)
+    if require_complete and not complete:
+        raise ValueError(
+            "checkpoint is incomplete: "
+            f"{completed}/{len(normalized_directions)} directions"
+        )
+    return Chapter5WLCQuarticRunnerState(
+        checkpoint_path=path,
+        source_signature=source_signature,
+        design_signature=design_signature,
+        total_directions=len(results),
+        completed_directions=completed,
+        results=results,
+        complete=complete,
+        status=(
+            "chapter5_wlc_quartic_direction_run_complete"
+            if complete
+            else "chapter5_wlc_quartic_direction_run_checkpointed"
+        ),
+    )
+
+
 def run_direction_jobs(
     *,
     checkpoint_path: Path,
@@ -860,6 +936,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if any(result is None or not result.jet_closed for result in state.results):
         print("check=failed: at least one Arb direction did not close")
+        return 1
+    multiplier_taylor = reconstruct_multiplier_taylor_from_runner_state(state)
+    print(
+        "multiplier_taylor_enclosed="
+        f"{str(multiplier_taylor.closed).lower()}"
+    )
+    if not multiplier_taylor.closed:
+        print("check=failed: multiplier Taylor replay did not close")
         return 1
     intervals = [
         (
