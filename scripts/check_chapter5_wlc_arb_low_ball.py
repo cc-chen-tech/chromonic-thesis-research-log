@@ -87,10 +87,14 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
 
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = _arguments(argv)
-    context = load_chapter5_wlc_arb_low_ball_context_from_artifacts(
-        source_cache_path=arguments.source_cache,
-        quartic_checkpoint_path=arguments.quartic_checkpoint,
-    )
+    try:
+        context = load_chapter5_wlc_arb_low_ball_context_from_artifacts(
+            source_cache_path=arguments.source_cache,
+            quartic_checkpoint_path=arguments.quartic_checkpoint,
+        )
+    except (FileNotFoundError, TypeError, ValueError, RuntimeError) as error:
+        print(f"check=failed: {error}")
+        return 1
     print(f"target_molecular_density={context.target_molecular_density:.12g}")
     print(f"source_lambda={context.source_lambda:.12g}")
     print(f"reference_spectral_gap={context.reference_spectral_gap:.12g}")

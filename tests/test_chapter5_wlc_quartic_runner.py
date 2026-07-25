@@ -1,4 +1,6 @@
 import json
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -7,6 +9,7 @@ from scripts.run_chapter5_wlc_quartic_directions_l400 import (
     Chapter5WLCQuarticSourceData,
     _load_source_cache,
     _outward_binary64_interval,
+    _production_evaluator,
     _save_source_cache,
     _source_signature,
     load_chapter5_wlc_quartic_runner_state,
@@ -74,9 +77,7 @@ def test_quartic_runner_checkpoints_and_resumes(tmp_path):
     assert not second.complete
     payload = json.loads(checkpoint.read_text())
     assert sorted(payload["results"], key=int) == ["0", "1", "2", "3", "4"]
-    assert len(
-        payload["results"]["0"]["multiplier_coefficient_intervals"]
-    ) == 4
+    assert len(payload["results"]["0"]["multiplier_coefficient_intervals"]) == 4
     assert set(payload["runtime_versions"]) == {
         "numpy",
         "python",
@@ -155,6 +156,59 @@ def test_selected_direction_job_merges_without_recomputing_prefix(tmp_path):
         evaluator=forbidden,
     )
     assert repeated.completed_directions == 2
+
+
+def test_selected_direction_job_can_replace_only_an_open_result(tmp_path):
+    checkpoint = tmp_path / "checkpoint.json"
+    directions = ((1, 1, 0, 0),)
+
+    def open_result(index, direction):
+        result = _synthetic_evaluator(index, direction)
+        result["jet_closed"] = False
+        return result
+
+    first = run_selected_direction_job(
+        checkpoint_path=checkpoint,
+        source_signature="source-a",
+        directions=directions,
+        direction_index=0,
+        evaluator=open_result,
+    )
+    assert first.results[0] is not None
+    assert not first.results[0].jet_closed
+
+    calls = []
+
+    def closed_result(index, direction):
+        calls.append(index)
+        return _synthetic_evaluator(index, direction)
+
+    replaced = run_selected_direction_job(
+        checkpoint_path=checkpoint,
+        source_signature="source-a",
+        directions=directions,
+        direction_index=0,
+        evaluator=closed_result,
+        replace_open_result=True,
+    )
+
+    assert calls == [0]
+    assert replaced.results[0] is not None
+    assert replaced.results[0].jet_closed
+
+    def forbidden(index, direction):
+        raise AssertionError((index, direction))
+
+    repeated = run_selected_direction_job(
+        checkpoint_path=checkpoint,
+        source_signature="source-a",
+        directions=directions,
+        direction_index=0,
+        evaluator=forbidden,
+        replace_open_result=True,
+    )
+    assert repeated.results[0] is not None
+    assert repeated.results[0].jet_closed
 
 
 def test_quartic_runner_replays_multiplier_taylor_from_checkpoint(tmp_path):
@@ -294,9 +348,7 @@ def test_quartic_runner_rejects_invalid_interval_result(tmp_path):
         return {
             "lower": 2.0,
             "upper": 1.0,
-            "multiplier_coefficient_intervals": [
-                [0.0, 1.0] for _ in range(4)
-            ],
+            "multiplier_coefficient_intervals": [[0.0, 1.0] for _ in range(4)],
             "jet_closed": True,
             "elapsed_seconds": 1.0,
         }
@@ -336,13 +388,55 @@ def test_quartic_runner_rounds_arb_endpoints_outward():
     assert upper > 0.2
 
 
+def test_quartic_production_direction_does_not_require_polarized_budget():
+    source = Chapter5WLCQuarticSourceData(
+        generator=np.eye(2),
+        gaunt_top4=np.stack([np.eye(2)] * 4),
+        interaction_weights=np.ones(4),
+        lambda_effective=1.0,
+        molecular_density=2.0,
+        spectral_gap_lower=0.2,
+        root_max_abs_residual=1e-12,
+    )
+    jet = SimpleNamespace(
+        closed=True,
+        multiplier_coefficient_balls=(
+            None,
+            *[SimpleNamespace(lower=lambda: -0.1, upper=lambda: 0.1)] * 4,
+        ),
+    )
+    response = SimpleNamespace(
+        closed=False,
+        p2_center_fourth_response_enclosed=True,
+        p2_outward_budget_positive=False,
+        normalized_fourth_derivative_ball=SimpleNamespace(
+            lower=lambda: -3.0,
+            upper=lambda: 6.0,
+        ),
+    )
+
+    with (
+        patch(
+            "scripts.run_chapter5_wlc_quartic_directions_l400."
+            "evaluate_chapter6_arb_fixed_mass_p2_jet",
+            return_value=jet,
+        ),
+        patch(
+            "scripts.run_chapter5_wlc_quartic_directions_l400."
+            "evaluate_chapter6_arb_p2_center_fourth_response",
+            return_value=response,
+        ),
+    ):
+        result = _production_evaluator(source)(0, (1, 1, 0, 0))
+
+    assert result["jet_closed"]
+
+
 def test_quartic_runner_source_cache_round_trips_without_pickle(tmp_path):
     dimension = 201
     source = Chapter5WLCQuarticSourceData(
         generator=np.eye(dimension),
-        gaunt_top4=np.stack(
-            [np.eye(dimension) * (index + 1) for index in range(4)]
-        ),
+        gaunt_top4=np.stack([np.eye(dimension) * (index + 1) for index in range(4)]),
         interaction_weights=np.array([1.0, 0.5, 0.25, 0.125]),
         lambda_effective=1.5,
         molecular_density=2.3,

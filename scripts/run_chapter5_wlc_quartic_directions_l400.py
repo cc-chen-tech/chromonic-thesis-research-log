@@ -72,12 +72,8 @@ except ModuleNotFoundError:
 
 
 SCHEMA_VERSION = 1
-DEFAULT_CHECKPOINT = Path(
-    ".chapter5-checkpoints/chapter5-wlc-quartic-l400-v2.json"
-)
-DEFAULT_SOURCE_CACHE = Path(
-    ".chapter5-checkpoints/chapter5-wlc-source-l400.npz"
-)
+DEFAULT_CHECKPOINT = Path(".chapter5-checkpoints/chapter5-wlc-quartic-l400-v2.json")
+DEFAULT_SOURCE_CACHE = Path(".chapter5-checkpoints/chapter5-wlc-source-l400.npz")
 
 
 @dataclass(frozen=True)
@@ -86,12 +82,15 @@ class Chapter5WLCQuarticDirectionResult:
     direction: tuple[int, ...]
     lower: float
     upper: float
-    multiplier_coefficient_intervals: tuple[
-        tuple[float, float],
-        tuple[float, float],
-        tuple[float, float],
-        tuple[float, float],
-    ] | None
+    multiplier_coefficient_intervals: (
+        tuple[
+            tuple[float, float],
+            tuple[float, float],
+            tuple[float, float],
+            tuple[float, float],
+        ]
+        | None
+    )
     jet_closed: bool
     elapsed_seconds: float
 
@@ -179,9 +178,7 @@ def _validated_result(
         require_multiplier_coefficients
         and "multiplier_coefficient_intervals" not in raw
     ):
-        raise ValueError(
-            "direction result is missing multiplier coefficient intervals"
-        )
+        raise ValueError("direction result is missing multiplier coefficient intervals")
     allowed_fields = base_fields | {"multiplier_coefficient_intervals"}
     if not base_fields.issubset(raw) or not set(raw).issubset(allowed_fields):
         raise ValueError("direction result fields do not match the schema")
@@ -224,9 +221,7 @@ def _validated_result(
                 or not math.isfinite(interval_upper)
                 or interval_lower > interval_upper
             ):
-                raise ValueError(
-                    "multiplier coefficient interval is invalid"
-                )
+                raise ValueError("multiplier coefficient interval is invalid")
             normalized_intervals.append((interval_lower, interval_upper))
         multiplier_intervals = tuple(normalized_intervals)
     return Chapter5WLCQuarticDirectionResult(
@@ -265,8 +260,7 @@ def _result_payload(result: Chapter5WLCQuarticDirectionResult) -> dict[str, Any]
     }
     if result.multiplier_coefficient_intervals is not None:
         payload["multiplier_coefficient_intervals"] = [
-            [lower, upper]
-            for lower, upper in result.multiplier_coefficient_intervals
+            [lower, upper] for lower, upper in result.multiplier_coefficient_intervals
         ]
     return payload
 
@@ -280,9 +274,7 @@ def _load_results(
     raw_results = payload.get("results")
     if not isinstance(raw_results, dict):
         raise ValueError("checkpoint results must be an object")
-    results: list[Chapter5WLCQuarticDirectionResult | None] = [
-        None for _ in directions
-    ]
+    results: list[Chapter5WLCQuarticDirectionResult | None] = [None for _ in directions]
     for key, raw in raw_results.items():
         try:
             index = int(key)
@@ -335,12 +327,10 @@ def load_chapter5_wlc_quartic_runner_state(
     if not isinstance(source_signature, str) or not source_signature:
         raise ValueError("source_signature must be a nonempty string")
     normalized_directions = tuple(
-        tuple(int(component) for component in direction)
-        for direction in directions
+        tuple(int(component) for component in direction) for direction in directions
     )
-    if (
-        not normalized_directions
-        or any(len(direction) != 4 for direction in normalized_directions)
+    if not normalized_directions or any(
+        len(direction) != 4 for direction in normalized_directions
     ):
         raise ValueError("direction design must contain nonempty 4-vectors")
     versions = dict(
@@ -349,9 +339,7 @@ def load_chapter5_wlc_quartic_runner_state(
     if set(versions) != {"python", "numpy", "python_flint"} or any(
         not isinstance(value, str) or not value for value in versions.values()
     ):
-        raise ValueError(
-            "runtime_versions must name Python, NumPy, and python-flint"
-        )
+        raise ValueError("runtime_versions must name Python, NumPy, and python-flint")
     design_signature = _direction_signature(normalized_directions)
     payload = json.loads(path.read_text(encoding="utf-8"))
     if payload.get("schema_version") != SCHEMA_VERSION:
@@ -421,16 +409,16 @@ def run_direction_jobs(
     else:
         maximum_new = None
     normalized_directions = tuple(
-        tuple(int(component) for component in direction)
-        for direction in directions
+        tuple(int(component) for component in direction) for direction in directions
     )
-    if (
-        not normalized_directions
-        or any(len(direction) != 4 for direction in normalized_directions)
+    if not normalized_directions or any(
+        len(direction) != 4 for direction in normalized_directions
     ):
         raise ValueError("direction design must contain nonempty 4-vectors")
     design_signature = _direction_signature(normalized_directions)
-    versions = dict(_runtime_versions() if runtime_versions is None else runtime_versions)
+    versions = dict(
+        _runtime_versions() if runtime_versions is None else runtime_versions
+    )
     if set(versions) != {"python", "numpy", "python_flint"} or any(
         not isinstance(value, str) or not value for value in versions.values()
     ):
@@ -507,6 +495,7 @@ def run_selected_direction_job(
     evaluator: Callable[[int, tuple[int, ...]], dict[str, Any]],
     runtime_versions: dict[str, str] | None = None,
     require_multiplier_coefficients: bool = False,
+    replace_open_result: bool = False,
 ) -> Chapter5WLCQuarticRunnerState:
     """Evaluate one declared direction and merge it under a file lock.
 
@@ -518,13 +507,14 @@ def run_selected_direction_job(
     path = Path(checkpoint_path)
     if not isinstance(source_signature, str) or not source_signature:
         raise ValueError("source_signature must be a nonempty string")
+    if not isinstance(replace_open_result, (bool, np.bool_)):
+        raise TypeError("replace_open_result must be boolean")
+    replace_open = bool(replace_open_result)
     normalized_directions = tuple(
-        tuple(int(component) for component in direction)
-        for direction in directions
+        tuple(int(component) for component in direction) for direction in directions
     )
-    if (
-        not normalized_directions
-        or any(len(direction) != 4 for direction in normalized_directions)
+    if not normalized_directions or any(
+        len(direction) != 4 for direction in normalized_directions
     ):
         raise ValueError("direction design must contain nonempty 4-vectors")
     if (
@@ -541,9 +531,7 @@ def run_selected_direction_job(
     if set(versions) != {"python", "numpy", "python_flint"} or any(
         not isinstance(value, str) or not value for value in versions.values()
     ):
-        raise ValueError(
-            "runtime_versions must name Python, NumPy, and python-flint"
-        )
+        raise ValueError("runtime_versions must name Python, NumPy, and python-flint")
 
     lock_path = path.with_name(path.name + ".lock")
     lock_path.parent.mkdir(parents=True, exist_ok=True)
@@ -577,9 +565,7 @@ def run_selected_direction_job(
             _load_results(
                 payload,
                 normalized_directions,
-                require_multiplier_coefficients=(
-                    require_multiplier_coefficients
-                ),
+                require_multiplier_coefficients=(require_multiplier_coefficients),
             ),
         )
 
@@ -588,7 +574,9 @@ def run_selected_direction_job(
         payload, results = load_or_create_locked()
         fcntl.flock(lock_stream.fileno(), fcntl.LOCK_UN)
 
-    if results[selected_index] is None:
+    if results[selected_index] is None or (
+        replace_open and not results[selected_index].jet_closed
+    ):
         evaluated = _validated_result(
             selected_index,
             normalized_directions[selected_index],
@@ -601,11 +589,11 @@ def run_selected_direction_job(
         with lock_path.open("a+", encoding="utf-8") as lock_stream:
             fcntl.flock(lock_stream.fileno(), fcntl.LOCK_EX)
             payload, results = load_or_create_locked()
-            if results[selected_index] is None:
+            if results[selected_index] is None or (
+                replace_open and not results[selected_index].jet_closed
+            ):
                 results[selected_index] = evaluated
-                payload["results"][str(selected_index)] = _result_payload(
-                    evaluated
-                )
+                payload["results"][str(selected_index)] = _result_payload(evaluated)
                 _atomic_write_json(path, payload)
             fcntl.flock(lock_stream.fileno(), fcntl.LOCK_UN)
 
@@ -639,16 +627,11 @@ def reconstruct_multiplier_taylor_from_runner_state(
     frame = chapter6_p2468_anchored_fourth_frame()
     if state.total_directions != frame.component_count:
         raise ValueError("runner direction count does not match the exact frame")
-    complete_results = tuple(
-        result for result in state.results if result is not None
-    )
+    complete_results = tuple(result for result in state.results if result is not None)
     if any(
-        result.multiplier_coefficient_intervals is None
-        for result in complete_results
+        result.multiplier_coefficient_intervals is None for result in complete_results
     ):
-        raise ValueError(
-            "runner state is missing multiplier coefficient intervals"
-        )
+        raise ValueError("runner state is missing multiplier coefficient intervals")
     arb, _, _ = _load_flint()
     directional_by_order = tuple(
         tuple(
@@ -840,7 +823,9 @@ def _production_evaluator(source: Chapter5WLCQuarticSourceData):
             "lower": lower,
             "upper": upper,
             "multiplier_coefficient_intervals": multiplier_intervals,
-            "jet_closed": bool(jet.closed and response.closed),
+            "jet_closed": bool(
+                jet.closed and response.p2_center_fourth_response_enclosed
+            ),
             "elapsed_seconds": time.monotonic() - started,
         }
 
@@ -853,6 +838,7 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--source-cache", type=Path, default=DEFAULT_SOURCE_CACHE)
     parser.add_argument("--max-new-directions", type=int)
     parser.add_argument("--direction-index", type=int)
+    parser.add_argument("--retry-open-direction", action="store_true")
     parser.add_argument("--status-only", action="store_true")
     return parser.parse_args(argv)
 
@@ -881,6 +867,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         raise ValueError(
             "--direction-index and --max-new-directions are mutually exclusive"
         )
+    if arguments.retry_open_direction and arguments.direction_index is None:
+        raise ValueError("--retry-open-direction requires --direction-index")
     if arguments.status_only:
         if not arguments.checkpoint.exists():
             print(f"checkpoint={arguments.checkpoint}")
@@ -929,6 +917,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             direction_index=arguments.direction_index,
             evaluator=evaluator,
             require_multiplier_coefficients=True,
+            replace_open_result=arguments.retry_open_direction,
         )
     _print_state(state)
     if not state.complete:
@@ -938,10 +927,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("check=failed: at least one Arb direction did not close")
         return 1
     multiplier_taylor = reconstruct_multiplier_taylor_from_runner_state(state)
-    print(
-        "multiplier_taylor_enclosed="
-        f"{str(multiplier_taylor.closed).lower()}"
-    )
+    print("multiplier_taylor_enclosed=" f"{str(multiplier_taylor.closed).lower()}")
     if not multiplier_taylor.closed:
         print("check=failed: multiplier Taylor replay did not close")
         return 1
@@ -953,9 +939,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         for result in state.results
         if result is not None
     ]
-    enclosure = reconstruct_chapter5_wlc_quartic_coefficient_intervals(
-        intervals
-    )
+    enclosure = reconstruct_chapter5_wlc_quartic_coefficient_intervals(intervals)
     sphere = bound_chapter5_wlc_quartic_unit_sphere(enclosure)
     print(
         "quartic_unit_sphere_absolute_upper="

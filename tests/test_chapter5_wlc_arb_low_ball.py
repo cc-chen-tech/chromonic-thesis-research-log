@@ -20,6 +20,7 @@ from chromonic.chapter5_wlc_quartic_reconstruction import (
 )
 from scripts.check_chapter5_wlc_arb_low_ball import (
     load_chapter5_wlc_arb_low_ball_context_from_artifacts,
+    main as low_ball_main,
 )
 from scripts.run_chapter5_wlc_quartic_directions_l400 import (
     Chapter5WLCQuarticSourceData,
@@ -163,3 +164,19 @@ def test_chapter5_low_ball_context_loads_only_matching_complete_artifacts(
     assert context.target_molecular_density == source.molecular_density
     assert context.source_lambda == source.lambda_effective
     assert context.physical_energy_radius == 0.002
+
+
+def test_chapter5_low_ball_checker_reports_incomplete_artifact_without_traceback(
+    capsys,
+):
+    with patch(
+        "scripts.check_chapter5_wlc_arb_low_ball."
+        "load_chapter5_wlc_arb_low_ball_context_from_artifacts",
+        side_effect=ValueError("checkpoint is incomplete: 3/35 directions"),
+    ):
+        exit_code = low_ball_main([])
+
+    output = capsys.readouterr().out
+    assert exit_code == 1
+    assert "check=failed" in output
+    assert "3/35 directions" in output
