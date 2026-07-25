@@ -3,7 +3,9 @@
 This ledger fixes the scope of every central statement in
 [manuscript.md](manuscript.md). "Exact-in-length" means that aggregate length
 is summed over every `n >= 1`; it does not mean continuum-exact in the angular
-basis.
+basis. The shared physical assumptions, exclusions, baseline controls, and
+claim limits are frozen in the standalone
+[model-boundary.md](model-boundary.md).
 
 | ID | Statement | Claim level | Analytic source | Numerical gate | Established scope | Forbidden stronger interpretation |
 |---|---|---|---|---|---|---|

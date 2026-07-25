@@ -3,6 +3,8 @@
 This directory is the stable, minimal evidence package for
 [manuscript.md](manuscript.md). It contains generated data and figures for the
 five central propositions, plus the fixed [claim ledger](claim-ledger.md).
+The standalone [model boundary](model-boundary.md) fixes the physical scope,
+controls, and claim limits shared by all of those artifacts.
 
 ## Full Build
 
@@ -126,7 +128,8 @@ Do not edit these files by hand:
 The source of truth for generation is
 [scripts/build_chapter5_minimal_paper.py](../../scripts/build_chapter5_minimal_paper.py).
 The source of truth for scientific scope is
-[claim-ledger.md](claim-ledger.md).
+[claim-ledger.md](claim-ledger.md), read together with the standalone
+[model-boundary.md](model-boundary.md).
 
 ## Publication State
 
