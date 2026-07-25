@@ -1,4 +1,5 @@
 import json
+import math
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -9,10 +10,13 @@ from scripts.run_chapter5_wlc_quartic_directions_l400 import (
     Chapter5WLCQuarticSourceData,
     _load_source_cache,
     _outward_binary64_interval,
+    _outward_rescale_interval,
     _production_evaluator,
+    _quartic_source_signature,
     _save_source_cache,
     _source_signature,
     load_chapter5_wlc_quartic_runner_state,
+    migrate_chapter5_wlc_quartic_unit_axes,
     reconstruct_multiplier_taylor_from_runner_state,
     run_direction_jobs,
     run_selected_direction_job,
@@ -228,6 +232,44 @@ def test_quartic_runner_replays_multiplier_taylor_from_checkpoint(tmp_path):
     assert len(taylor.homogeneous_polynomials) == 4
 
 
+def test_quartic_evaluator_revision_migrates_only_unchanged_unit_axes(tmp_path):
+    source = Chapter5WLCQuarticSourceData(
+        generator=np.eye(201),
+        gaunt_top4=np.stack([np.eye(201)] * 4),
+        interaction_weights=np.ones(4),
+        lambda_effective=1.0,
+        molecular_density=2.0,
+        spectral_gap_lower=0.2,
+        root_max_abs_residual=1e-12,
+    )
+    design = chapter5_wlc_quartic_direction_design()
+    legacy_path = tmp_path / "legacy.json"
+    revised_path = tmp_path / "revised.json"
+    legacy = run_direction_jobs(
+        checkpoint_path=legacy_path,
+        source_signature=_source_signature(source),
+        directions=design.directions,
+        evaluator=_synthetic_evaluator,
+        maximum_new_directions=6,
+        require_multiplier_coefficients=True,
+    )
+    assert legacy.completed_directions == 6
+    assert _quartic_source_signature(source) != _source_signature(source)
+
+    revised = migrate_chapter5_wlc_quartic_unit_axes(
+        legacy_checkpoint_path=legacy_path,
+        revised_checkpoint_path=revised_path,
+        source=source,
+    )
+
+    assert revised.completed_directions == 4
+    assert all(revised.results[index] is not None for index in range(4))
+    assert all(
+        revised.results[index] is None for index in range(4, len(design.directions))
+    )
+    assert revised.source_signature == _quartic_source_signature(source)
+
+
 def test_quartic_runner_loads_complete_checkpoint_without_evaluation(tmp_path):
     checkpoint = tmp_path / "checkpoint.json"
     design = chapter5_wlc_quartic_direction_design()
@@ -388,6 +430,25 @@ def test_quartic_runner_rounds_arb_endpoints_outward():
     assert upper > 0.2
 
 
+@pytest.mark.parametrize(
+    ("lower_endpoint", "upper_endpoint"),
+    ((0.1, 0.2), (-0.2, -0.1), (-0.1, 0.2)),
+)
+def test_quartic_runner_rescales_every_interval_sign_outward(
+    lower_endpoint,
+    upper_endpoint,
+):
+    factor = math.sqrt(5.0)
+    lower, upper = _outward_rescale_interval(
+        lower_endpoint,
+        upper_endpoint,
+        factor,
+    )
+
+    assert lower < lower_endpoint * factor
+    assert upper > upper_endpoint * factor
+
+
 def test_quartic_production_direction_does_not_require_polarized_budget():
     source = Chapter5WLCQuarticSourceData(
         generator=np.eye(2),
@@ -420,16 +481,30 @@ def test_quartic_production_direction_does_not_require_polarized_budget():
             "scripts.run_chapter5_wlc_quartic_directions_l400."
             "evaluate_chapter6_arb_fixed_mass_p2_jet",
             return_value=jet,
-        ),
+        ) as jet_evaluator,
         patch(
             "scripts.run_chapter5_wlc_quartic_directions_l400."
             "evaluate_chapter6_arb_p2_center_fourth_response",
             return_value=response,
         ),
     ):
-        result = _production_evaluator(source)(0, (1, 1, 0, 0))
+        result = _production_evaluator(source)(0, (2, 1, 0, 0))
 
     assert result["jet_closed"]
+    norm = math.sqrt(5.0)
+    assert np.allclose(
+        jet_evaluator.call_args.kwargs["p2_gaunt_matrix"],
+        3.0 * np.eye(2),
+    )
+    assert jet_evaluator.call_args.kwargs["interaction_weight"] == 0.2
+    assert result["lower"] < -3.0 * norm**4
+    assert result["upper"] > 6.0 * norm**4
+    for order, (lower, upper) in enumerate(
+        result["multiplier_coefficient_intervals"],
+        start=1,
+    ):
+        assert lower < -0.1 * norm**order
+        assert upper > 0.1 * norm**order
 
 
 def test_quartic_runner_source_cache_round_trips_without_pickle(tmp_path):

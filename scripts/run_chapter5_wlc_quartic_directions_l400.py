@@ -72,7 +72,9 @@ except ModuleNotFoundError:
 
 
 SCHEMA_VERSION = 1
-DEFAULT_CHECKPOINT = Path(".chapter5-checkpoints/chapter5-wlc-quartic-l400-v2.json")
+EVALUATOR_REVISION = 2
+LEGACY_V2_CHECKPOINT = Path(".chapter5-checkpoints/chapter5-wlc-quartic-l400-v2.json")
+DEFAULT_CHECKPOINT = Path(".chapter5-checkpoints/chapter5-wlc-quartic-l400-v3.json")
 DEFAULT_SOURCE_CACHE = Path(".chapter5-checkpoints/chapter5-wlc-source-l400.npz")
 
 
@@ -248,6 +250,34 @@ def _outward_binary64_interval(
     if lower > upper:
         raise ValueError("Arb direction interval is reversed")
     return lower, upper
+
+
+def _outward_rescale_interval(
+    lower_endpoint: Any,
+    upper_endpoint: Any,
+    positive_factor: float,
+) -> tuple[float, float]:
+    """Scale one interval by a positive computed factor with containment."""
+
+    lower, upper = _outward_binary64_interval(
+        lower_endpoint,
+        upper_endpoint,
+    )
+    factor = float(positive_factor)
+    if not math.isfinite(factor) or factor <= 0.0:
+        raise ValueError("interval rescaling factor must be finite and positive")
+    factor_lower = math.nextafter(factor, -math.inf)
+    factor_upper = math.nextafter(factor, math.inf)
+    products = (
+        lower * factor_lower,
+        lower * factor_upper,
+        upper * factor_lower,
+        upper * factor_upper,
+    )
+    return (
+        math.nextafter(min(products), -math.inf),
+        math.nextafter(max(products), math.inf),
+    )
 
 
 def _result_payload(result: Chapter5WLCQuarticDirectionResult) -> dict[str, Any]:
@@ -668,6 +698,15 @@ def _source_signature(source: Chapter5WLCQuarticSourceData) -> str:
     return digest.hexdigest()
 
 
+def _quartic_source_signature(source: Chapter5WLCQuarticSourceData) -> str:
+    """Bind a checkpoint to the normalized-ray evaluator semantics."""
+
+    digest = hashlib.sha256()
+    digest.update(_source_signature(source).encode("ascii"))
+    digest.update(f"quartic-evaluator-revision={EVALUATOR_REVISION}".encode("ascii"))
+    return digest.hexdigest()
+
+
 def _source_data_from_phase(
     phase: Any,
     occupation: Any,
@@ -779,6 +818,53 @@ def _load_source_cache(path: Path) -> Chapter5WLCQuarticSourceData:
     return source
 
 
+def migrate_chapter5_wlc_quartic_unit_axes(
+    *,
+    legacy_checkpoint_path: Path,
+    revised_checkpoint_path: Path,
+    source: Chapter5WLCQuarticSourceData,
+) -> Chapter5WLCQuarticRunnerState:
+    """Copy only norm-one directions unchanged by evaluator revision 2."""
+
+    if not isinstance(source, Chapter5WLCQuarticSourceData):
+        raise TypeError("source has the wrong type")
+    design = chapter5_wlc_quartic_direction_design()
+    legacy = load_chapter5_wlc_quartic_runner_state(
+        checkpoint_path=legacy_checkpoint_path,
+        source_signature=_source_signature(source),
+        directions=design.directions,
+        require_multiplier_coefficients=True,
+    )
+    unit_indices = tuple(
+        index
+        for index, direction in enumerate(design.directions)
+        if sum(component * component for component in direction) == 1
+    )
+    if unit_indices != (0, 1, 2, 3):
+        raise RuntimeError("quartic design unit axes changed unexpectedly")
+    if any(legacy.results[index] is None for index in unit_indices):
+        raise ValueError("legacy checkpoint is missing a unit-axis result")
+
+    def copy_axis(index: int, direction: tuple[int, ...]) -> dict[str, Any]:
+        if index not in unit_indices:
+            raise RuntimeError("migration attempted to copy a mixed direction")
+        result = legacy.results[index]
+        if result is None or result.direction != direction:
+            raise RuntimeError("legacy unit-axis result is inconsistent")
+        payload = _result_payload(result)
+        payload.pop("direction")
+        return payload
+
+    return run_direction_jobs(
+        checkpoint_path=revised_checkpoint_path,
+        source_signature=_quartic_source_signature(source),
+        directions=design.directions,
+        evaluator=copy_axis,
+        maximum_new_directions=len(unit_indices),
+        require_multiplier_coefficients=True,
+    )
+
+
 def _production_evaluator(source: Chapter5WLCQuarticSourceData):
     density = source.molecular_density
     weights = source.interaction_weights
@@ -786,6 +872,10 @@ def _production_evaluator(source: Chapter5WLCQuarticSourceData):
     def evaluate(index: int, direction: tuple[int, ...]) -> dict[str, Any]:
         del index
         started = time.monotonic()
+        squared_norm = sum(component * component for component in direction)
+        if squared_norm <= 0:
+            raise ValueError("production direction must be nonzero")
+        normalization_weight = 1.0 / float(squared_norm)
         gaunt = sum(
             float(direction[mode])
             * math.sqrt(float(weights[mode]))
@@ -795,7 +885,7 @@ def _production_evaluator(source: Chapter5WLCQuarticSourceData):
         jet = evaluate_chapter6_arb_fixed_mass_p2_jet(
             generator=source.generator,
             p2_gaunt_matrix=np.asarray(gaunt, dtype=float),
-            interaction_weight=1.0,
+            interaction_weight=normalization_weight,
             lambda_effective=source.lambda_effective,
             activity_prefactor=1.0,
             target_molecular_density=density,
@@ -808,14 +898,17 @@ def _production_evaluator(source: Chapter5WLCQuarticSourceData):
             working_energy_radius=WORKING_ENERGY_RADIUS,
             outward_tensor_variation_allowance=LOW_VARIATION_TRIAL,
         )
-        lower, upper = _outward_binary64_interval(
+        fourth_rescaling = normalization_weight ** (-2.0)
+        lower, upper = _outward_rescale_interval(
             response.normalized_fourth_derivative_ball.lower(),
             response.normalized_fourth_derivative_ball.upper(),
+            fourth_rescaling,
         )
         multiplier_intervals = tuple(
-            _outward_binary64_interval(
+            _outward_rescale_interval(
                 jet.multiplier_coefficient_balls[order].lower(),
                 jet.multiplier_coefficient_balls[order].upper(),
+                normalization_weight ** (-0.5 * order),
             )
             for order in range(1, 5)
         )
@@ -839,6 +932,12 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--max-new-directions", type=int)
     parser.add_argument("--direction-index", type=int)
     parser.add_argument("--retry-open-direction", action="store_true")
+    parser.add_argument("--migrate-v2-unit-axes", action="store_true")
+    parser.add_argument(
+        "--legacy-checkpoint",
+        type=Path,
+        default=LEGACY_V2_CHECKPOINT,
+    )
     parser.add_argument("--status-only", action="store_true")
     return parser.parse_args(argv)
 
@@ -869,6 +968,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     if arguments.retry_open_direction and arguments.direction_index is None:
         raise ValueError("--retry-open-direction requires --direction-index")
+    if arguments.migrate_v2_unit_axes and (
+        arguments.direction_index is not None
+        or arguments.max_new_directions is not None
+        or arguments.retry_open_direction
+        or arguments.status_only
+    ):
+        raise ValueError("--migrate-v2-unit-axes cannot be combined with run options")
     if arguments.status_only:
         if not arguments.checkpoint.exists():
             print(f"checkpoint={arguments.checkpoint}")
@@ -899,11 +1005,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         source = _source_data_from_phase(phase, occupation)
         _save_source_cache(arguments.source_cache, source)
         print(f"source_cache={arguments.source_cache} status=created")
+    if arguments.migrate_v2_unit_axes:
+        state = migrate_chapter5_wlc_quartic_unit_axes(
+            legacy_checkpoint_path=arguments.legacy_checkpoint,
+            revised_checkpoint_path=arguments.checkpoint,
+            source=source,
+        )
+        _print_state(state)
+        print("check=passed: unchanged unit axes migrated to evaluator revision 2")
+        return 0
     evaluator = _production_evaluator(source)
     if arguments.direction_index is None:
         state = run_direction_jobs(
             checkpoint_path=arguments.checkpoint,
-            source_signature=_source_signature(source),
+            source_signature=_quartic_source_signature(source),
             directions=design.directions,
             evaluator=evaluator,
             maximum_new_directions=arguments.max_new_directions,
@@ -912,7 +1027,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     else:
         state = run_selected_direction_job(
             checkpoint_path=arguments.checkpoint,
-            source_signature=_source_signature(source),
+            source_signature=_quartic_source_signature(source),
             directions=design.directions,
             direction_index=arguments.direction_index,
             evaluator=evaluator,

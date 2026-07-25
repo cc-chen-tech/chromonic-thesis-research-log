@@ -143,3 +143,35 @@ elapsed                      632.765 s
 This confirms that the first false flag was bookkeeping from the unrelated
 single-direction budget, not an interval-Newton failure or a changed
 scientific value.
+
+## Unit-ray evaluator revision
+
+The next integer design ray `(2,1,0,0)` closed but produced the wide interval
+
+```text
+[-7.44067829847, 63.7056562304].
+```
+
+The width came from asking interval Newton to carry a generator direction of
+norm `sqrt(5)`.  Quartic reconstruction needs the value on that integer ray,
+but homogeneity allows the expensive fixed-mass jet to be evaluated on the
+corresponding unit ray and then scaled outward:
+
+```text
+fourth response       times ||v||^4,
+multiplier order k    times ||v||^k.
+```
+
+The implementation realizes the normalization through the rigorously
+enclosed interaction-weight scalar, leaving the binary64 Gaunt combination
+unchanged.  Interval rescaling encloses both endpoints and the computed
+positive scale.  This changes conditioning, not the polynomial being
+reconstructed.
+
+Because evaluator semantics are part of a durable proof artifact, the
+normalized-ray sweep uses a new source signature and
+`.chapter5-checkpoints/chapter5-wlc-quartic-l400-v3.json`.  Only the four
+norm-one axes were migrated from v2; on those directions the old and new
+algorithms are identical.  Every mixed direction is recomputed.  The v3
+checkpoint therefore begins at `4/35` without mixing differently conditioned
+mixed-ray intervals.

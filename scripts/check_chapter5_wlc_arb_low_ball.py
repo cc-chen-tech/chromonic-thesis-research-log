@@ -21,7 +21,7 @@ try:
         DEFAULT_CHECKPOINT,
         DEFAULT_SOURCE_CACHE,
         _load_source_cache,
-        _source_signature,
+        _quartic_source_signature,
         load_chapter5_wlc_quartic_runner_state,
         reconstruct_multiplier_taylor_from_runner_state,
     )
@@ -33,7 +33,7 @@ except ModuleNotFoundError:  # Direct execution sets sys.path[0] to scripts/.
         DEFAULT_CHECKPOINT,
         DEFAULT_SOURCE_CACHE,
         _load_source_cache,
-        _source_signature,
+        _quartic_source_signature,
         load_chapter5_wlc_quartic_runner_state,
         reconstruct_multiplier_taylor_from_runner_state,
     )
@@ -51,7 +51,7 @@ def load_chapter5_wlc_arb_low_ball_context_from_artifacts(
     design = chapter5_wlc_quartic_direction_design()
     state = load_chapter5_wlc_quartic_runner_state(
         checkpoint_path=Path(quartic_checkpoint_path),
-        source_signature=_source_signature(source),
+        source_signature=_quartic_source_signature(source),
         directions=design.directions,
         require_complete=True,
         require_multiplier_coefficients=True,

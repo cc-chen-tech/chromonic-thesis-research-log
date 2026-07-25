@@ -24,8 +24,8 @@ from scripts.check_chapter5_wlc_arb_low_ball import (
 )
 from scripts.run_chapter5_wlc_quartic_directions_l400 import (
     Chapter5WLCQuarticSourceData,
+    _quartic_source_signature,
     _save_source_cache,
-    _source_signature,
     run_direction_jobs,
 )
 
@@ -148,7 +148,7 @@ def test_chapter5_low_ball_context_loads_only_matching_complete_artifacts(
 
     run_direction_jobs(
         checkpoint_path=checkpoint_path,
-        source_signature=_source_signature(source),
+        source_signature=_quartic_source_signature(source),
         directions=design.directions,
         evaluator=evaluator,
         require_multiplier_coefficients=True,
