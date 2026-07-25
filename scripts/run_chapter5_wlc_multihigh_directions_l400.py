@@ -19,6 +19,9 @@ from chromonic.chapter5_wlc import even_legendre_gaunt_slice
 from chromonic.chapter5_wlc_arb_low_ball import (
     evaluate_chapter5_wlc_low_ball_variation_target,
 )
+from chromonic.chapter5_wlc_high_tail_targets import (
+    evaluate_chapter5_wlc_high_tail_targets,
+)
 from chromonic.chapter5_wlc_multihigh_reconstruction import (
     bound_chapter5_wlc_multihigh_sector_frobenius,
     chapter5_wlc_multihigh_direction_design,
@@ -332,12 +335,38 @@ def _known_tensor_enclosures(
     return low, one_high
 
 
+def _repeated_degree_normalized_constants(
+    bound: Any,
+    *,
+    high_generator_square_weight: float,
+) -> dict[int, float]:
+    """Normalize repeated-degree sectors without promoting a uniform claim."""
+
+    square_weight = float(high_generator_square_weight)
+    if not math.isfinite(square_weight) or square_weight <= 0.0:
+        raise ValueError("high_generator_square_weight must be positive")
+    constants: dict[int, float] = {}
+    for high_power in (2, 3, 4):
+        numerator = float(bound.sector_frobenius_upper[high_power])
+        denominator = (
+            math.sqrt(math.comb(4, high_power))
+            * square_weight ** (high_power / 2.0)
+        )
+        constants[high_power] = math.nextafter(
+            numerator / denominator,
+            math.inf,
+        )
+    return constants
+
+
 def _print_completion(
     state: Any,
     *,
     high_degree: int,
     low_enclosure: Any | None = None,
     one_high_enclosure: Any | None = None,
+    molecular_density: float | None = None,
+    high_generator_square_weight: float | None = None,
 ) -> None:
     print(f"completed={state.completed_directions}/{state.total_directions}")
     for result in state.results:
@@ -388,6 +417,50 @@ def _print_completion(
             f"exactly_{high_power}_high_frobenius_upper="
             f"{bound.sector_frobenius_upper[high_power]:.12g}"
         )
+    if molecular_density is None or high_generator_square_weight is None:
+        raise ValueError(
+            "complete replay requires normalized high-degree metadata"
+        )
+    normalized = _repeated_degree_normalized_constants(
+        bound,
+        high_generator_square_weight=high_generator_square_weight,
+    )
+    targets = (
+        evaluate_chapter5_wlc_high_tail_targets(
+            molecular_density=molecular_density,
+            minimum_high_degree=12,
+            low_variation_coefficient_budget=(
+                target.maximum_uniform_fourth_response
+            ),
+        )
+        if high_degree >= 12
+        else None
+    )
+    for high_power in (2, 3, 4):
+        print(
+            f"repeated_degree_C{high_power}="
+            f"{normalized[high_power]:.12g}"
+        )
+        if targets is None:
+            print(f"p12_plus_C{high_power}_target=not_applicable")
+            print(
+                f"repeated_degree_C{high_power}_target_met=false"
+            )
+            continue
+        target_constant = (
+            targets.targets[
+                high_power - 1
+            ].maximum_normalized_response_constant
+        )
+        print(
+            f"p12_plus_C{high_power}_target="
+            f"{target_constant:.12g}"
+        )
+        print(
+            f"repeated_degree_C{high_power}_target_met="
+            f"{str(normalized[high_power] < target_constant).lower()}"
+        )
+    print("uniform_all_degree_normalized_comparison=false")
     print("multihigh_sector_target=" f"{target.maximum_uniform_fourth_response:.12g}")
     print(f"multihigh_sector_certified={str(certified).lower()}")
     print(
@@ -522,6 +595,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         high_degree=high_degree,
         low_enclosure=low,
         one_high_enclosure=one_high,
+        molecular_density=source.molecular_density,
+        high_generator_square_weight=math.nextafter(
+            high_weight * (2 * high_degree + 1),
+            0.0,
+        ),
     )
     return 0
 

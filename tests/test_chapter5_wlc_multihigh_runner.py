@@ -150,6 +150,23 @@ def test_incomplete_multihigh_state_never_promotes_sector(capsys):
     assert "status=multihigh_p12_direction_run_checkpointed" in output
 
 
+def test_repeated_degree_normalization_restores_slots_and_generator_weight():
+    bound = SimpleNamespace(
+        sector_frobenius_upper={
+            2: math.sqrt(6.0) * 4.0 * 3.0,
+            3: 2.0 * 8.0 * 5.0,
+            4: 16.0 * 7.0,
+        },
+    )
+
+    constants = runner._repeated_degree_normalized_constants(
+        bound,
+        high_generator_square_weight=4.0,
+    )
+
+    assert constants == pytest.approx({2: 3.0, 3: 5.0, 4: 7.0})
+
+
 def test_status_only_never_promotes_complete_count(tmp_path, capsys):
     checkpoint = tmp_path / "count-only.json"
     checkpoint.write_text(
