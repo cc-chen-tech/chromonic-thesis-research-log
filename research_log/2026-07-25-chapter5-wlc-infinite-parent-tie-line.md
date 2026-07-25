@@ -34,6 +34,28 @@ Substitution gives the exact identity
 rho_0 = phi_I rho_I + phi_N rho_N.
 ```
 
+The same statement can be written as one complete residual:
+
+```text
+R_parent =
+  (R_nematic_internal,
+   lambda_phys^I-lambda_phys^N,
+   Pi_I-Pi_N,
+   (1-phi_N)rho_I+phi_N rho_N-rho_0).
+```
+
+The first three blocks are independent of `phi_N`, and the final diagonal
+derivative is
+
+```text
+partial R_lever / partial phi_N = rho_N-rho_I > 0.
+```
+
+Thus the full Jacobian is block triangular. Solving the endpoints followed by
+the explicit lever equation is the exact Schur reduction of a monolithic
+parent-controlled solve. It is not a fitted phase fraction and cannot move
+the coexistence endpoints.
+
 The uniqueness here is only the algebraic uniqueness of the phase fraction
 for fixed, distinct endpoints. It is not a global uniqueness theorem for the
 binodal endpoints.
@@ -51,10 +73,15 @@ The implementation is
 ```text
 Chapter5WLCInfiniteParentState
 evaluate_chapter5_wlc_infinite_parent_state(...)
+Chapter5WLCInfiniteParentResidual
+evaluate_chapter5_wlc_infinite_parent_residual(...)
 ```
 
 It rejects unconverged roots, non-normalizable tails, unordered endpoints,
-non-finite parent densities, and parents outside the tie line.
+non-finite parent densities, parents outside the tie line, and phase fractions
+outside `[0,1]`. The residual object concatenates the nematic internal
+field/mass residual, multiplier equality, pressure equality, and lever
+residual, and records the positive phase-fraction Jacobian.
 
 The authoritative checker freshly reconstructs the baseline
 `beta=1,J=0,d=1,U=0,l_p=10` exact-in-length endpoint:
@@ -65,7 +92,19 @@ rho_N = 2.3655122811
 ```
 
 At parent positions `0`, `1/2`, and `1`, it obtains nematic fractions
-`0`, `1/2`, and `1`, respectively, with zero displayed lever residual.
+`0`, `1/2`, and `1`, respectively, with zero displayed lever residual. The
+freshly recomputed maximum of the complete unified residual is
+
+```text
+7.21567605666e-09
+```
+
+at all three parent positions, and the checker reports
+
+```text
+block_triangular_reduction_closed=true
+unified_parent_residual_closed=true
+```
 
 Run:
 
@@ -86,6 +125,7 @@ Established:
 
 - exact aggregate-length endpoint reuse;
 - a unique phase fraction for every parent inside one nondegenerate tie line;
+- exact equivalence of the monolithic residual and its block reduction;
 - explicit rejection of parents outside the two-phase interval;
 - a reproducible baseline endpoint/midpoint check.
 

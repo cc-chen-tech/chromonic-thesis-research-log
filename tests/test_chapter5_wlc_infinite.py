@@ -461,6 +461,69 @@ def test_infinite_parent_state_rejects_unphysical_parent_or_open_root(
         )
 
 
+def test_infinite_parent_residual_is_the_monolithic_block_system(
+    infinite_parent_root,
+):
+    evaluator = getattr(
+        infinite_module,
+        "evaluate_chapter5_wlc_infinite_parent_residual",
+        None,
+    )
+    assert callable(evaluator), "unified parent residual evaluator is missing"
+    coexistence = infinite_parent_root.result
+    rho_i = coexistence.isotropic_molecular_density
+    rho_n = coexistence.nematic_molecular_density
+    parent_density = 0.25 * rho_i + 0.75 * rho_n
+
+    residual = evaluator(
+        infinite_parent_root,
+        parent_molecular_density=parent_density,
+        nematic_fraction=0.75,
+    )
+    expected_prefix = np.concatenate(
+        [
+            coexistence.nematic.result.residual_vector,
+            coexistence.residual_vector,
+        ]
+    )
+
+    assert residual.closed
+    assert residual.block_triangular_reduction_closed
+    assert residual.phase_fraction_jacobian == pytest.approx(rho_n - rho_i)
+    assert residual.phase_fraction_jacobian > 0.0
+    assert residual.residual_vector[:-1] == pytest.approx(expected_prefix)
+    assert residual.residual_vector[-1] == pytest.approx(0.0, abs=2e-15)
+    assert residual.parent_state.nematic_fraction == pytest.approx(0.75)
+
+
+def test_infinite_parent_residual_fails_closed_for_wrong_phase_fraction(
+    infinite_parent_root,
+):
+    evaluator = getattr(
+        infinite_module,
+        "evaluate_chapter5_wlc_infinite_parent_residual",
+        None,
+    )
+    assert callable(evaluator), "unified parent residual evaluator is missing"
+    coexistence = infinite_parent_root.result
+    rho_i = coexistence.isotropic_molecular_density
+    rho_n = coexistence.nematic_molecular_density
+    parent_density = 0.25 * rho_i + 0.75 * rho_n
+
+    residual = evaluator(
+        infinite_parent_root,
+        parent_molecular_density=parent_density,
+        nematic_fraction=0.5,
+    )
+
+    assert not residual.closed
+    assert residual.block_triangular_reduction_closed
+    assert residual.lever_residual == pytest.approx(
+        -0.25 * (rho_n - rho_i)
+    )
+    assert residual.max_abs_residual >= abs(residual.lever_residual)
+
+
 @pytest.mark.parametrize("strength", [0.0, 0.1, 0.2, 0.4])
 def test_infinite_wlc_coexistence_closes_ordered_normalizable_binodal(strength):
     basis = even_legendre_wlc_basis(12, 96)

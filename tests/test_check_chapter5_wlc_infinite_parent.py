@@ -32,6 +32,8 @@ def test_parent_checker_accepts_closed_endpoint_midpoint_rows(capsys):
     output = capsys.readouterr().out
     assert "parent_positions=0,0.5,1" in output
     assert "lever_rule_closed=true" in output
+    assert "unified_parent_residual_closed=true" in output
+    assert "block_triangular_reduction_closed=true" in output
     assert "check=passed: exact-in-length parent tie line closed" in output
 
 
@@ -43,4 +45,5 @@ def test_parent_checker_fails_closed_on_nonzero_lever_residual(capsys):
     assert checker.main(rows_evaluator=lambda: tuple(rows)) == 1
     output = capsys.readouterr().out
     assert "lever_rule_closed=false" in output
+    assert "unified_parent_residual_closed=false" in output
     assert "check=failed: exact-in-length parent tie line open" in output

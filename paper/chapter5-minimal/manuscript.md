@@ -171,6 +171,22 @@ phi_N=(rho_0-rho_I)/(rho_N-rho_I),  phi_I=1-phi_N,
 rho_0=phi_I rho_I+phi_N rho_N.                         (D1)
 ```
 
+Equivalently, append the lever equation to the complete endpoint system:
+
+```text
+R_parent=(R_N, R_mu, R_Pi,
+          (1-phi_N)rho_I+phi_N rho_N-rho_0)=0.         (D2)
+```
+
+The endpoint blocks do not depend on `phi_N`, while the derivative of the
+last equation with respect to `phi_N` is `rho_N-rho_I>0`. The Jacobian is
+therefore block triangular in the endpoint and phase-fraction variables.
+Solving the endpoint system first and then applying (D1) is exactly the
+Schur reduction of the monolithic parent-controlled system; it is not an
+after-the-fact fit. The baseline checker assembles every nematic internal,
+chemical, mechanical, and lever residual and obtains a maximum absolute
+residual of `7.22e-9`.
+
 Thus changing the parent inside a fixed tie line changes the phase amounts,
 not the binodal endpoints.  Aggregate lengths are not separately conserved
 components: internal annealed aggregation equilibrium and equality of the

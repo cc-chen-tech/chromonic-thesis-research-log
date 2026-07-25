@@ -142,6 +142,23 @@ class Chapter5WLCInfiniteParentState:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter5WLCInfiniteParentResidual:
+    """Unified internal, coexistence, and parent lever residual."""
+
+    coexistence_root: Chapter5WLCInfiniteCoexistenceRoot
+    parent_state: Chapter5WLCInfiniteParentState
+    supplied_isotropic_fraction: float
+    supplied_nematic_fraction: float
+    phase_fraction_jacobian: float
+    lever_residual: float
+    residual_vector: np.ndarray
+    max_abs_residual: float
+    block_triangular_reduction_closed: bool
+    closed: bool
+    status: str
+
+
 def evaluate_chapter5_wlc_infinite_parent_state(
     root: Chapter5WLCInfiniteCoexistenceRoot,
     parent_molecular_density: float,
@@ -209,6 +226,102 @@ def evaluate_chapter5_wlc_infinite_parent_state(
             "chapter5_wlc_infinite_parent_state_closed"
             if closed
             else "chapter5_wlc_infinite_parent_state_open"
+        ),
+    )
+
+
+def evaluate_chapter5_wlc_infinite_parent_residual(
+    root: Chapter5WLCInfiniteCoexistenceRoot,
+    parent_molecular_density: float,
+    nematic_fraction: float,
+    residual_tolerance: float = 1e-7,
+) -> Chapter5WLCInfiniteParentResidual:
+    """Assemble the square parent-controlled two-phase residual.
+
+    The ordered-phase internal equations and the two endpoint coexistence
+    equations do not depend on the phase fraction.  The remaining conservation
+    equation is affine in that fraction, with derivative ``rho_N-rho_I``.
+    Consequently the monolithic Jacobian is block triangular and the lever
+    equation can be solved exactly after the endpoint root without changing
+    that root.
+    """
+
+    parent = evaluate_chapter5_wlc_infinite_parent_state(
+        root,
+        parent_molecular_density,
+    )
+    if isinstance(nematic_fraction, (bool, np.bool_)) or not isinstance(
+        nematic_fraction,
+        (Real, np.integer, np.floating),
+    ):
+        raise TypeError("nematic_fraction must be a finite real scalar")
+    fraction = float(nematic_fraction)
+    if not math.isfinite(fraction) or not 0.0 <= fraction <= 1.0:
+        raise ValueError("nematic_fraction must lie in the closed unit interval")
+    if (
+        isinstance(residual_tolerance, (bool, np.bool_))
+        or not isinstance(
+            residual_tolerance,
+            (Real, np.integer, np.floating),
+        )
+    ):
+        raise TypeError("residual_tolerance must be a finite positive real scalar")
+    tolerance = float(residual_tolerance)
+    if not math.isfinite(tolerance) or tolerance <= 0.0:
+        raise ValueError(
+            "residual_tolerance must be a finite positive real scalar"
+        )
+
+    coexistence = root.result
+    rho_i = float(coexistence.isotropic_molecular_density)
+    rho_n = float(coexistence.nematic_molecular_density)
+    density_gap = float(rho_n - rho_i)
+    isotropic_fraction = float(1.0 - fraction)
+    lever_residual = float(
+        isotropic_fraction * rho_i
+        + fraction * rho_n
+        - parent.parent_molecular_density
+    )
+    phase_residuals = np.asarray(
+        coexistence.nematic.result.residual_vector,
+        dtype=float,
+    )
+    coexistence_residuals = np.asarray(
+        coexistence.residual_vector,
+        dtype=float,
+    )
+    residual_vector = np.concatenate(
+        [phase_residuals, coexistence_residuals, [lever_residual]]
+    )
+    if np.any(~np.isfinite(residual_vector)):
+        raise ValueError("unified parent residual is not finite")
+    block_closed = bool(
+        root.converged
+        and coexistence.tails_normalizable
+        and math.isfinite(density_gap)
+        and density_gap > 0.0
+    )
+    maximum = float(np.max(np.abs(residual_vector)))
+    closed = bool(
+        block_closed
+        and parent.inside_coexistence_tie_line
+        and maximum <= tolerance
+    )
+    return Chapter5WLCInfiniteParentResidual(
+        coexistence_root=root,
+        parent_state=parent,
+        supplied_isotropic_fraction=isotropic_fraction,
+        supplied_nematic_fraction=fraction,
+        phase_fraction_jacobian=density_gap,
+        lever_residual=lever_residual,
+        residual_vector=residual_vector,
+        max_abs_residual=maximum,
+        block_triangular_reduction_closed=block_closed,
+        closed=closed,
+        status=(
+            "chapter5_wlc_infinite_parent_residual_closed"
+            if closed
+            else "chapter5_wlc_infinite_parent_residual_open"
         ),
     )
 

@@ -81,10 +81,11 @@ PYTHONWARNINGS=error PYTHONPATH=src:. python3 \
   scripts/check_chapter5_wlc_infinite_parent.py
 ```
 
-It reconstructs the baseline endpoints and verifies the molecular lever rule
-at the isotropic endpoint, tie-line midpoint, and nematic endpoint.  This is a
-derived parent-composition audit, not an additional equation for the binodal
-endpoints.
+It reconstructs the baseline endpoints, assembles the unified internal,
+coexistence, and parent residual, and verifies the molecular lever rule at the
+isotropic endpoint, tie-line midpoint, and nematic endpoint. This is an exact
+block reduction of the parent-controlled system, not an additional equation
+that moves the binodal endpoints.
 
 The conditional WLC-smoothed high-sector theorem has a separate fail-closed
 checker:
