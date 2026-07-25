@@ -83,8 +83,7 @@ def test_complete_low_hessian_state_promotes_only_reconstructed_contraction(
 ):
     design = runner.chapter5_wlc_symmetric_hessian_direction_design()
     matrix = [
-        [0.4 if row == column else 0.01 for column in range(4)]
-        for row in range(4)
+        [0.4 if row == column else 0.01 for column in range(4)] for row in range(4)
     ]
     results = []
     for index, direction in enumerate(design.directions):
