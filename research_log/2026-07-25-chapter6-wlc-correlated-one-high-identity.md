@@ -209,3 +209,51 @@ theorem.  The still-missing objects are:
 Consequently this result is evidence that the first tested high coupling is
 small, but it is not a substitute for the uniform tensor norm required by
 the continuum source certificate.
+
+## Exact 20-direction reconstruction gate
+
+For a fixed high direction, the remaining response is a homogeneous cubic
+polynomial of the four low energy coordinates `(P2,P4,P6,P8)`.  It has
+
+```text
+binomial(4+3-1,3) = 20
+```
+
+independent monomial coefficients.  The implementation now supplies 20
+integer directions whose evaluation matrix has an exact rational inverse.
+There is therefore no sampling assumption: once all 20 direction intervals
+are available, interval multiplication by the rational inverse encloses every
+cubic coefficient.
+
+`bound_chapter5_wlc_one_high_cubic_unit_sphere` then applies the sharp
+monomial estimate
+
+```text
+max_(||x||_2=1) |x^alpha|
+  = product_i (alpha_i/3)^(alpha_i/2)
+```
+
+and directed rounding to produce a reproducible, conservative unit-sphere
+bound.  The durable production runner is
+
+```bash
+PYTHONPATH=src:. PYTHONWARNINGS=error .venv/bin/python \
+  scripts/run_chapter5_wlc_one_high_p10_directions_l400.py \
+  --max-new-directions 1
+```
+
+It checkpoints every completed direction atomically.  The uniform one-high
+low-sphere flag remains false until all 20 Arb direction intervals close.
+
+The first runner checkpoint closes direction `(1,0,0,0)` in `912.941 s`:
+
+```text
+completed=1/20
+lower=-0.00620853295555
+upper=-0.00614534556365
+jet_closed=true
+one_high_low_sphere_bound_certified=false
+```
+
+This independently reproduces the dedicated `P2^3 P10` checker interval in
+the common four-coordinate runner.

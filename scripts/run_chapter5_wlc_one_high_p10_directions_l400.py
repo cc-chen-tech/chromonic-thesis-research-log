@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""Durable 20-direction runner for the L400 one-P10/three-low tensor."""
+
+from __future__ import annotations
+
+import argparse
+from collections.abc import Sequence
+from fractions import Fraction
+import hashlib
+import json
+import math
+from pathlib import Path
+import time
+from typing import Any
+
+import numpy as np
+
+from chromonic.chapter5_wlc import even_legendre_gaunt_slice
+from chromonic.chapter5_wlc_one_high_reconstruction import (
+    bound_chapter5_wlc_one_high_cubic_unit_sphere,
+    chapter5_wlc_one_high_cubic_direction_design,
+    reconstruct_chapter5_wlc_one_high_cubic_coefficient_intervals,
+)
+from chromonic.chapter6_wlc_arb_block_jet import (
+    chapter6_arb_backend_available,
+)
+from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
+    evaluate_chapter6_arb_fixed_mass_p2_jet,
+)
+from chromonic.chapter6_wlc_correlated_response import (
+    evaluate_chapter6_arb_source_correlated_one_high_jet,
+)
+from chromonic.odf import onsager_legendre_eigenvalue
+
+try:
+    from scripts.check_chapter5_wlc_arb_p2_l400 import (
+        LENGTH_CUTOFF,
+        MAXIMUM_DEGREE,
+        PRECISION_BITS,
+    )
+    from scripts.check_chapter5_wlc_arb_p2_p10_correlated_l400 import (
+        GAUNT_QUADRATURE_POINTS,
+        HIGH_DEGREE,
+    )
+    from scripts.run_chapter5_wlc_quartic_directions_l400 import (
+        DEFAULT_SOURCE_CACHE,
+        Chapter5WLCQuarticSourceData,
+        _load_source_cache,
+        _source_signature,
+        run_direction_jobs,
+    )
+except ModuleNotFoundError:
+    from check_chapter5_wlc_arb_p2_l400 import (
+        LENGTH_CUTOFF,
+        MAXIMUM_DEGREE,
+        PRECISION_BITS,
+    )
+    from check_chapter5_wlc_arb_p2_p10_correlated_l400 import (
+        GAUNT_QUADRATURE_POINTS,
+        HIGH_DEGREE,
+    )
+    from run_chapter5_wlc_quartic_directions_l400 import (
+        DEFAULT_SOURCE_CACHE,
+        Chapter5WLCQuarticSourceData,
+        _load_source_cache,
+        _source_signature,
+        run_direction_jobs,
+    )
+
+
+DEFAULT_CHECKPOINT = Path(
+    ".chapter5-checkpoints/chapter5-wlc-one-high-p10-l400.json"
+)
+
+
+def _tensor_source_signature(
+    source: Chapter5WLCQuarticSourceData,
+    high_gaunt: np.ndarray,
+    high_weight: float,
+) -> str:
+    digest = hashlib.sha256()
+    digest.update(_source_signature(source).encode("ascii"))
+    digest.update(np.asarray(high_gaunt, dtype=float).tobytes())
+    digest.update(float(high_weight).hex().encode("ascii"))
+    digest.update(
+        repr(
+            (
+                HIGH_DEGREE,
+                GAUNT_QUADRATURE_POINTS,
+                LENGTH_CUTOFF,
+                PRECISION_BITS,
+            )
+        ).encode("ascii")
+    )
+    return digest.hexdigest()
+
+
+def _production_evaluator(
+    source: Chapter5WLCQuarticSourceData,
+    high_gaunt: np.ndarray,
+    high_weight: float,
+):
+    low_weights = np.asarray(source.interaction_weights, dtype=float)
+
+    def evaluate(index: int, direction: tuple[int, ...]) -> dict[str, Any]:
+        del index
+        started = time.monotonic()
+        common_gaunt = sum(
+            float(direction[mode])
+            * math.sqrt(float(low_weights[mode]))
+            * source.gaunt_top4[mode]
+            for mode in range(4)
+        )
+        fixed_mass = evaluate_chapter6_arb_fixed_mass_p2_jet(
+            generator=source.generator,
+            p2_gaunt_matrix=np.asarray(common_gaunt, dtype=float),
+            interaction_weight=1.0,
+            lambda_effective=source.lambda_effective,
+            activity_prefactor=1.0,
+            target_molecular_density=source.molecular_density,
+            spectral_gap_lower=source.spectral_gap_lower,
+            length_cutoff=LENGTH_CUTOFF,
+            precision_bits=PRECISION_BITS,
+        )
+        response = evaluate_chapter6_arb_source_correlated_one_high_jet(
+            generator=source.generator,
+            common_gaunt_matrix=np.asarray(common_gaunt, dtype=float),
+            common_interaction_weight=1.0,
+            high_gaunt_matrix=high_gaunt,
+            high_interaction_weight=high_weight,
+            fixed_mass_jet=fixed_mass,
+            activity_prefactor=1.0,
+            target_molecular_density=source.molecular_density,
+            spectral_gap_lower=source.spectral_gap_lower,
+            precision_bits=PRECISION_BITS,
+        )
+        ball = response.normalized_one_high_third_derivative_ball
+        return {
+            "lower": math.nextafter(float(ball.lower()), -math.inf),
+            "upper": math.nextafter(float(ball.upper()), math.inf),
+            "jet_closed": bool(fixed_mass.closed and response.closed),
+            "elapsed_seconds": time.monotonic() - started,
+        }
+
+    return evaluate
+
+
+def _print_completion(state: Any) -> None:
+    print(f"completed={state.completed_directions}/{state.total_directions}")
+    for result in state.results:
+        if result is None:
+            continue
+        print(
+            f"direction={result.index:02d} vector={result.direction} "
+            f"lower={result.lower:.12g} upper={result.upper:.12g} "
+            f"jet_closed={str(result.jet_closed).lower()} "
+            f"elapsed_seconds={result.elapsed_seconds:.3f}"
+        )
+    if not state.complete:
+        print("one_high_low_sphere_bound_certified=false")
+        print("status=one_high_p10_direction_run_checkpointed")
+        return
+    intervals = tuple(
+        (Fraction(result.lower), Fraction(result.upper))
+        for result in state.results
+        if result is not None
+    )
+    enclosure = reconstruct_chapter5_wlc_one_high_cubic_coefficient_intervals(
+        intervals
+    )
+    bound = bound_chapter5_wlc_one_high_cubic_unit_sphere(enclosure)
+    closed = bool(
+        all(result is not None and result.jet_closed for result in state.results)
+        and enclosure.coefficient_intervals_closed
+        and bound.directed_rounding_closed
+    )
+    print(
+        "one_high_low_sphere_abs_upper="
+        f"{bound.unit_sphere_absolute_upper_bound:.12g}"
+    )
+    print(f"one_high_low_sphere_bound_certified={str(closed).lower()}")
+    print(
+        "status="
+        + (
+            "one_high_p10_low_sphere_bound_closed"
+            if closed
+            else "one_high_p10_low_sphere_bound_open"
+        )
+    )
+
+
+def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--checkpoint", type=Path, default=DEFAULT_CHECKPOINT)
+    parser.add_argument(
+        "--source-cache",
+        type=Path,
+        default=DEFAULT_SOURCE_CACHE,
+    )
+    parser.add_argument("--max-new-directions", type=int)
+    parser.add_argument("--status-only", action="store_true")
+    return parser.parse_args(argv)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    arguments = _arguments(argv)
+    if arguments.status_only:
+        if not arguments.checkpoint.exists():
+            print(f"checkpoint={arguments.checkpoint}")
+            print("completed=0/20")
+            print("one_high_low_sphere_bound_certified=false")
+            return 0
+        payload = json.loads(arguments.checkpoint.read_text(encoding="utf-8"))
+        completed = len(payload.get("results", {}))
+        total = int(payload.get("total_directions", 0))
+        print(f"checkpoint={arguments.checkpoint}")
+        print(f"completed={completed}/{total}")
+        print("one_high_low_sphere_bound_certified=false")
+        print("status=status_only_does_not_reconstruct_tensor")
+        return 0
+    if not chapter6_arb_backend_available():
+        raise RuntimeError("python-flint is required for the production runner")
+    if not arguments.source_cache.exists():
+        raise RuntimeError("authoritative L400 source cache is missing")
+    source = _load_source_cache(arguments.source_cache)
+    high_gaunt = even_legendre_gaunt_slice(
+        maximum_degree=MAXIMUM_DEGREE,
+        direction_degree=HIGH_DEGREE,
+        quadrature_points=GAUNT_QUADRATURE_POINTS,
+    )
+    high_weight = float(
+        -2.0
+        * source.molecular_density
+        * onsager_legendre_eigenvalue(HIGH_DEGREE)
+    )
+    design = chapter5_wlc_one_high_cubic_direction_design()
+    state = run_direction_jobs(
+        checkpoint_path=arguments.checkpoint,
+        source_signature=_tensor_source_signature(
+            source,
+            high_gaunt,
+            high_weight,
+        ),
+        directions=design.directions,
+        evaluator=_production_evaluator(source, high_gaunt, high_weight),
+        maximum_new_directions=arguments.max_new_directions,
+    )
+    _print_completion(state)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
