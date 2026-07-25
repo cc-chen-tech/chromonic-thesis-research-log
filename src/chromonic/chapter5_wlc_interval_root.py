@@ -26,6 +26,7 @@ class KrawczykRootCertificate:
     krawczyk_upper: DecimalVector
     krawczyk_strictly_inside: bool
     tail_gap_positive: bool
+    center_residual_enclosed: bool
     directed_rounding_closed: bool
     certified_unique: bool
     status: str
@@ -38,6 +39,7 @@ def _failure(status: str, dimension: int = 0) -> KrawczykRootCertificate:
         krawczyk_upper=(),
         krawczyk_strictly_inside=False,
         tail_gap_positive=False,
+        center_residual_enclosed=False,
         directed_rounding_closed=False,
         certified_unique=False,
         status=status,
@@ -177,6 +179,8 @@ def _interval_matrix_times_centered_box(
 def certify_krawczyk_root(
     *,
     center_residual: Sequence[object] | None,
+    center_residual_lower: Sequence[object] | None = None,
+    center_residual_upper: Sequence[object] | None = None,
     center_inverse: Sequence[Sequence[object]] | None,
     jacobian_lower: Sequence[Sequence[object]] | None,
     jacobian_upper: Sequence[Sequence[object]] | None,
@@ -190,18 +194,40 @@ def certify_krawczyk_root(
     """
 
     required = (
-        center_residual,
         center_inverse,
         jacobian_lower,
         jacobian_upper,
         box_radii,
         tail_gap_lower,
     )
-    if any(value is None for value in required):
+    interval_residual_supplied = (
+        center_residual_lower is not None or center_residual_upper is not None
+    )
+    if any(value is None for value in required) or (
+        center_residual is None
+        and not (
+            center_residual_lower is not None
+            and center_residual_upper is not None
+        )
+    ):
         return _failure("missing_enclosure")
     try:
-        residual = _vector(center_residual, "center_residual")
-        dimension = len(residual)
+        if interval_residual_supplied:
+            if center_residual_lower is None or center_residual_upper is None:
+                return _failure("missing_enclosure")
+            residual_lower = _vector(
+                center_residual_lower, "center_residual_lower"
+            )
+            residual_upper = _vector(
+                center_residual_upper, "center_residual_upper"
+            )
+        else:
+            residual = _vector(center_residual, "center_residual")
+            residual_lower = residual
+            residual_upper = residual
+        dimension = len(residual_lower)
+        if len(residual_upper) != dimension:
+            return _failure("invalid_enclosure", dimension)
         inverse = _matrix(center_inverse, dimension, "center_inverse")
         jacobian_lo = _matrix(jacobian_lower, dimension, "jacobian_lower")
         jacobian_hi = _matrix(jacobian_upper, dimension, "jacobian_upper")
@@ -210,6 +236,11 @@ def certify_krawczyk_root(
     except (InvalidOperation, TypeError, ValueError):
         return _failure("invalid_enclosure")
     if len(radii) != dimension or any(radius <= 0 for radius in radii):
+        return _failure("invalid_enclosure", dimension)
+    if any(
+        residual_lower[index] > residual_upper[index]
+        for index in range(dimension)
+    ):
         return _failure("invalid_enclosure", dimension)
     if any(
         jacobian_lo[row][column] > jacobian_hi[row][column]
@@ -244,7 +275,7 @@ def certify_krawczyk_root(
         for column in range(dimension):
             product_lower, product_upper = _mul_interval(
                 inverse[row][column], inverse[row][column],
-                residual[column], residual[column],
+                residual_lower[column], residual_upper[column],
             )
             value_lower = _add_down(value_lower, product_lower)
             value_upper = _add_up(value_upper, product_upper)
@@ -278,6 +309,7 @@ def certify_krawczyk_root(
         krawczyk_upper=krawczyk_upper,
         krawczyk_strictly_inside=strictly_inside,
         tail_gap_positive=tail_gap_positive,
+        center_residual_enclosed=True,
         directed_rounding_closed=True,
         certified_unique=certified,
         status=status,
