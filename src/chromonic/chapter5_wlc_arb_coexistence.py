@@ -24,6 +24,7 @@ class Chapter5WLCArbCoexistenceBox:
     radii: np.ndarray
     maximum_degree: int
     persistence_length: float
+    persistence_length_radius: float
     precision_bits: int
     gaunt_lower: np.ndarray
     gaunt_upper: np.ndarray
@@ -33,6 +34,8 @@ class Chapter5WLCArbCoexistenceBox:
     residual_upper: np.ndarray
     jacobian_lower: np.ndarray
     jacobian_upper: np.ndarray
+    log_persistence_derivative_lower: np.ndarray
+    log_persistence_derivative_upper: np.ndarray
     isotropic_tail_gap_lower: float
     nematic_tail_gap_lower: float
     exact_gaunt_enclosed: bool
@@ -52,6 +55,24 @@ class Chapter5WLCArbLocalRootCertificate:
     center_inverse: np.ndarray
     krawczyk: KrawczykRootCertificate
     certified_unique: bool
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter5WLCArbBranchTubeCertificate:
+    """Uniform unique-root certificate around an affine log-lp predictor."""
+
+    center: np.ndarray
+    log_persistence_tangent: np.ndarray
+    log_persistence_half_width: float
+    remainder_radii: np.ndarray
+    point_enclosure: Chapter5WLCArbCoexistenceBox
+    tube_enclosure: Chapter5WLCArbCoexistenceBox
+    predictor_residual_lower: np.ndarray
+    predictor_residual_upper: np.ndarray
+    center_inverse: np.ndarray
+    krawczyk: KrawczykRootCertificate
+    certified_uniform_unique: bool
     status: str
 
 
@@ -344,6 +365,7 @@ def evaluate_chapter5_wlc_arb_coexistence_box(
     radii: np.ndarray,
     maximum_degree: int,
     persistence_length: float,
+    persistence_length_radius: float = 0.0,
     precision_bits: int = 128,
 ) -> Chapter5WLCArbCoexistenceBox:
     """Enclose the complete finite-modal coexistence residual and Jacobian."""
@@ -355,6 +377,21 @@ def evaluate_chapter5_wlc_arb_coexistence_box(
         persistence_length,
         precision_bits,
     )
+    if (
+        isinstance(persistence_length_radius, bool)
+        or not isinstance(persistence_length_radius, Real)
+    ):
+        raise TypeError("persistence_length_radius must be a finite nonnegative real")
+    persistence_radius = float(persistence_length_radius)
+    if (
+        not math.isfinite(persistence_radius)
+        or persistence_radius < 0.0
+        or persistence_radius >= persistence
+    ):
+        raise ValueError(
+            "persistence_length_radius must be nonnegative and smaller than "
+            "persistence_length"
+        )
     arb, arb_mat, ctx = _load_flint()
     previous_precision = ctx.prec
     try:
@@ -375,7 +412,11 @@ def evaluate_chapter5_wlc_arb_coexistence_box(
             _matrix(tensor, arb_mat) for tensor in gaunt
         ]
         generator = arb_mat(dimension, dimension)
-        persistence_ball = arb(repr(persistence))
+        persistence_ball = _arb_box(
+            persistence,
+            persistence_radius,
+            arb,
+        )
         for index in range(dimension):
             angular_degree = 2 * index
             generator[index, index] = -arb(
@@ -404,11 +445,22 @@ def evaluate_chapter5_wlc_arb_coexistence_box(
         aggregate = q_matrix[0, 0]
 
         directions = [matrix * -1 for matrix in gaunt_matrices[1:]]
+        log_persistence_direction = arb_mat(dimension, dimension)
+        for index in range(dimension):
+            angular_degree = 2 * index
+            log_persistence_direction[index, index] = arb(
+                angular_degree * (angular_degree + 1)
+            ) / (2 * persistence_ball)
         first_transfer = [
             _frechet_first(shifted_generator, direction, arb_mat)
             for direction in directions
         ]
         first_transfer.append(transfer * -1)
+        log_persistence_first_transfer = _frechet_first(
+            shifted_generator,
+            log_persistence_direction,
+            arb_mat,
+        )
         parameter_count = mode_count + 1
         second_transfer = [
             [None for _ in range(parameter_count)]
@@ -430,6 +482,19 @@ def evaluate_chapter5_wlc_arb_coexistence_box(
                     )
                 second_transfer[first_index][second_index] = value
                 second_transfer[second_index][first_index] = value
+        parameter_log_persistence_transfer = []
+        for parameter in range(parameter_count):
+            if parameter == mode_count:
+                mixed = log_persistence_first_transfer * -1
+            else:
+                mixed = _frechet_second(
+                    shifted_generator,
+                    directions[parameter],
+                    log_persistence_direction,
+                    False,
+                    arb_mat,
+                )
+            parameter_log_persistence_transfer.append(mixed)
 
         q_first = []
         for derivative in first_transfer:
@@ -450,6 +515,28 @@ def evaluate_chapter5_wlc_arb_coexistence_box(
                     + resolvent * first * resolvent * second * resolvent
                     + resolvent * second * resolvent * first * resolvent
                 )[0, 0]
+        q_log_persistence = (
+            resolvent * log_persistence_first_transfer * resolvent
+        )[0, 0]
+        q_parameter_log_persistence = []
+        for parameter in range(parameter_count):
+            first = first_transfer[parameter]
+            mixed = parameter_log_persistence_transfer[parameter]
+            q_parameter_log_persistence.append(
+                (
+                    resolvent * mixed * resolvent
+                    + resolvent
+                    * first
+                    * resolvent
+                    * log_persistence_first_transfer
+                    * resolvent
+                    + resolvent
+                    * log_persistence_first_transfer
+                    * resolvent
+                    * first
+                    * resolvent
+                )[0, 0]
+            )
 
         mass = -q_first[-1]
         molecular_modes = [-value for value in q_first[:-1]]
@@ -469,6 +556,20 @@ def evaluate_chapter5_wlc_arb_coexistence_box(
                 / mass**2
                 for index in range(parameter_count)
             ]
+            for mode in range(mode_count)
+        ]
+        mass_log_persistence_derivative = -q_parameter_log_persistence[-1]
+        mode_log_persistence_derivatives = [
+            -q_parameter_log_persistence[mode]
+            for mode in range(mode_count)
+        ]
+        odf_log_persistence_derivatives = [
+            (
+                mode_log_persistence_derivatives[mode] * mass
+                - molecular_modes[mode]
+                * mass_log_persistence_derivative
+            )
+            / mass**2
             for mode in range(mode_count)
         ]
 
@@ -558,14 +659,48 @@ def evaluate_chapter5_wlc_arb_coexistence_box(
             )
             jacobian[pressure_row][2 + parameter] = -pressure_n_derivative
 
+        log_persistence_derivative = []
+        for mode in range(mode_count):
+            log_persistence_derivative.append(
+                -2
+                * rho_n
+                * kappa[mode + 1]
+                * odf_log_persistence_derivatives[mode]
+            )
+        log_persistence_derivative.append(
+            mass_log_persistence_derivative / rho_n
+        )
+        log_persistence_derivative.append(arb(0))
+        excluded_sum_log_persistence_derivative = 2 * sum(
+            kappa[mode + 1]
+            * odf_modes[mode]
+            * odf_log_persistence_derivatives[mode]
+            for mode in range(mode_count)
+        )
+        pressure_n_log_persistence_derivative = (
+            q_log_persistence
+            + rho_n**2 * excluded_sum_log_persistence_derivative
+        )
+        log_persistence_derivative.append(
+            -pressure_n_log_persistence_derivative
+        )
+
         gaunt_array = np.asarray(gaunt, dtype=object)
         kappa_array = np.asarray(kappa, dtype=object)
         residual_array = np.asarray(residuals, dtype=object)
         jacobian_array = np.asarray(jacobian, dtype=object)
+        log_persistence_derivative_array = np.asarray(
+            log_persistence_derivative,
+            dtype=object,
+        )
         gaunt_lower, gaunt_upper = _array_bounds(gaunt_array)
         onsager_lower, onsager_upper = _array_bounds(kappa_array)
         residual_lower, residual_upper = _array_bounds(residual_array)
         jacobian_lower, jacobian_upper = _array_bounds(jacobian_array)
+        (
+            log_persistence_derivative_lower,
+            log_persistence_derivative_upper,
+        ) = _array_bounds(log_persistence_derivative_array)
     finally:
         ctx.prec = previous_precision
 
@@ -578,6 +713,8 @@ def evaluate_chapter5_wlc_arb_coexistence_box(
         residual_upper,
         jacobian_lower,
         jacobian_upper,
+        log_persistence_derivative_lower,
+        log_persistence_derivative_upper,
     )
     finite = all(np.all(np.isfinite(array)) for array in arrays)
     ordered = all(
@@ -587,6 +724,10 @@ def evaluate_chapter5_wlc_arb_coexistence_box(
             (onsager_lower, onsager_upper),
             (residual_lower, residual_upper),
             (jacobian_lower, jacobian_upper),
+            (
+                log_persistence_derivative_lower,
+                log_persistence_derivative_upper,
+            ),
         )
     )
     certified = bool(finite and ordered)
@@ -595,6 +736,7 @@ def evaluate_chapter5_wlc_arb_coexistence_box(
         radii=widths.copy(),
         maximum_degree=degree,
         persistence_length=persistence,
+        persistence_length_radius=persistence_radius,
         precision_bits=precision,
         gaunt_lower=gaunt_lower,
         gaunt_upper=gaunt_upper,
@@ -604,6 +746,12 @@ def evaluate_chapter5_wlc_arb_coexistence_box(
         residual_upper=residual_upper,
         jacobian_lower=jacobian_lower,
         jacobian_upper=jacobian_upper,
+        log_persistence_derivative_lower=(
+            log_persistence_derivative_lower
+        ),
+        log_persistence_derivative_upper=(
+            log_persistence_derivative_upper
+        ),
         isotropic_tail_gap_lower=isotropic_gap_lower,
         nematic_tail_gap_lower=nematic_gap_lower,
         exact_gaunt_enclosed=certified,
@@ -627,6 +775,7 @@ def certify_chapter5_wlc_arb_local_root(
     radii: np.ndarray,
     maximum_degree: int,
     persistence_length: float,
+    log_persistence_half_width: float = 0.0,
     precision_bits: int = 160,
 ) -> Chapter5WLCArbLocalRootCertificate:
     """Prove a unique finite-modal coexistence root in a centered box.
@@ -644,12 +793,26 @@ def certify_chapter5_wlc_arb_local_root(
         persistence_length,
         precision_bits,
     )
+    if (
+        isinstance(log_persistence_half_width, bool)
+        or not isinstance(log_persistence_half_width, Real)
+    ):
+        raise TypeError("log_persistence_half_width must be a finite nonnegative real")
+    log_half_width = float(log_persistence_half_width)
+    if not math.isfinite(log_half_width) or log_half_width < 0.0:
+        raise ValueError(
+            "log_persistence_half_width must be finite and nonnegative"
+        )
+    persistence_radius = persistence * math.expm1(log_half_width)
+    if persistence_radius >= persistence:
+        raise ValueError("log_persistence_half_width is too large for this enclosure")
     point_radii = np.minimum(widths * 1e-12, np.full(widths.shape, 1e-30))
     point = evaluate_chapter5_wlc_arb_coexistence_box(
         center=vector,
         radii=point_radii,
         maximum_degree=degree,
         persistence_length=persistence,
+        persistence_length_radius=persistence_radius,
         precision_bits=precision,
     )
     root_box = evaluate_chapter5_wlc_arb_coexistence_box(
@@ -657,6 +820,7 @@ def certify_chapter5_wlc_arb_local_root(
         radii=widths,
         maximum_degree=degree,
         persistence_length=persistence,
+        persistence_length_radius=persistence_radius,
         precision_bits=precision,
     )
     midpoint_jacobian = 0.5 * (
@@ -697,5 +861,164 @@ def certify_chapter5_wlc_arb_local_root(
             "chapter5_wlc_finite_modal_unique_root_certified"
             if certified
             else "chapter5_wlc_finite_modal_unique_root_open"
+        ),
+    )
+
+
+def _fixed_interval_matvec_bounds(
+    matrix_lower: np.ndarray,
+    matrix_upper: np.ndarray,
+    vector: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Outward binary64 bounds for one fixed-vector interval product."""
+
+    dimension = vector.size
+    lower = np.zeros(dimension, dtype=float)
+    upper = np.zeros(dimension, dtype=float)
+    for row in range(dimension):
+        lo = 0.0
+        hi = 0.0
+        for column in range(dimension):
+            products = (
+                matrix_lower[row, column] * vector[column],
+                matrix_upper[row, column] * vector[column],
+            )
+            product_lower = math.nextafter(min(products), -math.inf)
+            product_upper = math.nextafter(max(products), math.inf)
+            lo = math.nextafter(lo + product_lower, -math.inf)
+            hi = math.nextafter(hi + product_upper, math.inf)
+        lower[row] = lo
+        upper[row] = hi
+    return lower, upper
+
+
+def certify_chapter5_wlc_arb_branch_tube(
+    *,
+    center: np.ndarray,
+    log_persistence_tangent: np.ndarray,
+    remainder_radii: np.ndarray,
+    maximum_degree: int,
+    persistence_length: float,
+    log_persistence_half_width: float,
+    precision_bits: int = 160,
+) -> Chapter5WLCArbBranchTubeCertificate:
+    """Prove one uniform finite-modal branch segment.
+
+    In coordinates ``s=log(lp/lp0)`` and
+    ``x=x0+t*s+y``, the residual at ``y=0`` is bounded by integrating
+    ``F_x t + F_s``.  This preserves the first-order tangent cancellation that
+    an uncorrelated interval box would otherwise lose.
+    """
+
+    vector, remainders, degree, persistence, precision = _validate_inputs(
+        center,
+        remainder_radii,
+        maximum_degree,
+        persistence_length,
+        precision_bits,
+    )
+    tangent = np.asarray(log_persistence_tangent, dtype=float)
+    if tangent.shape != vector.shape or np.any(~np.isfinite(tangent)):
+        raise ValueError("log_persistence_tangent has the wrong shape")
+    if (
+        isinstance(log_persistence_half_width, bool)
+        or not isinstance(log_persistence_half_width, Real)
+    ):
+        raise TypeError("log_persistence_half_width must be a finite positive real")
+    half_width = float(log_persistence_half_width)
+    if not math.isfinite(half_width) or half_width <= 0.0:
+        raise ValueError("log_persistence_half_width must be finite and positive")
+    persistence_radius = persistence * math.expm1(half_width)
+    if persistence_radius >= persistence:
+        raise ValueError("log_persistence_half_width is too large for this enclosure")
+
+    point = evaluate_chapter5_wlc_arb_coexistence_box(
+        center=vector,
+        radii=np.minimum(remainders * 1e-12, np.full(vector.shape, 1e-30)),
+        maximum_degree=degree,
+        persistence_length=persistence,
+        precision_bits=precision,
+    )
+    tube_radii = np.abs(tangent) * half_width + remainders
+    tube = evaluate_chapter5_wlc_arb_coexistence_box(
+        center=vector,
+        radii=tube_radii,
+        maximum_degree=degree,
+        persistence_length=persistence,
+        persistence_length_radius=persistence_radius,
+        precision_bits=precision,
+    )
+    tangent_lower, tangent_upper = _fixed_interval_matvec_bounds(
+        tube.jacobian_lower,
+        tube.jacobian_upper,
+        tangent,
+    )
+    derivative_lower = np.nextafter(
+        tangent_lower + tube.log_persistence_derivative_lower,
+        -math.inf,
+    )
+    derivative_upper = np.nextafter(
+        tangent_upper + tube.log_persistence_derivative_upper,
+        math.inf,
+    )
+    derivative_abs_upper = np.nextafter(
+        np.maximum(np.abs(derivative_lower), np.abs(derivative_upper)),
+        math.inf,
+    )
+    predictor_error = np.nextafter(
+        half_width * derivative_abs_upper,
+        math.inf,
+    )
+    predictor_residual_lower = np.nextafter(
+        point.residual_lower - predictor_error,
+        -math.inf,
+    )
+    predictor_residual_upper = np.nextafter(
+        point.residual_upper + predictor_error,
+        math.inf,
+    )
+
+    midpoint_jacobian = 0.5 * (
+        point.jacobian_lower + point.jacobian_upper
+    )
+    try:
+        inverse = np.linalg.inv(midpoint_jacobian)
+    except np.linalg.LinAlgError as error:
+        raise RuntimeError("center Jacobian is singular") from error
+    krawczyk = certify_krawczyk_root(
+        center_residual=None,
+        center_residual_lower=predictor_residual_lower,
+        center_residual_upper=predictor_residual_upper,
+        center_inverse=inverse,
+        jacobian_lower=tube.jacobian_lower,
+        jacobian_upper=tube.jacobian_upper,
+        box_radii=remainders,
+        tail_gap_lower=min(
+            tube.isotropic_tail_gap_lower,
+            tube.nematic_tail_gap_lower,
+        ),
+    )
+    certified = bool(
+        point.residual_interval_certified
+        and tube.jacobian_interval_certified
+        and tube.tails_normalizable
+        and krawczyk.certified_unique
+    )
+    return Chapter5WLCArbBranchTubeCertificate(
+        center=vector.copy(),
+        log_persistence_tangent=tangent.copy(),
+        log_persistence_half_width=half_width,
+        remainder_radii=remainders.copy(),
+        point_enclosure=point,
+        tube_enclosure=tube,
+        predictor_residual_lower=predictor_residual_lower,
+        predictor_residual_upper=predictor_residual_upper,
+        center_inverse=inverse,
+        krawczyk=krawczyk,
+        certified_uniform_unique=certified,
+        status=(
+            "chapter5_wlc_finite_modal_branch_tube_certified"
+            if certified
+            else "chapter5_wlc_finite_modal_branch_tube_open"
         ),
     )

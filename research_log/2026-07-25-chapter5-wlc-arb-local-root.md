@@ -61,6 +61,28 @@ Since the Krawczyk image lies strictly inside the original box, there exists
 exactly one zero of the retained finite-modal coexistence residual in that
 box.
 
+## Nonzero persistence interval
+
+Let `s=log(l_p/10)` and write the branch in tangent coordinates
+
+```text
+x = x_0 + t s + y.
+```
+
+The code encloses the complete log-persistence derivative `F_s`.  It bounds
+the predictor residual by integrating `F_x t+F_s` throughout the tube, so the
+first-order tangent cancellation is retained rigorously rather than lost to
+an uncorrelated `(x,l_p)` box.  With `|y_i|<=1e-6`, the interval
+
+```text
+|s| <= 1e-5
+```
+
+closes uniformly, with Krawczyk relative image radius `0.68165`.  Thus every
+finite-modal problem in that nonzero persistence interval has one local root
+inside its affine predictor box.  The same construction at half-width
+`3e-5` fails strict inclusion and is reported open.
+
 Reproduce with the python-flint runtime:
 
 ```bash
@@ -72,12 +94,12 @@ PYTHONWARNINGS=error PYTHONPATH=src \
 ## Claim boundary
 
 This is a rigorous local existence-and-uniqueness result for one
-finite-angular-basis endpoint.  It is exact in aggregate length.  It does not
-yet prove:
+finite-angular-basis endpoint and a small nonzero persistence segment.  It is
+exact in aggregate length.  It does not yet prove:
 
 - that the `P20` root is within a certified distance of the continuum-angular
   root;
-- a uniform neighborhood in persistence length;
+- an overlapping persistence atlas from `l_p=10` to `300`;
 - uniqueness between the nine sampled persistence lengths;
 - absence of disconnected coexistence branches outside this local box;
 - global free-energy selection.
