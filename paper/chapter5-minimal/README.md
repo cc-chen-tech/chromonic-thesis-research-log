@@ -2,7 +2,7 @@
 
 This directory is the stable, minimal evidence package for
 [manuscript.md](manuscript.md). It contains generated data and figures for the
-five central propositions, plus the fixed [claim ledger](claim-ledger.md).
+six central propositions, plus the fixed [claim ledger](claim-ledger.md).
 The standalone [model boundary](model-boundary.md) fixes the physical scope,
 controls, and claim limits shared by all of those artifacts.
 
@@ -15,12 +15,12 @@ PYTHONPATH=src:. python3 scripts/build_chapter5_minimal_paper.py \
   --output-root paper/chapter5-minimal
 ```
 
-The builder freshly runs the five authoritative Chapter 5 checkers. On the
+The builder freshly runs the seven authoritative Chapter 5 checkers. On the
 reference workstation the full build takes several minutes, dominated by the
 high-rigidity continuation. Expected terminal summary:
 
 ```text
-built=6 spinodal_rows=8 fractionation_rows=9 rigid_rows=9 branch_certificate_rows=9
+built=7 spinodal_rows=8 fractionation_rows=9 parent_branch_rows=9 rigid_rows=9 branch_certificate_rows=9
 ```
 
 ## Deterministic Check
@@ -118,6 +118,9 @@ Do not edit these files by hand:
   checker;
 - [data/fractionation.csv](data/fractionation.csv) is generated from the
   fractionation checker;
+- [data/parent-branch.csv](data/parent-branch.csv) is generated from the same
+  fractionation-checker continuation at the preselected parent density
+  `rho_0=2.0`; it does not run or fit a second endpoint solve;
 - [data/rigid-scaling.csv](data/rigid-scaling.csv) is generated from the
   rigid-limit checker;
 - [figures/figure1-spinodal.svg](figures/figure1-spinodal.svg),

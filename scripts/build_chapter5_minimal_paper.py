@@ -20,6 +20,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 ARTIFACT_PATHS = (
     Path("data/spinodal.csv"),
     Path("data/fractionation.csv"),
+    Path("data/parent-branch.csv"),
     Path("data/rigid-scaling.csv"),
     Path("figures/figure1-spinodal.svg"),
     Path("figures/figure2-fractionation.svg"),
@@ -62,6 +63,31 @@ class FractionationRow:
     fractionation_modal_error: float
     transition_direction: str
     reconstruction_error: float
+
+
+@dataclass(frozen=True)
+class ParentBranchRow:
+    persistence_length: float
+    maximum_degree: int
+    parent_density: float
+    isotropic_density: float
+    nematic_density: float
+    isotropic_fraction: float
+    nematic_fraction: float
+    reconstructed_parent_density: float
+    nematic_order_parameter: float
+    isotropic_mean_length: float
+    nematic_mean_length: float
+    isotropic_tail_gap: float
+    nematic_tail_gap: float
+    phase_residual: float
+    multiplier_residual: float
+    pressure_residual: float
+    lever_residual: float
+    unified_residual: float
+    modal_error: float
+    transition_direction: str
+    status: str
 
 
 @dataclass(frozen=True)
@@ -238,6 +264,7 @@ def parse_fractionation_output(text: str) -> tuple[FractionationRow, ...]:
             "mean_ratio_exponent=true",
             "exponent_improvement=true",
             "relative_tail_approach=true",
+            "parent_branch_closed=true",
             "prefactors_converged=false",
             "check=passed: mean-ratio exponent converged; crossover scale separation verified",
         ),
@@ -302,6 +329,92 @@ def parse_fractionation_output(text: str) -> tuple[FractionationRow, ...]:
             or row.reconstruction_error < 0.0
         ):
             raise ValueError("fractionation row violates physical semantics")
+        rows.append(row)
+    return tuple(rows)
+
+
+def parse_parent_branch_output(text: str) -> tuple[ParentBranchRow, ...]:
+    """Parse the fixed-parent table emitted by the fractionation checker."""
+
+    _require_markers(
+        text,
+        (
+            "finite_roots=true",
+            "tails_normalizable=true",
+            "physical_crossings=true",
+            "modal_cutoff_converged=true",
+            "parent_branch_closed=true",
+            "check=passed: mean-ratio exponent converged; crossover scale separation verified",
+        ),
+    )
+    header = (
+        "parent_lp parent_degree parent_rho0 parent_rho_I parent_rho_N "
+        "phi_I phi_N reconstructed_parent parent_S_N parent_mean_I "
+        "parent_mean_N parent_tail_I parent_tail_N parent_phase_residual "
+        "parent_multiplier_residual parent_pressure_residual "
+        "parent_lever_residual parent_unified_residual parent_modal_error "
+        "parent_crossing parent_status"
+    )
+    tokens = _table_lines(text, header, lambda line: line.startswith("lp degree "))
+    rows = []
+    for values in tokens:
+        if len(values) != 21:
+            raise ValueError("parent-branch row must contain 21 columns")
+        numeric = [float(value) for value in values[:19]]
+        _finite(numeric, "parent-branch row")
+        row = ParentBranchRow(
+            persistence_length=float(values[0]),
+            maximum_degree=int(values[1]),
+            parent_density=float(values[2]),
+            isotropic_density=float(values[3]),
+            nematic_density=float(values[4]),
+            isotropic_fraction=float(values[5]),
+            nematic_fraction=float(values[6]),
+            reconstructed_parent_density=float(values[7]),
+            nematic_order_parameter=float(values[8]),
+            isotropic_mean_length=float(values[9]),
+            nematic_mean_length=float(values[10]),
+            isotropic_tail_gap=float(values[11]),
+            nematic_tail_gap=float(values[12]),
+            phase_residual=float(values[13]),
+            multiplier_residual=float(values[14]),
+            pressure_residual=float(values[15]),
+            lever_residual=float(values[16]),
+            unified_residual=float(values[17]),
+            modal_error=float(values[18]),
+            transition_direction=values[19],
+            status=values[20],
+        )
+        density_scale = max(
+            1.0,
+            abs(row.parent_density),
+            abs(row.reconstructed_parent_density),
+        )
+        if (
+            row.persistence_length <= 0.0
+            or row.maximum_degree <= 0
+            or row.maximum_degree % 2 != 0
+            or not row.isotropic_density < row.parent_density < row.nematic_density
+            or not 0.0 < row.isotropic_fraction < 1.0
+            or not 0.0 < row.nematic_fraction < 1.0
+            or abs(row.isotropic_fraction + row.nematic_fraction - 1.0) > 1e-10
+            or abs(row.reconstructed_parent_density - row.parent_density)
+            > 1e-10 * density_scale
+            or not 0.0 < row.nematic_order_parameter < 1.0
+            or row.isotropic_mean_length <= 0.0
+            or row.nematic_mean_length <= 0.0
+            or row.isotropic_tail_gap <= 0.0
+            or row.nematic_tail_gap <= 0.0
+            or abs(row.lever_residual) > 1e-10 * density_scale
+            or row.unified_residual < 0.0
+            or row.unified_residual > 2e-5
+            or row.modal_error < 0.0
+            or row.modal_error >= 5e-4
+            or row.transition_direction != "isotropic_to_nematic"
+            or row.status
+            != "chapter5_wlc_infinite_parent_branch_point_closed"
+        ):
+            raise ValueError("parent-branch row violates the closed lever contract")
         rows.append(row)
     return tuple(rows)
 
@@ -591,12 +704,14 @@ def _write_svg(path: Path, content: str) -> None:
 def render_paper_artifacts(
     spinodal: Sequence[SpinodalRow],
     fractionation: Sequence[FractionationRow],
+    parent_branch: Sequence[ParentBranchRow],
     rigid: Sequence[RigidScalingRow],
     output_root: Path,
 ) -> None:
     root = Path(output_root)
     _write_csv(root / "data/spinodal.csv", spinodal)
     _write_csv(root / "data/fractionation.csv", fractionation)
+    _write_csv(root / "data/parent-branch.csv", parent_branch)
     _write_csv(root / "data/rigid-scaling.csv", rigid)
 
     spinodal_x = [row.persistence_length for row in spinodal]
@@ -743,12 +858,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             "check_chapter5_wlc_bifurcation.py",
         )
     )
-    fractionation = parse_fractionation_output(
-        _read_or_run(
-            arguments.fractionation_output,
-            "check_chapter5_wlc_infinite_fractionation.py",
-        )
+    fractionation_output = _read_or_run(
+        arguments.fractionation_output,
+        "check_chapter5_wlc_infinite_fractionation.py",
     )
+    fractionation = parse_fractionation_output(fractionation_output)
+    parent_branch = parse_parent_branch_output(fractionation_output)
     rigid = parse_rigid_output(
         _read_or_run(
             arguments.rigid_output,
@@ -783,16 +898,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         if (
             len(spinodal) != 8
             or len(fractionation) != 9
+            or len(parent_branch) != 9
             or len(rigid) != 9
             or len(branch_certificates) != 9
         ):
             raise ValueError(
-                "production endpoint counts must be exactly 8, 9, 9, and 9"
+                "production endpoint counts must be exactly 8, 9, 9, 9, and 9"
             )
     if arguments.check:
         with tempfile.TemporaryDirectory(prefix="chapter5-paper-") as temporary:
             candidate = Path(temporary)
-            render_paper_artifacts(spinodal, fractionation, rigid, candidate)
+            render_paper_artifacts(
+                spinodal,
+                fractionation,
+                parent_branch,
+                rigid,
+                candidate,
+            )
             mismatches = [
                 str(relative)
                 for relative in ARTIFACT_PATHS
@@ -804,10 +926,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise SystemExit("artifact mismatch: " + ", ".join(mismatches))
         print("check=passed: Chapter 5 paper artifacts are deterministic and current")
         return 0
-    render_paper_artifacts(spinodal, fractionation, rigid, arguments.output_root)
+    render_paper_artifacts(
+        spinodal,
+        fractionation,
+        parent_branch,
+        rigid,
+        arguments.output_root,
+    )
     print(
         f"built={len(ARTIFACT_PATHS)} spinodal_rows={len(spinodal)} "
-        f"fractionation_rows={len(fractionation)} rigid_rows={len(rigid)} "
+        f"fractionation_rows={len(fractionation)} "
+        f"parent_branch_rows={len(parent_branch)} rigid_rows={len(rigid)} "
         f"branch_certificate_rows={len(branch_certificates)}"
     )
     return 0

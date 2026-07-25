@@ -197,6 +197,22 @@ phase-fraction uniqueness does not imply global uniqueness of the endpoint
 pair.  Details and fail-closed input gates are in the
 [parent tie-line record](../../research_log/2026-07-25-chapter5-wlc-infinite-parent-tie-line.md).
 
+For a parent-controlled section of the continued binodal, we fixed
+`rho_0=2.0` before evaluating the results and applied the same exact Schur
+reduction to the final angular cutoff at every `l_p=10,...,300`.  The parent
+lies strictly inside all nine tie lines.  The resulting nematic fraction is
+`0.07215` at `l_p=10`, rises to `0.61568` at `l_p=30`, and is `0.41894` at
+`l_p=300`; no monotonicity claim is made between or beyond the sampled points.
+Across the table the largest complete parent residual is `1.33e-5`, the
+displayed lever residual is zero, both spectral tail gaps remain positive,
+the pressure crossing is physical, and the paired-modal error is below
+`5e-4`.  These phase fractions are derived from the already solved endpoints,
+not obtained by a second continuation or a parent-dependent fit.  The
+deterministic source table is
+[data/parent-branch.csv](data/parent-branch.csv), with derivation and claim
+limits in the
+[fixed-parent branch record](../../research_log/2026-07-25-chapter5-fixed-parent-branch.md).
+
 ## Proposition E: Pointwise Nondegeneracy and Global-Certificate No-Go
 
 Write the complete finite-modal coexistence variables as
