@@ -9,11 +9,17 @@ from chromonic.chapter6_wlc_arb_block_jet import (
     chapter6_arb_backend_available,
 )
 from chromonic.chapter6_wlc_correlated_response import (
+    evaluate_chapter6_arb_correlated_one_high_center_tensor,
+    evaluate_chapter6_arb_correlated_one_high_tensor,
     evaluate_chapter6_arb_correlated_one_high_jet,
     evaluate_chapter6_arb_source_correlated_one_high_jet,
 )
 from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
     evaluate_chapter6_arb_fixed_mass_p2_jet,
+)
+from chromonic.chapter6_wlc_arb_symmetric_cubic import (
+    chapter6_p2468_anchored_cubic_frame,
+    evaluate_chapter6_arb_symmetric_cubic_tensor_nd,
 )
 
 
@@ -100,15 +106,14 @@ def test_arb_source_correlated_one_high_jet_uses_fixed_mass_common_path():
     generator = [[-0.7, 0.0], [0.0, -1.4]]
     common = [[-0.1, 0.0], [0.0, 0.0]]
     high = [[-0.2, 0.0], [0.0, 0.0]]
+    target = 0.8 * math.exp(-0.7) / (1.0 - math.exp(-0.7)) ** 2
     fixed_mass = evaluate_chapter6_arb_fixed_mass_p2_jet(
         generator=generator,
         p2_gaunt_matrix=common,
         interaction_weight=1.0,
         lambda_effective=0.0,
         activity_prefactor=0.8,
-        target_molecular_density=(
-            0.8 * math.exp(-0.7) / (1.0 - math.exp(-0.7)) ** 2
-        ),
+        target_molecular_density=target,
         spectral_gap_lower=0.7,
         length_cutoff=160,
         precision_bits=128,
@@ -122,9 +127,7 @@ def test_arb_source_correlated_one_high_jet_uses_fixed_mass_common_path():
         high_interaction_weight=1.0,
         fixed_mass_jet=fixed_mass,
         activity_prefactor=0.8,
-        target_molecular_density=(
-            0.8 * math.exp(-0.7) / (1.0 - math.exp(-0.7)) ** 2
-        ),
+        target_molecular_density=target,
         spectral_gap_lower=0.7,
         precision_bits=128,
     )
@@ -133,3 +136,99 @@ def test_arb_source_correlated_one_high_jet_uses_fixed_mass_common_path():
     assert result.closed
     assert result.high_multiplier_derivatives_required == 0
     assert result.normalized_one_high_third_derivative_ball.is_finite()
+
+
+def test_arb_correlated_one_high_tensor_reconstructs_common_cubic():
+    arb, arb_mat, _ = _load_flint()
+    frame = chapter6_p2468_anchored_cubic_frame()
+    common_slopes = (0.1, -0.05, 0.03, 0.08)
+    block_families = []
+    for direction in frame.directions:
+        norm = math.sqrt(sum(entry * entry for entry in direction))
+        slope = sum(
+            coefficient * entry / norm
+            for coefficient, entry in zip(common_slopes, direction)
+        )
+        block_families.append((
+            _diagonal((arb("-0.7"), arb("-1.4")), arb_mat),
+            _diagonal((arb(str(slope)), arb(0)), arb_mat),
+            _diagonal((arb(0), arb(0)), arb_mat),
+            _diagonal((arb(0), arb(0)), arb_mat),
+        ))
+    high = _diagonal((arb("0.2"), arb(0)), arb_mat)
+
+    result = evaluate_chapter6_arb_correlated_one_high_tensor(
+        common_generator_block_families=tuple(block_families),
+        high_direction_ball=high,
+        activity_ball=arb("0.8"),
+        molecular_density_ball=arb("2.3"),
+        spectral_gap_lower=0.7,
+        frame=frame,
+        precision_bits=128,
+    )
+
+    assert result.closed
+    assert result.direction_count == frame.component_count
+    assert result.tensor.closed
+    assert result.tensor.frobenius_norm_upper_bound > 0.0
+    assert result.embedded_fourth_frobenius_upper == pytest.approx(
+        2.0 * result.tensor.frobenius_norm_upper_bound
+    )
+    assert result.maximum_directional_response_upper > 0.0
+    assert not result.fixed_mass_tensor_certified
+
+
+def test_arb_correlated_center_tensor_builds_paths_from_multiplier_jets():
+    arb, arb_mat, _ = _load_flint()
+    frame = chapter6_p2468_anchored_cubic_frame()
+    generator = _diagonal((arb("-0.7"), arb("-1.4")), arb_mat)
+    coordinate_directions = (
+        _diagonal((arb("0.10"), arb(0)), arb_mat),
+        _diagonal((arb("-0.05"), arb(0)), arb_mat),
+        _diagonal((arb("0.03"), arb(0)), arb_mat),
+        _diagonal((arb("0.08"), arb(0)), arb_mat),
+    )
+    directions = []
+    multiplier_families = []
+    for direction in frame.directions:
+        norm = arb(sum(entry * entry for entry in direction)).sqrt()
+        common = arb_mat(2, 2)
+        for coordinate, matrix in zip(direction, coordinate_directions):
+            common += matrix * (arb(coordinate) / norm)
+        directions.append(common)
+        multiplier_families.append(
+            (arb(0), arb("0.01"), arb("-0.002"), arb("0.0003"))
+        )
+
+    result = evaluate_chapter6_arb_correlated_one_high_center_tensor(
+        generator_ball=generator,
+        common_direction_balls=tuple(directions),
+        multiplier_coefficient_families=tuple(multiplier_families),
+        high_direction_ball=_diagonal((arb("0.2"), arb(0)), arb_mat),
+        activity_ball=arb("0.8"),
+        molecular_density_ball=arb("2.3"),
+        spectral_gap_lower=0.7,
+        frame=frame,
+        precision_bits=128,
+    )
+
+    assert result.closed
+    assert result.direction_count == frame.component_count
+    assert result.embedded_fourth_frobenius_upper > 0.0
+    assert not result.fixed_mass_tensor_certified
+
+
+def test_arb_cubic_frobenius_remains_finite_when_components_cross_zero():
+    arb, _, _ = _load_flint()
+    frame = chapter6_p2468_anchored_cubic_frame()
+    result = evaluate_chapter6_arb_symmetric_cubic_tensor_nd(
+        tuple(
+            arb(0, str(0.01 * (index + 1)))
+            for index in range(frame.component_count)
+        ),
+        frame=frame,
+    )
+
+    assert result.closed
+    assert math.isfinite(result.frobenius_norm_upper_bound)
+    assert result.frobenius_norm_upper_bound > 0.0

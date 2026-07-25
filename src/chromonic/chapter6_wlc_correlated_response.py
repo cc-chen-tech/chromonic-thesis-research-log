@@ -15,6 +15,11 @@ from chromonic.chapter6_wlc_arb_block_jet import (
     chapter6_enclose_binary64,
     evaluate_chapter6_arb_matrix_exponential_jet_balls,
 )
+from chromonic.chapter6_wlc_arb_symmetric_cubic import (
+    Chapter6ArbSymmetricCubicTensorND,
+    Chapter6SymmetricCubicFrame,
+    evaluate_chapter6_arb_symmetric_cubic_tensor_nd,
+)
 
 
 @dataclass(frozen=True)
@@ -115,6 +120,38 @@ class Chapter6ArbCorrelatedOneHighJet:
             and not self.continuum_coercivity
             and self.status
             == "chapter6_arb_correlated_one_high_jet_closed"
+        )
+
+
+@dataclass(frozen=True)
+class Chapter6ArbCorrelatedOneHighTensor:
+    """Arb one-high trilinear tensor over a common low-mode frame."""
+
+    direction_count: int
+    precision_bits: int
+    spectral_gap_lower: float
+    directional_jets: tuple[Chapter6ArbCorrelatedOneHighJet, ...]
+    tensor: Chapter6ArbSymmetricCubicTensorND
+    embedded_fourth_frobenius_upper: float
+    maximum_directional_response_upper: float
+    every_directional_jet_enclosed: bool
+    one_high_correlated_tensor_enclosed: bool
+    fixed_mass_tensor_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.every_directional_jet_enclosed
+            and self.tensor.closed
+            and self.one_high_correlated_tensor_enclosed
+            and not self.fixed_mass_tensor_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_arb_correlated_one_high_tensor_enclosed"
         )
 
 
@@ -433,14 +470,7 @@ def evaluate_chapter6_arb_source_correlated_one_high_jet(
     spectral_gap_lower: float,
     precision_bits: int = 128,
 ) -> Chapter6ArbCorrelatedOneHighJet:
-    """Wire a source and a certified common fixed-mass path to one high mode.
-
-    The common and high inputs are Gaunt multiplication matrices.  Both are
-    whitened by ``sqrt(interaction_weight)`` with the field sign convention
-    used by :func:`evaluate_chapter6_arb_fixed_mass_p2_jet`.  Only the common
-    path needs multiplier derivatives; the envelope identity removes all
-    multiplier derivatives involving the high direction.
-    """
+    """Wire a source and a certified common fixed-mass path to one high mode."""
 
     from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
         Chapter6ArbFixedMassP2Jet,
@@ -556,6 +586,8 @@ def evaluate_chapter6_arb_correlated_one_high_jet(
     molecular_density_ball: object,
     spectral_gap_lower: float,
     precision_bits: int = 128,
+    output_row: int = 0,
+    output_column: int = 0,
 ) -> Chapter6ArbCorrelatedOneHighJet:
     """Enclose ``D_h D_f^3 F`` after summing every chain length.
 
@@ -582,6 +614,16 @@ def evaluate_chapter6_arb_correlated_one_high_jet(
             "generator_coefficient_blocks must contain orders zero through three"
         )
     size = blocks[0].nrows()
+    for value, name in (
+        (output_row, "output_row"),
+        (output_column, "output_column"),
+    ):
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, int)
+            or not 0 <= value < size
+        ):
+            raise ValueError(f"{name} must index the coefficient matrix")
     if (
         not isinstance(high_direction_ball, arb_mat)
         or high_direction_ball.nrows() != size
@@ -646,7 +688,7 @@ def evaluate_chapter6_arb_correlated_one_high_jet(
         )
         coefficient = (
             activity_ball
-            * correlated[3][0, 0]
+            * correlated[3][output_row, output_column]
             / molecular_density_ball
         )
         derivative = math.factorial(3) * coefficient
@@ -702,5 +744,225 @@ def evaluate_chapter6_arb_correlated_one_high_jet(
             "chapter6_arb_correlated_one_high_jet_closed"
             if enclosed
             else "chapter6_arb_correlated_one_high_jet_not_closed"
+        ),
+    )
+
+
+def evaluate_chapter6_arb_correlated_one_high_center_tensor(
+    *,
+    generator_ball: object,
+    common_direction_balls: object,
+    multiplier_coefficient_families: object,
+    high_direction_ball: object,
+    activity_ball: object,
+    molecular_density_ball: object,
+    spectral_gap_lower: float,
+    frame: Chapter6SymmetricCubicFrame,
+    precision_bits: int = 128,
+) -> Chapter6ArbCorrelatedOneHighTensor:
+    """Build center common paths from validated fixed-mass multiplier jets.
+
+    Each multiplier family contains the Taylor coefficients
+    ``lambda_0,...,lambda_3`` for the corresponding normalized common
+    direction. The common generator path is
+
+    ``G + f V - lambda(f) I``.
+    """
+
+    if not isinstance(frame, Chapter6SymmetricCubicFrame):
+        raise TypeError("frame must be a Chapter6SymmetricCubicFrame")
+    if not frame.exact_frame_certified:
+        raise ValueError("frame must be exact")
+    if (
+        isinstance(precision_bits, bool)
+        or not isinstance(precision_bits, int)
+        or precision_bits < 64
+    ):
+        raise ValueError("precision_bits must be an integer of at least 64")
+    try:
+        directions = tuple(common_direction_balls)
+        multiplier_families = tuple(multiplier_coefficient_families)
+    except TypeError as error:
+        raise TypeError(
+            "common directions and multiplier families must be sequences"
+        ) from error
+    if not (
+        len(directions)
+        == len(multiplier_families)
+        == frame.component_count
+    ):
+        raise ValueError(
+            "common directions and multiplier families must match the frame"
+        )
+
+    arb, arb_mat, ctx = _load_flint()
+    if (
+        not isinstance(generator_ball, arb_mat)
+        or generator_ball.nrows() == 0
+        or generator_ball.nrows() != generator_ball.ncols()
+    ):
+        raise ValueError("generator_ball must be a nonempty square Arb matrix")
+    size = generator_ball.nrows()
+    if (
+        not isinstance(high_direction_ball, arb_mat)
+        or high_direction_ball.nrows() != size
+        or high_direction_ball.ncols() != size
+    ):
+        raise ValueError(
+            "high_direction_ball must be an Arb matrix matching the generator"
+        )
+
+    previous = ctx.prec
+    try:
+        ctx.prec = int(precision_bits)
+        block_families = []
+        for index, (direction, raw_coefficients) in enumerate(
+            zip(directions, multiplier_families)
+        ):
+            if (
+                not isinstance(direction, arb_mat)
+                or direction.nrows() != size
+                or direction.ncols() != size
+            ):
+                raise ValueError(
+                    f"common_direction_balls[{index}] must match the generator"
+                )
+            try:
+                coefficients = tuple(raw_coefficients)
+            except TypeError as error:
+                raise TypeError(
+                    f"multiplier_coefficient_families[{index}] "
+                    "must be a sequence"
+                ) from error
+            if (
+                len(coefficients) != 4
+                or any(
+                    not isinstance(value, arb) or not value.is_finite()
+                    for value in coefficients
+                )
+            ):
+                raise ValueError(
+                    f"multiplier_coefficient_families[{index}] "
+                    "must contain four finite Arb scalars"
+                )
+
+            blocks = []
+            for order in range(4):
+                block = arb_mat(size, size)
+                source = generator_ball if order == 0 else (
+                    direction if order == 1 else None
+                )
+                if source is not None:
+                    for row in range(size):
+                        for column in range(size):
+                            block[row, column] = source[row, column]
+                for diagonal in range(size):
+                    block[diagonal, diagonal] -= coefficients[order]
+                blocks.append(block)
+            block_families.append(tuple(blocks))
+    finally:
+        ctx.prec = previous
+
+    return evaluate_chapter6_arb_correlated_one_high_tensor(
+        common_generator_block_families=tuple(block_families),
+        high_direction_ball=high_direction_ball,
+        activity_ball=activity_ball,
+        molecular_density_ball=molecular_density_ball,
+        spectral_gap_lower=spectral_gap_lower,
+        frame=frame,
+        precision_bits=precision_bits,
+    )
+
+
+def evaluate_chapter6_arb_correlated_one_high_tensor(
+    *,
+    common_generator_block_families: object,
+    high_direction_ball: object,
+    activity_ball: object,
+    molecular_density_ball: object,
+    spectral_gap_lower: float,
+    frame: Chapter6SymmetricCubicFrame,
+    precision_bits: int = 128,
+) -> Chapter6ArbCorrelatedOneHighTensor:
+    """Reconstruct the one-high trilinear response from common paths."""
+
+    if not isinstance(frame, Chapter6SymmetricCubicFrame):
+        raise TypeError("frame must be a Chapter6SymmetricCubicFrame")
+    if not frame.exact_frame_certified:
+        raise ValueError("frame must be exact")
+    try:
+        families = tuple(common_generator_block_families)
+    except TypeError as error:
+        raise TypeError(
+            "common_generator_block_families must be a sequence"
+        ) from error
+    if len(families) != frame.component_count:
+        raise ValueError(
+            "common_generator_block_families must match the cubic frame"
+        )
+    jets = tuple(
+        evaluate_chapter6_arb_correlated_one_high_jet(
+            generator_coefficient_blocks=blocks,
+            high_direction_ball=high_direction_ball,
+            activity_ball=activity_ball,
+            molecular_density_ball=molecular_density_ball,
+            spectral_gap_lower=spectral_gap_lower,
+            precision_bits=precision_bits,
+        )
+        for blocks in families
+    )
+    every_jet = bool(
+        len(jets) == frame.component_count
+        and all(jet.closed for jet in jets)
+    )
+    tensor = evaluate_chapter6_arb_symmetric_cubic_tensor_nd(
+        tuple(
+            jet.normalized_one_high_third_derivative_ball
+            for jet in jets
+        ),
+        frame=frame,
+    )
+    maximum_directional = math.nextafter(
+        max(
+            float(
+                abs(
+                    jet.normalized_one_high_third_derivative_ball
+                ).upper()
+            )
+            for jet in jets
+        ),
+        math.inf,
+    )
+    # A fixed high slot gives a low-mode cubic tensor. In the symmetric
+    # fourth tensor the high index occupies four slots, so ||T||^2 gains 4.
+    embedded_fourth = math.nextafter(
+        2.0 * tensor.frobenius_norm_upper_bound,
+        math.inf,
+    )
+    enclosed = bool(
+        every_jet
+        and tensor.closed
+        and math.isfinite(embedded_fourth)
+        and embedded_fourth >= tensor.frobenius_norm_upper_bound
+        and math.isfinite(maximum_directional)
+        and maximum_directional >= 0.0
+    )
+    return Chapter6ArbCorrelatedOneHighTensor(
+        direction_count=frame.component_count,
+        precision_bits=int(precision_bits),
+        spectral_gap_lower=float(spectral_gap_lower),
+        directional_jets=jets,
+        tensor=tensor,
+        embedded_fourth_frobenius_upper=embedded_fourth,
+        maximum_directional_response_upper=maximum_directional,
+        every_directional_jet_enclosed=every_jet,
+        one_high_correlated_tensor_enclosed=enclosed,
+        fixed_mass_tensor_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_arb_correlated_one_high_tensor_enclosed"
+            if enclosed
+            else "chapter6_arb_correlated_one_high_tensor_not_enclosed"
         ),
     )

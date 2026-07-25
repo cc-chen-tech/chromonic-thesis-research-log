@@ -1,0 +1,347 @@
+from __future__ import annotations
+
+import pytest
+
+from chromonic.chapter6_wlc_arb_block_jet import (
+    _load_flint,
+    chapter6_arb_backend_available,
+)
+from chromonic.chapter6_wlc_correlated_response import (
+    evaluate_chapter6_arb_correlated_one_high_jet,
+)
+from chromonic.chapter6_wlc_projection_exterior import (
+    evaluate_chapter6_arb_cubic_magnitude_frobenius_upper,
+    evaluate_chapter6_arb_marked_block_departure_one_high_jet,
+    evaluate_chapter6_arb_marked_block_projection_exterior_one_high_jet,
+    evaluate_chapter6_arb_projection_exterior_one_high_jet,
+    evaluate_chapter6_arb_projection_exterior_one_high_tensor,
+    evaluate_chapter6_arb_rectangular_frobenius_upper,
+    evaluate_chapter6_structured_source_tail_shell_bound,
+)
+from chromonic.chapter6_wlc_arb_symmetric_cubic import (
+    chapter6_p2468_anchored_cubic_frame,
+)
+
+
+pytestmark = pytest.mark.skipif(
+    not chapter6_arb_backend_available(),
+    reason="python-flint is required for projection-exterior tests",
+)
+
+
+def _matrix(values, arb_mat):
+    result = arb_mat(len(values), len(values[0]))
+    for row, entries in enumerate(values):
+        for column, value in enumerate(entries):
+            result[row, column] = value
+    return result
+
+
+def test_marked_majorant_contains_exact_projection_exterior_response():
+    arb, arb_mat, _ = _load_flint()
+    base = _matrix(
+        ((arb("-0.8"), arb("0.12")), (arb("0.12"), arb("-3.0"))),
+        arb_mat,
+    )
+    common = (
+        _matrix(
+            ((arb("0.08"), arb("-0.03")), (arb("-0.03"), arb("0.04"))),
+            arb_mat,
+        ),
+        _matrix(
+            ((arb("-0.01"), arb("0.002")), (arb("0.002"), arb("0.005"))),
+            arb_mat,
+        ),
+        _matrix(
+            ((arb("0.001"), arb(0)), (arb(0), arb("-0.0005"))),
+            arb_mat,
+        ),
+    )
+    high = _matrix(
+        ((arb("0.2"), arb("-0.05")), (arb("-0.05"), arb("0.1"))),
+        arb_mat,
+    )
+    full = evaluate_chapter6_arb_correlated_one_high_jet(
+        generator_coefficient_blocks=(base, *common),
+        high_direction_ball=high,
+        activity_ball=arb("0.8"),
+        molecular_density_ball=arb("2.0"),
+        spectral_gap_lower=0.7,
+    )
+    projected = evaluate_chapter6_arb_correlated_one_high_jet(
+        generator_coefficient_blocks=tuple(
+            _matrix(((block[0, 0],),), arb_mat)
+            for block in (base, *common)
+        ),
+        high_direction_ball=_matrix(((high[0, 0],),), arb_mat),
+        activity_ball=arb("0.8"),
+        molecular_density_ball=arb("2.0"),
+        spectral_gap_lower=0.7,
+    )
+    exact_exterior = (
+        full.normalized_one_high_third_derivative_ball
+        - projected.normalized_one_high_third_derivative_ball
+    )
+    majorant = evaluate_chapter6_arb_projection_exterior_one_high_jet(
+        projected_spectral_upper=-0.8,
+        exterior_spectral_upper=-3.0,
+        base_cross_norm_upper=0.12,
+        common_taylor_block_norms=(
+            ((0.08, 0.03), (0.03, 0.04)),
+            ((0.01, 0.002), (0.002, 0.005)),
+            ((0.001, 0.0), (0.0, 0.0005)),
+        ),
+        high_block_norms=((0.2, 0.05), (0.05, 0.1)),
+        activity_prefactor=0.8,
+        molecular_density=2.0,
+    )
+
+    assert majorant.closed
+    assert majorant.exterior_response_upper >= float(
+        abs(exact_exterior).upper()
+    )
+    assert majorant.marked_majorant_spectral_upper < 0.0
+    assert majorant.finite_projection_error_certified
+    assert not majorant.continuum_source_enclosed
+
+
+def test_marked_majorant_rejects_nondecaying_comparison():
+    with pytest.raises(ValueError, match="must decay"):
+        evaluate_chapter6_arb_projection_exterior_one_high_jet(
+            projected_spectral_upper=-0.1,
+            exterior_spectral_upper=-0.2,
+            base_cross_norm_upper=1.0,
+            common_taylor_block_norms=(
+                ((0.1, 0.1), (0.1, 0.1)),
+                ((0.1, 0.1), (0.1, 0.1)),
+                ((0.1, 0.1), (0.1, 0.1)),
+            ),
+            high_block_norms=((0.1, 0.1), (0.1, 0.1)),
+            activity_prefactor=0.8,
+            molecular_density=2.0,
+        )
+
+
+def test_marked_directional_bounds_reconstruct_finite_cubic_error():
+    frame = chapter6_p2468_anchored_cubic_frame()
+    common = (
+        ((0.08, 0.03), (0.03, 0.04)),
+        ((0.01, 0.002), (0.002, 0.005)),
+        ((0.001, 0.0), (0.0, 0.0005)),
+    )
+    result = evaluate_chapter6_arb_projection_exterior_one_high_tensor(
+        projected_spectral_upper=-0.8,
+        exterior_spectral_upper=-3.0,
+        base_cross_norm_upper=0.12,
+        common_taylor_block_norm_families=(
+            (common,) * frame.component_count
+        ),
+        high_block_norms=((0.2, 0.05), (0.05, 0.1)),
+        activity_prefactor=0.8,
+        molecular_density=2.0,
+        frame=frame,
+    )
+
+    assert result.closed
+    assert result.direction_count == frame.component_count
+    assert result.fixed_slot_cubic_frobenius_upper > 0.0
+    assert result.embedded_fourth_frobenius_upper >= (
+        2.0 * result.fixed_slot_cubic_frobenius_upper
+    )
+    assert result.maximum_directional_exterior_upper > 0.0
+    assert result.finite_projection_error_certified
+    assert not result.continuum_coercivity
+
+
+def test_marked_multiblock_majorant_retains_finite_buffer():
+    result = (
+        evaluate_chapter6_arb_marked_block_projection_exterior_one_high_jet(
+            base_comparison_matrix=(
+                (-0.8, 0.1, 0.0),
+                (0.1, -2.0, 0.2),
+                (0.0, 0.2, -4.0),
+            ),
+            common_taylor_block_norm_matrices=(
+                (
+                    (0.08, 0.03, 0.0),
+                    (0.03, 0.04, 0.01),
+                    (0.0, 0.01, 0.02),
+                ),
+                (
+                    (0.01, 0.0, 0.0),
+                    (0.0, 0.005, 0.0),
+                    (0.0, 0.0, 0.003),
+                ),
+                (
+                    (0.001, 0.0, 0.0),
+                    (0.0, 0.0005, 0.0),
+                    (0.0, 0.0, 0.0002),
+                ),
+            ),
+            high_block_norm_matrix=(
+                (0.2, 0.05, 0.0),
+                (0.05, 0.1, 0.03),
+                (0.0, 0.03, 0.08),
+            ),
+            endpoint_block_index=0,
+            activity_prefactor=0.8,
+            molecular_density=2.0,
+        )
+    )
+
+    assert result.closed
+    assert result.block_count == 3
+    assert result.finite_block_count == 2
+    assert result.marked_dimension == 5
+    assert result.base_comparison_spectral_upper < 0.0
+    assert result.exterior_response_upper > 0.0
+    assert result.finite_projection_error_certified
+
+
+def test_marked_departure_majorant_counts_buffer_only_paths():
+    arb, arb_mat, _ = _load_flint()
+    base = _matrix(
+        (
+            (arb("-0.8"), arb("0.1"), arb(0)),
+            (arb("0.1"), arb("-2.0"), arb(0)),
+            (arb(0), arb(0), arb("-4.0")),
+        ),
+        arb_mat,
+    )
+    common = (
+        _matrix(
+            (
+                (arb("0.08"), arb("-0.03"), arb(0)),
+                (arb("-0.03"), arb("0.04"), arb(0)),
+                (arb(0), arb(0), arb("0.02")),
+            ),
+            arb_mat,
+        ),
+        _matrix(
+            (
+                (arb("-0.01"), arb("0.002"), arb(0)),
+                (arb("0.002"), arb("0.005"), arb(0)),
+                (arb(0), arb(0), arb("0.003")),
+            ),
+            arb_mat,
+        ),
+        _matrix(
+            (
+                (arb("0.001"), arb(0), arb(0)),
+                (arb(0), arb("-0.0005"), arb(0)),
+                (arb(0), arb(0), arb("0.0002")),
+            ),
+            arb_mat,
+        ),
+    )
+    high = _matrix(
+        (
+            (arb("0.2"), arb("-0.05"), arb(0)),
+            (arb("-0.05"), arb("0.1"), arb(0)),
+            (arb(0), arb(0), arb("0.08")),
+        ),
+        arb_mat,
+    )
+    full = evaluate_chapter6_arb_correlated_one_high_jet(
+        generator_coefficient_blocks=(base, *common),
+        high_direction_ball=high,
+        activity_ball=arb("0.8"),
+        molecular_density_ball=arb("2.0"),
+        spectral_gap_lower=0.7,
+    )
+    projected = evaluate_chapter6_arb_correlated_one_high_jet(
+        generator_coefficient_blocks=tuple(
+            _matrix(((block[0, 0],),), arb_mat)
+            for block in (base, *common)
+        ),
+        high_direction_ball=_matrix(((high[0, 0],),), arb_mat),
+        activity_ball=arb("0.8"),
+        molecular_density_ball=arb("2.0"),
+        spectral_gap_lower=0.7,
+    )
+    exact_departure = (
+        full.normalized_one_high_third_derivative_ball
+        - projected.normalized_one_high_third_derivative_ball
+    )
+    majorant = evaluate_chapter6_arb_marked_block_departure_one_high_jet(
+        base_comparison_matrix=(
+            (-0.8, 0.1, 0.0),
+            (0.1, -2.0, 0.0),
+            (0.0, 0.0, -4.0),
+        ),
+        common_taylor_block_norm_matrices=(
+            (
+                (0.08, 0.03, 0.0),
+                (0.03, 0.04, 0.0),
+                (0.0, 0.0, 0.02),
+            ),
+            (
+                (0.01, 0.002, 0.0),
+                (0.002, 0.005, 0.0),
+                (0.0, 0.0, 0.003),
+            ),
+            (
+                (0.001, 0.0, 0.0),
+                (0.0, 0.0005, 0.0),
+                (0.0, 0.0, 0.0002),
+            ),
+        ),
+        high_block_norm_matrix=(
+            (0.2, 0.05, 0.0),
+            (0.05, 0.1, 0.0),
+            (0.0, 0.0, 0.08),
+        ),
+        endpoint_block_index=0,
+        activity_prefactor=0.8,
+        molecular_density=2.0,
+    )
+
+    assert majorant.closed
+    assert majorant.marked_dimension == 4
+    assert majorant.departure_response_upper > 0.0
+    assert majorant.departure_response_upper >= float(
+        abs(exact_departure).upper()
+    )
+    assert majorant.every_departure_path_enclosed
+
+
+def test_arb_rectangular_frobenius_upper_contains_operator_norm():
+    import numpy as np
+
+    matrix = np.array(((1.0, -2.0, 0.5), (0.25, 3.0, -0.75)))
+    result = evaluate_chapter6_arb_rectangular_frobenius_upper(matrix)
+
+    assert result.closed
+    assert result.row_count == 2
+    assert result.column_count == 3
+    assert result.frobenius_norm_upper >= np.linalg.norm(matrix, ord=2)
+    assert result.frobenius_norm_upper >= np.linalg.norm(matrix, ord="fro")
+
+
+def test_cubic_magnitude_reconstruction_is_finite():
+    frame = chapter6_p2468_anchored_cubic_frame()
+    upper = evaluate_chapter6_arb_cubic_magnitude_frobenius_upper(
+        tuple(0.01 * (index + 1) for index in range(frame.component_count)),
+        frame=frame,
+    )
+
+    assert upper > 0.0
+
+
+def test_structured_source_tail_preserves_shell_selection_rules():
+    result = evaluate_chapter6_structured_source_tail_shell_bound(
+        molecular_density=2.745984325468291,
+        angular_excluded_scale=0.7,
+    )
+
+    assert result.closed
+    assert result.finite_audit_degree == 360
+    assert result.explicit_source_degrees[0] == 62
+    assert result.explicit_source_degrees[-1] == 240
+    assert result.shell_operator_norm_upper.shape == (3, 3)
+    assert result.shell_operator_norm_upper[0, 0] < (
+        result.full_tail_linf_upper
+    )
+    assert result.remainder_linf_upper < result.full_tail_linf_upper
+    assert result.structured_source_tail_coupling_enclosed
+    assert not result.continuum_source_enclosed

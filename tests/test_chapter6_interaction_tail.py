@@ -7,9 +7,11 @@ import pytest
 from chromonic.chapter6_interaction_tail import (
     chapter6_annealed_second_moment_bound,
     chapter6_onsager_weighted_tail_bound,
+    evaluate_chapter6_high_mode_generator_embedding,
     evaluate_chapter6_interaction_tail_diagnostic,
     evaluate_chapter6_positive_block_completion,
 )
+from chromonic.chapter5_wlc import even_legendre_wlc_basis
 from chromonic.chapter6_continuum_fredholm import (
     evaluate_chapter6_fredholm_factorization,
 )
@@ -83,6 +85,120 @@ def test_onsager_analytic_remainder_encloses_a_longer_exact_tail():
     )
 
     assert longer_exact_tail < result.recurrence_tail_upper_bound
+
+
+def test_high_mode_generator_embedding_splits_p8_l60_and_continuum_tail():
+    density = 2.75
+    excluded = 0.7
+    result = evaluate_chapter6_high_mode_generator_embedding(
+        molecular_density=density,
+        angular_excluded_scale=excluded,
+        low_maximum_degree=6,
+        finite_maximum_degree=60,
+        terminal_degree=400,
+    )
+    direct_finite = sum(
+        (2 * degree + 1)
+        * -chapter6_onsager_even_eigenvalue_closed_form(degree)
+        for degree in range(8, 62, 2)
+    )
+    prefactor = 2.0 * excluded * density
+
+    assert result.finite_weighted_sum == pytest.approx(
+        direct_finite,
+        rel=2e-14,
+    )
+    assert result.finite_embedding_squared_upper >= prefactor * direct_finite
+    assert (
+        result.continuum_embedding_squared_upper
+        >= prefactor
+        * result.continuum_tail.recurrence_tail_upper_bound
+    )
+    assert result.total_embedding_squared_upper >= (
+        result.finite_embedding_squared_upper
+        + result.continuum_embedding_squared_upper
+    )
+    assert (
+        result.total_embedding_squared_upper
+        <= prefactor * result.all_high_tail.universal_tail_upper_bound
+    )
+    assert result.total_embedding_upper == pytest.approx(
+        math.sqrt(result.total_embedding_squared_upper)
+    )
+    assert result.closed
+
+
+def test_high_mode_generator_embedding_bounds_live_l60_gaunt_combinations():
+    basis = even_legendre_wlc_basis(60, quadrature_points=256)
+    result = evaluate_chapter6_high_mode_generator_embedding(
+        molecular_density=2.75,
+        angular_excluded_scale=0.7,
+        low_maximum_degree=6,
+        finite_maximum_degree=60,
+        terminal_degree=400,
+    )
+    degrees = basis.degrees[4:]
+    weights = np.asarray(
+        [
+            2.0
+            * result.angular_excluded_scale
+            * result.molecular_density
+            * -chapter6_onsager_even_eigenvalue_closed_form(int(degree))
+            for degree in degrees
+        ]
+    )
+    directions = (
+        np.eye(len(degrees))[0],
+        np.ones(len(degrees)) / math.sqrt(len(degrees)),
+        np.asarray(
+            [(-1.0) ** index * (index + 1) for index in range(len(degrees))]
+        ),
+    )
+    directions = tuple(
+        direction / np.linalg.norm(direction) for direction in directions
+    )
+
+    for direction in directions:
+        generator_shift = -sum(
+            coefficient * math.sqrt(weight) * basis.gaunt_tensors[index + 4]
+            for index, (coefficient, weight) in enumerate(
+                zip(direction, weights)
+            )
+        )
+        assert np.linalg.norm(generator_shift, ord=2) <= (
+            result.finite_embedding_upper * (1.0 + 2e-11)
+        )
+
+
+@pytest.mark.parametrize(
+    ("density", "excluded", "low_degree", "finite_degree", "terminal", "error"),
+    [
+        (True, 0.7, 6, 60, 400, TypeError),
+        (0.0, 0.7, 6, 60, 400, ValueError),
+        (2.75, True, 6, 60, 400, TypeError),
+        (2.75, 0.0, 6, 60, 400, ValueError),
+        (2.75, 0.7, 5, 60, 400, ValueError),
+        (2.75, 0.7, 6, 59, 400, ValueError),
+        (2.75, 0.7, 6, 6, 400, ValueError),
+        (2.75, 0.7, 6, 60, 60, ValueError),
+    ],
+)
+def test_high_mode_generator_embedding_rejects_invalid_controls(
+    density,
+    excluded,
+    low_degree,
+    finite_degree,
+    terminal,
+    error,
+):
+    with pytest.raises(error):
+        evaluate_chapter6_high_mode_generator_embedding(
+            molecular_density=density,
+            angular_excluded_scale=excluded,
+            low_maximum_degree=low_degree,
+            finite_maximum_degree=finite_degree,
+            terminal_degree=terminal,
+        )
 
 
 @pytest.mark.parametrize(

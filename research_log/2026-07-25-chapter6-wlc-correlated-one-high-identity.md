@@ -132,17 +132,160 @@ length sum whenever the supplied spectral-gap lower bound is positive.
 This is the required low-level interface for a P10/P12 base-cell enclosure
 and later diffusion-localized P14-and-higher control.
 
+## One-high tensor reconstruction
+
+For fixed high direction `h`, the map
+
+```text
+f -> D_h D_f^3 F
+```
+
+is a symmetric cubic form on the four-dimensional P2468 base space.  It has
+
+```text
+binomial(4+3-1,3) = 20
+```
+
+independent components.  The exact rational constructor
+
+```text
+chapter6_symmetric_cubic_frame(4)
+```
+
+now supplies a minimal 20-direction frame.  Its Arb reconstruction multiplies
+normalized directional responses by `||f||^3`, applies the exact rational
+inverse, and returns the correctly multiplicity-weighted Frobenius norm.
+This avoids reconstructing a complete five- or six-dimensional fourth
+tensor for every high harmonic.
+
+The anchored constructor selects all 20 cubic directions from the 35
+directions already evaluated by each P2468 fourth-order cell.  Therefore no
+new low-direction multiplier solve is needed.  The new aggregate evaluator
+
+```text
+evaluate_chapter6_arb_correlated_one_high_tensor
+```
+
+takes those 20 common-path block families, applies the correlated Arb kernel
+to each, and returns the complete one-high cubic tensor and its Frobenius
+norm.  A synthetic rank-one common response closes all 20 directions in one
+call.
+
+There is one required embedding factor when this cubic norm is compared with
+the full fourth-tensor budget.  If `h` is the fixed normalized high direction,
+the reconstructed norm is
+
+```text
+sum_(i,j,k in low) T(h,i,j,k)^2.
+```
+
+The symmetric fourth tensor contains the same coefficient in all four
+positions of `h`.  Therefore the complete exactly-one-high sector has
+
+```text
+||T_one-high||_F^2
+    = 4 sum_(i,j,k in low) T(h,i,j,k)^2,
+
+||T_one-high||_F
+    = 2 ||T(h,.,.,.)||_F.                            (5)
+```
+
+`embedded_fourth_frobenius_upper` now applies the outward-rounded factor two.
+The P10 budget checker uses this embedded norm, not the smaller fixed-slot
+cubic norm.  This correction changes only the final norm accounting; it does
+not change any Arb jet, resolvent identity, or reconstructed component.
+
+The first authoritative source-adjacent P10 run exposed a python-flint 0.9
+edge case: `abs(component)` returns `nan` when an Arb component interval
+crosses zero.  The cubic Frobenius calculation now follows the existing
+fourth-tensor convention and squares
+
+```text
+arb(abs(component).upper())
+```
+
+instead.  A dedicated crossing-zero regression test closes.  The corrected
+authoritative run reports
+
+```text
+P10 embedded fourth Frobenius upper = 8.71032855313857
+maximum directional response upper  = 0.786272937897593
+mixed fourth target                  = 2701.73608171408
+finite-projection margin factor      = 310.176139192886
+elapsed time                         = 122.60 s.
+```
+
+This is the finite P10 response on the source-adjacent P2468 box.  It is not
+the complete P2468 ball and does not contain the angular projection exterior.
+
+The same source-adjacent checker has now been parameterized for P12.  The
+authoritative 128-bit Arb run reports
+
+```text
+P12 embedded fourth Frobenius upper = 3.13318174834171
+maximum directional response upper  = 0.278529575385619
+mixed fourth target                  = 2701.73608171408
+finite-projection margin factor      = 862.297912702966
+elapsed time                         = 122.84 s.
+```
+
+This P12 number has exactly the same scope as the P10 number: a finite angular
+projection on one source-adjacent P2468 box.  It does not promote the result to
+the complete P2468 ball or a continuum source statement.
+
+The P14 replay closes as well:
+
+```text
+P14 embedded fourth Frobenius upper = 1.23390303268436
+maximum directional response upper  = 0.107855434413068
+mixed fourth target                  = 2701.73608171408
+finite-projection margin factor      = 2189.58541323661
+elapsed time                         = 123.55 s.
+```
+
+P10, P12, and P14 therefore form three independently enclosed finite
+high-harmonic data points.  Their decrease is evidence for diffusion damping,
+but no monotonicity or summability claim for P16 and higher is inferred from
+these three values.
+
+The P2468 box cell now exports the same 20 complete Arb coefficient-block
+families while evaluating its existing 35 directional jets.  The wrapper
+
+```text
+evaluate_chapter6_arb_p2468_correlated_high_cell
+```
+
+accepts any supplied finite-modal high-direction matrix and returns its
+correlated one-high tensor over that checked base cell.
+
+The authoritative source-adjacent P2468 box replay closes with the new common
+paths included in `cell.closed`:
+
+```text
+spectral gap lower          = 0.199941992450403
+total Frobenius upper       = 938.260014777560
+mixed P8 Frobenius upper    = 679.235548235017
+mixed fourth target         = 2701.73608171408
+correlated common paths     = enclosed.
+```
+
+The replay shared a two-core host with two depth-5 workers and took
+`957.06 s`; no additional matrix exponential is evaluated merely to export
+the common paths.
+
 ## Verification
 
 ```bash
 PYTHONPATH=src:. python3 -m pytest -q \
   tests/test_chapter6_wlc_correlated_response.py \
-  tests/test_chapter6_wlc_arb_correlated_response.py
+  tests/test_chapter6_wlc_arb_correlated_response.py \
+  tests/test_chapter6_wlc_arb_symmetric_cubic.py
 ```
 
 The non-Arb tests compare (2) with a direct finite difference and verify (4)
 coefficient by coefficient.  The remote `python-flint` suite reports
-`5 passed`, including the exact commuting Arb enclosure.
+`11 passed`, including the exact commuting Arb enclosure, cubic
+reconstruction, and full 20-direction correlated tensor assembly.
 
 ## Claim boundary
 
@@ -152,6 +295,11 @@ Established:
 - the exact third-order fixed-mass envelope identity;
 - zero dependence on high-direction multiplier derivatives.
 - an Arb block-Toeplitz enclosure of the correlated one-high response.
+- the factor-two Frobenius embedding (5) from a fixed high slot into the
+  complete symmetric fourth-tensor one-high sector.
+- an exact minimal 20-direction Arb frame for the one-high trilinear tensor.
+- an Arb assembler for all 20 correlated directional jets and their tensor.
+- a checked P2468-cell export and high-direction wrapper for those paths.
 
 Not established:
 
@@ -164,137 +312,3 @@ continuum_coercivity=0
 Wiring the Arb kernel to the P2468 base-cell coefficient blocks and
 reconstructing the one-high trilinear tensor are the next implementation
 gates.
-
-## Authoritative Chapter 5 P2/P10 bridge
-
-The kernel is now connected to the cached authoritative `L=400`,
-`l_p=10` Chapter 5 source.  The common direction is the energy-whitened
-`P2` mode.  Its multiplier coefficients through cubic order come from the
-closed fixed-mass Arb jet.  The high direction is the first mode outside the
-`P2,P4,P6,P8` low block, namely energy-whitened `P10`.
-
-The production command is
-
-```bash
-PYTHONPATH=src:. PYTHONWARNINGS=error .venv/bin/python \
-  scripts/check_chapter5_wlc_arb_p2_p10_correlated_l400.py --mode full
-```
-
-On the cached source with residual `3.18e-12`, 128-bit Arb arithmetic and
-length cutoff 180, it reports
-
-```text
-normalized_one_high_interval=
-[-0.00620853295555,-0.00614534556365]
-fixed_mass_common_path_certified=true
-one_high_response_certified=true
-uniform_high_tensor_certified=false
-continuum_source_enclosed=false
-continuum_coercivity=false
-```
-
-The sign is resolved and the absolute upper bound is
-`0.00620853295555`.  The run took about 16 minutes on the local Accelerate
-machine.  The source cache avoids repeating the preceding `L=400`
-continuation, while the fixed-mass and doubled-block Arb jets are recomputed.
-
-This closes one real low/high tensor entry, not the angular truncation
-theorem.  The still-missing objects are:
-
-1. the complete symmetric cubic low-direction dependence for one high leg;
-2. a uniform bound over `P10,P12,...`;
-3. terms containing two, three, or four high legs;
-4. the outward fifth-response bound on the working field ball.
-
-Consequently this result is evidence that the first tested high coupling is
-small, but it is not a substitute for the uniform tensor norm required by
-the continuum source certificate.
-
-## Exact 20-direction reconstruction gate
-
-For a fixed high direction, the remaining response is a homogeneous cubic
-polynomial of the four low energy coordinates `(P2,P4,P6,P8)`.  It has
-
-```text
-binomial(4+3-1,3) = 20
-```
-
-independent monomial coefficients.  The implementation now supplies 20
-integer directions whose evaluation matrix has an exact rational inverse.
-There is therefore no sampling assumption: once all 20 direction intervals
-are available, interval multiplication by the rational inverse encloses every
-cubic coefficient.
-
-`bound_chapter5_wlc_one_high_cubic_unit_sphere` then applies the sharp
-monomial estimate
-
-```text
-max_(||x||_2=1) |x^alpha|
-  = product_i (alpha_i/3)^(alpha_i/2)
-```
-
-and directed rounding to produce a reproducible, conservative unit-sphere
-bound.  The durable production runner is
-
-```bash
-PYTHONPATH=src:. PYTHONWARNINGS=error .venv/bin/python \
-  scripts/run_chapter5_wlc_one_high_p10_directions_l400.py \
-  --max-new-directions 1
-```
-
-It checkpoints every completed direction atomically.  The uniform one-high
-low-sphere flag remains false until all 20 Arb direction intervals close.
-
-The first runner checkpoint closes direction `(1,0,0,0)` in `912.941 s`:
-
-```text
-completed=1/20
-lower=-0.00620853295555
-upper=-0.00614534556365
-jet_closed=true
-one_high_low_sphere_bound_certified=false
-```
-
-This independently reproduces the dedicated `P2^3 P10` checker interval in
-the common four-coordinate runner.
-
-The first four coordinate axes are now closed:
-
-| Common direction | Arb lower | Arb upper | elapsed (s) |
-|---|---:|---:|---:|
-| `P2` | `-0.00620853295555` | `-0.00614534556365` | `912.941` |
-| `P4` | `-0.00313702463609` | `-0.00313139092213` | `902.669` |
-| `P6` | `4.79524480834e-06` | `6.06455919172e-06` | `904.021` |
-| `P8` | `0.000159340123218` | `0.000159932391853` | `913.123` |
-
-Thus the checkpoint is `4/20`.  The signs of the pure responses already
-change between the lower and higher low modes, so the mixed coefficients
-cannot be inferred from the axes.  The remaining 16 exact-design directions
-are still required before the unit-sphere bound can be evaluated.
-
-The first signed pair then closes:
-
-```text
-Q(P2+P4) in [-0.0391804586835,-0.0390023322396]
-Q(P2-P4) in [ 0.0043548835601, 0.00441676947599]
-```
-
-where `Q(v)=D_(P10)D_v^3 F`.  Exact interval combinations with the two pure
-axes give the monomial-coefficient enclosures
-
-```text
-[P2^2 P4] Q in [-0.0186672231576,-0.0185415832638]
-[P2 P4^2] Q in [-0.0112674419981,-0.0110842484263].
-```
-
-Equivalently, the symmetric tensor entries after division by the
-multinomial factor three are
-
-```text
-T(P2,P2,P4;P10) in [-0.00622240771921,-0.00618052775459]
-T(P2,P4,P4;P10) in [-0.00375581399935,-0.00369474947542].
-```
-
-These cross entries are comparable to or larger than the corresponding pure
-axes, so an axis-only bound would be invalid.  The checkpoint is now `6/20`;
-the other five signed pairs and four three-mode directions remain open.

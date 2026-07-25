@@ -34,6 +34,41 @@ class Chapter6OnsagerWeightedTailBound:
 
 
 @dataclass(frozen=True)
+class Chapter6HighModeGeneratorEmbedding:
+    """Operator embedding of high interaction-energy modes into the WLC field."""
+
+    molecular_density: float
+    angular_excluded_scale: float
+    low_maximum_degree: int
+    finite_maximum_degree: int
+    terminal_degree: int
+    interaction_prefactor: float
+    finite_degrees: np.ndarray
+    finite_weighted_terms: np.ndarray
+    finite_weighted_sum: float
+    continuum_tail: Chapter6OnsagerWeightedTailBound
+    all_high_tail: Chapter6OnsagerWeightedTailBound
+    finite_embedding_squared_upper: float
+    continuum_embedding_squared_upper: float
+    total_embedding_squared_upper: float
+    finite_embedding_upper: float
+    continuum_embedding_upper: float
+    total_embedding_upper: float
+    decomposition_closed: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.continuum_tail.closed
+            and self.all_high_tail.closed
+            and self.decomposition_closed
+            and self.status
+            == "chapter6_high_mode_generator_embedding_closed"
+        )
+
+
+@dataclass(frozen=True)
 class Chapter6AnnealedSecondMomentBound:
     """Second chain-length moment envelope from the largest geometric ratio."""
 
@@ -179,6 +214,140 @@ def chapter6_onsager_weighted_tail_bound(
             "chapter6_onsager_weighted_tail_bound_closed"
             if closed
             else "chapter6_onsager_weighted_tail_bound_not_closed"
+        ),
+    )
+
+
+def _outward_nonnegative(value: float, name: str) -> float:
+    scalar = float(value)
+    if not math.isfinite(scalar) or scalar < 0.0:
+        raise ValueError(f"{name} must be finite and nonnegative")
+    return math.nextafter(scalar, math.inf)
+
+
+def evaluate_chapter6_high_mode_generator_embedding(
+    molecular_density: float,
+    angular_excluded_scale: float,
+    low_maximum_degree: int = 6,
+    finite_maximum_degree: int = 60,
+    terminal_degree: int = 4096,
+) -> Chapter6HighModeGeneratorEmbedding:
+    """Bound all generator shifts above one low even-degree sector.
+
+    In the normalized apolar Legendre basis,
+    ``||sqrt(2l+1) P_l||_infinity = sqrt(2l+1)``.  Cauchy-Schwarz therefore
+    maps a unit interaction-energy vector into a multiplication operator with
+    squared norm at most
+    ``2 d M sum_l (2l+1)(-kappa_l)``.
+    """
+
+    density = _positive_real(molecular_density, "molecular_density")
+    excluded = _positive_real(
+        angular_excluded_scale,
+        "angular_excluded_scale",
+    )
+    low = _even_degree(low_maximum_degree, "low_maximum_degree")
+    finite = _even_degree(
+        finite_maximum_degree,
+        "finite_maximum_degree",
+    )
+    terminal = _even_degree(terminal_degree, "terminal_degree")
+    if finite <= low:
+        raise ValueError(
+            "finite_maximum_degree must exceed low_maximum_degree"
+        )
+    if terminal <= finite:
+        raise ValueError(
+            "terminal_degree must exceed finite_maximum_degree"
+        )
+
+    finite_degrees = np.arange(low + 2, finite + 1, 2, dtype=int)
+    finite_eigenvalues = np.asarray(
+        [
+            chapter6_onsager_even_eigenvalue_closed_form(int(degree))
+            for degree in finite_degrees
+        ],
+        dtype=float,
+    )
+    finite_terms = (
+        2.0 * finite_degrees.astype(float) + 1.0
+    ) * (-finite_eigenvalues)
+    finite_sum = float(np.sum(finite_terms))
+    continuum_tail = chapter6_onsager_weighted_tail_bound(
+        finite,
+        terminal_degree=terminal,
+    )
+    all_high_tail = chapter6_onsager_weighted_tail_bound(
+        low,
+        terminal_degree=terminal,
+    )
+    prefactor = float(2.0 * excluded * density)
+    finite_squared = _outward_nonnegative(
+        prefactor * finite_sum,
+        "finite embedding squared bound",
+    )
+    continuum_squared = _outward_nonnegative(
+        prefactor * continuum_tail.recurrence_tail_upper_bound,
+        "continuum embedding squared bound",
+    )
+    total_squared = _outward_nonnegative(
+        finite_squared + continuum_squared,
+        "total embedding squared bound",
+    )
+    finite_embedding = _outward_nonnegative(
+        math.sqrt(finite_squared),
+        "finite embedding bound",
+    )
+    continuum_embedding = _outward_nonnegative(
+        math.sqrt(continuum_squared),
+        "continuum embedding bound",
+    )
+    total_embedding = _outward_nonnegative(
+        math.sqrt(total_squared),
+        "total embedding bound",
+    )
+    allowance = float(
+        1024.0
+        * np.finfo(float).eps
+        * max(
+            1.0,
+            total_squared,
+            prefactor * all_high_tail.universal_tail_upper_bound,
+        )
+    )
+    decomposition_closed = bool(
+        continuum_tail.closed
+        and all_high_tail.closed
+        and len(finite_degrees) > 0
+        and np.all(np.isfinite(finite_terms))
+        and np.all(finite_terms > 0.0)
+        and finite_sum > 0.0
+        and total_squared
+        <= prefactor * all_high_tail.universal_tail_upper_bound + allowance
+    )
+    return Chapter6HighModeGeneratorEmbedding(
+        molecular_density=density,
+        angular_excluded_scale=excluded,
+        low_maximum_degree=low,
+        finite_maximum_degree=finite,
+        terminal_degree=terminal,
+        interaction_prefactor=prefactor,
+        finite_degrees=_readonly(finite_degrees),
+        finite_weighted_terms=_readonly(finite_terms),
+        finite_weighted_sum=finite_sum,
+        continuum_tail=continuum_tail,
+        all_high_tail=all_high_tail,
+        finite_embedding_squared_upper=finite_squared,
+        continuum_embedding_squared_upper=continuum_squared,
+        total_embedding_squared_upper=total_squared,
+        finite_embedding_upper=finite_embedding,
+        continuum_embedding_upper=continuum_embedding,
+        total_embedding_upper=total_embedding,
+        decomposition_closed=decomposition_closed,
+        status=(
+            "chapter6_high_mode_generator_embedding_closed"
+            if decomposition_closed
+            else "chapter6_high_mode_generator_embedding_not_closed"
         ),
     )
 
