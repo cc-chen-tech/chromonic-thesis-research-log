@@ -1,6 +1,13 @@
 import json
+import math
 from types import SimpleNamespace
 
+import pytest
+
+from chromonic.chapter6_wlc_arb_block_jet import chapter6_arb_backend_available
+from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
+    evaluate_chapter6_arb_fixed_mass_direction_jet,
+)
 from scripts import run_chapter5_wlc_low_hessian_directions_l400 as runner
 
 
@@ -69,3 +76,33 @@ def test_incomplete_low_hessian_state_never_promotes(capsys):
     assert "completed=3/10" in output
     assert "center_low_block_certified=false" in output
     assert "status=low_hessian_direction_run_checkpointed" in output
+
+
+@pytest.mark.skipif(
+    not chapter6_arb_backend_available(),
+    reason="python-flint is not installed",
+)
+def test_low_hessian_second_response_respects_fixed_mass_scalar_gauge():
+    activity = 0.7
+    source_lambda = 0.8
+    ratio = math.exp(-source_lambda)
+    target = activity * ratio / (1.0 - ratio) ** 2
+    jet = evaluate_chapter6_arb_fixed_mass_direction_jet(
+        generator=((0.0,),),
+        gaunt_matrices=(((1.0,),),),
+        interaction_weights=(0.04,),
+        direction_coordinates=(1.0,),
+        lambda_effective=source_lambda,
+        activity_prefactor=activity,
+        target_molecular_density=target,
+        spectral_gap_lower=source_lambda,
+        length_cutoff=1,
+        precision_bits=128,
+        exact_infinite_length=True,
+    )
+
+    response = runner._normalized_second_derivative_ball(jet)
+
+    assert jet.closed
+    assert response.is_finite()
+    assert response.contains(0.0)
