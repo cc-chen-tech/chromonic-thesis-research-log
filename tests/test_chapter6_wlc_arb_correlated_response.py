@@ -9,6 +9,7 @@ from chromonic.chapter6_wlc_arb_block_jet import (
     chapter6_arb_backend_available,
 )
 from chromonic.chapter6_wlc_correlated_response import (
+    evaluate_chapter6_arb_correlated_one_high_center_tensor,
     evaluate_chapter6_arb_correlated_one_high_tensor,
     evaluate_chapter6_arb_correlated_one_high_jet,
 )
@@ -133,4 +134,44 @@ def test_arb_correlated_one_high_tensor_reconstructs_common_cubic():
         2.0 * result.tensor.frobenius_norm_upper_bound
     )
     assert result.maximum_directional_response_upper > 0.0
+    assert not result.fixed_mass_tensor_certified
+
+
+def test_arb_correlated_center_tensor_builds_paths_from_multiplier_jets():
+    arb, arb_mat, _ = _load_flint()
+    frame = chapter6_p2468_anchored_cubic_frame()
+    generator = _diagonal((arb("-0.7"), arb("-1.4")), arb_mat)
+    coordinate_directions = (
+        _diagonal((arb("0.10"), arb(0)), arb_mat),
+        _diagonal((arb("-0.05"), arb(0)), arb_mat),
+        _diagonal((arb("0.03"), arb(0)), arb_mat),
+        _diagonal((arb("0.08"), arb(0)), arb_mat),
+    )
+    directions = []
+    multiplier_families = []
+    for direction in frame.directions:
+        norm = arb(sum(entry * entry for entry in direction)).sqrt()
+        common = arb_mat(2, 2)
+        for coordinate, matrix in zip(direction, coordinate_directions):
+            common += matrix * (arb(coordinate) / norm)
+        directions.append(common)
+        multiplier_families.append(
+            (arb(0), arb("0.01"), arb("-0.002"), arb("0.0003"))
+        )
+
+    result = evaluate_chapter6_arb_correlated_one_high_center_tensor(
+        generator_ball=generator,
+        common_direction_balls=tuple(directions),
+        multiplier_coefficient_families=tuple(multiplier_families),
+        high_direction_ball=_diagonal((arb("0.2"), arb(0)), arb_mat),
+        activity_ball=arb("0.8"),
+        molecular_density_ball=arb("2.3"),
+        spectral_gap_lower=0.7,
+        frame=frame,
+        precision_bits=128,
+    )
+
+    assert result.closed
+    assert result.direction_count == frame.component_count
+    assert result.embedded_fourth_frobenius_upper > 0.0
     assert not result.fixed_mass_tensor_certified

@@ -590,6 +590,132 @@ def evaluate_chapter6_arb_correlated_one_high_jet(
     )
 
 
+def evaluate_chapter6_arb_correlated_one_high_center_tensor(
+    *,
+    generator_ball: object,
+    common_direction_balls: object,
+    multiplier_coefficient_families: object,
+    high_direction_ball: object,
+    activity_ball: object,
+    molecular_density_ball: object,
+    spectral_gap_lower: float,
+    frame: Chapter6SymmetricCubicFrame,
+    precision_bits: int = 128,
+) -> Chapter6ArbCorrelatedOneHighTensor:
+    """Build center common paths from validated fixed-mass multiplier jets.
+
+    Each multiplier family contains the Taylor coefficients
+    ``lambda_0,...,lambda_3`` for the corresponding normalized common
+    direction. The common generator path is
+
+    ``G + f V - lambda(f) I``.
+    """
+
+    if not isinstance(frame, Chapter6SymmetricCubicFrame):
+        raise TypeError("frame must be a Chapter6SymmetricCubicFrame")
+    if not frame.exact_frame_certified:
+        raise ValueError("frame must be exact")
+    if (
+        isinstance(precision_bits, bool)
+        or not isinstance(precision_bits, int)
+        or precision_bits < 64
+    ):
+        raise ValueError("precision_bits must be an integer of at least 64")
+    try:
+        directions = tuple(common_direction_balls)
+        multiplier_families = tuple(multiplier_coefficient_families)
+    except TypeError as error:
+        raise TypeError(
+            "common directions and multiplier families must be sequences"
+        ) from error
+    if not (
+        len(directions)
+        == len(multiplier_families)
+        == frame.component_count
+    ):
+        raise ValueError(
+            "common directions and multiplier families must match the frame"
+        )
+
+    arb, arb_mat, ctx = _load_flint()
+    if (
+        not isinstance(generator_ball, arb_mat)
+        or generator_ball.nrows() == 0
+        or generator_ball.nrows() != generator_ball.ncols()
+    ):
+        raise ValueError("generator_ball must be a nonempty square Arb matrix")
+    size = generator_ball.nrows()
+    if (
+        not isinstance(high_direction_ball, arb_mat)
+        or high_direction_ball.nrows() != size
+        or high_direction_ball.ncols() != size
+    ):
+        raise ValueError(
+            "high_direction_ball must be an Arb matrix matching the generator"
+        )
+
+    previous = ctx.prec
+    try:
+        ctx.prec = int(precision_bits)
+        block_families = []
+        for index, (direction, raw_coefficients) in enumerate(
+            zip(directions, multiplier_families)
+        ):
+            if (
+                not isinstance(direction, arb_mat)
+                or direction.nrows() != size
+                or direction.ncols() != size
+            ):
+                raise ValueError(
+                    f"common_direction_balls[{index}] must match the generator"
+                )
+            try:
+                coefficients = tuple(raw_coefficients)
+            except TypeError as error:
+                raise TypeError(
+                    f"multiplier_coefficient_families[{index}] "
+                    "must be a sequence"
+                ) from error
+            if (
+                len(coefficients) != 4
+                or any(
+                    not isinstance(value, arb) or not value.is_finite()
+                    for value in coefficients
+                )
+            ):
+                raise ValueError(
+                    f"multiplier_coefficient_families[{index}] "
+                    "must contain four finite Arb scalars"
+                )
+
+            blocks = []
+            for order in range(4):
+                block = arb_mat(size, size)
+                source = generator_ball if order == 0 else (
+                    direction if order == 1 else None
+                )
+                if source is not None:
+                    for row in range(size):
+                        for column in range(size):
+                            block[row, column] = source[row, column]
+                for diagonal in range(size):
+                    block[diagonal, diagonal] -= coefficients[order]
+                blocks.append(block)
+            block_families.append(tuple(blocks))
+    finally:
+        ctx.prec = previous
+
+    return evaluate_chapter6_arb_correlated_one_high_tensor(
+        common_generator_block_families=tuple(block_families),
+        high_direction_ball=high_direction_ball,
+        activity_ball=activity_ball,
+        molecular_density_ball=molecular_density_ball,
+        spectral_gap_lower=spectral_gap_lower,
+        frame=frame,
+        precision_bits=precision_bits,
+    )
+
+
 def evaluate_chapter6_arb_correlated_one_high_tensor(
     *,
     common_generator_block_families: object,

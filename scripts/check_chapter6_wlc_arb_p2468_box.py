@@ -122,10 +122,13 @@ def _box_bounds(radius: float) -> tuple[tuple[float, float], ...]:
     )
 
 
-def _authoritative_context() -> Chapter6WLCArbP2468AuthoritativeContext:
+def _authoritative_context_from_root(
+    root: Any,
+) -> Chapter6WLCArbP2468AuthoritativeContext:
     if not chapter6_arb_backend_available():
         raise RuntimeError("python-flint is required for the authoritative checker")
-    root = source_checker._authoritative_l60_root()
+    if not getattr(root, "converged", False):
+        raise ValueError("the authoritative source root must be converged")
     occupation = evaluate_chapter6_continuum_occupation_bound(
         root,
         field_error_bound=0.0,
@@ -204,6 +207,12 @@ def _authoritative_context() -> Chapter6WLCArbP2468AuthoritativeContext:
         affine_multiplier_slopes=slopes,
         mixed_fourth_tensor_target=target.mixed_fourth_tensor_target,
         quadratic_tensor_ceiling=target.quadratic_tensor_ceiling,
+    )
+
+
+def _authoritative_context() -> Chapter6WLCArbP2468AuthoritativeContext:
+    return _authoritative_context_from_root(
+        source_checker._authoritative_l60_root()
     )
 
 
