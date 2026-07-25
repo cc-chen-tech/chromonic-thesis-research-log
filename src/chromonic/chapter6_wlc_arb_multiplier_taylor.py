@@ -420,10 +420,50 @@ def evaluate_chapter6_arb_multiplier_taylor_nd(
         raise ValueError("directional jets must match the exact frame")
     if any(not getattr(jet, "closed", False) for jet in jets):
         raise ValueError("every directional jet must be closed")
+    return evaluate_chapter6_arb_multiplier_taylor_nd_from_directional_balls(
+        tuple(
+            tuple(
+                jet.multiplier_coefficient_balls[order]
+                for jet in jets
+            )
+            for order in range(1, 5)
+        ),
+        frame,
+    )
+
+
+def evaluate_chapter6_arb_multiplier_taylor_nd_from_directional_balls(
+    directional_coefficient_balls_by_order: Sequence[Sequence[Any]],
+    frame: Chapter6SymmetricFourthFrame,
+) -> Chapter6ArbMultiplierTaylorND:
+    """Reconstruct a multiplier Taylor model from replayable ray intervals.
+
+    This is the serialization boundary used by long-running rigorous
+    direction sweeps.  It consumes the same normalized ray coefficients as
+    :func:`evaluate_chapter6_arb_multiplier_taylor_nd`, but does not require
+    the original in-memory fixed-mass jet objects.
+    """
+
+    if not isinstance(frame, Chapter6SymmetricFourthFrame):
+        raise TypeError("frame must be a Chapter6SymmetricFourthFrame")
+    directional_by_order = tuple(
+        tuple(values) for values in directional_coefficient_balls_by_order
+    )
+    if len(directional_by_order) != 4:
+        raise ValueError(
+            "directional coefficient balls must contain four orders"
+        )
+    if any(
+        len(values) != frame.component_count
+        for values in directional_by_order
+    ):
+        raise ValueError(
+            "every directional coefficient order must match the exact frame"
+        )
     polynomials = tuple(
         evaluate_chapter6_arb_homogeneous_polynomial_nd(
             order,
-            tuple(jet.multiplier_coefficient_balls[order] for jet in jets),
+            directional_by_order[order - 1],
             frame,
         )
         for order in range(1, 5)

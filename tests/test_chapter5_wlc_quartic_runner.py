@@ -9,6 +9,7 @@ from scripts.run_chapter5_wlc_quartic_directions_l400 import (
     _outward_binary64_interval,
     _save_source_cache,
     _source_signature,
+    reconstruct_multiplier_taylor_from_runner_state,
     run_direction_jobs,
 )
 from chromonic.chapter5_wlc_quartic_reconstruction import (
@@ -21,6 +22,10 @@ def _synthetic_evaluator(index, direction):
     return {
         "lower": value - 0.01,
         "upper": value + 0.01,
+        "multiplier_coefficient_intervals": [
+            [float(order + index) - 0.01, float(order + index) + 0.01]
+            for order in range(1, 5)
+        ],
         "jet_closed": True,
         "elapsed_seconds": float(index + 1),
     }
@@ -67,6 +72,9 @@ def test_quartic_runner_checkpoints_and_resumes(tmp_path):
     assert not second.complete
     payload = json.loads(checkpoint.read_text())
     assert sorted(payload["results"], key=int) == ["0", "1", "2", "3", "4"]
+    assert len(
+        payload["results"]["0"]["multiplier_coefficient_intervals"]
+    ) == 4
     assert set(payload["runtime_versions"]) == {
         "numpy",
         "python",
@@ -96,6 +104,23 @@ def test_quartic_runner_does_not_recompute_completed_directions(tmp_path):
     )
     assert second.complete
     assert second.completed_directions == 2
+
+
+def test_quartic_runner_replays_multiplier_taylor_from_checkpoint(tmp_path):
+    checkpoint = tmp_path / "checkpoint.json"
+    design = chapter5_wlc_quartic_direction_design()
+    state = run_direction_jobs(
+        checkpoint_path=checkpoint,
+        source_signature="source-a",
+        directions=design.directions,
+        evaluator=_synthetic_evaluator,
+    )
+
+    taylor = reconstruct_multiplier_taylor_from_runner_state(state)
+
+    assert taylor.closed
+    assert taylor.dimension == 4
+    assert len(taylor.homogeneous_polynomials) == 4
 
 
 def test_quartic_runner_rejects_source_or_design_mismatch(tmp_path):
@@ -171,6 +196,9 @@ def test_quartic_runner_rejects_invalid_interval_result(tmp_path):
         return {
             "lower": 2.0,
             "upper": 1.0,
+            "multiplier_coefficient_intervals": [
+                [0.0, 1.0] for _ in range(4)
+            ],
             "jet_closed": True,
             "elapsed_seconds": 1.0,
         }
@@ -181,6 +209,25 @@ def test_quartic_runner_rejects_invalid_interval_result(tmp_path):
             source_signature="source-a",
             directions=((1, 0, 0, 0),),
             evaluator=reversed_interval,
+        )
+
+
+def test_quartic_runner_rejects_missing_multiplier_jet(tmp_path):
+    def missing_multiplier_intervals(index, direction):
+        return {
+            "lower": 0.0,
+            "upper": 1.0,
+            "jet_closed": True,
+            "elapsed_seconds": 1.0,
+        }
+
+    with pytest.raises(ValueError, match="multiplier"):
+        run_direction_jobs(
+            checkpoint_path=tmp_path / "checkpoint.json",
+            source_signature="source-a",
+            directions=((1, 0, 0, 0),),
+            evaluator=missing_multiplier_intervals,
+            require_multiplier_coefficients=True,
         )
 
 

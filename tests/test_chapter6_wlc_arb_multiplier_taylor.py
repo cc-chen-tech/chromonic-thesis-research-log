@@ -18,6 +18,7 @@ from chromonic.chapter6_wlc_arb_multiplier_taylor import (
     evaluate_chapter6_arb_multiplier_taylor,
     evaluate_chapter6_arb_multiplier_taylor_direction_expansion_nd,
     evaluate_chapter6_arb_multiplier_taylor_nd,
+    evaluate_chapter6_arb_multiplier_taylor_nd_from_directional_balls,
     evaluate_chapter6_arb_multiplier_taylor_affine_remainder_expansion,
     evaluate_chapter6_arb_multiplier_taylor_direction_expansion,
     evaluate_chapter6_arb_polynomial_direction_expansion,
@@ -354,6 +355,31 @@ class Chapter6ArbMultiplierTaylorTests(unittest.TestCase):
                 self.assertTrue(
                     polynomial.coefficient_balls[alpha].contains(
                         expected.numerator / expected.denominator
+                    )
+                )
+
+        restored = (
+            evaluate_chapter6_arb_multiplier_taylor_nd_from_directional_balls(
+                tuple(
+                    directional_by_order[order]
+                    for order in range(1, 5)
+                ),
+                frame,
+            )
+        )
+        self.assertTrue(restored.closed)
+        for original, replayed in zip(
+            taylor.homogeneous_polynomials,
+            restored.homogeneous_polynomials,
+        ):
+            self.assertEqual(
+                tuple(original.coefficient_balls),
+                tuple(replayed.coefficient_balls),
+            )
+            for alpha in original.coefficient_balls:
+                self.assertTrue(
+                    original.coefficient_balls[alpha].overlaps(
+                        replayed.coefficient_balls[alpha]
                     )
                 )
 

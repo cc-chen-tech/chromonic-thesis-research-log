@@ -25,10 +25,20 @@ from chromonic.chapter5_wlc_quartic_reconstruction import (
     chapter5_wlc_quartic_direction_design,
     reconstruct_chapter5_wlc_quartic_coefficient_intervals,
 )
-from chromonic.chapter6_wlc_arb_block_jet import chapter6_arb_backend_available
+from chromonic.chapter6_wlc_arb_block_jet import (
+    _load_flint,
+    chapter6_arb_backend_available,
+)
 from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
     evaluate_chapter6_arb_fixed_mass_p2_jet,
     evaluate_chapter6_arb_p2_center_fourth_response,
+)
+from chromonic.chapter6_wlc_arb_multiplier_taylor import (
+    evaluate_chapter6_arb_multiplier_taylor_nd_from_directional_balls,
+)
+from chromonic.chapter6_wlc_arb_p2_segment import _closed_float_ball
+from chromonic.chapter6_wlc_arb_symmetric_tensor import (
+    chapter6_p2468_anchored_fourth_frame,
 )
 from chromonic.chapter6_wlc_continuum_occupation import (
     evaluate_chapter6_continuum_occupation_bound,
@@ -62,7 +72,7 @@ except ModuleNotFoundError:
 
 SCHEMA_VERSION = 1
 DEFAULT_CHECKPOINT = Path(
-    ".chapter5-checkpoints/chapter5-wlc-quartic-l400.json"
+    ".chapter5-checkpoints/chapter5-wlc-quartic-l400-v2.json"
 )
 DEFAULT_SOURCE_CACHE = Path(
     ".chapter5-checkpoints/chapter5-wlc-source-l400.npz"
@@ -75,6 +85,12 @@ class Chapter5WLCQuarticDirectionResult:
     direction: tuple[int, ...]
     lower: float
     upper: float
+    multiplier_coefficient_intervals: tuple[
+        tuple[float, float],
+        tuple[float, float],
+        tuple[float, float],
+        tuple[float, float],
+    ] | None
     jet_closed: bool
     elapsed_seconds: float
 
@@ -149,9 +165,24 @@ def _validated_result(
     index: int,
     direction: tuple[int, ...],
     raw: dict[str, Any],
+    *,
+    require_multiplier_coefficients: bool = False,
 ) -> Chapter5WLCQuarticDirectionResult:
-    required = {"lower", "upper", "jet_closed", "elapsed_seconds"}
-    if set(raw) != required:
+    base_fields = {
+        "lower",
+        "upper",
+        "jet_closed",
+        "elapsed_seconds",
+    }
+    if (
+        require_multiplier_coefficients
+        and "multiplier_coefficient_intervals" not in raw
+    ):
+        raise ValueError(
+            "direction result is missing multiplier coefficient intervals"
+        )
+    allowed_fields = base_fields | {"multiplier_coefficient_intervals"}
+    if not base_fields.issubset(raw) or not set(raw).issubset(allowed_fields):
         raise ValueError("direction result fields do not match the schema")
     lower = float(raw["lower"])
     upper = float(raw["upper"])
@@ -164,11 +195,45 @@ def _validated_result(
         raise ValueError("direction elapsed time must be nonnegative")
     if not isinstance(raw["jet_closed"], bool):
         raise TypeError("direction jet_closed flag must be boolean")
+    raw_multiplier_value = raw.get("multiplier_coefficient_intervals")
+    multiplier_intervals = None
+    if raw_multiplier_value is not None:
+        try:
+            raw_multiplier = tuple(raw_multiplier_value)
+        except TypeError as error:
+            raise ValueError(
+                "multiplier coefficient intervals must contain four intervals"
+            ) from error
+        if len(raw_multiplier) != 4:
+            raise ValueError(
+                "multiplier coefficient intervals must contain four intervals"
+            )
+        normalized_intervals = []
+        for interval in raw_multiplier:
+            try:
+                interval_lower, interval_upper = tuple(interval)
+            except (TypeError, ValueError) as error:
+                raise ValueError(
+                    "multiplier coefficient intervals must contain four intervals"
+                ) from error
+            interval_lower = float(interval_lower)
+            interval_upper = float(interval_upper)
+            if (
+                not math.isfinite(interval_lower)
+                or not math.isfinite(interval_upper)
+                or interval_lower > interval_upper
+            ):
+                raise ValueError(
+                    "multiplier coefficient interval is invalid"
+                )
+            normalized_intervals.append((interval_lower, interval_upper))
+        multiplier_intervals = tuple(normalized_intervals)
     return Chapter5WLCQuarticDirectionResult(
         index=index,
         direction=direction,
         lower=lower,
         upper=upper,
+        multiplier_coefficient_intervals=multiplier_intervals,
         jet_closed=raw["jet_closed"],
         elapsed_seconds=elapsed,
     )
@@ -190,18 +255,26 @@ def _outward_binary64_interval(
 
 
 def _result_payload(result: Chapter5WLCQuarticDirectionResult) -> dict[str, Any]:
-    return {
+    payload = {
         "direction": list(result.direction),
         "elapsed_seconds": result.elapsed_seconds,
         "jet_closed": result.jet_closed,
         "lower": result.lower,
         "upper": result.upper,
     }
+    if result.multiplier_coefficient_intervals is not None:
+        payload["multiplier_coefficient_intervals"] = [
+            [lower, upper]
+            for lower, upper in result.multiplier_coefficient_intervals
+        ]
+    return payload
 
 
 def _load_results(
     payload: dict[str, Any],
     directions: tuple[tuple[int, ...], ...],
+    *,
+    require_multiplier_coefficients: bool = False,
 ) -> list[Chapter5WLCQuarticDirectionResult | None]:
     raw_results = payload.get("results")
     if not isinstance(raw_results, dict):
@@ -226,13 +299,20 @@ def _load_results(
             raise ValueError("checkpoint direction does not match the design")
         result_fields = {
             field: raw[field]
-            for field in ("lower", "upper", "jet_closed", "elapsed_seconds")
+            for field in (
+                "lower",
+                "upper",
+                "multiplier_coefficient_intervals",
+                "jet_closed",
+                "elapsed_seconds",
+            )
             if field in raw
         }
         results[index] = _validated_result(
             index,
             directions[index],
             result_fields,
+            require_multiplier_coefficients=require_multiplier_coefficients,
         )
     return results
 
@@ -245,6 +325,7 @@ def run_direction_jobs(
     evaluator: Callable[[int, tuple[int, ...]], dict[str, Any]],
     maximum_new_directions: int | None = None,
     runtime_versions: dict[str, str] | None = None,
+    require_multiplier_coefficients: bool = False,
 ) -> Chapter5WLCQuarticRunnerState:
     """Evaluate missing directions and atomically checkpoint every result."""
 
@@ -288,7 +369,11 @@ def run_direction_jobs(
             raise ValueError("checkpoint direction design does not match")
         if payload.get("runtime_versions") != versions:
             raise ValueError("checkpoint runtime versions do not match")
-        results = _load_results(payload, normalized_directions)
+        results = _load_results(
+            payload,
+            normalized_directions,
+            require_multiplier_coefficients=require_multiplier_coefficients,
+        )
     else:
         payload = {
             "schema_version": SCHEMA_VERSION,
@@ -307,7 +392,12 @@ def run_direction_jobs(
             continue
         if maximum_new is not None and evaluated >= maximum_new:
             break
-        result = _validated_result(index, direction, evaluator(index, direction))
+        result = _validated_result(
+            index,
+            direction,
+            evaluator(index, direction),
+            require_multiplier_coefficients=require_multiplier_coefficients,
+        )
         results[index] = result
         payload["results"][str(index)] = _result_payload(result)
         _atomic_write_json(path, payload)
@@ -328,6 +418,46 @@ def run_direction_jobs(
             if complete
             else "chapter5_wlc_quartic_direction_run_checkpointed"
         ),
+    )
+
+
+def reconstruct_multiplier_taylor_from_runner_state(
+    state: Chapter5WLCQuarticRunnerState,
+):
+    """Replay the four multiplier tensors from a complete durable sweep."""
+
+    if not isinstance(state, Chapter5WLCQuarticRunnerState):
+        raise TypeError("state must be a Chapter5WLCQuarticRunnerState")
+    if not state.complete or any(result is None for result in state.results):
+        raise ValueError("runner state must contain every direction")
+    frame = chapter6_p2468_anchored_fourth_frame()
+    if state.total_directions != frame.component_count:
+        raise ValueError("runner direction count does not match the exact frame")
+    complete_results = tuple(
+        result for result in state.results if result is not None
+    )
+    if any(
+        result.multiplier_coefficient_intervals is None
+        for result in complete_results
+    ):
+        raise ValueError(
+            "runner state is missing multiplier coefficient intervals"
+        )
+    arb, _, _ = _load_flint()
+    directional_by_order = tuple(
+        tuple(
+            _closed_float_ball(
+                result.multiplier_coefficient_intervals[order][0],
+                result.multiplier_coefficient_intervals[order][1],
+                arb,
+            )
+            for result in complete_results
+        )
+        for order in range(4)
+    )
+    return evaluate_chapter6_arb_multiplier_taylor_nd_from_directional_balls(
+        directional_by_order,
+        frame,
     )
 
 
@@ -493,9 +623,17 @@ def _production_evaluator(source: Chapter5WLCQuarticSourceData):
             response.normalized_fourth_derivative_ball.lower(),
             response.normalized_fourth_derivative_ball.upper(),
         )
+        multiplier_intervals = tuple(
+            _outward_binary64_interval(
+                jet.multiplier_coefficient_balls[order].lower(),
+                jet.multiplier_coefficient_balls[order].upper(),
+            )
+            for order in range(1, 5)
+        )
         return {
             "lower": lower,
             "upper": upper,
+            "multiplier_coefficient_intervals": multiplier_intervals,
             "jet_closed": bool(jet.closed and response.closed),
             "elapsed_seconds": time.monotonic() - started,
         }
@@ -565,6 +703,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         directions=design.directions,
         evaluator=_production_evaluator(source),
         maximum_new_directions=arguments.max_new_directions,
+        require_multiplier_coefficients=True,
     )
     _print_state(state)
     if not state.complete:
