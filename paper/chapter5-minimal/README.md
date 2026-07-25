@@ -110,6 +110,20 @@ uncertified. The latter gates must print `false`, accompanied by the explicit
 fail-closed markers; converting those lines to optimistic success would make
 the builder reject the transcript.
 
+The baseline retained-basis local root has a separate rigorous checker that
+requires the bundled python-flint runtime:
+
+```bash
+PYTHONWARNINGS=error PYTHONPATH=src \
+  /Users/luicy/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python3 \
+  scripts/check_chapter5_wlc_arb_local_root.py
+```
+
+It encloses the complete `P20`, exact-in-aggregate-length residual and
+Jacobian and proves one unique root in a componentwise radius-`1e-6` box at
+`l_p=10`.  This strengthens the baseline finite-modal local statement; it
+does not close the continuum-angular error or the persistence-interval atlas.
+
 ## Artifact Ownership
 
 Do not edit these files by hand:

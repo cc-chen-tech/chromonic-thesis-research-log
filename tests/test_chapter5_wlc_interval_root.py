@@ -62,3 +62,37 @@ def test_krawczyk_certificate_fails_closed_when_an_enclosure_is_missing():
     assert not certificate.certified_unique
     assert not certificate.directed_rounding_closed
     assert certificate.status == "missing_enclosure"
+
+
+def test_krawczyk_certificate_propagates_an_interval_center_residual():
+    certificate = certify_krawczyk_root(
+        center_residual=None,
+        center_residual_lower=(Decimal("-0.001"),),
+        center_residual_upper=(Decimal("0.002"),),
+        center_inverse=((Decimal("1"),),),
+        jacobian_lower=((Decimal("1"),),),
+        jacobian_upper=((Decimal("1"),),),
+        box_radii=(Decimal("0.01"),),
+        tail_gap_lower=Decimal("0.2"),
+    )
+
+    assert certificate.certified_unique
+    assert certificate.center_residual_enclosed
+    assert certificate.krawczyk_lower == (Decimal("-0.002"),)
+    assert certificate.krawczyk_upper == (Decimal("0.001"),)
+
+
+def test_krawczyk_certificate_rejects_malformed_center_residual_interval():
+    certificate = certify_krawczyk_root(
+        center_residual=None,
+        center_residual_lower=(Decimal("0.01"),),
+        center_residual_upper=(Decimal("-0.01"),),
+        center_inverse=((Decimal("1"),),),
+        jacobian_lower=((Decimal("1"),),),
+        jacobian_upper=((Decimal("1"),),),
+        box_radii=(Decimal("0.1"),),
+        tail_gap_lower=Decimal("0.2"),
+    )
+
+    assert not certificate.certified_unique
+    assert certificate.status == "invalid_enclosure"
