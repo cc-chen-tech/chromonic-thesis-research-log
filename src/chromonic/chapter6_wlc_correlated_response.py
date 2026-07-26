@@ -1017,14 +1017,20 @@ def evaluate_chapter6_arb_correlated_two_high_quadratic_tensor(
         raise TypeError(
             "common_generator_block_families must be a sequence"
         ) from error
+    quadratic_frame = chapter6_p2468_anchored_quadratic_frame()
     cubic_frame = chapter6_p2468_anchored_cubic_frame()
-    if len(families) != cubic_frame.component_count:
+    if len(families) == quadratic_frame.component_count:
+        family_by_direction = dict(zip(
+            quadratic_frame.directions,
+            families,
+        ))
+    elif len(families) == cubic_frame.component_count:
+        family_by_direction = dict(zip(cubic_frame.directions, families))
+    else:
         raise ValueError(
             "common_generator_block_families must match the anchored "
-            "P2468 cubic frame"
+            "P2468 quadratic or cubic frame"
         )
-    family_by_direction = dict(zip(cubic_frame.directions, families))
-    quadratic_frame = chapter6_p2468_anchored_quadratic_frame()
     if any(
         direction not in family_by_direction
         for direction in quadratic_frame.directions
