@@ -99,6 +99,23 @@ def test_failed_c2_leaf_splits_along_largest_scaled_width():
     assert children[1][2][0] == (0.0, 1.0)
 
 
+def test_p2_p4_presplit_divides_both_axes_by_four():
+    radius = 3.0
+    bounds = ((-1.0, 1.0), (-2.0, 2.0), (-0.5, 0.5), (-0.25, 0.25))
+
+    tasks = checker._presplit_p2_p4_tasks(
+        (("leaf", 0, bounds),),
+        divisor=4,
+        physical_energy_radius=radius,
+    )
+
+    assert len(tasks) == 16
+    assert all(task[1] == 0 for task in tasks)
+    assert all(task[2][0][1] - task[2][0][0] == 0.5 for task in tasks)
+    assert all(task[2][1][1] - task[2][1][0] == 1.0 for task in tasks)
+    assert all(task[2][2:] == bounds[2:] for task in tasks)
+
+
 def test_smoke_cover_closes_without_all_degree_or_continuum_promotion(capsys):
     row = checker._evaluate_smoke_row()
 
@@ -116,6 +133,7 @@ def test_cover_defaults_to_the_verified_difficult_cell_refinement_depth():
     arguments = checker._arguments([])
 
     assert arguments.maximum_refinement_depth == 5
+    assert arguments.initial_p2_p4_divisor == 1
     assert "quadratic-v2" in checker.CHAPTER6_C2_COVER_CERTIFICATE_ID
 
 
