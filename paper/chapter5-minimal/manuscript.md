@@ -339,6 +339,20 @@ above `L400`, or the continuum stationary source.  The full ledger and
 reproduction command are recorded in the
 [finite-low-ball atlas](../../research_log/2026-07-26-chapter5-wlc-l400-low-ball-atlas.md).
 
+The most direct dimension-free extension of this certificate to
+`P10,P12,...` does not close.  This is not merely a poorly chosen numerical
+Cauchy radius.  In the inherited transverse-semigroup estimate the
+fourth-order scalar factor is
+`1/[a^4(1-2a)]` for `0<a<1/4`, whose infimum is 512.  Giving the estimate
+every further advantage—using the source angular gap `1.15836672` as the
+largest possible uniform gap and decay rate, and omitting all other
+nonnegative product-rule terms—still gives the lower bound
+`43171.07887`, above the complete available fourth-response budget
+`42744.49248`.  Thus analytic-radius tuning of the current
+embedding-plus-Cauchy route is rigorously excluded.  Sharper WLC
+degree-dependent smoothing or correlated mode estimates are required; the
+high sector, continuum source, and continuum coercivity remain open.
+
 There is now an exact route that preserves the cancellations lost by a
 termwise absolute-value estimate. If the one-step transfer operator is
 `B=exp(G-lambda I)` and `R=(I-B)^(-1)`, the annealed all-length sum is

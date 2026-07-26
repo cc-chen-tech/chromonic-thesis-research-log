@@ -292,6 +292,35 @@ def test_principal_eigenjet_matches_exact_two_by_two_second_order():
     )
 
 
+def test_spectral_reduced_resolvent_matches_explicit_sum_without_matmul():
+    eigenvalues = np.asarray([-5.0, -1.0, 2.0])
+    eigenvectors, _ = np.linalg.qr(
+        np.asarray(
+            [
+                [1.0, 2.0, 3.0],
+                [0.5, -1.0, 4.0],
+                [2.0, 0.25, -0.5],
+            ]
+        )
+    )
+    inverse_gaps = np.zeros_like(eigenvalues)
+    inverse_gaps[:-1] = 1.0 / (eigenvalues[-1] - eigenvalues[:-1])
+    expected = sum(
+        inverse_gaps[index]
+        * np.outer(eigenvectors[:, index], eigenvectors[:, index])
+        for index in range(len(eigenvalues) - 1)
+    )
+
+    with np.errstate(all="raise"):
+        actual = principal_gauge._spectral_reduced_resolvent(
+            eigenvectors,
+            inverse_gaps,
+        )
+
+    assert actual == pytest.approx(expected, rel=1e-14, abs=1e-14)
+    assert np.all(np.isfinite(actual))
+
+
 def test_principal_eigenjet_exposes_endpoint_projector_derivatives():
     result = evaluate_chapter6_wlc_principal_eigenjet(
         np.diag([0.0, 2.0]),

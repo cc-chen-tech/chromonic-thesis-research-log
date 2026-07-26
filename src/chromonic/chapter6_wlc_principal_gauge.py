@@ -538,6 +538,32 @@ def evaluate_chapter6_wlc_modal_perturbation_budget(
     )
 
 
+def _spectral_reduced_resolvent(
+    eigenvectors: np.ndarray,
+    inverse_gaps: np.ndarray,
+) -> np.ndarray:
+    """Assemble ``V diag(inverse_gaps) V.T`` without Accelerate matmul.
+
+    NumPy 2 on macOS Accelerate can emit a false floating-point warning for
+    the equivalent matrix-multiplication expression even when both operands
+    and the result are finite.  ``np.dot`` follows the warning-safe path
+    already used by the Chapter 5 similarity transforms.
+    """
+
+    vectors = np.asarray(eigenvectors, dtype=float)
+    weights = np.asarray(inverse_gaps, dtype=float)
+    if vectors.ndim != 2 or weights.ndim != 1:
+        raise ValueError("eigenvectors and inverse_gaps have incompatible ranks")
+    if vectors.shape[1] != len(weights):
+        raise ValueError("inverse_gaps must match the eigenvector columns")
+    if not np.all(np.isfinite(vectors)) or not np.all(np.isfinite(weights)):
+        raise ValueError("spectral reduced-resolvent inputs must be finite")
+    result = np.dot(vectors * weights[np.newaxis, :], vectors.T)
+    if not np.all(np.isfinite(result)):
+        raise FloatingPointError("spectral reduced resolvent is not finite")
+    return np.asarray(result, dtype=float)
+
+
 def evaluate_chapter6_wlc_principal_eigenjet(
     generator: object,
     direction: object,
@@ -556,9 +582,10 @@ def evaluate_chapter6_wlc_principal_eigenjet(
     vector0 = np.asarray(eigenvectors[:, -1], dtype=float)
     inverse_gaps = np.zeros_like(eigenvalues)
     inverse_gaps[:-1] = 1.0 / (principal - eigenvalues[:-1])
-    reduced_resolvent = (
-        eigenvectors * inverse_gaps[np.newaxis, :]
-    ) @ eigenvectors.T
+    reduced_resolvent = _spectral_reduced_resolvent(
+        eigenvectors,
+        inverse_gaps,
+    )
 
     vector_coefficients = [vector0]
     eigenvalue_coefficients = [principal]
@@ -566,21 +593,27 @@ def evaluate_chapter6_wlc_principal_eigenjet(
     gauge_errors = []
     for order in range(1, 5):
         coefficient = float(
-            vector0 @ perturbation @ vector_coefficients[order - 1]
+            np.dot(
+                vector0,
+                np.dot(perturbation, vector_coefficients[order - 1]),
+            )
         )
         eigenvalue_coefficients.append(coefficient)
-        forcing = perturbation @ vector_coefficients[order - 1]
+        forcing = np.dot(perturbation, vector_coefficients[order - 1])
         for index in range(1, order):
             forcing -= (
                 eigenvalue_coefficients[index]
                 * vector_coefficients[order - index]
             )
-        vector = np.asarray(reduced_resolvent @ forcing, dtype=float)
+        vector = np.asarray(np.dot(reduced_resolvent, forcing), dtype=float)
         vector_coefficients.append(vector)
 
         equation_residual = (
-            (matrix - principal * np.eye(len(matrix))) @ vector
-            + perturbation @ vector_coefficients[order - 1]
+            np.dot(
+                matrix - principal * np.eye(len(matrix)),
+                vector,
+            )
+            + np.dot(perturbation, vector_coefficients[order - 1])
             - sum(
                 eigenvalue_coefficients[index]
                 * vector_coefficients[order - index]
@@ -588,7 +621,7 @@ def evaluate_chapter6_wlc_principal_eigenjet(
             )
         )
         residuals.append(float(np.linalg.norm(equation_residual)))
-        gauge_errors.append(abs(float(vector0 @ vector)))
+        gauge_errors.append(abs(float(np.dot(vector0, vector))))
 
     direction_norm = float(np.linalg.norm(perturbation, ord=2))
     derivative_bounds = _principal_derivative_bounds(direction_norm, gap)
@@ -598,7 +631,12 @@ def evaluate_chapter6_wlc_principal_eigenjet(
     )
     norm_coefficients = [
         sum(
-            float(vector_coefficients[index] @ vector_coefficients[order - index])
+            float(
+                np.dot(
+                    vector_coefficients[index],
+                    vector_coefficients[order - index],
+                )
+            )
             for index in range(order + 1)
         )
         for order in range(5)
@@ -651,8 +689,10 @@ def evaluate_chapter6_wlc_principal_eigenjet(
         float(
             np.linalg.norm(
                 sum(
-                    projector_coefficients[index]
-                    @ projector_coefficients[order - index]
+                    np.dot(
+                        projector_coefficients[index],
+                        projector_coefficients[order - index],
+                    )
                     for index in range(order + 1)
                 )
                 - projector_coefficients[order],
@@ -664,9 +704,12 @@ def evaluate_chapter6_wlc_principal_eigenjet(
     projector_eigen_residual = max(
         float(
             np.linalg.norm(
-                matrix @ projector_coefficients[order]
+                np.dot(matrix, projector_coefficients[order])
                 + (
-                    perturbation @ projector_coefficients[order - 1]
+                    np.dot(
+                        perturbation,
+                        projector_coefficients[order - 1],
+                    )
                     if order >= 1
                     else 0.0
                 )
