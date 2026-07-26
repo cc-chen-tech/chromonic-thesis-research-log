@@ -4,6 +4,7 @@ import math
 
 import pytest
 
+import chromonic.chapter6_wlc_correlated_response as response_module
 from chromonic.chapter6_wlc_arb_block_jet import (
     _load_flint,
     chapter6_arb_backend_available,
@@ -268,6 +269,38 @@ def test_two_high_schur_jet_cancels_the_only_scalar_generator_direction():
         float(result.fixed_mass_second_common_derivative_ball.rad())
         < 1e-25
     )
+
+
+def test_two_high_schur_jet_reuses_identical_mass_insertion_path(monkeypatch):
+    arb, arb_mat, _ = _load_flint()
+    calls = 0
+    original = response_module.evaluate_chapter6_arb_matrix_exponential_jet_balls
+
+    def counted(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(
+        response_module,
+        "evaluate_chapter6_arb_matrix_exponential_jet_balls",
+        counted,
+    )
+    response_module.evaluate_chapter6_arb_correlated_two_high_second_jet(
+        common_generator_coefficient_blocks=(
+            _diagonal((arb("-0.8"),), arb_mat),
+            _diagonal((arb("0.12"),), arb_mat),
+            _diagonal((arb("-0.01"),), arb_mat),
+        ),
+        first_high_direction_ball=_diagonal((arb("0.2"),), arb_mat),
+        second_high_direction_ball=_diagonal((arb("-0.3"),), arb_mat),
+        activity_ball=arb("0.8"),
+        molecular_density_ball=arb("2.3"),
+        spectral_gap_lower=0.7,
+        precision_bits=128,
+    )
+
+    assert calls == 7
 
 
 def test_two_high_schur_jet_is_symmetric_for_noncommuting_directions():

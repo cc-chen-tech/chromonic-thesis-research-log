@@ -142,6 +142,25 @@ two-axis partition, it removes the expensive internal-node evaluations and
 should reduce the conservative direct-cover cost by nearly a factor two.  It
 is a throughput optimization, not a new C2 claim.
 
+The correlated evaluator also reuses the exactly identical ordered path in
+the mass-susceptibility block:
+
+```text
+A_(lambda lambda)
+ = 2 A_(ordered lambda,lambda).
+```
+
+This reduces the number of ordered lifted exponentials per common direction
+from eight to seven.  The authoritative source result is numerically
+unchanged,
+
+```text
+||D2 F_hk(0)||_F <= 7.51306868157898e-5,
+```
+
+so the optimization removes duplicate work without replacing the dual-path
+enclosures needed for distinct high/mass insertions.
+
 ## Correct transport derivative
 
 The existing normalized `C3` and `C4` constants count three and four high

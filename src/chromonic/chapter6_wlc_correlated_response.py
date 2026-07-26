@@ -859,7 +859,12 @@ def evaluate_chapter6_arb_correlated_two_high_second_jet(
         for diagonal in range(size):
             mass_direction[diagonal, diagonal] = -arb(1)
 
-        def symmetric_series(first: Any, second: Any) -> tuple[
+        def symmetric_series(
+            first: Any,
+            second: Any,
+            *,
+            identical_insertions: bool = False,
+        ) -> tuple[
             tuple[Any, ...],
             bool,
         ]:
@@ -872,6 +877,12 @@ def evaluate_chapter6_arb_correlated_two_high_second_jet(
                     arb_mat=arb_mat,
                 )
             )
+            scale = activity_ball / molecular_density_ball
+            if identical_insertions:
+                return (
+                    tuple(2 * scale * value for value in forward),
+                    forward_closed,
+                )
             reverse, reverse_closed = (
                 _arb_ordered_two_insertion_aggregate_series(
                     blocks=blocks,
@@ -881,7 +892,6 @@ def evaluate_chapter6_arb_correlated_two_high_second_jet(
                     arb_mat=arb_mat,
                 )
             )
-            scale = activity_ball / molecular_density_ball
             return (
                 tuple(scale * (left + right) for left, right in zip(
                     forward,
@@ -905,6 +915,7 @@ def evaluate_chapter6_arb_correlated_two_high_second_jet(
         susceptibility, susceptibility_closed = symmetric_series(
             mass_direction,
             mass_direction,
+            identical_insertions=True,
         )
         certified_used = certified_mass_susceptibility_ball is not None
         certified_overlap = not certified_used
