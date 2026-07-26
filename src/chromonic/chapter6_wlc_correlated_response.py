@@ -18,7 +18,13 @@ from chromonic.chapter6_wlc_arb_block_jet import (
 from chromonic.chapter6_wlc_arb_symmetric_cubic import (
     Chapter6ArbSymmetricCubicTensorND,
     Chapter6SymmetricCubicFrame,
+    chapter6_p2468_anchored_cubic_frame,
     evaluate_chapter6_arb_symmetric_cubic_tensor_nd,
+)
+from chromonic.chapter6_wlc_arb_symmetric_quadratic import (
+    Chapter6ArbSymmetricQuadraticTensorND,
+    chapter6_p2468_anchored_quadratic_frame,
+    evaluate_chapter6_arb_symmetric_quadratic_tensor_nd,
 )
 
 
@@ -152,6 +158,83 @@ class Chapter6ArbCorrelatedOneHighTensor:
             and not self.continuum_coercivity
             and self.status
             == "chapter6_arb_correlated_one_high_tensor_enclosed"
+        )
+
+
+@dataclass(frozen=True)
+class Chapter6ArbCorrelatedTwoHighSecondJet:
+    """Two high insertions and two common derivatives at fixed mass."""
+
+    order: int
+    block_size: int
+    precision_bits: int
+    spectral_gap_lower: float
+    direct_two_high_series: tuple[Any, Any, Any]
+    first_high_mass_series: tuple[Any, Any, Any]
+    second_high_mass_series: tuple[Any, Any, Any]
+    mass_susceptibility_series: tuple[Any, Any, Any]
+    fixed_mass_two_high_series: tuple[Any, Any, Any]
+    mass_susceptibility_ball: Any
+    fixed_mass_second_common_derivative_ball: Any
+    maximum_output_radius: float
+    ordered_two_insertion_paths_enclosed: bool
+    aggregate_resolvent_series_enclosed: bool
+    fixed_mass_schur_complement_enclosed: bool
+    infinite_length_sum_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.order == 2
+            and self.ordered_two_insertion_paths_enclosed
+            and self.aggregate_resolvent_series_enclosed
+            and self.fixed_mass_schur_complement_enclosed
+            and self.infinite_length_sum_certified
+            and float(self.mass_susceptibility_ball.lower()) > 0.0
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_arb_correlated_two_high_second_jet_closed"
+        )
+
+
+@dataclass(frozen=True)
+class Chapter6ArbCorrelatedTwoHighQuadraticTensor:
+    """Fixed-slot ``T(h,k,.,.)`` tensor over the P2468 low frame."""
+
+    direction_count: int
+    precision_bits: int
+    spectral_gap_lower: float
+    directional_jets: tuple[Chapter6ArbCorrelatedTwoHighSecondJet, ...]
+    tensor: Chapter6ArbSymmetricQuadraticTensorND
+    fixed_slot_low_pair_frobenius_upper: float
+    maximum_directional_response_upper: float
+    every_directional_jet_enclosed: bool
+    two_high_quadratic_tensor_enclosed: bool
+    full_p2468_ball_enclosed: bool
+    uniform_all_degree_c2_enclosed: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.direction_count == 10
+            and self.every_directional_jet_enclosed
+            and self.tensor.closed
+            and self.two_high_quadratic_tensor_enclosed
+            and self.fixed_slot_low_pair_frobenius_upper
+            == self.tensor.frobenius_norm_upper_bound
+            and not self.full_p2468_ball_enclosed
+            and not self.uniform_all_degree_c2_enclosed
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_arb_correlated_two_high_quadratic_tensor_enclosed"
         )
 
 
@@ -575,6 +658,411 @@ def evaluate_chapter6_arb_source_correlated_one_high_jet(
         molecular_density_ball=density_ball,
         spectral_gap_lower=gap,
         precision_bits=precision,
+    )
+
+
+def _arb_lift_ordered_two_insertion_blocks(
+    blocks: tuple[Any, ...],
+    first_direction: Any,
+    second_direction: Any,
+    arb_mat: Any,
+) -> tuple[Any, ...]:
+    """Lift a common path with one ordered pair of constant insertions."""
+
+    size = blocks[0].nrows()
+    lifted = []
+    for order, block in enumerate(blocks):
+        coefficient = arb_mat(3 * size, 3 * size)
+        for diagonal_block in range(3):
+            offset = diagonal_block * size
+            for row in range(size):
+                for column in range(size):
+                    coefficient[offset + row, offset + column] = block[
+                        row,
+                        column,
+                    ]
+        if order == 0:
+            for row in range(size):
+                for column in range(size):
+                    coefficient[row, size + column] = first_direction[
+                        row,
+                        column,
+                    ]
+                    coefficient[size + row, 2 * size + column] = (
+                        second_direction[row, column]
+                    )
+        lifted.append(coefficient)
+    return tuple(lifted)
+
+
+def _arb_scalar_series_product(
+    first: tuple[Any, ...],
+    second: tuple[Any, ...],
+    arb: Any,
+) -> tuple[Any, ...]:
+    if len(first) != len(second):
+        raise ValueError("scalar series must have the same order")
+    return tuple(
+        sum(
+            (
+                first[index] * second[order - index]
+                for index in range(order + 1)
+            ),
+            arb(0),
+        )
+        for order in range(len(first))
+    )
+
+
+def _arb_scalar_series_inverse(
+    coefficients: tuple[Any, ...],
+    arb: Any,
+) -> tuple[Any, ...]:
+    if not coefficients or coefficients[0].contains(0):
+        raise RuntimeError("scalar series constant term must exclude zero")
+    inverse = [arb(1) / coefficients[0]]
+    for order in range(1, len(coefficients)):
+        known = sum(
+            (
+                coefficients[index] * inverse[order - index]
+                for index in range(1, order + 1)
+            ),
+            arb(0),
+        )
+        inverse.append(-known / coefficients[0])
+    return tuple(inverse)
+
+
+def _arb_ordered_two_insertion_aggregate_series(
+    *,
+    blocks: tuple[Any, ...],
+    first_direction: Any,
+    second_direction: Any,
+    precision_bits: int,
+    arb_mat: Any,
+) -> tuple[tuple[Any, ...], bool]:
+    size = blocks[0].nrows()
+    lifted = _arb_lift_ordered_two_insertion_blocks(
+        blocks,
+        first_direction,
+        second_direction,
+        arb_mat,
+    )
+    exponential = evaluate_chapter6_arb_matrix_exponential_jet_balls(
+        lifted,
+        contour_length_ball=_load_flint()[0](1),
+        precision_bits=precision_bits,
+    )
+    resolvent = _arb_resolvent_series(
+        exponential.coefficient_blocks,
+        arb_mat,
+    )
+    aggregate = tuple(
+        _arb_extract_square_block(
+            coefficient,
+            row_offset=0,
+            column_offset=2 * size,
+            size=size,
+            arb_mat=arb_mat,
+        )[0, 0]
+        for coefficient in resolvent
+    )
+    finite = bool(
+        exponential.closed
+        and all(value.is_finite() for value in aggregate)
+        and all(
+            entry.is_finite()
+            for coefficient in resolvent
+            for row in range(coefficient.nrows())
+            for entry in (
+                coefficient[row, column]
+                for column in range(coefficient.ncols())
+            )
+        )
+    )
+    return aggregate, finite
+
+
+def evaluate_chapter6_arb_correlated_two_high_second_jet(
+    *,
+    common_generator_coefficient_blocks: object,
+    first_high_direction_ball: object,
+    second_high_direction_ball: object,
+    activity_ball: object,
+    molecular_density_ball: object,
+    spectral_gap_lower: float,
+    precision_bits: int = 128,
+) -> Chapter6ArbCorrelatedTwoHighSecondJet:
+    """Enclose ``D_f^2 D_h D_k F`` by fixed-mass Schur reduction.
+
+    Along an already constrained common path ``lambda(f)``, write ``A`` for
+    the fixed-multiplier aggregate functional.  Eliminating the scalar mass
+    multiplier gives the exact identity
+
+    ``F_hk = A_hk - A_hlambda A_klambda / A_lambdalambda``.
+
+    Every ``A_ij`` series is evaluated by summing both ordered insertion paths
+    inside the complete all-length resolvent before taking absolute values.
+    """
+
+    gap = _positive_real(spectral_gap_lower, "spectral_gap_lower")
+    if (
+        isinstance(precision_bits, bool)
+        or not isinstance(precision_bits, int)
+        or precision_bits < 64
+    ):
+        raise ValueError("precision_bits must be an integer of at least 64")
+    precision = int(precision_bits)
+    arb, arb_mat, ctx = _load_flint()
+    blocks = _validated_arb_coefficient_blocks(
+        common_generator_coefficient_blocks,
+        arb_mat,
+    )
+    if len(blocks) != 3:
+        raise ValueError(
+            "common_generator_coefficient_blocks must contain orders zero "
+            "through two"
+        )
+    size = blocks[0].nrows()
+    for direction, name in (
+        (first_high_direction_ball, "first_high_direction_ball"),
+        (second_high_direction_ball, "second_high_direction_ball"),
+    ):
+        if (
+            not isinstance(direction, arb_mat)
+            or direction.nrows() != size
+            or direction.ncols() != size
+        ):
+            raise ValueError(f"{name} must match the common generator")
+    for value, name in (
+        (activity_ball, "activity_ball"),
+        (molecular_density_ball, "molecular_density_ball"),
+    ):
+        if (
+            not isinstance(value, arb)
+            or not value.is_finite()
+            or float(value.lower()) <= 0.0
+        ):
+            raise ValueError(f"{name} must be a finite positive Arb scalar")
+
+    previous = ctx.prec
+    try:
+        ctx.prec = precision
+        mass_direction = arb_mat(size, size)
+        for diagonal in range(size):
+            mass_direction[diagonal, diagonal] = -arb(1)
+
+        def symmetric_series(first: Any, second: Any) -> tuple[
+            tuple[Any, ...],
+            bool,
+        ]:
+            forward, forward_closed = (
+                _arb_ordered_two_insertion_aggregate_series(
+                    blocks=blocks,
+                    first_direction=first,
+                    second_direction=second,
+                    precision_bits=precision,
+                    arb_mat=arb_mat,
+                )
+            )
+            reverse, reverse_closed = (
+                _arb_ordered_two_insertion_aggregate_series(
+                    blocks=blocks,
+                    first_direction=second,
+                    second_direction=first,
+                    precision_bits=precision,
+                    arb_mat=arb_mat,
+                )
+            )
+            scale = activity_ball / molecular_density_ball
+            return (
+                tuple(scale * (left + right) for left, right in zip(
+                    forward,
+                    reverse,
+                )),
+                bool(forward_closed and reverse_closed),
+            )
+
+        direct, direct_closed = symmetric_series(
+            first_high_direction_ball,
+            second_high_direction_ball,
+        )
+        first_mass, first_mass_closed = symmetric_series(
+            first_high_direction_ball,
+            mass_direction,
+        )
+        second_mass, second_mass_closed = symmetric_series(
+            second_high_direction_ball,
+            mass_direction,
+        )
+        susceptibility, susceptibility_closed = symmetric_series(
+            mass_direction,
+            mass_direction,
+        )
+        susceptibility_inverse = _arb_scalar_series_inverse(
+            susceptibility,
+            arb,
+        )
+        correction = _arb_scalar_series_product(
+            _arb_scalar_series_product(first_mass, second_mass, arb),
+            susceptibility_inverse,
+            arb,
+        )
+        fixed_mass = tuple(
+            left - right for left, right in zip(direct, correction)
+        )
+        second_derivative = math.factorial(2) * fixed_mass[2]
+        values = (
+            *direct,
+            *first_mass,
+            *second_mass,
+            *susceptibility,
+            *fixed_mass,
+            second_derivative,
+        )
+        finite = bool(all(value.is_finite() for value in values))
+        maximum_radius = max(float(value.rad()) for value in values)
+    finally:
+        ctx.prec = previous
+
+    spectral_radius = math.nextafter(math.exp(-gap), math.inf)
+    infinite = bool(0.0 < spectral_radius < 1.0)
+    ordered = bool(
+        direct_closed
+        and first_mass_closed
+        and second_mass_closed
+        and susceptibility_closed
+    )
+    schur = bool(
+        ordered
+        and finite
+        and float(susceptibility[0].lower()) > 0.0
+        and second_derivative.is_finite()
+    )
+    return Chapter6ArbCorrelatedTwoHighSecondJet(
+        order=2,
+        block_size=size,
+        precision_bits=precision,
+        spectral_gap_lower=gap,
+        direct_two_high_series=direct,
+        first_high_mass_series=first_mass,
+        second_high_mass_series=second_mass,
+        mass_susceptibility_series=susceptibility,
+        fixed_mass_two_high_series=fixed_mass,
+        mass_susceptibility_ball=susceptibility[0],
+        fixed_mass_second_common_derivative_ball=second_derivative,
+        maximum_output_radius=maximum_radius,
+        ordered_two_insertion_paths_enclosed=ordered,
+        aggregate_resolvent_series_enclosed=ordered,
+        fixed_mass_schur_complement_enclosed=schur,
+        infinite_length_sum_certified=infinite,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_arb_correlated_two_high_second_jet_closed"
+            if schur and infinite
+            else "chapter6_arb_correlated_two_high_second_jet_not_closed"
+        ),
+    )
+
+
+def evaluate_chapter6_arb_correlated_two_high_quadratic_tensor(
+    *,
+    common_generator_block_families: object,
+    first_high_direction_ball: object,
+    second_high_direction_ball: object,
+    activity_ball: object,
+    molecular_density_ball: object,
+    spectral_gap_lower: float,
+    precision_bits: int = 128,
+) -> Chapter6ArbCorrelatedTwoHighQuadraticTensor:
+    """Reconstruct ``T(h,k,.,.)`` from checked P2468 common paths."""
+
+    try:
+        families = tuple(common_generator_block_families)
+    except TypeError as error:
+        raise TypeError(
+            "common_generator_block_families must be a sequence"
+        ) from error
+    cubic_frame = chapter6_p2468_anchored_cubic_frame()
+    if len(families) != cubic_frame.component_count:
+        raise ValueError(
+            "common_generator_block_families must match the anchored "
+            "P2468 cubic frame"
+        )
+    family_by_direction = dict(zip(cubic_frame.directions, families))
+    quadratic_frame = chapter6_p2468_anchored_quadratic_frame()
+    if any(
+        direction not in family_by_direction
+        for direction in quadratic_frame.directions
+    ):
+        raise RuntimeError(
+            "anchored quadratic directions left the checked common frame"
+        )
+    jets = tuple(
+        evaluate_chapter6_arb_correlated_two_high_second_jet(
+            common_generator_coefficient_blocks=tuple(
+                family_by_direction[direction]
+            )[:3],
+            first_high_direction_ball=first_high_direction_ball,
+            second_high_direction_ball=second_high_direction_ball,
+            activity_ball=activity_ball,
+            molecular_density_ball=molecular_density_ball,
+            spectral_gap_lower=spectral_gap_lower,
+            precision_bits=precision_bits,
+        )
+        for direction in quadratic_frame.directions
+    )
+    every_jet = bool(
+        len(jets) == quadratic_frame.component_count
+        and all(jet.closed for jet in jets)
+    )
+    tensor = evaluate_chapter6_arb_symmetric_quadratic_tensor_nd(
+        tuple(
+            jet.fixed_mass_second_common_derivative_ball
+            for jet in jets
+        ),
+        frame=quadratic_frame,
+    )
+    maximum_directional = math.nextafter(
+        max(
+            float(
+                abs(
+                    jet.fixed_mass_second_common_derivative_ball
+                ).upper()
+            )
+            for jet in jets
+        ),
+        math.inf,
+    )
+    frobenius = tensor.frobenius_norm_upper_bound
+    enclosed = bool(
+        every_jet
+        and tensor.closed
+        and math.isfinite(frobenius)
+        and frobenius >= 0.0
+        and math.isfinite(maximum_directional)
+        and maximum_directional >= 0.0
+    )
+    return Chapter6ArbCorrelatedTwoHighQuadraticTensor(
+        direction_count=len(jets),
+        precision_bits=int(precision_bits),
+        spectral_gap_lower=float(spectral_gap_lower),
+        directional_jets=jets,
+        tensor=tensor,
+        fixed_slot_low_pair_frobenius_upper=frobenius,
+        maximum_directional_response_upper=maximum_directional,
+        every_directional_jet_enclosed=every_jet,
+        two_high_quadratic_tensor_enclosed=enclosed,
+        full_p2468_ball_enclosed=False,
+        uniform_all_degree_c2_enclosed=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_arb_correlated_two_high_quadratic_tensor_enclosed"
+            if enclosed
+            else "chapter6_arb_correlated_two_high_quadratic_tensor_not_enclosed"
+        ),
     )
 
 

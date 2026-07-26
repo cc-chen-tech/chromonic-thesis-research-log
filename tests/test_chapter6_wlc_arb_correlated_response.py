@@ -13,6 +13,8 @@ from chromonic.chapter6_wlc_correlated_response import (
     evaluate_chapter6_arb_correlated_one_high_tensor,
     evaluate_chapter6_arb_correlated_one_high_jet,
     evaluate_chapter6_arb_source_correlated_one_high_jet,
+    evaluate_chapter6_arb_correlated_two_high_quadratic_tensor,
+    evaluate_chapter6_arb_correlated_two_high_second_jet,
 )
 from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
     evaluate_chapter6_arb_fixed_mass_p2_jet,
@@ -232,3 +234,161 @@ def test_arb_cubic_frobenius_remains_finite_when_components_cross_zero():
     assert result.closed
     assert math.isfinite(result.frobenius_norm_upper_bound)
     assert result.frobenius_norm_upper_bound > 0.0
+
+
+def test_two_high_schur_jet_cancels_the_only_scalar_generator_direction():
+    arb, arb_mat, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = 128
+        blocks = (
+            _diagonal((arb("-0.8"),), arb_mat),
+            _diagonal((arb("0.12"),), arb_mat),
+            _diagonal((arb("-0.01"),), arb_mat),
+        )
+        first_high = _diagonal((arb("0.2"),), arb_mat)
+        second_high = _diagonal((arb("-0.3"),), arb_mat)
+
+        result = evaluate_chapter6_arb_correlated_two_high_second_jet(
+            common_generator_coefficient_blocks=blocks,
+            first_high_direction_ball=first_high,
+            second_high_direction_ball=second_high,
+            activity_ball=arb("0.8"),
+            molecular_density_ball=arb("2.3"),
+            spectral_gap_lower=0.7,
+            precision_bits=128,
+        )
+    finally:
+        ctx.prec = previous
+
+    assert result.closed
+    assert float(result.mass_susceptibility_ball.lower()) > 0.0
+    assert result.fixed_mass_second_common_derivative_ball.contains(0)
+    assert (
+        float(result.fixed_mass_second_common_derivative_ball.rad())
+        < 1e-25
+    )
+
+
+def test_two_high_schur_jet_is_symmetric_for_noncommuting_directions():
+    arb, arb_mat, ctx = _load_flint()
+    previous = ctx.prec
+
+    def symmetric(a, b, c):
+        matrix = arb_mat(2, 2)
+        matrix[0, 0] = arb(a)
+        matrix[0, 1] = arb(b)
+        matrix[1, 0] = arb(b)
+        matrix[1, 1] = arb(c)
+        return matrix
+
+    try:
+        ctx.prec = 128
+        blocks = (
+            symmetric("-0.8", "0.04", "-1.3"),
+            symmetric("0.12", "0.03", "-0.05"),
+            symmetric("-0.01", "0.005", "0.02"),
+        )
+        first = symmetric("0.2", "0.07", "-0.03")
+        second = symmetric("-0.08", "0.05", "0.15")
+        arguments = dict(
+            common_generator_coefficient_blocks=blocks,
+            activity_ball=arb("0.8"),
+            molecular_density_ball=arb("2.3"),
+            spectral_gap_lower=0.7,
+            precision_bits=128,
+        )
+        forward = evaluate_chapter6_arb_correlated_two_high_second_jet(
+            first_high_direction_ball=first,
+            second_high_direction_ball=second,
+            **arguments,
+        )
+        reverse = evaluate_chapter6_arb_correlated_two_high_second_jet(
+            first_high_direction_ball=second,
+            second_high_direction_ball=first,
+            **arguments,
+        )
+    finally:
+        ctx.prec = previous
+
+    assert forward.closed
+    assert reverse.closed
+    assert (
+        forward.fixed_mass_second_common_derivative_ball
+        - reverse.fixed_mass_second_common_derivative_ball
+    ).contains(0)
+    assert (
+        float(
+            abs(
+                forward.fixed_mass_second_common_derivative_ball
+            ).lower()
+        )
+        > 1e-4
+    )
+
+
+def test_two_high_quadratic_tensor_reconstructs_ten_p2468_low_pairs():
+    arb, arb_mat, ctx = _load_flint()
+    previous = ctx.prec
+    frame = chapter6_p2468_anchored_cubic_frame()
+
+    def symmetric(a, b, c):
+        matrix = arb_mat(2, 2)
+        matrix[0, 0] = arb(a)
+        matrix[0, 1] = arb(b)
+        matrix[1, 0] = arb(b)
+        matrix[1, 1] = arb(c)
+        return matrix
+
+    try:
+        ctx.prec = 128
+        generator = symmetric("-0.8", "0.04", "-1.3")
+        coordinate_directions = (
+            symmetric("0.12", "0.03", "-0.05"),
+            symmetric("-0.02", "0.01", "0.08"),
+            symmetric("0.04", "-0.02", "0.03"),
+            symmetric("-0.03", "0.015", "0.06"),
+        )
+        families = []
+        for direction in frame.directions:
+            norm = arb(sum(entry * entry for entry in direction)).sqrt()
+            common = arb_mat(2, 2)
+            for coordinate, matrix in zip(
+                direction,
+                coordinate_directions,
+            ):
+                common += matrix * (arb(coordinate) / norm)
+            families.append((
+                generator,
+                common,
+                symmetric("-0.01", "0.005", "0.02"),
+                arb_mat(2, 2),
+            ))
+        result = (
+            evaluate_chapter6_arb_correlated_two_high_quadratic_tensor(
+                common_generator_block_families=tuple(families),
+                first_high_direction_ball=symmetric(
+                    "0.2",
+                    "0.07",
+                    "-0.03",
+                ),
+                second_high_direction_ball=symmetric(
+                    "-0.08",
+                    "0.05",
+                    "0.15",
+                ),
+                activity_ball=arb("0.8"),
+                molecular_density_ball=arb("2.3"),
+                spectral_gap_lower=0.7,
+                precision_bits=128,
+            )
+        )
+    finally:
+        ctx.prec = previous
+
+    assert result.closed
+    assert result.direction_count == 10
+    assert result.tensor.component_count == 10
+    assert result.tensor.closed
+    assert result.fixed_slot_low_pair_frobenius_upper > 0.0
+    assert not result.continuum_source_enclosed

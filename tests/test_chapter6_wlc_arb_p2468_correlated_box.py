@@ -3,14 +3,16 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from chromonic import chapter6_wlc_arb_p2468_box as box_module
 from chromonic.chapter6_wlc_arb_p2468_box import (
     Chapter6ArbP2468CorrelatedBoxCell,
     evaluate_chapter6_arb_p2468_correlated_box_cell,
+    evaluate_chapter6_arb_p2468_correlated_two_high_cell,
 )
 
 
-def test_correlated_box_cell_closes_only_the_twenty_common_directions():
-    cell = Chapter6ArbP2468CorrelatedBoxCell(
+def _closed_correlated_cell():
+    return Chapter6ArbP2468CorrelatedBoxCell(
         coordinate_bounds=((-1.0, 0.0),) * 4,
         coordinate_balls=(object(),) * 4,
         affine_multiplier_slopes=(0.0,) * 4,
@@ -47,6 +49,10 @@ def test_correlated_box_cell_closes_only_the_twenty_common_directions():
         status="chapter6_arb_p2468_correlated_box_cell_enclosed",
     )
 
+
+def test_correlated_box_cell_closes_only_the_twenty_common_directions():
+    cell = _closed_correlated_cell()
+
     assert cell.direction_count == 20
     assert cell.closed
     assert not cell.p2468_full_box_tensor_enclosed
@@ -58,6 +64,31 @@ class _ClosedJet:
     spectral_gap_lower = 0.2
     infinite_length_sum_certified = False
     length_cutoff_removed = False
+
+
+def test_correlated_box_forwards_two_high_tensor_to_checked_common_paths(
+    monkeypatch,
+):
+    cell = _closed_correlated_cell()
+    sentinel = object()
+    monkeypatch.setattr(
+        box_module,
+        "evaluate_chapter6_arb_correlated_two_high_quadratic_tensor",
+        lambda **kwargs: (
+            sentinel
+            if kwargs["common_generator_block_families"]
+            is cell.correlated_common_generator_block_families
+            else None
+        ),
+    )
+
+    result = evaluate_chapter6_arb_p2468_correlated_two_high_cell(
+        cell,
+        first_high_direction_ball=object(),
+        second_high_direction_ball=object(),
+    )
+
+    assert result is sentinel
 
 
 def test_correlated_box_evaluator_fails_closed_before_arb_setup():
