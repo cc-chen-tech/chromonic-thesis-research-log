@@ -120,6 +120,8 @@ def test_smoke_cover_closes_without_all_degree_or_continuum_promotion(capsys):
     row = checker._evaluate_smoke_row()
 
     assert checker._failed_gate(row, expected_full=False) is None
+    assert row.initial_p2_p4_divisor == 1
+    assert row.initial_task_count == 478
     assert row.full_p2468_ball_p16_p18_c2_enclosed
     assert not row.uniform_all_degree_c2_enclosed
     assert not row.continuum_source_enclosed
@@ -127,6 +129,14 @@ def test_smoke_cover_closes_without_all_degree_or_continuum_promotion(capsys):
     output = capsys.readouterr().out
     assert "full_p2468_ball_p16_p18_c2_enclosed=1" in output
     assert "uniform_all_degree_c2_enclosed=0" in output
+
+
+def test_presplit_smoke_records_cover_strategy_metadata():
+    row = checker._evaluate_smoke_row(initial_p2_p4_divisor=4)
+
+    assert row.initial_p2_p4_divisor == 4
+    assert row.initial_task_count == 16 * row.source_leaf_count
+    assert checker._failed_gate(row, expected_full=False) is None
 
 
 def test_cover_defaults_to_the_verified_difficult_cell_refinement_depth():
