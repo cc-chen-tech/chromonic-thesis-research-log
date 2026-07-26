@@ -447,6 +447,15 @@ def test_marked_departure_aggregate_mass_jet_contains_exact_difference():
         )
     assert result.every_departure_path_enclosed
     assert result.infinite_length_sum_certified
+    assert len(result.length_moment_coefficient_upper_bounds) == 6
+    assert (
+        result.length_moment_coefficient_upper_bounds[0]
+        == result.aggregate_coefficient_upper_bounds
+    )
+    assert (
+        result.length_moment_coefficient_upper_bounds[1]
+        == result.mass_coefficient_upper_bounds
+    )
     assert not result.continuum_source_enclosed
 
 
@@ -511,6 +520,7 @@ def test_marked_tail_aggregate_mass_jet_ignores_buffer_only_paths():
     assert result.closed
     assert result.marker_kind == "final_block"
     assert result.marked_dimension == 5
+    assert len(result.length_moment_coefficient_balls) == 6
     for order in range(3):
         assert result.aggregate_coefficient_upper_bounds[order] >= float(
             abs(exact_aggregate[order]).upper()

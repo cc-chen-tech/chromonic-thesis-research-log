@@ -16,7 +16,6 @@ from chromonic.chapter6_terminal_theorem import (
 from chromonic.chapter6_wlc_arb_block_jet import (
     _load_flint,
     chapter6_enclose_binary64,
-    evaluate_chapter6_arb_matrix_exponential_jet_balls,
 )
 from chromonic.chapter6_wlc_correlated_response import (
     evaluate_chapter6_arb_correlated_one_high_jet,
@@ -26,6 +25,9 @@ from chromonic.chapter6_wlc_arb_symmetric_cubic import (
 )
 from chromonic.chapter6_wlc_high_resolvent import (
     evaluate_chapter6_arb_symmetric_spectral_upper,
+)
+from chromonic.chapter6_wlc_length_moment_jet import (
+    evaluate_chapter6_arb_length_moment_jet,
 )
 from chromonic.chapter6_wlc_source_tail import (
     chapter6_axisymmetric_source_tail_bound,
@@ -191,6 +193,11 @@ class Chapter6ArbMarkedDepartureAggregateMassJet:
     mass_coefficient_balls: tuple[Any, ...]
     aggregate_coefficient_upper_bounds: tuple[float, ...]
     mass_coefficient_upper_bounds: tuple[float, ...]
+    length_moment_coefficient_balls: tuple[tuple[Any, ...], ...]
+    length_moment_coefficient_upper_bounds: tuple[
+        tuple[float, ...],
+        ...,
+    ]
     base_comparison_spectrum_enclosed: bool
     every_departure_path_enclosed: bool
     infinite_length_sum_certified: bool
@@ -222,11 +229,35 @@ class Chapter6ArbMarkedDepartureAggregateMassJet:
             and len(self.mass_coefficient_balls) == self.order + 1
             and len(self.aggregate_coefficient_upper_bounds) == self.order + 1
             and len(self.mass_coefficient_upper_bounds) == self.order + 1
+            and len(self.length_moment_coefficient_balls) == 6
+            and len(self.length_moment_coefficient_upper_bounds) == 6
+            and all(
+                len(coefficients) == self.order + 1
+                for coefficients in (
+                    *self.length_moment_coefficient_balls,
+                    *self.length_moment_coefficient_upper_bounds,
+                )
+            )
+            and self.length_moment_coefficient_balls[0]
+            == self.aggregate_coefficient_balls
+            and self.length_moment_coefficient_balls[1]
+            == self.mass_coefficient_balls
+            and self.length_moment_coefficient_upper_bounds[0]
+            == self.aggregate_coefficient_upper_bounds
+            and self.length_moment_coefficient_upper_bounds[1]
+            == self.mass_coefficient_upper_bounds
             and all(
                 math.isfinite(value) and value >= 0.0
                 for value in (
                     *self.aggregate_coefficient_upper_bounds,
                     *self.mass_coefficient_upper_bounds,
+                    *(
+                        value
+                        for coefficients in (
+                            self.length_moment_coefficient_upper_bounds
+                        )
+                        for value in coefficients
+                    ),
                 )
             )
             and self.base_comparison_spectrum_enclosed
@@ -456,45 +487,6 @@ def _arb_identity_matrix(size: int, arb: Any, arb_mat: Any) -> Any:
     return identity
 
 
-def _arb_matrix_series_product(
-    left: tuple[Any, ...],
-    right: tuple[Any, ...],
-    arb_mat: Any,
-) -> tuple[Any, ...]:
-    order = min(len(left), len(right)) - 1
-    size = left[0].nrows()
-    result = []
-    for coefficient_order in range(order + 1):
-        coefficient = arb_mat(size, size)
-        for left_order in range(coefficient_order + 1):
-            coefficient += (
-                left[left_order]
-                * right[coefficient_order - left_order]
-            )
-        result.append(coefficient)
-    return tuple(result)
-
-
-def _arb_resolvent_series(
-    transfer: tuple[Any, ...],
-    arb: Any,
-    arb_mat: Any,
-) -> tuple[Any, ...]:
-    size = transfer[0].nrows()
-    identity = _arb_identity_matrix(size, arb, arb_mat)
-    base = (identity - transfer[0]).inv()
-    result = [base]
-    for coefficient_order in range(1, len(transfer)):
-        forcing = arb_mat(size, size)
-        for transfer_order in range(1, coefficient_order + 1):
-            forcing += (
-                transfer[transfer_order]
-                * result[coefficient_order - transfer_order]
-            )
-        result.append(base * forcing)
-    return tuple(result)
-
-
 def evaluate_chapter6_arb_marked_departure_aggregate_mass_jet(
     *,
     base_comparison_matrix: object,
@@ -621,28 +613,18 @@ def evaluate_chapter6_arb_marked_departure_aggregate_mass_jet(
                 coefficient += marked_direction
             coefficient_blocks.append(coefficient)
 
-        exponential = evaluate_chapter6_arb_matrix_exponential_jet_balls(
-            tuple(coefficient_blocks),
-            contour_length_ball=arb(1),
+        moments = evaluate_chapter6_arb_length_moment_jet(
+            generator_coefficient_blocks=tuple(coefficient_blocks),
+            activity_ball=chapter6_enclose_binary64(activity),
+            maximum_length_moment=5,
+            output_row=output,
+            output_column=0,
             precision_bits=precision_bits,
         )
-        transfer = exponential.coefficient_blocks
-        resolvent = _arb_resolvent_series(transfer, arb, arb_mat)
-        squared_resolvent = _arb_matrix_series_product(
-            resolvent,
-            resolvent,
-            arb_mat,
-        )
-        aggregate_balls = tuple(
-            chapter6_enclose_binary64(activity)
-            * coefficient[output, 0]
-            for coefficient in resolvent
-        )
-        mass_balls = tuple(
-            chapter6_enclose_binary64(activity)
-            * (left[output, 0] - right[output, 0])
-            for left, right in zip(squared_resolvent, resolvent)
-        )
+        moment_balls = moments.length_moment_coefficient_balls
+        aggregate_balls = moment_balls[0]
+        mass_balls = moment_balls[1]
+
         def outward_upper(value: Any) -> float:
             upper = float(abs(value).upper())
             allowance = (
@@ -654,23 +636,18 @@ def evaluate_chapter6_arb_marked_departure_aggregate_mass_jet(
             )
             return math.nextafter(upper + allowance, math.inf)
 
-        aggregate_uppers = tuple(
-            outward_upper(value) for value in aggregate_balls
+        moment_uppers = tuple(
+            tuple(outward_upper(value) for value in coefficients)
+            for coefficients in moment_balls
         )
-        mass_uppers = tuple(
-            outward_upper(value) for value in mass_balls
-        )
+        aggregate_uppers = moment_uppers[0]
+        mass_uppers = moment_uppers[1]
         entries_finite = bool(
-            exponential.closed
-            and all(value.is_finite() for value in (*aggregate_balls, *mass_balls))
+            moments.closed
             and all(
-                entry.is_finite()
-                for matrix in (*resolvent, *squared_resolvent)
-                for row in range(marked_size)
-                for entry in (
-                    matrix[row, column]
-                    for column in range(marked_size)
-                )
+                value.is_finite()
+                for coefficients in moment_balls
+                for value in coefficients
             )
         )
     finally:
@@ -700,6 +677,8 @@ def evaluate_chapter6_arb_marked_departure_aggregate_mass_jet(
         mass_coefficient_balls=mass_balls,
         aggregate_coefficient_upper_bounds=aggregate_uppers,
         mass_coefficient_upper_bounds=mass_uppers,
+        length_moment_coefficient_balls=moment_balls,
+        length_moment_coefficient_upper_bounds=moment_uppers,
         base_comparison_spectrum_enclosed=spectral.closed,
         every_departure_path_enclosed=enclosed,
         infinite_length_sum_certified=infinite,
