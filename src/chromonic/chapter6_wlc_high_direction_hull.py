@@ -104,6 +104,48 @@ class Chapter6ArbSignedHighDirectionSumHull:
         )
 
 
+@dataclass(frozen=True)
+class Chapter6NormalizedHighBlockOperatorEnvelope:
+    """Dimension-free block bounds for signed normalized Legendre insertions."""
+
+    high_multiplicity: int
+    block_count: int
+    single_direction_operator_norm_upper: float
+    signed_sum_operator_norm_upper: float
+    block_operator_norm_upper: np.ndarray
+    normalized_legendre_multiplication_contractive: bool
+    orthogonal_projection_blocks_contractive: bool
+    signed_sum_triangle_bound_enclosed: bool
+    continuum_high_direction_enclosed: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        matrix = np.asarray(self.block_operator_norm_upper, dtype=float)
+        return bool(
+            self.high_multiplicity > 0
+            and self.block_count >= 2
+            and self.single_direction_operator_norm_upper == 1.0
+            and self.signed_sum_operator_norm_upper
+            == float(self.high_multiplicity)
+            and matrix.shape == (self.block_count, self.block_count)
+            and np.array_equal(
+                matrix,
+                np.full(matrix.shape, self.signed_sum_operator_norm_upper),
+            )
+            and self.normalized_legendre_multiplication_contractive
+            and self.orthogonal_projection_blocks_contractive
+            and self.signed_sum_triangle_bound_enclosed
+            and self.continuum_high_direction_enclosed
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_normalized_high_block_operator_envelope_closed"
+        )
+
+
 def _validated_even_degree(value: object, name: str) -> int:
     if isinstance(value, bool) or not isinstance(value, Integral):
         raise TypeError(f"{name} must be an even integer")
@@ -120,6 +162,46 @@ def _validated_positive_integer(value: object, name: str) -> int:
     if integer <= 0:
         raise ValueError(f"{name} must be a positive integer")
     return integer
+
+
+def evaluate_chapter6_normalized_high_block_operator_envelope(
+    *,
+    high_multiplicity: int,
+    block_count: int,
+) -> Chapter6NormalizedHighBlockOperatorEnvelope:
+    """Enclose every block of a signed sum without a dimension factor.
+
+    The normalized insertion is multiplication by ``P_l`` because
+    ``G_l / sqrt(2l+1)`` is the Legendre multiplication operator. Hence its
+    full ``L2`` operator norm is at most ``||P_l||_infinity <= 1``. Orthogonal
+    projections cannot increase that norm, and a signed sum of ``k`` such
+    insertions is bounded by ``k`` in every block.
+    """
+
+    multiplicity = _validated_positive_integer(
+        high_multiplicity,
+        "high_multiplicity",
+    )
+    count = _validated_positive_integer(block_count, "block_count")
+    if count < 2:
+        raise ValueError("block_count must be at least two")
+    upper = float(multiplicity)
+    matrix = np.full((count, count), upper, dtype=float)
+    matrix.setflags(write=False)
+    return Chapter6NormalizedHighBlockOperatorEnvelope(
+        high_multiplicity=multiplicity,
+        block_count=count,
+        single_direction_operator_norm_upper=1.0,
+        signed_sum_operator_norm_upper=upper,
+        block_operator_norm_upper=matrix,
+        normalized_legendre_multiplication_contractive=True,
+        orthogonal_projection_blocks_contractive=True,
+        signed_sum_triangle_bound_enclosed=True,
+        continuum_high_direction_enclosed=True,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status="chapter6_normalized_high_block_operator_envelope_closed",
+    )
 
 
 def evaluate_chapter6_arb_normalized_high_direction_hull(

@@ -5,14 +5,22 @@ import pytest
 from chromonic.chapter6_wlc_arb_block_jet import (
     _load_flint,
     chapter6_arb_backend_available,
+    chapter6_enclose_binary64,
+    evaluate_chapter6_arb_matrix_exponential_jet_balls,
+)
+from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
+    _arb_matrix_series_product,
 )
 from chromonic.chapter6_wlc_correlated_response import (
+    _arb_resolvent_series,
     evaluate_chapter6_arb_correlated_one_high_jet,
 )
 from chromonic.chapter6_wlc_projection_exterior import (
     evaluate_chapter6_arb_cubic_magnitude_frobenius_upper,
+    evaluate_chapter6_arb_marked_departure_aggregate_mass_jet,
     evaluate_chapter6_arb_marked_block_departure_one_high_jet,
     evaluate_chapter6_arb_marked_block_projection_exterior_one_high_jet,
+    evaluate_chapter6_arb_marked_tail_aggregate_mass_jet,
     evaluate_chapter6_arb_projection_exterior_one_high_jet,
     evaluate_chapter6_arb_projection_exterior_one_high_tensor,
     evaluate_chapter6_arb_rectangular_frobenius_upper,
@@ -34,6 +42,71 @@ def _matrix(values, arb_mat):
     for row, entries in enumerate(values):
         for column, value in enumerate(entries):
             result[row, column] = value
+    return result
+
+
+def _aggregate_mass_series(
+    generator_blocks,
+    activity,
+    arb,
+    arb_mat,
+    *,
+    output_row=0,
+    output_column=0,
+):
+    exponential = evaluate_chapter6_arb_matrix_exponential_jet_balls(
+        generator_blocks,
+        contour_length_ball=arb(1),
+    )
+    transfer = exponential.coefficient_blocks
+    resolvent = _arb_resolvent_series(transfer, arb_mat)
+    squared = _arb_matrix_series_product(resolvent, resolvent, arb_mat)
+    aggregate = tuple(
+        activity
+        * (
+            value[output_row, output_column]
+            - (
+                arb(1)
+                if order == 0 and output_row == output_column
+                else arb(0)
+            )
+        )
+        for order, value in enumerate(resolvent)
+    )
+    mass = tuple(
+        activity
+        * (
+            left[output_row, output_column]
+            - right[output_row, output_column]
+        )
+        for left, right in zip(squared, resolvent)
+    )
+    return aggregate, mass
+
+
+def _exact_marked_departure_matrix(matrix, arb_mat):
+    result = arb_mat(3, 3)
+    result[0, 0] = matrix[0, 0]
+    result[2, 0] = matrix[1, 0]
+    for row in range(2):
+        for column in range(2):
+            result[1 + row, 1 + column] = matrix[row, column]
+    return result
+
+
+def _exact_marked_tail_matrix(matrix, arb_mat):
+    result = arb_mat(5, 5)
+    for output in range(2):
+        for input_index in range(2):
+            result[output, input_index] = matrix[output, input_index]
+            result[3 + output, 3 + input_index] = matrix[
+                output,
+                input_index,
+            ]
+        result[2, output] = matrix[2, output]
+        result[2, 3 + output] = matrix[2, output]
+        result[3 + output, 2] = matrix[output, 2]
+    result[2, 2] = matrix[2, 2]
     return result
 
 
@@ -303,6 +376,148 @@ def test_marked_departure_majorant_counts_buffer_only_paths():
         abs(exact_departure).upper()
     )
     assert majorant.every_departure_path_enclosed
+
+
+def test_marked_departure_aggregate_mass_jet_contains_exact_difference():
+    arb, arb_mat, _ = _load_flint()
+    ball = chapter6_enclose_binary64
+    base = _matrix(
+        ((ball(-0.8), ball(-0.12)), (ball(-0.12), ball(-3.0))),
+        arb_mat,
+    )
+    direction = _matrix(
+        ((ball(0.2), ball(-0.05)), (ball(-0.05), ball(-0.1))),
+        arb_mat,
+    )
+    multiplier = tuple(
+        ball(value) for value in (0.03, -0.002, 0.0001, -0.00001)
+    )
+    identity = _matrix(((arb(1), arb(0)), (arb(0), arb(1))), arb_mat)
+    marked_identity = _matrix(
+        (
+            (arb(1), arb(0), arb(0)),
+            (arb(0), arb(1), arb(0)),
+            (arb(0), arb(0), arb(1)),
+        ),
+        arb_mat,
+    )
+    marked_blocks = (
+        _exact_marked_departure_matrix(base, arb_mat),
+        _exact_marked_departure_matrix(direction, arb_mat)
+        - multiplier[0] * marked_identity,
+        -multiplier[1] * marked_identity,
+        -multiplier[2] * marked_identity,
+        -multiplier[3] * marked_identity,
+    )
+    activity = ball(0.8)
+    exact_aggregate, exact_mass = _aggregate_mass_series(
+        marked_blocks,
+        activity,
+        arb,
+        arb_mat,
+        output_row=1,
+        output_column=0,
+    )
+
+    result = evaluate_chapter6_arb_marked_departure_aggregate_mass_jet(
+        base_comparison_matrix=((-0.8, 0.12), (0.12, -3.0)),
+        direction_block_norm_matrix=((0.2, 0.05), (0.05, 0.1)),
+        multiplier_coefficient_absolute_uppers=(
+            0.03,
+            0.002,
+            0.0001,
+            0.00001,
+        ),
+        endpoint_block_index=0,
+        activity_prefactor=0.8,
+        precision_bits=128,
+    )
+
+    assert result.closed
+    assert result.order == 4
+    assert result.marked_dimension == 3
+    for order in range(5):
+        aggregate_difference = exact_aggregate[order]
+        mass_difference = exact_mass[order]
+        assert result.aggregate_coefficient_upper_bounds[order] >= float(
+            abs(aggregate_difference).upper()
+        )
+        assert result.mass_coefficient_upper_bounds[order] >= float(
+            abs(mass_difference).upper()
+        )
+    assert result.every_departure_path_enclosed
+    assert result.infinite_length_sum_certified
+    assert not result.continuum_source_enclosed
+
+
+def test_marked_tail_aggregate_mass_jet_ignores_buffer_only_paths():
+    arb, arb_mat, _ = _load_flint()
+    ball = chapter6_enclose_binary64
+    base = _matrix(
+        (
+            (ball(-0.8), ball(0.12), ball(0.0)),
+            (ball(0.12), ball(-2.0), ball(-0.08)),
+            (ball(0.0), ball(-0.08), ball(-4.0)),
+        ),
+        arb_mat,
+    )
+    direction = _matrix(
+        (
+            (ball(0.2), ball(-0.05), ball(0.02)),
+            (ball(-0.05), ball(-0.1), ball(0.03)),
+            (ball(0.02), ball(0.03), ball(0.08)),
+        ),
+        arb_mat,
+    )
+    marked_identity = _matrix(
+        tuple(
+            tuple(arb(1) if row == column else arb(0) for column in range(5))
+            for row in range(5)
+        ),
+        arb_mat,
+    )
+    multiplier = tuple(ball(value) for value in (0.03, -0.002))
+    marked_blocks = (
+        _exact_marked_tail_matrix(base, arb_mat),
+        _exact_marked_tail_matrix(direction, arb_mat)
+        - multiplier[0] * marked_identity,
+        -multiplier[1] * marked_identity,
+    )
+    exact_aggregate, exact_mass = _aggregate_mass_series(
+        marked_blocks,
+        ball(0.8),
+        arb,
+        arb_mat,
+        output_row=3,
+        output_column=0,
+    )
+
+    result = evaluate_chapter6_arb_marked_tail_aggregate_mass_jet(
+        base_comparison_matrix=(
+            (-0.8, 0.12, 0.0),
+            (0.12, -2.0, 0.08),
+            (0.0, 0.08, -4.0),
+        ),
+        direction_block_norm_matrix=(
+            (0.2, 0.05, 0.02),
+            (0.05, 0.1, 0.03),
+            (0.02, 0.03, 0.08),
+        ),
+        multiplier_coefficient_absolute_uppers=(0.03, 0.002),
+        endpoint_block_index=0,
+        activity_prefactor=0.8,
+    )
+
+    assert result.closed
+    assert result.marker_kind == "final_block"
+    assert result.marked_dimension == 5
+    for order in range(3):
+        assert result.aggregate_coefficient_upper_bounds[order] >= float(
+            abs(exact_aggregate[order]).upper()
+        )
+        assert result.mass_coefficient_upper_bounds[order] >= float(
+            abs(exact_mass[order]).upper()
+        )
 
 
 def test_arb_rectangular_frobenius_upper_contains_operator_norm():
