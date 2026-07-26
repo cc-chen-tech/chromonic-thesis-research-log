@@ -1,9 +1,11 @@
 from pathlib import Path
 import importlib
 import re
+from types import SimpleNamespace
 
 import pytest
 
+from scripts import build_chapter5_minimal_paper as builder
 from scripts.build_chapter5_minimal_paper import (
     parse_bifurcation_output,
     parse_fractionation_output,
@@ -111,7 +113,9 @@ local_points_certified=true
 sampled_atlas_geometrically_covered=true
 uniform_local_uniqueness=false
 local_claim_fail_closed=true
-bounded_multistart_reproduces_branch=true
+bounded_multistart_finds_physical_candidates=true
+bounded_arithmetic=float64_diagnostic
+bounded_distinct_branch_count_available=false
 bounded_interval_extension_available=false
 bounded_global_uniqueness=false
 bounded_claim_fail_closed=true
@@ -137,6 +141,19 @@ missing_kernel_fails_closed=true
 finite_q_stability_identified=false
 check=passed: finite-q stability is not identified by the homogeneous model
 """
+
+
+def test_production_grid_rejects_duplicate_or_wrong_persistence_points():
+    expected = builder.CHAPTER5_COEXISTENCE_PERSISTENCE_GRID
+    valid = [SimpleNamespace(persistence_length=value) for value in expected]
+    duplicate = valid[:-1] + [SimpleNamespace(persistence_length=expected[-2])]
+    wrong = valid[:-1] + [SimpleNamespace(persistence_length=250.0)]
+
+    builder._require_production_persistence_grid(valid, "valid")
+    with pytest.raises(ValueError, match="persistence grid"):
+        builder._require_production_persistence_grid(duplicate, "duplicate")
+    with pytest.raises(ValueError, match="persistence grid"):
+        builder._require_production_persistence_grid(wrong, "wrong")
 
 
 def test_parse_authoritative_chapter5_outputs():

@@ -101,26 +101,35 @@ and makes no claim of uniqueness at every `l_p` between samples.
 
 ## Bounded-domain enumeration and convex hull
 
-The declared observable domain is
+The numerical root search uses the coordinate box
 
 ```text
 1 <= rho_I <= 2.2,
 2 <= rho_N <= 3.5,
-0.3 <= S_N < 0.999,
-tau >= 0.02.
+-3 <= w_2 <= -0.05,
+-1 <= w_4,...,w_L <= 1,
+0.05 <= lambda_eff <= 5.
 ```
 
-The branch-enumeration engine has two logically separate layers.  Damped
-multistart Newton solves locate candidate roots.  Rigorous residual interval
-exclusion plus Krawczyk inclusion must then exclude empty boxes or enclose one
-simple root in every remaining box.  Synthetic tests demonstrate that this
-engine finds two disconnected roots, rejects a repeated root, and leaves any
-unresolved subdivision fail closed.
+The observable conditions `0.3 <= S_N < 0.999` and `tau >= 0.02` are applied
+after a candidate has been found.  Thus the coordinate search box is not the
+same object as the observable filter, and neither is advertised as a complete
+parameterization of all physical states.
 
-For the production WLC residual, four perturbed seeds at `l_p=10` collapse to
-one physical candidate.  This is useful search evidence, but the spectral
-eigensystem and resolvent currently lack rigorous interval extensions.
-Consequently the initial compact box remains unresolved for certification:
+The branch-enumeration engine uses damped multistart Newton solves to locate
+candidate roots.  Its optional lower/upper callbacks and Krawczyk-style cell
+calculation are implemented with ordinary NumPy binary64 arithmetic, not
+directed outward rounding.  They are therefore diagnostics only and are
+forbidden from setting `interval_enclosed` or `coverage_complete`.  Synthetic
+tests demonstrate that the search retains separate numerical candidates for
+the synthetic roots at `-4e-7` and `+4e-7`, rejects a repeated root, and
+leaves both the distinct-branch count and the global claim unavailable.
+
+For the production WLC residual, perturbed seeds at `l_p=10` produce four
+post-filtered candidate hits near the tracked solution.  This is useful search
+evidence, but neither the raw hit count nor any tolerance-based clustering is
+a branch count.  The float64 subdivision cannot issue a rigorous compact-box
+verdict:
 
 ```text
 bounded_status=interval_extension_unavailable
@@ -147,7 +156,8 @@ Established:
   endpoints;
 - synthetic fail-closed coverage for folds, repeated roots, disconnected
   simple branches, unresolved boxes, and incomplete convex hulls;
-- one physical branch recovered by bounded multistart at the baseline point.
+- the tracked physical neighborhood recovered by bounded multistart at the
+  baseline point, without interpreting candidate count as branch count.
 
 Not established:
 

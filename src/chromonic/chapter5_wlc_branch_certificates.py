@@ -99,7 +99,7 @@ class Chapter5WLCBranchAtlas:
 
 @dataclass(frozen=True)
 class Chapter5WLCBoundedBranchCandidate:
-    """One interval-enclosed simple root in a bounded search domain."""
+    """One numerical simple-root candidate in a bounded search domain."""
 
     variable_vector: np.ndarray
     root_certificate: Chapter5WLCNumericalRootCertificate
@@ -119,7 +119,7 @@ class Chapter5WLCBoundedSearchCell:
 
 @dataclass(frozen=True)
 class Chapter5WLCBoundedBranchEnumeration:
-    """Fail-closed interval subdivision result on a compact domain."""
+    """Fail-closed numerical subdivision diagnostic on a compact domain."""
 
     lower_bounds: np.ndarray
     upper_bounds: np.ndarray
@@ -426,10 +426,13 @@ def enumerate_chapter5_wlc_bounded_branches(
     finite_difference_step: float = 1e-5,
     root_deduplication_tolerance: float = 1e-6,
 ) -> Chapter5WLCBoundedBranchEnumeration:
-    """Enumerate a bounded square residual using interval exclusion/Krawczyk.
+    """Search a bounded square residual without issuing interval claims.
 
-    The verdict is intentionally unavailable when rigorous residual and
-    Jacobian interval extensions are not supplied.
+    Every array in this implementation is binary64 NumPy data.  The optional
+    lower/upper callbacks are useful subdivision diagnostics, but they do not
+    provide directed outward rounding.  Consequently this function never
+    promotes ``interval_enclosed`` or ``coverage_complete``.  A future
+    rigorous backend must use a separate Arb/interval API.
     """
 
     lower = np.asarray(lower_bounds, dtype=float)
@@ -445,6 +448,20 @@ def enumerate_chapter5_wlc_bounded_branches(
         raise ValueError("bounded branch domain must be finite and ordered")
     if maximum_subdivision_depth < 0:
         raise ValueError("maximum_subdivision_depth must be nonnegative")
+    if (
+        not np.isfinite(root_deduplication_tolerance)
+        or root_deduplication_tolerance <= 0.0
+    ):
+        raise ValueError("root_deduplication_tolerance must be positive")
+
+    def same_numerical_root(first: np.ndarray, second: np.ndarray) -> bool:
+        scale = max(
+            1.0,
+            float(np.linalg.norm(first, ord=np.inf)),
+            float(np.linalg.norm(second, ord=np.inf)),
+        )
+        tolerance = 64.0 * np.finfo(float).eps * scale
+        return bool(np.linalg.norm(first - second, ord=np.inf) <= tolerance)
     initial = Chapter5WLCBoundedSearchCell(
         lower_bounds=lower.copy(),
         upper_bounds=upper.copy(),
@@ -471,8 +488,7 @@ def enumerate_chapter5_wlc_bounded_branches(
             finite_difference_step=finite_difference_step,
         )
         if not certificate.certified or any(
-            np.linalg.norm(candidate.variable_vector - root, ord=np.inf)
-            < root_deduplication_tolerance
+            same_numerical_root(candidate.variable_vector, root)
             for candidate in candidates
         ):
             continue
@@ -498,7 +514,7 @@ def enumerate_chapter5_wlc_bounded_branches(
             cells=(unresolved,),
             unresolved_cells=(unresolved,),
             coverage_complete=False,
-            extra_branches_found=bool(len(candidates) > 1),
+            extra_branches_found=False,
             status="interval_extension_unavailable",
         )
 
@@ -563,8 +579,7 @@ def enumerate_chapter5_wlc_bounded_branches(
                 (
                     index
                     for index, candidate in enumerate(candidates)
-                    if np.linalg.norm(candidate.variable_vector - root, ord=np.inf)
-                    < root_deduplication_tolerance
+                    if same_numerical_root(candidate.variable_vector, root)
                 ),
                 None,
             )
@@ -574,21 +589,15 @@ def enumerate_chapter5_wlc_bounded_branches(
                     Chapter5WLCBoundedBranchCandidate(
                         variable_vector=root.copy(),
                         root_certificate=root_certificate,
-                        interval_enclosed=True,
+                        interval_enclosed=False,
                     )
-                )
-            elif not candidates[candidate_index].interval_enclosed:
-                candidates[candidate_index] = Chapter5WLCBoundedBranchCandidate(
-                    variable_vector=root.copy(),
-                    root_certificate=root_certificate,
-                    interval_enclosed=True,
                 )
             completed.append(
                 Chapter5WLCBoundedSearchCell(
                     cell.lower_bounds,
                     cell.upper_bounds,
                     cell.depth,
-                    "unique_root_enclosed",
+                    "numerical_krawczyk_candidate",
                     candidate_index,
                 )
             )
@@ -633,15 +642,8 @@ def enumerate_chapter5_wlc_bounded_branches(
             ]
         )
 
-    coverage = not unresolved_cells
-    if not coverage:
-        status = "bounded_branch_coverage_incomplete"
-    elif len(candidates) > 1:
-        status = "bounded_disconnected_branches_found"
-    elif len(candidates) == 1:
-        status = "bounded_unique_branch_enclosed"
-    else:
-        status = "bounded_domain_has_no_roots"
+    coverage = False
+    status = "floating_interval_diagnostic_not_rigorous"
     return Chapter5WLCBoundedBranchEnumeration(
         lower_bounds=lower.copy(),
         upper_bounds=upper.copy(),
@@ -649,7 +651,7 @@ def enumerate_chapter5_wlc_bounded_branches(
         cells=tuple(completed),
         unresolved_cells=tuple(unresolved_cells),
         coverage_complete=bool(coverage),
-        extra_branches_found=bool(len(candidates) > 1),
+        extra_branches_found=False,
         status=status,
     )
 

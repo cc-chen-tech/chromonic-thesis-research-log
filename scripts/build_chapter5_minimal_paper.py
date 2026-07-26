@@ -26,6 +26,17 @@ ARTIFACT_PATHS = (
     Path("figures/figure2-fractionation.svg"),
     Path("figures/figure3-rigid-scaling.svg"),
 )
+CHAPTER5_COEXISTENCE_PERSISTENCE_GRID = (
+    10.0,
+    20.0,
+    30.0,
+    50.0,
+    70.0,
+    100.0,
+    150.0,
+    200.0,
+    300.0,
+)
 
 
 @dataclass(frozen=True)
@@ -149,6 +160,20 @@ def _table_lines(text: str, header: str, stop: Callable[[str], bool]) -> list[li
 def _finite(values: Sequence[float], label: str) -> None:
     if any(not math.isfinite(value) for value in values):
         raise ValueError(f"{label} contains nonfinite values")
+
+
+def _require_production_persistence_grid(
+    rows: Sequence[object],
+    label: str,
+) -> None:
+    observed = tuple(
+        float(getattr(row, "persistence_length")) for row in rows
+    )
+    if observed != CHAPTER5_COEXISTENCE_PERSISTENCE_GRID:
+        raise ValueError(
+            f"{label} persistence grid must be exactly "
+            f"{CHAPTER5_COEXISTENCE_PERSISTENCE_GRID}, got {observed}"
+        )
 
 
 def _metadata_float(text: str, key: str) -> float:
@@ -538,7 +563,9 @@ def validate_branch_certificate_output(
             "sampled_atlas_geometrically_covered=true",
             "uniform_local_uniqueness=false",
             "local_claim_fail_closed=true",
-            "bounded_multistart_reproduces_branch=true",
+            "bounded_multistart_finds_physical_candidates=true",
+            "bounded_arithmetic=float64_diagnostic",
+            "bounded_distinct_branch_count_available=false",
             "bounded_interval_extension_available=false",
             "bounded_global_uniqueness=false",
             "bounded_claim_fail_closed=true",
@@ -905,6 +932,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise ValueError(
                 "production endpoint counts must be exactly 8, 9, 9, 9, and 9"
             )
+        _require_production_persistence_grid(
+            fractionation,
+            "fractionation",
+        )
+        _require_production_persistence_grid(rigid, "rigid scaling")
+        _require_production_persistence_grid(
+            branch_certificates,
+            "branch certificates",
+        )
     if arguments.check:
         with tempfile.TemporaryDirectory(prefix="chapter5-paper-") as temporary:
             candidate = Path(temporary)
