@@ -146,6 +146,28 @@ def _readonly(values: np.ndarray) -> np.ndarray:
     return result
 
 
+def _warning_safe_matrix_vector(
+    matrix: np.ndarray,
+    vector: np.ndarray,
+) -> np.ndarray:
+    """Apply a finite matrix without Accelerate's false matmul warnings."""
+
+    values = np.asarray(matrix, dtype=float)
+    direction = np.asarray(vector, dtype=float)
+    if (
+        values.ndim != 2
+        or direction.ndim != 1
+        or values.shape[1] != len(direction)
+        or np.any(~np.isfinite(values))
+        or np.any(~np.isfinite(direction))
+    ):
+        raise ValueError("matrix-vector inputs must be finite and compatible")
+    result = np.asarray(np.dot(values, direction), dtype=float)
+    if np.any(~np.isfinite(result)):
+        raise FloatingPointError("matrix-vector result is not finite")
+    return result
+
+
 def _positive_real(value: object, name: str) -> float:
     if isinstance(value, (bool, np.bool_)) or not isinstance(
         value,
@@ -404,7 +426,11 @@ def evaluate_chapter6_projected_generator_isolation(
     projected_dimension = len(basis.degrees)
     cross_block = extended_generator[projected_dimension:, :projected_dimension]
     cross_norm = float(np.linalg.norm(cross_block, ord=2))
-    ritz_residual = float(np.linalg.norm(cross_block @ top_vector))
+    ritz_residual = float(
+        np.linalg.norm(
+            _warning_safe_matrix_vector(cross_block, top_vector)
+        )
+    )
     projected_field_linf = float(
         np.sum(np.abs(field) * np.sqrt(2.0 * basis.degrees[1:] + 1.0))
     )

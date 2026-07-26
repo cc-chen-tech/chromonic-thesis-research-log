@@ -353,6 +353,19 @@ embedding-plus-Cauchy route is rigorously excluded.  Sharper WLC
 degree-dependent smoothing or correlated mode estimates are required; the
 high sector, continuum source, and continuum coercivity remain open.
 
+Harmonic localization does, however, recover a constructive part of the high
+sector.  An Arb top-two enclosure of the `L=400` source block, followed by a
+quadratic min--max coupling to the continuum tail, improves the rigorous
+source angular gap from `0.54635365` to `1.13474841`; the complete working
+ball retains gap `1.12674841`.  A nested `P10+` resolvent then combines this
+sharp gap with the exact finite source field.  For directions supported on
+`P18` and above, the Legendre triangle rule separates the insertion from the
+retained `P2,...,P8` block.  The resulting aggregate principal and projector
+fourth-order bounds are `572.60477` and `508.19221`, respectively, far below
+the fourth-response budget.  This certifies those two `P18+` channels, but
+not the transverse fixed-mass response and not the finite intermediate modes
+`P10,P12,P14,P16`.
+
 There is now an exact route that preserves the cancellations lost by a
 termwise absolute-value estimate. If the one-step transfer operator is
 `B=exp(G-lambda I)` and `R=(I-B)^(-1)`, the annealed all-length sum is

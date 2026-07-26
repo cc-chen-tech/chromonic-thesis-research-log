@@ -382,6 +382,91 @@ def test_nested_high_resolvent_accepts_arb_finite_spectrum() -> None:
     assert result.closed
 
 
+@pytest.mark.skipif(
+    not chapter6_arb_backend_available(),
+    reason="python-flint is required for the Arb spectral certificate",
+)
+def test_nested_high_resolvent_consumes_matching_sharp_source_gap() -> None:
+    field = np.zeros(10)
+    field[0] = 0.1
+    source = evaluate_chapter6_projected_generator_isolation(
+        maximum_degree=20,
+        field_coefficients=field,
+        molecular_density=1.0,
+        angular_excluded_scale=0.5,
+        persistence_length=10.0,
+        lambda_effective=0.8,
+        summation_terminal_degree=400,
+    )
+    radius = 0.01
+    sharp = evaluate_chapter6_wlc_sharp_source_gap(
+        source,
+        field_coefficients=field,
+        tail_split_degree=40,
+        operator_ball_radius=radius,
+    )
+    baseline = evaluate_chapter6_wlc_nested_high_resolvent_bound(
+        source,
+        low_maximum_degree=6,
+        field_coefficients=field,
+        tail_split_degree=40,
+        operator_ball_radius=radius,
+    )
+    sharpened = evaluate_chapter6_wlc_nested_high_resolvent_bound(
+        source,
+        low_maximum_degree=6,
+        field_coefficients=field,
+        tail_split_degree=40,
+        operator_ball_radius=radius,
+        sharp_source_gap=sharp,
+    )
+
+    assert sharpened.exact_gap_lower == pytest.approx(
+        sharp.exact_source_gap_lower_bound
+    )
+    assert sharpened.uniform_gap_lower == pytest.approx(
+        sharp.uniform_ball_gap_lower_bound
+    )
+    assert sharpened.exact_gap_lower > baseline.exact_gap_lower
+    assert sharpened.high_row_resolvent_norm_upper < (
+        baseline.high_row_resolvent_norm_upper
+    )
+    assert sharpened.sharp_source_gap_consumed
+    assert sharpened.closed
+
+
+@pytest.mark.skipif(
+    not chapter6_arb_backend_available(),
+    reason="python-flint is required for the Arb spectral certificate",
+)
+def test_nested_high_resolvent_rejects_mismatched_sharp_gap_ball() -> None:
+    source = evaluate_chapter6_projected_generator_isolation(
+        maximum_degree=20,
+        field_coefficients=np.zeros(10),
+        molecular_density=1.0,
+        angular_excluded_scale=0.5,
+        persistence_length=10.0,
+        lambda_effective=0.5,
+        summation_terminal_degree=400,
+    )
+    sharp = evaluate_chapter6_wlc_sharp_source_gap(
+        source,
+        field_coefficients=np.zeros(10),
+        tail_split_degree=40,
+        operator_ball_radius=0.01,
+    )
+
+    with pytest.raises(ValueError, match="does not match"):
+        evaluate_chapter6_wlc_nested_high_resolvent_bound(
+            source,
+            low_maximum_degree=6,
+            field_coefficients=np.zeros(10),
+            tail_split_degree=40,
+            operator_ball_radius=0.02,
+            sharp_source_gap=sharp,
+        )
+
+
 @pytest.mark.parametrize(
     ("replacement", "error"),
     [

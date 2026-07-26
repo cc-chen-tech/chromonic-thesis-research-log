@@ -105,6 +105,7 @@ class Chapter6WLCHighResolventBound:
     status: str
     finite_high_spectral_method: str
     finite_high_spectral_upper_certified: bool
+    sharp_source_gap_consumed: bool = False
 
     @property
     def closed(self) -> bool:
@@ -726,6 +727,7 @@ def evaluate_chapter6_wlc_nested_high_resolvent_bound(
     contour_fraction: float = 0.5,
     operator_ball_radius: float = 0.0,
     finite_high_spectral_method: str = "gershgorin",
+    sharp_source_gap: Chapter6WLCSharpSourceGap | None = None,
 ) -> Chapter6WLCHighResolventBound:
     """Keep known source modes exact inside a lower angular split.
 
@@ -780,6 +782,45 @@ def evaluate_chapter6_wlc_nested_high_resolvent_bound(
         operator_ball_radius,
         "operator_ball_radius",
     )
+    if sharp_source_gap is not None:
+        if not isinstance(sharp_source_gap, Chapter6WLCSharpSourceGap):
+            raise TypeError(
+                "sharp_source_gap must be a Chapter6WLCSharpSourceGap"
+            )
+        if not sharp_source_gap.closed:
+            raise ValueError("sharp_source_gap must be closed")
+        if (
+            sharp_source_gap.source_maximum_degree != source_degree
+            or not math.isclose(
+                sharp_source_gap.persistence_length,
+                source_isolation.persistence_length,
+                rel_tol=0.0,
+                abs_tol=1e-15,
+            )
+            or not math.isclose(
+                sharp_source_gap.source_potential_uncertainty,
+                source_isolation.total_potential_uncertainty,
+                rel_tol=1e-12,
+                abs_tol=1e-15,
+            )
+            or not math.isclose(
+                sharp_source_gap.operator_ball_radius,
+                ball_radius,
+                rel_tol=0.0,
+                abs_tol=1e-15,
+            )
+        ):
+            raise ValueError(
+                "sharp_source_gap does not match the source and operator ball"
+            )
+        if (
+            sharp_source_gap.exact_source_gap_lower_bound
+            + 1e-12
+            < source_isolation.conditional_exact_gap_lower_bound
+        ):
+            raise ValueError(
+                "sharp_source_gap must not weaken the source gap"
+            )
     if not isinstance(finite_high_spectral_method, str):
         raise TypeError("finite_high_spectral_method must be a string")
     spectral_method = finite_high_spectral_method.strip().lower()
@@ -842,9 +883,15 @@ def evaluate_chapter6_wlc_nested_high_resolvent_bound(
     low_high_cross_norm = _induced_two_norm_upper(low_high_cross)
 
     source_gap = float(
-        source_isolation.conditional_exact_gap_lower_bound
+        sharp_source_gap.exact_source_gap_lower_bound
+        if sharp_source_gap is not None
+        else source_isolation.conditional_exact_gap_lower_bound
     )
-    uniform_gap = float(source_gap - 2.0 * ball_radius)
+    uniform_gap = float(
+        sharp_source_gap.uniform_ball_gap_lower_bound
+        if sharp_source_gap is not None
+        else source_gap - 2.0 * ball_radius
+    )
     if uniform_gap <= 0.0:
         raise ValueError("operator ball exhausts the conditional spectral gap")
     radius = float(fraction * uniform_gap)
@@ -853,7 +900,11 @@ def evaluate_chapter6_wlc_nested_high_resolvent_bound(
         raise ValueError("Riesz contour must remain inside the exact gap")
     uncertainty = float(source_isolation.total_potential_uncertainty)
     principal_lower = float(
-        source_isolation.projected_top_eigenvalue
+        (
+            sharp_source_gap.finite_principal_eigenvalue_lower_bound
+            if sharp_source_gap is not None
+            else source_isolation.projected_top_eigenvalue
+        )
         - uncertainty
         - ball_radius
     )
@@ -931,4 +982,5 @@ def evaluate_chapter6_wlc_nested_high_resolvent_bound(
         status=status,
         finite_high_spectral_method=spectral_method,
         finite_high_spectral_upper_certified=finite_spectral_certified,
+        sharp_source_gap_consumed=sharp_source_gap is not None,
     )

@@ -8,6 +8,7 @@ import pytest
 
 from scripts import check_chapter6_spherical_wlc_axisymmetric_stability as raw_checker
 from scripts import check_chapter6_wlc_source_tail as source_checker
+from chromonic import chapter6_wlc_source_tail
 from chromonic.chapter6_terminal_theorem import (
     chapter6_onsager_even_eigenvalue_closed_form,
 )
@@ -224,6 +225,31 @@ def test_projected_generator_zero_field_matches_exact_block_spectrum() -> None:
     assert not result.continuum_source_enclosed
     assert result.closed
     assert result.status == "chapter6_projected_generator_isolation_conditional"
+
+
+def test_warning_safe_matrix_vector_product_matches_explicit_sum() -> None:
+    matrix = np.asarray(
+        [
+            [1.0, -2.0, 3.0],
+            [0.5, 4.0, -1.0],
+        ]
+    )
+    vector = np.asarray([2.0, -0.25, 0.75])
+    expected = np.asarray(
+        [
+            sum(row[index] * vector[index] for index in range(len(vector)))
+            for row in matrix
+        ]
+    )
+
+    with np.errstate(all="raise"):
+        actual = chapter6_wlc_source_tail._warning_safe_matrix_vector(
+            matrix,
+            vector,
+        )
+
+    assert actual == pytest.approx(expected)
+    assert np.all(np.isfinite(actual))
 
 
 def test_projected_generator_uncertainty_consumes_conditional_margins() -> None:
