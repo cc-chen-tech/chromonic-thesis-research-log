@@ -6,6 +6,7 @@ __pycache__/
 .DS_Store
 .venv/
 venv/
+.worktrees/
 
 # Keep large or copyrighted source artifacts out of this research log.
 *.pdf
