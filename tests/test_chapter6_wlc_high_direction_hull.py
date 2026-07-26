@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from chromonic.chapter6_wlc_high_direction_hull import (
+    evaluate_chapter6_arb_signed_high_direction_sum_hull,
     evaluate_chapter6_arb_normalized_high_direction_hull,
 )
 
@@ -42,6 +43,44 @@ def test_normalized_high_direction_hull_contains_every_explicit_degree():
     assert result.normalized_direction_ball[0, 1].overlaps(
         result.normalized_direction_ball[1, 0]
     )
+
+
+def test_signed_high_direction_sum_hull_contains_every_polarization_sum():
+    gaunt16 = np.array(((2.0, -0.5), (-0.5, 1.0)), dtype=float)
+    gaunt18 = np.array(((-1.0, 0.75), (0.75, 3.0)), dtype=float)
+    source = evaluate_chapter6_arb_normalized_high_direction_hull(
+        high_gaunt_matrices=(gaunt16, gaunt18),
+        high_degrees=(16, 18),
+        basis_maximum_degree=9,
+        precision_bits=128,
+    )
+
+    result = evaluate_chapter6_arb_signed_high_direction_sum_hull(
+        source,
+        multiplicity=2,
+    )
+
+    assert result.closed
+    assert result.multiplicity == 2
+    assert result.source_high_degrees == (16, 18)
+    assert result.every_signed_sum_enclosed
+    assert result.polarization_sum_hull_enclosed
+    assert not result.continuum_source_enclosed
+    directions = (
+        -gaunt16 / math.sqrt(33.0),
+        -gaunt18 / math.sqrt(37.0),
+    )
+    for first in directions:
+        for second in directions:
+            for first_sign in (-1.0, 1.0):
+                for second_sign in (-1.0, 1.0):
+                    signed_sum = first_sign * first + second_sign * second
+                    for row in range(2):
+                        for column in range(2):
+                            assert result.signed_sum_direction_ball[
+                                row,
+                                column,
+                            ].contains(float(signed_sum[row, column]))
 
 
 @pytest.mark.parametrize(
