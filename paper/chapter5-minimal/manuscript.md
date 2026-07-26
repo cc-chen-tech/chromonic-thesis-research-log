@@ -377,6 +377,16 @@ This still does not imply a physical high-mode instability: it says that the
 proof must use degree-dependent WLC smoothing or a correlated response
 identity rather than this dimension-free absolute bound.
 
+The same conclusion extends partly to tensors with several high harmonic
+arguments.  The exact Onsager square tail above `P14` gives
+`Q<=0.30570459`.  After assigning the entire fourth-response budget to each
+high multiplicity separately, a directed normalized audit excludes the
+generic Cauchy routes with two and three high arguments by factors `5.85` and
+`1.37`.  It fails closed for four high arguments, whose lower-bound ratio is
+only `0.197`.  None of these route tests certifies a physical multihigh
+sector; they identify which generic estimates cannot supply the missing
+continuum lift.
+
 There is now an exact route that preserves the cancellations lost by a
 termwise absolute-value estimate. If the one-step transfer operator is
 `B=exp(G-lambda I)` and `R=(I-B)^(-1)`, the annealed all-length sum is
