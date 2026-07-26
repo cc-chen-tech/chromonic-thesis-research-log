@@ -42,6 +42,7 @@ from chromonic.chapter6_wlc_arb_block_jet import (
 )
 from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
     _arb_matrix_from_binary64,
+    _lower_triangle_symmetric_projection,
 )
 from chromonic.chapter6_wlc_arb_p2468_ball import (
     _box_intersects_closed_ball,
@@ -235,7 +236,13 @@ def _high_direction_data(
     try:
         ctx.prec = CHAPTER6_C2_COVER_PRECISION_BITS
         directions = tuple(
-            _arb_matrix_from_binary64(gaunt, arb_mat)
+            _arb_matrix_from_binary64(
+                _lower_triangle_symmetric_projection(
+                    gaunt,
+                    f"P{degree} Gaunt direction",
+                ),
+                arb_mat,
+            )
             * (
                 -chapter6_enclose_binary64(
                     2.0
