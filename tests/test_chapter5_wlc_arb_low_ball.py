@@ -10,6 +10,7 @@ from chromonic.chapter5_wlc_arb_low_ball import (
     certify_chapter5_wlc_hessian_variation,
     evaluate_chapter5_wlc_arb_low_ball_tube,
     evaluate_chapter5_wlc_arb_low_ball_cell,
+    evaluate_chapter5_wlc_arb_low_ball_projection_cell,
     evaluate_chapter5_wlc_low_ball_variation_target,
 )
 from chromonic.chapter6_wlc_arb_multiplier_taylor import (
@@ -137,6 +138,14 @@ def test_hessian_variation_fails_closed_without_uniform_fourth_certificate():
     assert result.total_hessian_variation_upper < result.low_response_variation_budget
     assert not result.hessian_variation_certified
     assert not result.closed
+
+
+def test_projection_cell_rejects_unbound_objects():
+    with pytest.raises(TypeError, match="context has the wrong type"):
+        evaluate_chapter5_wlc_arb_low_ball_projection_cell(
+            object(),
+            object(),
+        )
 
 
 @pytest.mark.parametrize(

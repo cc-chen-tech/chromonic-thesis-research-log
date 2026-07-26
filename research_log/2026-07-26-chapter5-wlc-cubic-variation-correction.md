@@ -101,10 +101,17 @@ total projected variation   = 0.0652695838119,
 remaining projected margin  = 0.0312221905032.
 ```
 
-This shows that the corrected finite-ball target is numerically plausible.
-It is not yet a production certificate because the displayed fourth bound is
-from an `L=60` projected central box, not a uniform cover of the physical ball
-at `L=400` or in the angular continuum.
+This showed that the corrected finite-ball target was numerically plausible.
+A later marked-shell calculation has now enclosed the degree-100 to
+degree-400 response difference along the L100 multiplier path, with
+conditional lifted fourth bound `38765.8676187` and conditional
+Hessian-variation margin `0.00856599220997`.  The full L400 multiplier root
+and a direct fixed-mass tensor majorant also close, but the sign-erasing
+fourth bound `4.2069907034e12` is much too large for the Taylor budget.  This
+rigorous proof-route no-go and the remaining signed multiplier-difference
+problem are recorded in
+`2026-07-26-chapter5-wlc-l100-l400-projection-cell.md`.  The finite L400 cell,
+complete physical ball, and angular continuum remain open.
 
 ## Projection-bridge audit
 

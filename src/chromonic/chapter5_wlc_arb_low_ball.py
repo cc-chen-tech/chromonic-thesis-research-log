@@ -18,6 +18,11 @@ import numpy as np
 
 from chromonic.chapter6_wlc_arb_multiplier_taylor import (
     Chapter6ArbMultiplierTaylorND,
+    evaluate_chapter6_arb_multiplier_taylor_affine_remainder_expansion_nd,
+)
+from chromonic.chapter6_wlc_arb_block_jet import _load_flint
+from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
+    _lower_triangle_symmetric_projection,
 )
 from chromonic.chapter6_wlc_arb_p2468_box import (
     Chapter6ArbP2468BoxCell,
@@ -30,6 +35,15 @@ from chromonic.chapter6_wlc_arb_p2468_ball import (
 from chromonic.chapter6_wlc_arb_symmetric_tensor import (
     Chapter6SymmetricFourthFrame,
     chapter6_p2468_anchored_fourth_frame,
+)
+from chromonic.chapter6_wlc_high_resolvent import (
+    evaluate_chapter6_arb_symmetric_spectral_upper,
+)
+from chromonic.chapter6_wlc_projection_exterior import (
+    evaluate_chapter6_arb_fixed_mass_multiplier_majorant,
+    evaluate_chapter6_arb_marked_block_projection_exterior_common_jet,
+    evaluate_chapter6_arb_quartic_magnitude_frobenius_upper,
+    evaluate_chapter6_arb_rectangular_frobenius_upper,
 )
 
 
@@ -86,6 +100,85 @@ class Chapter5WLCArbLowBallContext:
     activity_prefactor: float
     closed: bool
     status: str
+
+
+@dataclass(frozen=True)
+class Chapter5WLCArbLowBallProjectionCell:
+    """Common-multiplier-path projection bridge to the L400 source basis."""
+
+    coordinate_bounds: tuple[tuple[float, float], ...]
+    projected_maximum_degree: int
+    source_maximum_degree: int
+    finite_shell_maximum_degrees: tuple[int, ...]
+    direction_count: int
+    base_comparison_spectral_upper: float
+    maximum_directional_projection_error_upper: float
+    projection_error_frobenius_upper: float
+    exterior_mass_residual_upper: float
+    exterior_susceptibility_upper: float
+    full_susceptibility_lower: float
+    lambda0_correction_upper: float
+    lambda0_domain_margin_lower: float
+    full_fixed_mass_fourth_frobenius_upper: float
+    projected_total_frobenius_upper: float
+    projected_pure_p246_frobenius_upper: float
+    projected_mixed_p8_frobenius_upper: float
+    total_frobenius_upper: float
+    pure_p246_frobenius_upper: float
+    mixed_p8_frobenius_upper: float
+    every_block_norm_enclosed: bool
+    every_directional_projection_jet_enclosed: bool
+    common_multiplier_path_projection_enclosed: bool
+    fixed_mass_projection_error_certified: bool
+    full_multiplier_root_enclosed: bool
+    every_full_multiplier_majorant_enclosed: bool
+    full_l400_fixed_mass_tensor_enclosed: bool
+    aggregate_length_tail_enclosed: bool
+    infinite_length_sum_certified: bool
+    length_cutoff_removed: bool
+    p2468_box_cell_enclosed: bool
+    p2468_ball_tensor_tube_enclosed: bool
+    finite_low_tensor_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.projected_maximum_degree
+            == self.finite_shell_maximum_degrees[-1]
+            and self.source_maximum_degree > self.projected_maximum_degree
+            and self.direction_count == 35
+            and self.base_comparison_spectral_upper < 0.0
+            and self.maximum_directional_projection_error_upper >= 0.0
+            and self.projection_error_frobenius_upper >= 0.0
+            and self.exterior_mass_residual_upper >= 0.0
+            and self.exterior_susceptibility_upper >= 0.0
+            and self.full_susceptibility_lower > 0.0
+            and self.lambda0_correction_upper >= 0.0
+            and self.lambda0_domain_margin_lower > 0.0
+            and self.full_fixed_mass_fourth_frobenius_upper >= 0.0
+            and self.total_frobenius_upper
+            >= self.projected_total_frobenius_upper
+            and self.pure_p246_frobenius_upper
+            >= self.projected_pure_p246_frobenius_upper
+            and self.mixed_p8_frobenius_upper
+            >= self.projected_mixed_p8_frobenius_upper
+            and self.every_block_norm_enclosed
+            and self.every_directional_projection_jet_enclosed
+            and self.common_multiplier_path_projection_enclosed
+            and not self.fixed_mass_projection_error_certified
+            and self.aggregate_length_tail_enclosed
+            and self.infinite_length_sum_certified
+            and self.length_cutoff_removed
+            and not self.p2468_ball_tensor_tube_enclosed
+            and not self.finite_low_tensor_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter5_wlc_arb_low_ball_common_path_projection_enclosed"
+        )
 
 
 def _finite_real(value: object, name: str) -> float:
@@ -395,6 +488,427 @@ def evaluate_chapter5_wlc_arb_low_ball_cell(
         length_cutoff=length_cutoff,
         precision_bits=precision_bits,
         exact_infinite_length=exact_infinite_length,
+    )
+
+
+def evaluate_chapter5_wlc_arb_low_ball_projection_cell(
+    context: Chapter5WLCArbLowBallContext,
+    projected_cell: Chapter6ArbP2468BoxCell,
+    *,
+    finite_shell_maximum_degrees: tuple[int, ...] = (
+        20,
+        40,
+        60,
+        80,
+        100,
+    ),
+    precision_bits: int = 128,
+) -> Chapter5WLCArbLowBallProjectionCell:
+    """Bound one projected box's L100--L400 common-path difference.
+
+    The last comparison block contains every source mode above the projected
+    cutoff.  Marked positive paths retain all declared finite shells and sum
+    every aggregate length before the projection error is reconstructed as a
+    complete fourth tensor.
+
+    This holds along the multiplier path enclosed by ``projected_cell``.  It
+    does not by itself prove that the full L400 fixed-mass multiplier follows
+    the same path.  A separate positive comparison therefore encloses the
+    full multiplier root and its fixed-mass fourth response directly.
+    ``fixed_mass_projection_error_certified`` remains false because no small
+    signed L400-minus-L100 response bound has yet been proved; the direct
+    positive bound is rigorous but can be too large for the Taylor budget.
+    """
+
+    if not isinstance(context, Chapter5WLCArbLowBallContext):
+        raise TypeError("context has the wrong type")
+    if not context.closed:
+        raise ValueError("context must be closed")
+    if not isinstance(projected_cell, Chapter6ArbP2468BoxCell):
+        raise TypeError("projected_cell has the wrong type")
+    if (
+        not projected_cell.closed
+        or not projected_cell.infinite_length_sum_certified
+        or not projected_cell.length_cutoff_removed
+    ):
+        raise ValueError(
+            "projected_cell must be a closed exact-in-length box"
+        )
+    if (
+        isinstance(precision_bits, bool)
+        or not isinstance(precision_bits, int)
+        or precision_bits < 64
+    ):
+        raise ValueError("precision_bits must be an integer of at least 64")
+    try:
+        shell_degrees = tuple(int(value) for value in finite_shell_maximum_degrees)
+    except TypeError as error:
+        raise TypeError(
+            "finite_shell_maximum_degrees must be a sequence"
+        ) from error
+    if (
+        not shell_degrees
+        or any(value <= 0 or value % 2 for value in shell_degrees)
+        or any(
+            right <= left
+            for left, right in zip(shell_degrees, shell_degrees[1:])
+        )
+    ):
+        raise ValueError(
+            "finite shell maximum degrees must be strictly increasing and even"
+        )
+    source_maximum_degree = 2 * (context.generator.shape[0] - 1)
+    projected_maximum_degree = shell_degrees[-1]
+    if source_maximum_degree <= projected_maximum_degree:
+        raise ValueError("source basis must extend beyond the projected cutoff")
+    projected_dimension = projected_maximum_degree // 2 + 1
+    if (
+        not projected_cell.correlated_common_generator_block_families
+        or projected_cell.correlated_common_generator_block_families[0][0].nrows()
+        != projected_dimension
+    ):
+        raise ValueError("projected cell dimension does not match the shell cutoff")
+
+    cuts = (
+        0,
+        *(degree // 2 + 1 for degree in shell_degrees),
+        context.generator.shape[0],
+    )
+    slices = tuple(
+        slice(cuts[index], cuts[index + 1])
+        for index in range(len(cuts) - 1)
+    )
+    generator = _lower_triangle_symmetric_projection(
+        context.generator,
+        "generator",
+    )
+    gaunts = tuple(
+        _lower_triangle_symmetric_projection(
+            matrix,
+            f"gaunt_matrices[{index}]",
+        )
+        for index, matrix in enumerate(context.gaunt_matrices)
+    )
+    shifted_generator = (
+        generator - context.source_lambda * np.eye(len(generator))
+    )
+    physical_directions = tuple(
+        -math.sqrt(weight) * gaunt
+        for weight, gaunt in zip(context.interaction_weights, gaunts)
+    )
+    centered_directions = []
+    for direction, slope in zip(
+        physical_directions,
+        context.affine_multiplier_slopes,
+    ):
+        centered = direction.copy()
+        centered[np.diag_indices_from(centered)] -= slope
+        centered_directions.append(centered)
+
+    arb, _, _ = _load_flint()
+    predictor_remainder = (
+        evaluate_chapter6_arb_multiplier_taylor_affine_remainder_expansion_nd(
+            context.multiplier_taylor,
+            context.affine_multiplier_slopes,
+            projected_cell.coordinate_balls,
+            (arb(0),) * 4,
+        )[0]
+    )
+    predictor_remainder_upper = math.nextafter(
+        float(abs(predictor_remainder).upper()),
+        math.inf,
+    )
+    coordinate_uppers = tuple(
+        math.nextafter(float(abs(value).upper()), math.inf)
+        for value in projected_cell.coordinate_balls
+    )
+    lambda_shift_upper = projected_cell.lambda_displacement_upper_bound
+
+    block_count = len(slices)
+    base = np.zeros((block_count, block_count), dtype=float)
+    every_block = True
+    for row, row_slice in enumerate(slices):
+        spectral = evaluate_chapter6_arb_symmetric_spectral_upper(
+            shifted_generator[row_slice, row_slice],
+            precision_bits=precision_bits,
+        )
+        perturbation = math.nextafter(
+            predictor_remainder_upper + lambda_shift_upper,
+            math.inf,
+        )
+        for coordinate, direction in zip(
+            coordinate_uppers,
+            centered_directions,
+        ):
+            block = evaluate_chapter6_arb_rectangular_frobenius_upper(
+                direction[row_slice, row_slice],
+                precision_bits=precision_bits,
+            )
+            perturbation = math.nextafter(
+                perturbation + coordinate * block.frobenius_norm_upper,
+                math.inf,
+            )
+            every_block = bool(every_block and block.closed)
+        base[row, row] = math.nextafter(
+            spectral.maximum_eigenvalue_upper_bound + perturbation,
+            math.inf,
+        )
+        every_block = bool(every_block and spectral.closed)
+        for column in range(row):
+            column_slice = slices[column]
+            source_block = evaluate_chapter6_arb_rectangular_frobenius_upper(
+                shifted_generator[row_slice, column_slice],
+                precision_bits=precision_bits,
+            )
+            value = source_block.frobenius_norm_upper
+            every_block = bool(every_block and source_block.closed)
+            for coordinate, direction in zip(
+                coordinate_uppers,
+                centered_directions,
+            ):
+                block = evaluate_chapter6_arb_rectangular_frobenius_upper(
+                    direction[row_slice, column_slice],
+                    precision_bits=precision_bits,
+                )
+                value = math.nextafter(
+                    value + coordinate * block.frobenius_norm_upper,
+                    math.inf,
+                )
+                every_block = bool(every_block and block.closed)
+            base[row, column] = base[column, row] = value
+
+    base_spectral = evaluate_chapter6_arb_symmetric_spectral_upper(
+        base,
+        precision_bits=precision_bits,
+    )
+    every_block = bool(every_block and base_spectral.closed)
+    multiplier_derivatives = (
+        projected_cell.multiplier_derivative_frobenius_upper
+    )
+    activity_upper = math.nextafter(
+        float(projected_cell.activity_ball.upper()),
+        math.inf,
+    )
+    density_lower = math.nextafter(
+        float(projected_cell.target_molecular_density_ball.lower()),
+        0.0,
+    )
+    directional_jets = []
+    physical_block_families = []
+    for direction in context.frame.directions:
+        norm = math.sqrt(sum(component * component for component in direction))
+        coordinates = tuple(component / norm for component in direction)
+        physical_direction = sum(
+            coordinate * matrix
+            for coordinate, matrix in zip(
+                coordinates,
+                physical_directions,
+            )
+        )
+        physical_blocks = np.zeros((block_count, block_count), dtype=float)
+        for row, row_slice in enumerate(slices):
+            diagonal = evaluate_chapter6_arb_rectangular_frobenius_upper(
+                physical_direction[row_slice, row_slice],
+                precision_bits=precision_bits,
+            )
+            physical_blocks[row, row] = diagonal.frobenius_norm_upper
+            every_block = bool(every_block and diagonal.closed)
+            for column in range(row):
+                column_slice = slices[column]
+                block = evaluate_chapter6_arb_rectangular_frobenius_upper(
+                    physical_direction[row_slice, column_slice],
+                    precision_bits=precision_bits,
+                )
+                physical_blocks[row, column] = physical_blocks[column, row] = (
+                    block.frobenius_norm_upper
+                )
+                every_block = bool(every_block and block.closed)
+        physical_block_families.append(physical_blocks)
+        common = []
+        for order in range(1, 5):
+            matrix = np.zeros((block_count, block_count), dtype=float)
+            multiplier_coefficient = math.nextafter(
+                multiplier_derivatives[order - 1] / math.factorial(order),
+                math.inf,
+            )
+            if order == 1:
+                matrix = physical_blocks.copy()
+                for row in range(block_count):
+                    matrix[row, row] = math.nextafter(
+                        matrix[row, row] + multiplier_coefficient,
+                        math.inf,
+                    )
+            else:
+                np.fill_diagonal(matrix, multiplier_coefficient)
+            common.append(matrix)
+        directional_jets.append(
+            evaluate_chapter6_arb_marked_block_projection_exterior_common_jet(
+                base_comparison_matrix=base,
+                common_taylor_block_norm_matrices=common,
+                endpoint_block_index=0,
+                activity_prefactor=activity_upper,
+                molecular_density=density_lower,
+                precision_bits=precision_bits,
+            )
+        )
+
+    every_jet = bool(
+        len(directional_jets) == context.frame.component_count
+        and all(jet.closed for jet in directional_jets)
+    )
+    directional_uppers = tuple(
+        jet.exterior_response_upper for jet in directional_jets
+    )
+    projection_frobenius = (
+        evaluate_chapter6_arb_quartic_magnitude_frobenius_upper(
+            directional_uppers,
+            frame=context.frame,
+            precision_bits=precision_bits,
+        )
+    )
+    exterior_mass = max(
+        jet.exterior_mass_coefficient_uppers[0] for jet in directional_jets
+    )
+    exterior_susceptibility = max(
+        jet.exterior_susceptibility_upper for jet in directional_jets
+    )
+    projected_susceptibility_lower = float(
+        projected_cell.susceptibility_ball.lower()
+    )
+    full_susceptibility_lower = math.nextafter(
+        projected_susceptibility_lower - exterior_susceptibility,
+        -math.inf,
+    )
+    lambda0_correction = (
+        math.nextafter(
+            exterior_mass / full_susceptibility_lower,
+            math.inf,
+        )
+        if full_susceptibility_lower > 0.0
+        else math.inf
+    )
+    lambda0_margin = math.nextafter(
+        min(
+            float(projected_cell.lambda_newton_image_ball.lower())
+            - float(projected_cell.lambda_domain_ball.lower()),
+            float(projected_cell.lambda_domain_ball.upper())
+            - float(projected_cell.lambda_newton_image_ball.upper()),
+        ),
+        -math.inf,
+    )
+    full_root = bool(
+        full_susceptibility_lower > 0.0
+        and lambda0_margin > 0.0
+        and lambda0_correction < lambda0_margin
+    )
+    multiplier_majorants = (
+        tuple(
+            evaluate_chapter6_arb_fixed_mass_multiplier_majorant(
+                base_comparison_matrix=base,
+                physical_direction_block_norm_matrix=physical_blocks,
+                activity_prefactor=activity_upper,
+                molecular_density=density_lower,
+                susceptibility_lower=full_susceptibility_lower,
+                precision_bits=precision_bits,
+            )
+            for physical_blocks in physical_block_families
+        )
+        if full_root
+        else ()
+    )
+    every_multiplier = bool(
+        len(multiplier_majorants) == context.frame.component_count
+        and all(majorant.closed for majorant in multiplier_majorants)
+    )
+    full_fixed_mass_frobenius = (
+        evaluate_chapter6_arb_quartic_magnitude_frobenius_upper(
+            tuple(
+                majorant.normalized_fourth_response_upper
+                for majorant in multiplier_majorants
+            ),
+            frame=context.frame,
+            precision_bits=precision_bits,
+        )
+        if every_multiplier
+        else math.inf
+    )
+    full_tensor_enclosed = bool(
+        full_root
+        and every_multiplier
+        and math.isfinite(full_fixed_mass_frobenius)
+        and full_fixed_mass_frobenius >= 0.0
+    )
+    if full_tensor_enclosed:
+        total = full_fixed_mass_frobenius
+        pure = full_fixed_mass_frobenius
+        mixed = full_fixed_mass_frobenius
+    else:
+        total = math.inf
+        pure = math.inf
+        mixed = math.inf
+    projection_closed = bool(
+        every_block
+        and every_jet
+        and base_spectral.maximum_eigenvalue_upper_bound < 0.0
+        and math.isfinite(projection_frobenius)
+        and projection_frobenius >= 0.0
+    )
+    enclosed = bool(
+        projected_cell.closed and projection_closed and full_tensor_enclosed
+    )
+    return Chapter5WLCArbLowBallProjectionCell(
+        coordinate_bounds=projected_cell.coordinate_bounds,
+        projected_maximum_degree=projected_maximum_degree,
+        source_maximum_degree=source_maximum_degree,
+        finite_shell_maximum_degrees=shell_degrees,
+        direction_count=len(directional_jets),
+        base_comparison_spectral_upper=(
+            base_spectral.maximum_eigenvalue_upper_bound
+        ),
+        maximum_directional_projection_error_upper=max(directional_uppers),
+        projection_error_frobenius_upper=projection_frobenius,
+        exterior_mass_residual_upper=exterior_mass,
+        exterior_susceptibility_upper=exterior_susceptibility,
+        full_susceptibility_lower=full_susceptibility_lower,
+        lambda0_correction_upper=lambda0_correction,
+        lambda0_domain_margin_lower=lambda0_margin,
+        full_fixed_mass_fourth_frobenius_upper=full_fixed_mass_frobenius,
+        projected_total_frobenius_upper=(
+            projected_cell.total_frobenius_upper
+        ),
+        projected_pure_p246_frobenius_upper=(
+            projected_cell.pure_p246_frobenius_upper
+        ),
+        projected_mixed_p8_frobenius_upper=(
+            projected_cell.mixed_p8_frobenius_upper
+        ),
+        total_frobenius_upper=total,
+        pure_p246_frobenius_upper=pure,
+        mixed_p8_frobenius_upper=mixed,
+        every_block_norm_enclosed=every_block,
+        every_directional_projection_jet_enclosed=every_jet,
+        common_multiplier_path_projection_enclosed=projection_closed,
+        fixed_mass_projection_error_certified=False,
+        full_multiplier_root_enclosed=full_root,
+        every_full_multiplier_majorant_enclosed=every_multiplier,
+        full_l400_fixed_mass_tensor_enclosed=full_tensor_enclosed,
+        aggregate_length_tail_enclosed=(
+            projected_cell.aggregate_length_tail_enclosed
+        ),
+        infinite_length_sum_certified=(
+            projected_cell.infinite_length_sum_certified
+        ),
+        length_cutoff_removed=projected_cell.length_cutoff_removed,
+        p2468_box_cell_enclosed=enclosed,
+        p2468_ball_tensor_tube_enclosed=False,
+        finite_low_tensor_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter5_wlc_arb_low_ball_common_path_projection_enclosed"
+            if enclosed
+            else "chapter5_wlc_arb_low_ball_common_path_projection_open"
+        ),
     )
 
 

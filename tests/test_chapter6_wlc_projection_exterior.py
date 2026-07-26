@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 import pytest
 
 from chromonic.chapter6_wlc_arb_block_jet import (
@@ -11,15 +13,21 @@ from chromonic.chapter6_wlc_correlated_response import (
 )
 from chromonic.chapter6_wlc_projection_exterior import (
     evaluate_chapter6_arb_cubic_magnitude_frobenius_upper,
+    evaluate_chapter6_arb_fixed_mass_multiplier_majorant,
     evaluate_chapter6_arb_marked_block_departure_one_high_jet,
+    evaluate_chapter6_arb_marked_block_projection_exterior_common_jet,
     evaluate_chapter6_arb_marked_block_projection_exterior_one_high_jet,
     evaluate_chapter6_arb_projection_exterior_one_high_jet,
     evaluate_chapter6_arb_projection_exterior_one_high_tensor,
+    evaluate_chapter6_arb_quartic_magnitude_frobenius_upper,
     evaluate_chapter6_arb_rectangular_frobenius_upper,
     evaluate_chapter6_structured_source_tail_shell_bound,
 )
 from chromonic.chapter6_wlc_arb_symmetric_cubic import (
     chapter6_p2468_anchored_cubic_frame,
+)
+from chromonic.chapter6_wlc_arb_symmetric_tensor import (
+    chapter6_symmetric_fourth_frame,
 )
 
 
@@ -117,7 +125,7 @@ def test_marked_majorant_rejects_nondecaying_comparison():
                 ((0.1, 0.1), (0.1, 0.1)),
             ),
             high_block_norms=((0.1, 0.1), (0.1, 0.1)),
-            activity_prefactor=0.8,
+            activity_prefactor=math.nextafter(0.8, math.inf),
             molecular_density=2.0,
         )
 
@@ -184,7 +192,7 @@ def test_marked_multiblock_majorant_retains_finite_buffer():
                 (0.0, 0.03, 0.08),
             ),
             endpoint_block_index=0,
-            activity_prefactor=0.8,
+            activity_prefactor=math.nextafter(0.8, math.inf),
             molecular_density=2.0,
         )
     )
@@ -196,6 +204,191 @@ def test_marked_multiblock_majorant_retains_finite_buffer():
     assert result.base_comparison_spectral_upper < 0.0
     assert result.exterior_response_upper > 0.0
     assert result.finite_projection_error_certified
+
+
+def test_marked_common_fourth_majorant_contains_exact_projection_error():
+    from chromonic.chapter6_wlc_arb_block_jet import (
+        evaluate_chapter6_arb_matrix_exponential_jet_balls,
+    )
+    from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
+        evaluate_chapter6_arb_infinite_length_mass_jet,
+    )
+
+    arb, arb_mat, _ = _load_flint()
+    signed = (
+        _matrix(
+            ((arb("-0.8"), arb("0.12")), (arb("0.12"), arb("-3.0"))),
+            arb_mat,
+        ),
+        _matrix(
+            ((arb("0.08"), arb("-0.03")), (arb("-0.03"), arb("0.04"))),
+            arb_mat,
+        ),
+        _matrix(
+            ((arb("-0.01"), arb("0.002")), (arb("0.002"), arb("0.005"))),
+            arb_mat,
+        ),
+        _matrix(
+            ((arb("0.001"), arb(0)), (arb(0), arb("-0.0005"))),
+            arb_mat,
+        ),
+        _matrix(
+            ((arb("-0.0002"), arb("0.0001")), (arb("0.0001"), arb("0.0003"))),
+            arb_mat,
+        ),
+    )
+    full_transfer = evaluate_chapter6_arb_matrix_exponential_jet_balls(
+        signed,
+        contour_length_ball=arb(1),
+    )
+    full = evaluate_chapter6_arb_infinite_length_mass_jet(
+        full_transfer.coefficient_blocks,
+        activity_ball=arb("0.8"),
+        spectral_gap_lower=0.7,
+    )
+    projected_transfer = evaluate_chapter6_arb_matrix_exponential_jet_balls(
+        tuple(_matrix(((block[0, 0],),), arb_mat) for block in signed),
+        contour_length_ball=arb(1),
+    )
+    projected = evaluate_chapter6_arb_infinite_length_mass_jet(
+        projected_transfer.coefficient_blocks,
+        activity_ball=arb("0.8"),
+        spectral_gap_lower=0.7,
+    )
+    exact = (
+        math.factorial(4)
+        * (
+            full.aggregate_coefficient_balls[4]
+            - projected.aggregate_coefficient_balls[4]
+        )
+        / arb("2.0")
+    )
+    exact_mass = tuple(
+        full.mass_coefficient_balls[order]
+        - projected.mass_coefficient_balls[order]
+        for order in range(5)
+    )
+    exact_susceptibility = (
+        full.susceptibility_ball - projected.susceptibility_ball
+    )
+    majorant = (
+        evaluate_chapter6_arb_marked_block_projection_exterior_common_jet(
+            base_comparison_matrix=(
+                (
+                    math.nextafter(-0.8, math.inf),
+                    math.nextafter(0.12, math.inf),
+                ),
+                (
+                    math.nextafter(0.12, math.inf),
+                    math.nextafter(-3.0, math.inf),
+                ),
+            ),
+            common_taylor_block_norm_matrices=(
+                ((0.08, 0.03), (0.03, 0.04)),
+                ((0.01, 0.002), (0.002, 0.005)),
+                ((0.001, 0.0), (0.0, 0.0005)),
+                ((0.0002, 0.0001), (0.0001, 0.0003)),
+            ),
+            endpoint_block_index=0,
+            activity_prefactor=math.nextafter(0.8, math.inf),
+            molecular_density=2.0,
+        )
+    )
+
+    assert majorant.closed
+    assert majorant.order == 4
+    assert majorant.marked_dimension == 3
+    assert majorant.exterior_response_upper >= float(abs(exact).upper())
+    assert len(majorant.exterior_mass_coefficient_uppers) == 5
+    assert all(
+        upper >= abs(float(value.mid()))
+        for upper, value in zip(
+            majorant.exterior_mass_coefficient_uppers,
+            exact_mass,
+        )
+    )
+    assert majorant.exterior_susceptibility_upper >= abs(
+        float(exact_susceptibility.mid())
+    )
+    assert majorant.finite_projection_error_certified
+    assert not majorant.continuum_source_enclosed
+
+
+def test_quartic_magnitude_reconstruction_is_finite_and_fail_closed():
+    frame = chapter6_symmetric_fourth_frame(2)
+    result = evaluate_chapter6_arb_quartic_magnitude_frobenius_upper(
+        (0.1,) * frame.component_count,
+        frame=frame,
+    )
+
+    assert result >= 0.1
+    assert math.isfinite(result)
+    with pytest.raises(ValueError, match="match the fourth frame"):
+        evaluate_chapter6_arb_quartic_magnitude_frobenius_upper(
+            (0.1,) * (frame.component_count - 1),
+            frame=frame,
+        )
+
+
+def test_positive_multiplier_majorant_contains_full_fixed_mass_jet():
+    from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
+        evaluate_chapter6_arb_fixed_mass_direction_jet,
+        evaluate_chapter6_arb_infinite_length_mass_jet,
+    )
+    from chromonic.chapter6_wlc_arb_block_jet import (
+        evaluate_chapter6_arb_matrix_exponential_jet_balls,
+    )
+
+    arb, arb_mat, _ = _load_flint()
+    shifted_base = _matrix(((-0.8, 0.12), (0.12, -3.0)), arb_mat)
+    base_transfer = evaluate_chapter6_arb_matrix_exponential_jet_balls(
+        (shifted_base,),
+        contour_length_ball=arb(1),
+    )
+    base_mass = evaluate_chapter6_arb_infinite_length_mass_jet(
+        base_transfer.coefficient_blocks,
+        activity_ball=arb("0.8"),
+        spectral_gap_lower=0.7,
+    )
+    target = float(base_mass.mass_coefficient_balls[0].mid())
+    direction = ((0.08, -0.03), (-0.03, 0.04))
+    actual = evaluate_chapter6_arb_fixed_mass_direction_jet(
+        generator=((-0.3, 0.12), (0.12, -2.5)),
+        gaunt_matrices=(
+            tuple(tuple(-value for value in row) for row in direction),
+        ),
+        interaction_weights=(1.0,),
+        direction_coordinates=(1.0,),
+        lambda_effective=0.5,
+        activity_prefactor=0.8,
+        target_molecular_density=target,
+        spectral_gap_lower=0.7,
+        length_cutoff=1,
+        precision_bits=128,
+        exact_infinite_length=True,
+        maximum_order=4,
+    )
+    majorant = evaluate_chapter6_arb_fixed_mass_multiplier_majorant(
+        base_comparison_matrix=((-0.8, 0.12), (0.12, -3.0)),
+        physical_direction_block_norm_matrix=((0.08, 0.03), (0.03, 0.04)),
+        activity_prefactor=0.8,
+        molecular_density=target,
+        susceptibility_lower=float(actual.all_length_susceptibility_ball.lower()),
+    )
+
+    assert actual.closed
+    assert majorant.closed
+    assert len(majorant.multiplier_coefficient_uppers) == 4
+    assert majorant.normalized_fourth_response_upper >= float(
+        abs(actual.normalized_fourth_derivative_ball).upper()
+    )
+    assert all(
+        upper >= float(abs(coefficient).upper())
+        for upper, coefficient in zip(
+            majorant.multiplier_coefficient_uppers,
+            actual.multiplier_coefficient_balls[1:],
+        )
+    )
 
 
 def test_marked_departure_majorant_counts_buffer_only_paths():

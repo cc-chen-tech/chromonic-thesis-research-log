@@ -16,12 +16,22 @@ from chromonic.chapter6_terminal_theorem import (
 from chromonic.chapter6_wlc_arb_block_jet import (
     _load_flint,
     chapter6_enclose_binary64,
+    evaluate_chapter6_arb_matrix_exponential_jet_balls,
+)
+from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
+    _arb_matrix_from_binary64,
+    evaluate_chapter6_arb_infinite_length_mass_jet,
 )
 from chromonic.chapter6_wlc_correlated_response import (
+    _arb_matrix_series_product,
+    _arb_resolvent_series,
     evaluate_chapter6_arb_correlated_one_high_jet,
 )
 from chromonic.chapter6_wlc_arb_symmetric_cubic import (
     Chapter6SymmetricCubicFrame,
+)
+from chromonic.chapter6_wlc_arb_symmetric_tensor import (
+    Chapter6SymmetricFourthFrame,
 )
 from chromonic.chapter6_wlc_high_resolvent import (
     evaluate_chapter6_arb_symmetric_spectral_upper,
@@ -137,6 +147,57 @@ class Chapter6ArbMarkedBlockProjectionExteriorJet:
 
 
 @dataclass(frozen=True)
+class Chapter6ArbMarkedBlockProjectionExteriorCommonJet:
+    """Common fourth response from paths visiting the omitted angular block."""
+
+    order: int
+    block_count: int
+    finite_block_count: int
+    tail_block_index: int
+    endpoint_block_index: int
+    marked_dimension: int
+    precision_bits: int
+    base_comparison_spectral_upper: float
+    marked_majorant_gap_lower: float
+    exterior_response_ball: Any
+    exterior_response_upper: float
+    exterior_mass_coefficient_balls: tuple[Any, ...]
+    exterior_mass_coefficient_uppers: tuple[float, ...]
+    exterior_susceptibility_ball: Any
+    exterior_susceptibility_upper: float
+    base_comparison_spectrum_enclosed: bool
+    marked_common_paths_enclosed: bool
+    finite_projection_error_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.order == 4
+            and self.block_count == self.finite_block_count + 1
+            and self.tail_block_index == self.block_count - 1
+            and 0 <= self.endpoint_block_index < self.finite_block_count
+            and self.marked_dimension == 2 * self.finite_block_count + 1
+            and self.base_comparison_spectral_upper < 0.0
+            and self.marked_majorant_gap_lower > 0.0
+            and self.exterior_response_upper >= 0.0
+            and len(self.exterior_mass_coefficient_balls) == 5
+            and len(self.exterior_mass_coefficient_uppers) == 5
+            and all(value >= 0.0 for value in self.exterior_mass_coefficient_uppers)
+            and self.exterior_susceptibility_upper >= 0.0
+            and self.base_comparison_spectrum_enclosed
+            and self.marked_common_paths_enclosed
+            and self.finite_projection_error_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_arb_marked_block_projection_exterior_common_jet_closed"
+        )
+
+
+@dataclass(frozen=True)
 class Chapter6ArbMarkedBlockDepartureJet:
     """Response from every path that leaves one protected angular block."""
 
@@ -171,6 +232,52 @@ class Chapter6ArbMarkedBlockDepartureJet:
             and not self.continuum_coercivity
             and self.status
             == "chapter6_arb_marked_block_departure_jet_closed"
+        )
+
+
+@dataclass(frozen=True)
+class Chapter6ArbFixedMassMultiplierMajorant:
+    """Positive block majorant for fixed-mass multiplier coefficients."""
+
+    order: int
+    block_count: int
+    precision_bits: int
+    base_comparison_spectral_upper: float
+    spectral_gap_lower: float
+    molecular_density: float
+    susceptibility_lower: float
+    known_mass_coefficient_uppers: tuple[float, ...]
+    multiplier_coefficient_uppers: tuple[float, ...]
+    multiplier_derivative_uppers: tuple[float, ...]
+    normalized_fourth_response_upper: float
+    every_mass_jet_enclosed: bool
+    fixed_mass_multiplier_majorant_enclosed: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.order == 4
+            and self.block_count >= 2
+            and self.base_comparison_spectral_upper < 0.0
+            and self.spectral_gap_lower > 0.0
+            and self.susceptibility_lower > 0.0
+            and self.molecular_density > 0.0
+            and len(self.known_mass_coefficient_uppers) == 4
+            and len(self.multiplier_coefficient_uppers) == 4
+            and len(self.multiplier_derivative_uppers) == 4
+            and all(value >= 0.0 for value in self.known_mass_coefficient_uppers)
+            and all(value >= 0.0 for value in self.multiplier_coefficient_uppers)
+            and all(value >= 0.0 for value in self.multiplier_derivative_uppers)
+            and self.normalized_fourth_response_upper >= 0.0
+            and self.every_mass_jet_enclosed
+            and self.fixed_mass_multiplier_majorant_enclosed
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_arb_fixed_mass_multiplier_majorant_enclosed"
         )
 
 
@@ -434,6 +541,172 @@ def evaluate_chapter6_arb_rectangular_frobenius_upper(
             "chapter6_arb_rectangular_frobenius_upper_closed"
             if closed
             else "chapter6_arb_rectangular_frobenius_upper_not_closed"
+        ),
+    )
+
+
+def evaluate_chapter6_arb_fixed_mass_multiplier_majorant(
+    *,
+    base_comparison_matrix: object,
+    physical_direction_block_norm_matrix: object,
+    activity_prefactor: float,
+    molecular_density: float,
+    susceptibility_lower: float,
+    precision_bits: int = 128,
+) -> Chapter6ArbFixedMassMultiplierMajorant:
+    """Recursively majorize the multiplier Taylor coefficients through order 4.
+
+    At coefficient order ``k``, the mass equation is affine in the unknown
+    multiplier coefficient.  The positive block jet is evaluated with that
+    coefficient set to zero and all lower-order multiplier bounds already
+    inserted.  Division by a separately certified susceptibility lower bound
+    then closes the next coefficient.
+    """
+
+    base = _symmetric_comparison_matrix(
+        base_comparison_matrix,
+        "base_comparison_matrix",
+        diagonal_may_be_negative=True,
+    )
+    physical = _symmetric_comparison_matrix(
+        physical_direction_block_norm_matrix,
+        "physical_direction_block_norm_matrix",
+        diagonal_may_be_negative=False,
+    )
+    if physical.shape != base.shape:
+        raise ValueError("physical direction and base matrices must have one shape")
+    activity = _nonnegative_real(activity_prefactor, "activity_prefactor")
+    density = _finite_real(molecular_density, "molecular_density")
+    if density <= 0.0:
+        raise ValueError("molecular_density must be positive")
+    susceptibility = _finite_real(
+        susceptibility_lower,
+        "susceptibility_lower",
+    )
+    if susceptibility <= 0.0:
+        raise ValueError("susceptibility_lower must be positive")
+    if activity <= 0.0:
+        raise ValueError("activity_prefactor must be positive")
+    if (
+        isinstance(precision_bits, bool)
+        or not isinstance(precision_bits, int)
+        or precision_bits < 64
+    ):
+        raise ValueError("precision_bits must be an integer of at least 64")
+
+    spectral = evaluate_chapter6_arb_symmetric_spectral_upper(
+        base,
+        precision_bits=precision_bits,
+    )
+    spectral_upper = spectral.maximum_eigenvalue_upper_bound
+    if spectral_upper >= 0.0:
+        raise ValueError("the fixed-mass comparison semigroup must decay")
+    gap = math.nextafter(-spectral_upper, 0.0)
+    arb, arb_mat, ctx = _load_flint()
+    previous = ctx.prec
+    known_uppers = []
+    multiplier_uppers = []
+    mass_jets = []
+    coefficient_matrices = [
+        np.asarray(physical, dtype=float).copy(),
+        *[np.zeros_like(base) for _ in range(3)],
+    ]
+    try:
+        ctx.prec = int(precision_bits)
+        activity_ball = chapter6_enclose_binary64(activity)
+        for order in range(1, 5):
+            generator_blocks = tuple(
+                _arb_matrix_from_binary64(matrix, arb_mat)
+                for matrix in (base, *coefficient_matrices[:order])
+            )
+            exponential = evaluate_chapter6_arb_matrix_exponential_jet_balls(
+                generator_blocks,
+                contour_length_ball=arb(1),
+                precision_bits=precision_bits,
+            )
+            mass = evaluate_chapter6_arb_infinite_length_mass_jet(
+                exponential.coefficient_blocks,
+                activity_ball=activity_ball,
+                spectral_gap_lower=gap,
+            )
+            known = math.nextafter(
+                float(abs(mass.mass_coefficient_balls[order]).upper()),
+                math.inf,
+            )
+            multiplier = math.nextafter(known / susceptibility, math.inf)
+            known_uppers.append(known)
+            multiplier_uppers.append(multiplier)
+            mass_jets.append((exponential, mass))
+            coefficient_matrices[order - 1][
+                np.diag_indices_from(coefficient_matrices[order - 1])
+            ] += multiplier
+        final_generator_blocks = tuple(
+            _arb_matrix_from_binary64(matrix, arb_mat)
+            for matrix in (base, *coefficient_matrices)
+        )
+        final_exponential = evaluate_chapter6_arb_matrix_exponential_jet_balls(
+            final_generator_blocks,
+            contour_length_ball=arb(1),
+            precision_bits=precision_bits,
+        )
+        final_mass = evaluate_chapter6_arb_infinite_length_mass_jet(
+            final_exponential.coefficient_blocks,
+            activity_ball=activity_ball,
+            spectral_gap_lower=gap,
+        )
+        density_ball = chapter6_enclose_binary64(density)
+        normalized_fourth = (
+            math.factorial(4)
+            * (
+                final_mass.aggregate_coefficient_balls[4]
+                + density_ball * chapter6_enclose_binary64(
+                    multiplier_uppers[3]
+                )
+            )
+            / density_ball
+        )
+        normalized_fourth_upper = math.nextafter(
+            float(abs(normalized_fourth).upper()),
+            math.inf,
+        )
+    finally:
+        ctx.prec = previous
+
+    derivatives = tuple(
+        math.nextafter(math.factorial(order) * coefficient, math.inf)
+        for order, coefficient in enumerate(multiplier_uppers, start=1)
+    )
+    every_mass = bool(
+        spectral.closed
+        and len(mass_jets) == 4
+        and all(exponential.closed and mass.closed for exponential, mass in mass_jets)
+        and final_exponential.closed
+        and final_mass.closed
+    )
+    enclosed = bool(
+        every_mass
+        and all(math.isfinite(value) for value in (*known_uppers, *multiplier_uppers))
+    )
+    return Chapter6ArbFixedMassMultiplierMajorant(
+        order=4,
+        block_count=base.shape[0],
+        precision_bits=int(precision_bits),
+        base_comparison_spectral_upper=spectral_upper,
+        spectral_gap_lower=gap,
+        molecular_density=density,
+        susceptibility_lower=susceptibility,
+        known_mass_coefficient_uppers=tuple(known_uppers),
+        multiplier_coefficient_uppers=tuple(multiplier_uppers),
+        multiplier_derivative_uppers=derivatives,
+        normalized_fourth_response_upper=normalized_fourth_upper,
+        every_mass_jet_enclosed=every_mass,
+        fixed_mass_multiplier_majorant_enclosed=enclosed,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_arb_fixed_mass_multiplier_majorant_enclosed"
+            if enclosed
+            else "chapter6_arb_fixed_mass_multiplier_majorant_open"
         ),
     )
 
@@ -730,6 +1003,192 @@ def evaluate_chapter6_arb_marked_block_projection_exterior_one_high_jet(
             "chapter6_arb_marked_block_projection_exterior_jet_closed"
             if enclosed
             else "chapter6_arb_marked_block_projection_exterior_jet_not_closed"
+        ),
+    )
+
+
+def evaluate_chapter6_arb_marked_block_projection_exterior_common_jet(
+    *,
+    base_comparison_matrix: object,
+    common_taylor_block_norm_matrices: object,
+    endpoint_block_index: int,
+    activity_prefactor: float,
+    molecular_density: float,
+    precision_bits: int = 128,
+) -> Chapter6ArbMarkedBlockProjectionExteriorCommonJet:
+    """Bound the common fourth response from paths visiting the last block.
+
+    The finite shells are retained separately.  A doubled positive comparison
+    system marks the first visit to the final (omitted) shell, and a fourth
+    order block-Toeplitz exponential plus the exact aggregate resolvent sums
+    every chain length before the marked contribution is read out.
+
+    ``common_taylor_block_norm_matrices[k-1]`` contains coefficient, not
+    derivative, bounds for order ``k`` of the substituted common generator
+    path.
+    """
+
+    base = _symmetric_comparison_matrix(
+        base_comparison_matrix,
+        "base_comparison_matrix",
+        diagonal_may_be_negative=True,
+    )
+    count = base.shape[0]
+    finite = count - 1
+    if (
+        isinstance(endpoint_block_index, bool)
+        or not isinstance(endpoint_block_index, int)
+        or not 0 <= endpoint_block_index < finite
+    ):
+        raise ValueError("endpoint_block_index must select a finite block")
+    try:
+        raw_common = tuple(common_taylor_block_norm_matrices)
+    except TypeError as error:
+        raise TypeError(
+            "common_taylor_block_norm_matrices must contain four matrices"
+        ) from error
+    if len(raw_common) != 4:
+        raise ValueError(
+            "common_taylor_block_norm_matrices must contain four matrices"
+        )
+    common = tuple(
+        _symmetric_comparison_matrix(
+            value,
+            f"common_taylor_block_norm_matrices[{index}]",
+            diagonal_may_be_negative=False,
+        )
+        for index, value in enumerate(raw_common)
+    )
+    if any(matrix.shape != base.shape for matrix in common):
+        raise ValueError("every block comparison matrix must have one shape")
+    activity = _nonnegative_real(activity_prefactor, "activity_prefactor")
+    density = _finite_real(molecular_density, "molecular_density")
+    if activity <= 0.0 or density <= 0.0:
+        raise ValueError("activity_prefactor and molecular_density must be positive")
+    if (
+        isinstance(precision_bits, bool)
+        or not isinstance(precision_bits, int)
+        or precision_bits < 64
+    ):
+        raise ValueError("precision_bits must be an integer of at least 64")
+
+    spectral = evaluate_chapter6_arb_symmetric_spectral_upper(
+        base,
+        precision_bits=precision_bits,
+    )
+    spectral_upper = spectral.maximum_eigenvalue_upper_bound
+    if spectral_upper >= 0.0:
+        raise ValueError("the marked block comparison semigroup must decay")
+    gap = math.nextafter(-spectral_upper, 0.0)
+
+    arb, arb_mat, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = int(precision_bits)
+        generator_blocks = tuple(
+            _marked_multiblock_matrix(matrix, arb_mat)
+            for matrix in (base, *common)
+        )
+        exponential = evaluate_chapter6_arb_matrix_exponential_jet_balls(
+            generator_blocks,
+            contour_length_ball=arb(1),
+            precision_bits=precision_bits,
+        )
+        transfer = exponential.coefficient_blocks
+        resolvent = _arb_resolvent_series(transfer, arb_mat)
+        aggregate = _arb_matrix_series_product(
+            transfer,
+            resolvent,
+            arb_mat,
+        )
+        squared_resolvent = _arb_matrix_series_product(
+            resolvent,
+            resolvent,
+            arb_mat,
+        )
+        mass = _arb_matrix_series_product(
+            transfer,
+            squared_resolvent,
+            arb_mat,
+        )
+        output_row = finite + 1 + endpoint_block_index
+        output_column = endpoint_block_index
+        coefficient = (
+            chapter6_enclose_binary64(activity)
+            * aggregate[4][output_row, output_column]
+            / chapter6_enclose_binary64(density)
+        )
+        response = math.factorial(4) * coefficient
+        upper = math.nextafter(float(abs(response).upper()), math.inf)
+        activity_ball = chapter6_enclose_binary64(activity)
+        mass_coefficients = tuple(
+            activity_ball * matrix[output_row, output_column]
+            for matrix in mass
+        )
+        mass_uppers = tuple(
+            math.nextafter(float(abs(value).upper()), math.inf)
+            for value in mass_coefficients
+        )
+        identity = arb_mat(transfer[0].nrows(), transfer[0].ncols())
+        for index in range(identity.nrows()):
+            identity[index, index] = 1
+        second_moment = (
+            transfer[0]
+            * (identity + transfer[0])
+            * resolvent[0]
+            * resolvent[0]
+            * resolvent[0]
+        )
+        susceptibility = (
+            activity_ball * second_moment[output_row, output_column]
+        )
+        susceptibility_upper = math.nextafter(
+            float(abs(susceptibility).upper()),
+            math.inf,
+        )
+        certificate_entries = tuple(
+            matrix[row, column]
+            for matrix in (*transfer, *resolvent, *aggregate, *mass, second_moment)
+            for row in range(matrix.nrows())
+            for column in range(matrix.ncols())
+        ) + (*mass_coefficients, susceptibility, response)
+        finite_entries = bool(all(entry.is_finite() for entry in certificate_entries))
+    finally:
+        ctx.prec = previous
+
+    enclosed = bool(
+        spectral.closed
+        and exponential.closed
+        and finite_entries
+        and response.is_finite()
+        and math.isfinite(upper)
+        and upper >= 0.0
+    )
+    return Chapter6ArbMarkedBlockProjectionExteriorCommonJet(
+        order=4,
+        block_count=count,
+        finite_block_count=finite,
+        tail_block_index=count - 1,
+        endpoint_block_index=endpoint_block_index,
+        marked_dimension=2 * finite + 1,
+        precision_bits=int(precision_bits),
+        base_comparison_spectral_upper=spectral_upper,
+        marked_majorant_gap_lower=gap,
+        exterior_response_ball=response,
+        exterior_response_upper=upper,
+        exterior_mass_coefficient_balls=mass_coefficients,
+        exterior_mass_coefficient_uppers=mass_uppers,
+        exterior_susceptibility_ball=susceptibility,
+        exterior_susceptibility_upper=susceptibility_upper,
+        base_comparison_spectrum_enclosed=spectral.closed,
+        marked_common_paths_enclosed=enclosed,
+        finite_projection_error_certified=enclosed,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_arb_marked_block_projection_exterior_common_jet_closed"
+            if enclosed
+            else "chapter6_arb_marked_block_projection_exterior_common_jet_not_closed"
         ),
     )
 
@@ -1189,4 +1648,63 @@ def evaluate_chapter6_arb_cubic_magnitude_frobenius_upper(
         ctx.prec = previous
     if not math.isfinite(upper) or upper < 0.0:
         raise RuntimeError("cubic magnitude reconstruction did not close")
+    return upper
+
+
+def evaluate_chapter6_arb_quartic_magnitude_frobenius_upper(
+    directional_upper_bounds: object,
+    *,
+    frame: Chapter6SymmetricFourthFrame,
+    precision_bits: int = 128,
+) -> float:
+    """Reconstruct a fourth-tensor Frobenius bound from magnitude data."""
+
+    if not isinstance(frame, Chapter6SymmetricFourthFrame):
+        raise TypeError("frame must be a Chapter6SymmetricFourthFrame")
+    if not frame.exact_frame_certified:
+        raise ValueError("frame must be exact")
+    try:
+        raw_bounds = tuple(directional_upper_bounds)
+    except TypeError as error:
+        raise TypeError("directional_upper_bounds must be a sequence") from error
+    if len(raw_bounds) != frame.component_count:
+        raise ValueError(
+            "directional_upper_bounds must match the fourth frame"
+        )
+    bounds = tuple(
+        _nonnegative_real(value, f"directional_upper_bounds[{index}]")
+        for index, value in enumerate(raw_bounds)
+    )
+
+    arb, _, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = int(precision_bits)
+        homogeneous = tuple(
+            chapter6_enclose_binary64(bound)
+            * arb(sum(entry * entry for entry in direction)) ** 2
+            for bound, direction in zip(bounds, frame.directions)
+        )
+        component_uppers = []
+        for inverse_row in frame.reconstruction_inverse:
+            upper = arb(0)
+            for coefficient, directional in zip(inverse_row, homogeneous):
+                if coefficient.numerator:
+                    upper += (
+                        arb(abs(coefficient.numerator))
+                        / arb(coefficient.denominator)
+                        * directional
+                    )
+            component_uppers.append(upper)
+        squared = arb(0)
+        for alpha, component in zip(frame.multi_indices, component_uppers):
+            multiplicity = math.factorial(4) // math.prod(
+                math.factorial(entry) for entry in alpha
+            )
+            squared += multiplicity * component**2
+        upper = math.nextafter(float(squared.sqrt().upper()), math.inf)
+    finally:
+        ctx.prec = previous
+    if not math.isfinite(upper) or upper < 0.0:
+        raise RuntimeError("quartic magnitude reconstruction did not close")
     return upper
