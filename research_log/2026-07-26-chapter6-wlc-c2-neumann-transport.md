@@ -214,14 +214,40 @@ budget.  They establish that the basic resolvent analytic domain is not the
 obstruction.  The remaining quantitative issue is preserving the Schur
 correlation inside the marked second-jet norm.
 
-## Minimal missing certificates
+## Source Schur-jet certificate
 
-The first item below is now closed.  The next checker needs:
+The same exact P2468 quadratic frame was used to reconstruct the source
+second jets of the complete Schur quartet.  For
 
-1. source marked second-jet norms for `X0,Y0,Z0,S0`;
-2. marked lifted-transfer increment norms over the already certified P2468
-   ball;
-3. the scalar Schur-Neumann gate above.
+```text
+tau = 0.012319963762321,
+```
+
+the authoritative Arb result is
+
+```text
+||X0||_tau                    <= 0.000262926863068289
+||Y0||_tau                    <= 0.000940101188233592
+||Z0||_tau                    <= 0.000187185426335929
+||S0^(-1)||_tau               <= 0.130373011625032
+||D2 F_hk(0)||_F              <= 7.51306868157898e-5.
+```
+
+The last line agrees with the independently reconstructed source-center fixed
+mass tensor.  The certificate uses all ten anchored quadratic directions,
+intersects their common constant terms, extracts the gradient from the four
+pure coordinate paths, and reconstructs the Hessian by the exact rational
+frame inverse.  It is reproduced by
+
+```text
+PYTHONPATH=src:. python \
+  scripts/check_chapter6_wlc_c2_source_schur_jets.py --mode full
+```
+
+This closes the source-norm item.  The remaining quantitative certificate is
+the marked lifted-transfer increment over the already certified P2468 ball.
+Once its four Schur-block increments are enclosed, the scalar Schur-Neumann
+gate above can be evaluated without further source computation.
 
 The depth-5 low-mode cover remains an input because it supplies the uniform
 `L2,L3` multiplier bounds and physical gap.  This route removes the need to
