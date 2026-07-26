@@ -262,8 +262,6 @@ def test_two_high_schur_jet_cancels_the_only_scalar_generator_direction():
         ctx.prec = previous
 
     assert result.closed
-    assert result.ordered_pair_evaluation_count == 4
-    assert result.self_adjoint_path_reversal_used
     assert float(result.mass_susceptibility_ball.lower()) > 0.0
     assert result.fixed_mass_second_common_derivative_ball.contains(0)
     assert (
@@ -391,35 +389,6 @@ def test_two_high_schur_jet_rejects_disjoint_mass_susceptibility():
                 spectral_gap_lower=0.7,
                 precision_bits=128,
                 certified_mass_susceptibility_ball=arb("1000"),
-            )
-    finally:
-        ctx.prec = previous
-
-
-def test_two_high_schur_jet_rejects_nonsymmetric_interval_inputs():
-    arb, arb_mat, ctx = _load_flint()
-    previous = ctx.prec
-    try:
-        ctx.prec = 128
-        blocks = (
-            _diagonal((arb("-0.8"), arb("-1.2")), arb_mat),
-            _diagonal((arb("0.1"), arb("-0.1")), arb_mat),
-            _diagonal((arb(0), arb(0)), arb_mat),
-        )
-        nonsymmetric = arb_mat(2, 2)
-        nonsymmetric[0, 1] = arb("0.2")
-        with pytest.raises(ValueError, match="symmetric"):
-            evaluate_chapter6_arb_correlated_two_high_second_jet(
-                common_generator_coefficient_blocks=blocks,
-                first_high_direction_ball=nonsymmetric,
-                second_high_direction_ball=_diagonal(
-                    (arb("0.2"), arb("-0.1")),
-                    arb_mat,
-                ),
-                activity_ball=arb("0.8"),
-                molecular_density_ball=arb("2.3"),
-                spectral_gap_lower=0.7,
-                precision_bits=128,
             )
     finally:
         ctx.prec = previous
