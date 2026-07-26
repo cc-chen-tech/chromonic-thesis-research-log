@@ -61,8 +61,11 @@ CHAPTER6_C2_COVER_LENGTH_PREFIX = 200
 CHAPTER6_C2_COVER_PRECISION_BITS = 128
 CHAPTER6_C2_COVER_DEFAULT_WORKERS = 2
 CHAPTER6_C2_COVER_DEFAULT_MAXIMUM_REFINEMENT_DEPTH = 5
+CHAPTER6_C2_COVER_ORDERED_EXPONENTIAL_BACKEND = (
+    "sparse-ordered-taylor-resolvent-v1"
+)
 CHAPTER6_C2_COVER_CERTIFICATE_ID = (
-    "chapter6-p16-p18-c2-cover-quadratic-v2-prefix200-depth5"
+    "chapter6-p16-p18-c2-cover-quadratic-v3-prefix200-depth5"
 )
 CHAPTER6_DEPTH5_CERTIFICATE_ID = (
     artifact_checker.CHAPTER6_DEPTH5_CERTIFICATE_ID
@@ -82,6 +85,7 @@ class Chapter6WLCP16P18C2CoverRow:
     source_leaf_count: int
     initial_task_count: int
     initial_p2_p4_divisor: int
+    ordered_exponential_backend: str
     retained_leaf_count: int
     enclosed_leaf_count: int
     failed_leaf_count: int
@@ -360,6 +364,9 @@ def _evaluate_worker_task(
         )
         return {
             "certificate_id": CHAPTER6_C2_COVER_CERTIFICATE_ID,
+            "ordered_exponential_backend": (
+                CHAPTER6_C2_COVER_ORDERED_EXPONENTIAL_BACKEND
+            ),
             "leaf_id": leaf_id,
             "refinement_depth": depth,
             "bounds": bounds,
@@ -385,6 +392,9 @@ def _evaluate_worker_task(
     except Exception as error:
         return {
             "certificate_id": CHAPTER6_C2_COVER_CERTIFICATE_ID,
+            "ordered_exponential_backend": (
+                CHAPTER6_C2_COVER_ORDERED_EXPONENTIAL_BACKEND
+            ),
             "leaf_id": leaf_id,
             "refinement_depth": depth,
             "bounds": bounds,
@@ -556,6 +566,9 @@ def _evaluate_full_row(
         source_leaf_count=len(source_tasks),
         initial_task_count=len(initial_tasks),
         initial_p2_p4_divisor=initial_p2_p4_divisor,
+        ordered_exponential_backend=(
+            CHAPTER6_C2_COVER_ORDERED_EXPONENTIAL_BACKEND
+        ),
         retained_leaf_count=len(retained),
         enclosed_leaf_count=len(retained),
         failed_leaf_count=len(failures),
@@ -599,6 +612,9 @@ def _evaluate_smoke_row(
             478 * initial_p2_p4_divisor * initial_p2_p4_divisor
         ),
         initial_p2_p4_divisor=initial_p2_p4_divisor,
+        ordered_exponential_backend=(
+            CHAPTER6_C2_COVER_ORDERED_EXPONENTIAL_BACKEND
+        ),
         retained_leaf_count=478,
         enclosed_leaf_count=478,
         failed_leaf_count=0,
@@ -647,6 +663,8 @@ def _failed_gate(
         and row.source_leaf_count == 478
         and row.initial_task_count >= row.source_leaf_count
         and row.initial_p2_p4_divisor in (1, 2, 4)
+        and row.ordered_exponential_backend
+        == CHAPTER6_C2_COVER_ORDERED_EXPONENTIAL_BACKEND
         and row.retained_leaf_count > 0
         and row.enclosed_leaf_count == row.retained_leaf_count
         and row.failed_leaf_count == 0
@@ -698,6 +716,7 @@ def main(
     print(f"source_leaf_count={row.source_leaf_count}")
     print(f"initial_task_count={row.initial_task_count}")
     print(f"initial_p2_p4_divisor={row.initial_p2_p4_divisor}")
+    print(f"ordered_exponential_backend={row.ordered_exponential_backend}")
     print(f"retained_leaf_count={row.retained_leaf_count}")
     print(f"failed_leaf_count={row.failed_leaf_count}")
     print(
