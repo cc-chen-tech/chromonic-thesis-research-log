@@ -34,7 +34,6 @@ from chromonic.chapter6_wlc_arb_block_jet import (
 )
 from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
     _arb_matrix_from_binary64,
-    _lower_triangle_symmetric_projection,
 )
 from chromonic.chapter6_wlc_arb_p2468_box import (
     evaluate_chapter6_arb_p2468_correlated_box_cell,
@@ -123,13 +122,7 @@ def _evaluate_full_row() -> Chapter6WLCP16P18C2BoxRow:
     try:
         ctx.prec = center_checker.CHAPTER6_ARB_P246_PRECISION_BITS
         high_directions = tuple(
-            _arb_matrix_from_binary64(
-                _lower_triangle_symmetric_projection(
-                    gaunt,
-                    f"P{degree} Gaunt direction",
-                ),
-                arb_mat,
-            )
+            _arb_matrix_from_binary64(gaunt, arb_mat)
             * (
                 -chapter6_enclose_binary64(
                     2.0
