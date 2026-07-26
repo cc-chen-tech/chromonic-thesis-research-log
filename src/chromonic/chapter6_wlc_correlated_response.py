@@ -176,6 +176,8 @@ class Chapter6ArbCorrelatedTwoHighSecondJet:
     mass_susceptibility_ball: Any
     fixed_mass_second_common_derivative_ball: Any
     maximum_output_radius: float
+    certified_mass_susceptibility_used: bool
+    certified_mass_susceptibility_overlap: bool
     ordered_two_insertion_paths_enclosed: bool
     aggregate_resolvent_series_enclosed: bool
     fixed_mass_schur_complement_enclosed: bool
@@ -188,6 +190,10 @@ class Chapter6ArbCorrelatedTwoHighSecondJet:
     def closed(self) -> bool:
         return bool(
             self.order == 2
+            and (
+                not self.certified_mass_susceptibility_used
+                or self.certified_mass_susceptibility_overlap
+            )
             and self.ordered_two_insertion_paths_enclosed
             and self.aggregate_resolvent_series_enclosed
             and self.fixed_mass_schur_complement_enclosed
@@ -646,6 +652,7 @@ def evaluate_chapter6_arb_correlated_two_high_second_jet(
     molecular_density_ball: object,
     spectral_gap_lower: float,
     precision_bits: int = 128,
+    certified_mass_susceptibility_ball: object | None = None,
 ) -> Chapter6ArbCorrelatedTwoHighSecondJet:
     """Enclose ``D_f^2 D_h D_k F`` by fixed-mass Schur reduction.
 
@@ -753,6 +760,29 @@ def evaluate_chapter6_arb_correlated_two_high_second_jet(
             mass_direction,
             mass_direction,
         )
+        certified_used = certified_mass_susceptibility_ball is not None
+        certified_overlap = not certified_used
+        if certified_used:
+            certified = certified_mass_susceptibility_ball
+            if (
+                not isinstance(certified, arb)
+                or not certified.is_finite()
+                or float(certified.lower()) <= 0.0
+            ):
+                raise ValueError(
+                    "certified_mass_susceptibility_ball must be a finite "
+                    "positive Arb scalar"
+                )
+            if not susceptibility[0].overlaps(certified):
+                raise RuntimeError(
+                    "certified mass susceptibility does not overlap the "
+                    "resolvent enclosure"
+                )
+            susceptibility = (
+                susceptibility[0].intersection(certified),
+                *susceptibility[1:],
+            )
+            certified_overlap = True
         susceptibility_inverse = _arb_scalar_series_inverse(
             susceptibility,
             arb,
@@ -806,6 +836,8 @@ def evaluate_chapter6_arb_correlated_two_high_second_jet(
         mass_susceptibility_ball=susceptibility[0],
         fixed_mass_second_common_derivative_ball=second_derivative,
         maximum_output_radius=maximum_radius,
+        certified_mass_susceptibility_used=certified_used,
+        certified_mass_susceptibility_overlap=certified_overlap,
         ordered_two_insertion_paths_enclosed=ordered,
         aggregate_resolvent_series_enclosed=ordered,
         fixed_mass_schur_complement_enclosed=schur,
@@ -829,6 +861,7 @@ def evaluate_chapter6_arb_correlated_two_high_quadratic_tensor(
     molecular_density_ball: object,
     spectral_gap_lower: float,
     precision_bits: int = 128,
+    certified_mass_susceptibility_ball: object | None = None,
 ) -> Chapter6ArbCorrelatedTwoHighQuadraticTensor:
     """Reconstruct ``T(h,k,.,.)`` from checked P2468 common paths."""
 
@@ -864,6 +897,9 @@ def evaluate_chapter6_arb_correlated_two_high_quadratic_tensor(
             molecular_density_ball=molecular_density_ball,
             spectral_gap_lower=spectral_gap_lower,
             precision_bits=precision_bits,
+            certified_mass_susceptibility_ball=(
+                certified_mass_susceptibility_ball
+            ),
         )
         for direction in quadratic_frame.directions
     )

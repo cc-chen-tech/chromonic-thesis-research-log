@@ -287,6 +287,73 @@ def test_two_high_schur_jet_is_symmetric_for_noncommuting_directions():
     )
 
 
+def test_two_high_schur_jet_intersects_independent_mass_susceptibility():
+    arb, arb_mat, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = 128
+        blocks = (
+            _diagonal((arb("-0.8"), arb("-1.2")), arb_mat),
+            _diagonal((arb("0.1"), arb("-0.1")), arb_mat),
+            _diagonal((arb(0), arb(0)), arb_mat),
+        )
+        direction = _diagonal((arb("0.2"), arb("-0.1")), arb_mat)
+        baseline = evaluate_chapter6_arb_correlated_two_high_second_jet(
+            common_generator_coefficient_blocks=blocks,
+            first_high_direction_ball=direction,
+            second_high_direction_ball=direction,
+            activity_ball=arb("0.8"),
+            molecular_density_ball=arb("2.3"),
+            spectral_gap_lower=0.7,
+            precision_bits=128,
+        )
+        certified = baseline.mass_susceptibility_ball
+        result = evaluate_chapter6_arb_correlated_two_high_second_jet(
+            common_generator_coefficient_blocks=blocks,
+            first_high_direction_ball=direction,
+            second_high_direction_ball=direction,
+            activity_ball=arb("0.8"),
+            molecular_density_ball=arb("2.3"),
+            spectral_gap_lower=0.7,
+            precision_bits=128,
+            certified_mass_susceptibility_ball=certified,
+        )
+    finally:
+        ctx.prec = previous
+
+    assert result.closed
+    assert result.certified_mass_susceptibility_used
+    assert result.certified_mass_susceptibility_overlap
+    assert result.mass_susceptibility_ball.overlaps(certified)
+    assert float(result.mass_susceptibility_ball.lower()) > 0.0
+
+
+def test_two_high_schur_jet_rejects_disjoint_mass_susceptibility():
+    arb, arb_mat, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = 128
+        blocks = (
+            _diagonal((arb("-0.8"), arb("-1.2")), arb_mat),
+            _diagonal((arb("0.1"), arb("-0.1")), arb_mat),
+            _diagonal((arb(0), arb(0)), arb_mat),
+        )
+        direction = _diagonal((arb("0.2"), arb("-0.1")), arb_mat)
+        with pytest.raises(RuntimeError, match="does not overlap"):
+            evaluate_chapter6_arb_correlated_two_high_second_jet(
+                common_generator_coefficient_blocks=blocks,
+                first_high_direction_ball=direction,
+                second_high_direction_ball=direction,
+                activity_ball=arb("0.8"),
+                molecular_density_ball=arb("2.3"),
+                spectral_gap_lower=0.7,
+                precision_bits=128,
+                certified_mass_susceptibility_ball=arb("1000"),
+            )
+    finally:
+        ctx.prec = previous
+
+
 def test_two_high_quadratic_tensor_reconstructs_ten_p2468_low_pairs():
     arb, arb_mat, ctx = _load_flint()
     previous = ctx.prec
