@@ -88,3 +88,40 @@ def test_scalar_second_jet_norm_can_reconstruct_inverse_series():
     assert result.hessian_frobenius_upper < 1e-300
     assert result.jet_norm_upper >= 0.5
     assert result.jet_norm_upper < 0.500000000001
+
+
+def test_scalar_second_jet_norm_reconstructs_increment_from_reference():
+    reference, frame = _quadratic_directional_series(
+        constant=1.0,
+        gradient=(1.0, 2.0, 3.0, 4.0),
+        hessian=(
+            (1.0, 0.0, 0.0, 0.0),
+            (0.0, 1.0, 0.0, 0.0),
+            (0.0, 0.0, 1.0, 0.0),
+            (0.0, 0.0, 0.0, 1.0),
+        ),
+    )
+    displaced, _ = _quadratic_directional_series(
+        constant=1.25,
+        gradient=(1.0, 2.0, 3.0, 4.0),
+        hessian=(
+            (1.0, 0.0, 0.0, 0.0),
+            (0.0, 1.0, 0.0, 0.0),
+            (0.0, 0.0, 1.0, 0.0),
+            (0.0, 0.0, 0.0, 1.0),
+        ),
+    )
+
+    result = evaluate_chapter6_arb_scalar_second_jet_norm(
+        displaced,
+        frame=frame,
+        jet_radius=0.5,
+        reference_directional_series=reference,
+    )
+
+    assert result.closed
+    assert result.reference_series_subtracted
+    assert result.constant_absolute_upper >= 0.25
+    assert result.constant_absolute_upper < 0.250000000001
+    assert result.gradient_l2_upper < 1e-12
+    assert result.hessian_frobenius_upper < 1e-12

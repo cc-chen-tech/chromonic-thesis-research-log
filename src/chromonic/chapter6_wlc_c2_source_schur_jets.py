@@ -32,6 +32,7 @@ class Chapter6ArbScalarSecondJetNorm:
     hessian_frobenius_upper: float
     jet_norm_upper: float
     series_inverted: bool
+    reference_series_subtracted: bool
     common_constant_intersection_enclosed: bool
     coordinate_gradient_enclosed: bool
     symmetric_hessian_enclosed: bool
@@ -118,6 +119,7 @@ def evaluate_chapter6_arb_scalar_second_jet_norm(
     frame: Chapter6SymmetricQuadraticFrame,
     jet_radius: float,
     invert_series: bool = False,
+    reference_directional_series: Sequence[Sequence[Any]] | None = None,
 ) -> Chapter6ArbScalarSecondJetNorm:
     """Reconstruct ``|J0| + tau |J1| + tau^2 |J2|/2`` from a frame."""
 
@@ -127,6 +129,10 @@ def evaluate_chapter6_arb_scalar_second_jet_norm(
         raise ValueError("frame must be exact")
     if not isinstance(invert_series, bool):
         raise TypeError("invert_series must be a boolean")
+    if invert_series and reference_directional_series is not None:
+        raise ValueError(
+            "series inversion and reference subtraction are separate modes"
+        )
     tau = _positive_real(jet_radius, "jet_radius")
     arb, _, _ = _load_flint()
     raw = tuple(tuple(series) for series in directional_series)
@@ -147,6 +153,29 @@ def evaluate_chapter6_arb_scalar_second_jet_norm(
         _inverse_scalar_series(values, arb) if invert_series else values
         for values in raw
     )
+    reference_subtracted = reference_directional_series is not None
+    if reference_subtracted:
+        reference = tuple(
+            tuple(values) for values in reference_directional_series
+        )
+        if len(reference) != frame.component_count or any(
+            len(values) != 3 for values in reference
+        ):
+            raise ValueError(
+                "reference_directional_series must match the quadratic frame"
+            )
+        if any(
+            not isinstance(value, arb) or not value.is_finite()
+            for values in reference
+            for value in values
+        ):
+            raise ValueError(
+                "every reference series coefficient must be finite Arb"
+            )
+        series = tuple(
+            tuple(value - source for value, source in zip(values, source_values))
+            for values, source_values in zip(series, reference)
+        )
 
     constant = series[0][0]
     constants_intersect = True
@@ -205,6 +234,7 @@ def evaluate_chapter6_arb_scalar_second_jet_norm(
         hessian_frobenius_upper=hessian_upper,
         jet_norm_upper=jet_upper,
         series_inverted=invert_series,
+        reference_series_subtracted=reference_subtracted,
         common_constant_intersection_enclosed=constants_intersect,
         coordinate_gradient_enclosed=True,
         symmetric_hessian_enclosed=hessian.closed,
