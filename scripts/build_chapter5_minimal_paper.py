@@ -420,7 +420,13 @@ def validate_branch_certificate_output(
             "local_claim_fail_closed=true",
             "bounded_multistart_finds_physical_candidates=true",
             "bounded_arithmetic=float64_diagnostic",
+            "bounded_search_coordinate_box="
+            "rho_I:[1,2.2],rho_N:[2,3.5],w2:[-3,-0.05],"
+            "higher_w:[-1,1],lambda:[0.05,5]",
+            "bounded_physical_filter="
+            "S_N:[0.3,0.999),tail_gap:[0.02,inf)",
             "bounded_distinct_branch_count_available=false",
+            "bounded_extra_branches=unavailable",
             "bounded_interval_extension_available=false",
             "bounded_global_uniqueness=false",
             "bounded_claim_fail_closed=true",
@@ -758,25 +764,24 @@ def main(argv: Sequence[str] | None = None) -> int:
             "check_chapter5_wlc_branch_certificates.py",
         )
     )
-    if supplied == (None, None, None, None, None):
-        if (
-            len(spinodal) != 8
-            or len(fractionation) != 9
-            or len(rigid) != 9
-            or len(branch_certificates) != 9
-        ):
-            raise ValueError(
-                "production endpoint counts must be exactly 8, 9, 9, and 9"
-            )
-        _require_production_persistence_grid(
-            fractionation,
-            "fractionation",
+    if (
+        len(spinodal) != 8
+        or len(fractionation) != 9
+        or len(rigid) != 9
+        or len(branch_certificates) != 9
+    ):
+        raise ValueError(
+            "production endpoint counts must be exactly 8, 9, 9, and 9"
         )
-        _require_production_persistence_grid(rigid, "rigid scaling")
-        _require_production_persistence_grid(
-            branch_certificates,
-            "branch certificates",
-        )
+    _require_production_persistence_grid(
+        fractionation,
+        "fractionation",
+    )
+    _require_production_persistence_grid(rigid, "rigid scaling")
+    _require_production_persistence_grid(
+        branch_certificates,
+        "branch certificates",
+    )
     if arguments.check:
         with tempfile.TemporaryDirectory(prefix="chapter5-paper-") as temporary:
             candidate = Path(temporary)

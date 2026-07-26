@@ -205,7 +205,7 @@ def test_bounded_interval_atlas_finds_disconnected_simple_branches():
 
     roots = sorted(candidate.variable_vector[0] for candidate in enumeration.candidates)
     assert not enumeration.coverage_complete
-    assert not enumeration.extra_branches_found
+    assert enumeration.extra_branches_found is None
     assert np.allclose(roots, [-1.0, 1.0], atol=1e-7)
     assert not hull.coverage_complete
     assert not any(
@@ -217,7 +217,7 @@ def test_bounded_interval_atlas_finds_disconnected_simple_branches():
     assert hull.status == "convex_hull_coverage_incomplete"
 
 
-def test_close_distinct_roots_are_not_merged_by_user_deduplication_tolerance():
+def test_close_distinct_roots_remain_separate_numerical_hits():
     separation = 4.0e-7
 
     def residual(vector):
@@ -242,7 +242,6 @@ def test_close_distinct_roots_are_not_merged_by_user_deduplication_tolerance():
             np.array([separation]),
         ),
         maximum_subdivision_depth=0,
-        root_deduplication_tolerance=1.0e-6,
     )
 
     roots = sorted(
@@ -251,7 +250,7 @@ def test_close_distinct_roots_are_not_merged_by_user_deduplication_tolerance():
     )
     assert roots == pytest.approx([-separation, separation], abs=1e-14)
     assert len(enumeration.candidates) == 2
-    assert not enumeration.extra_branches_found
+    assert enumeration.extra_branches_found is None
     assert not enumeration.coverage_complete
     assert not any(
         candidate.interval_enclosed for candidate in enumeration.candidates

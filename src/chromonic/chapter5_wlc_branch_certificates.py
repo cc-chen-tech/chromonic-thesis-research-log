@@ -127,7 +127,7 @@ class Chapter5WLCBoundedBranchEnumeration:
     cells: tuple[Chapter5WLCBoundedSearchCell, ...]
     unresolved_cells: tuple[Chapter5WLCBoundedSearchCell, ...]
     coverage_complete: bool
-    extra_branches_found: bool
+    extra_branches_found: bool | None
     status: str
 
 
@@ -424,7 +424,6 @@ def enumerate_chapter5_wlc_bounded_branches(
     maximum_subdivision_depth: int = 10,
     residual_tolerance: float = 1e-9,
     finite_difference_step: float = 1e-5,
-    root_deduplication_tolerance: float = 1e-6,
 ) -> Chapter5WLCBoundedBranchEnumeration:
     """Search a bounded square residual without issuing interval claims.
 
@@ -448,13 +447,9 @@ def enumerate_chapter5_wlc_bounded_branches(
         raise ValueError("bounded branch domain must be finite and ordered")
     if maximum_subdivision_depth < 0:
         raise ValueError("maximum_subdivision_depth must be nonnegative")
-    if (
-        not np.isfinite(root_deduplication_tolerance)
-        or root_deduplication_tolerance <= 0.0
-    ):
-        raise ValueError("root_deduplication_tolerance must be positive")
+    def same_numerical_hit(first: np.ndarray, second: np.ndarray) -> bool:
+        """Suppress only roundoff-identical solver returns, not nearby roots."""
 
-    def same_numerical_root(first: np.ndarray, second: np.ndarray) -> bool:
         scale = max(
             1.0,
             float(np.linalg.norm(first, ord=np.inf)),
@@ -488,7 +483,7 @@ def enumerate_chapter5_wlc_bounded_branches(
             finite_difference_step=finite_difference_step,
         )
         if not certificate.certified or any(
-            same_numerical_root(candidate.variable_vector, root)
+            same_numerical_hit(candidate.variable_vector, root)
             for candidate in candidates
         ):
             continue
@@ -514,7 +509,7 @@ def enumerate_chapter5_wlc_bounded_branches(
             cells=(unresolved,),
             unresolved_cells=(unresolved,),
             coverage_complete=False,
-            extra_branches_found=False,
+            extra_branches_found=None,
             status="interval_extension_unavailable",
         )
 
@@ -579,7 +574,7 @@ def enumerate_chapter5_wlc_bounded_branches(
                 (
                     index
                     for index, candidate in enumerate(candidates)
-                    if same_numerical_root(candidate.variable_vector, root)
+                    if same_numerical_hit(candidate.variable_vector, root)
                 ),
                 None,
             )
@@ -651,7 +646,7 @@ def enumerate_chapter5_wlc_bounded_branches(
         cells=tuple(completed),
         unresolved_cells=tuple(unresolved_cells),
         coverage_complete=bool(coverage),
-        extra_branches_found=False,
+        extra_branches_found=None,
         status=status,
     )
 
