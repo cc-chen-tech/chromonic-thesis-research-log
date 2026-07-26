@@ -300,6 +300,13 @@ def _known_tensor_enclosures(
         require_complete=True,
         require_multiplier_coefficients=True,
     )
+    if any(
+        result is None or not result.jet_closed
+        for result in low_state.results
+    ):
+        raise RuntimeError(
+            "every prerequisite low direction must have jet_closed=true"
+        )
     low = reconstruct_chapter5_wlc_quartic_coefficient_intervals(
         tuple(
             (
@@ -322,6 +329,13 @@ def _known_tensor_enclosures(
         directions=one_high_design.directions,
         require_complete=True,
     )
+    if any(
+        result is None or not result.jet_closed
+        for result in one_high_state.results
+    ):
+        raise RuntimeError(
+            "every prerequisite one-high direction must have jet_closed=true"
+        )
     one_high = reconstruct_chapter5_wlc_one_high_cubic_coefficient_intervals(
         tuple(
             (

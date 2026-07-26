@@ -59,6 +59,36 @@ def test_exact_infinite_multihigh_reconstruction_uses_exact_low_checkpoint():
     ).name == "chapter5-wlc-quartic-l400-exact-infinite.json"
 
 
+def test_known_tensor_loader_rejects_complete_open_low_checkpoint():
+    source = Chapter5WLCQuarticSourceData(
+        generator=np.eye(2),
+        gaunt_top4=np.stack([np.eye(2)] * 4),
+        interaction_weights=np.ones(4),
+        lambda_effective=1.0,
+        molecular_density=2.0,
+        spectral_gap_lower=0.2,
+        root_max_abs_residual=1e-12,
+    )
+    open_result = SimpleNamespace(jet_closed=False)
+    state = SimpleNamespace(results=(open_result,) * 35)
+
+    with (
+        patch.object(
+            runner,
+            "load_chapter5_wlc_quartic_runner_state",
+            return_value=state,
+        ),
+        pytest.raises(RuntimeError, match="low.*jet_closed"),
+    ):
+        runner._known_tensor_enclosures(
+            source=source,
+            high_gaunt=np.eye(2),
+            high_weight=4.0,
+            high_degree=14,
+            exact_infinite_length=True,
+        )
+
+
 def test_finite_multihigh_source_signature_remains_checkpoint_compatible():
     source = Chapter5WLCQuarticSourceData(
         generator=np.eye(2),
