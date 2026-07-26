@@ -59,6 +59,10 @@ def test_signed_high_direction_sum_hull_contains_every_polarization_sum():
         source,
         multiplicity=2,
     )
+    larger = evaluate_chapter6_arb_signed_high_direction_sum_hull(
+        source,
+        multiplicity=3,
+    )
 
     assert result.closed
     assert result.multiplicity == 2
@@ -81,6 +85,11 @@ def test_signed_high_direction_sum_hull_contains_every_polarization_sum():
                                 row,
                                 column,
                             ].contains(float(signed_sum[row, column]))
+    for row in range(2):
+        for column in range(2):
+            assert larger.signed_sum_direction_ball[row, column].contains(
+                result.signed_sum_direction_ball[row, column]
+            )
 
 
 @pytest.mark.parametrize(
