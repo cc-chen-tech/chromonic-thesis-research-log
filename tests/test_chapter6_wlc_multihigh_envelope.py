@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from chromonic.chapter6_wlc_multihigh_envelope import (
+    evaluate_chapter6_two_high_fixed_slot_block,
     evaluate_chapter6_multihigh_factorized_sector,
     evaluate_chapter6_multihigh_normalized_target,
 )
@@ -55,3 +56,36 @@ def test_factorized_two_high_sector_fails_budget_above_threshold():
 
     assert not result.closed
     assert not result.factorized_multihigh_sector_certified
+
+
+def test_two_high_fixed_slot_block_uses_only_one_common_high_argument():
+    components = {
+        (2, 0, 0, 0, 1): 3.0,
+        (1, 1, 0, 0, 1): 4.0,
+        (0, 0, 0, 0, 3): 1000.0,
+        (1, 0, 0, 0, 2): 1000.0,
+        (3, 0, 0, 0, 0): 1000.0,
+    }
+
+    result = evaluate_chapter6_two_high_fixed_slot_block(
+        component_absolute_uppers=components,
+        common_high_axis=4,
+    )
+
+    assert result.closed
+    assert result.low_dimension == 4
+    assert result.selected_component_count == 2
+    assert result.fixed_slot_frobenius_upper > (3.0**2 + 2.0 * 4.0**2) ** 0.5
+    assert result.fixed_slot_frobenius_upper < 6.4032
+
+
+def test_two_high_fixed_slot_block_rejects_non_cubic_multi_index():
+    try:
+        evaluate_chapter6_two_high_fixed_slot_block(
+            component_absolute_uppers={(1, 0, 0, 0, 1): 1.0},
+            common_high_axis=4,
+        )
+    except ValueError as error:
+        assert "sum to three" in str(error)
+    else:
+        raise AssertionError("non-cubic component should be rejected")
