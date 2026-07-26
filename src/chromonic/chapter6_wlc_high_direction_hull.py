@@ -69,6 +69,41 @@ class Chapter6ArbNormalizedHighDirectionHull:
         )
 
 
+@dataclass(frozen=True)
+class Chapter6ArbSignedHighDirectionSumHull:
+    """Entrywise hull of every signed sum of normalized high directions."""
+
+    source_high_degrees: tuple[int, ...]
+    multiplicity: int
+    angular_dimension: int
+    precision_bits: int
+    signed_sum_direction_ball: Any
+    maximum_entry_radius: float
+    source_hull_enclosed: bool
+    every_signed_sum_enclosed: bool
+    polarization_sum_hull_enclosed: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.source_high_degrees
+            and self.multiplicity > 0
+            and self.angular_dimension > 0
+            and self.precision_bits >= 64
+            and self.maximum_entry_radius >= 0.0
+            and self.source_hull_enclosed
+            and self.every_signed_sum_enclosed
+            and self.polarization_sum_hull_enclosed
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_arb_signed_high_direction_sum_hull_closed"
+        )
+
+
 def _validated_even_degree(value: object, name: str) -> int:
     if isinstance(value, bool) or not isinstance(value, Integral):
         raise TypeError(f"{name} must be an even integer")
@@ -242,5 +277,79 @@ def evaluate_chapter6_arb_normalized_high_direction_hull(
             "chapter6_arb_normalized_high_direction_hull_closed"
             if enclosed
             else "chapter6_arb_normalized_high_direction_hull_open"
+        ),
+    )
+
+
+def evaluate_chapter6_arb_signed_high_direction_sum_hull(
+    source_hull: Chapter6ArbNormalizedHighDirectionHull,
+    *,
+    multiplicity: int,
+) -> Chapter6ArbSignedHighDirectionSumHull:
+    """Enclose every polarization sum ``sum_j eps_j D_lj``.
+
+    Each entry of a signed source direction belongs to the symmetric interval
+    hull of the corresponding source entry.  The Minkowski sum of
+    ``multiplicity`` such intervals is exactly their integer dilation.
+    """
+
+    if not isinstance(source_hull, Chapter6ArbNormalizedHighDirectionHull):
+        raise TypeError("source_hull has the wrong type")
+    if not source_hull.closed:
+        raise ValueError("source_hull must be closed")
+    count = _validated_positive_integer(multiplicity, "multiplicity")
+
+    arb, arb_mat, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = source_hull.precision_bits
+        dimension = source_hull.angular_dimension
+        signed_sum = arb_mat(dimension, dimension)
+        for row in range(dimension):
+            for column in range(row, dimension):
+                source = source_hull.normalized_direction_ball[row, column]
+                symmetric = source.union(-source)
+                value = symmetric * arb(count)
+                signed_sum[row, column] = value
+                signed_sum[column, row] = value
+        hull_enclosed = bool(
+            all(
+                signed_sum[row, column].is_finite()
+                and signed_sum[row, column].overlaps(
+                    signed_sum[column, row]
+                )
+                for row in range(dimension)
+                for column in range(dimension)
+            )
+        )
+        maximum_radius = max(
+            float(signed_sum[row, column].rad())
+            for row in range(dimension)
+            for column in range(dimension)
+        )
+    finally:
+        ctx.prec = previous
+
+    enclosed = bool(
+        source_hull.closed
+        and hull_enclosed
+        and math.isfinite(maximum_radius)
+    )
+    return Chapter6ArbSignedHighDirectionSumHull(
+        source_high_degrees=source_hull.high_degrees,
+        multiplicity=count,
+        angular_dimension=source_hull.angular_dimension,
+        precision_bits=source_hull.precision_bits,
+        signed_sum_direction_ball=signed_sum,
+        maximum_entry_radius=maximum_radius,
+        source_hull_enclosed=source_hull.closed,
+        every_signed_sum_enclosed=enclosed,
+        polarization_sum_hull_enclosed=enclosed,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_arb_signed_high_direction_sum_hull_closed"
+            if enclosed
+            else "chapter6_arb_signed_high_direction_sum_hull_open"
         ),
     )
