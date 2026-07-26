@@ -112,6 +112,13 @@ def test_smoke_cover_closes_without_all_degree_or_continuum_promotion(capsys):
     assert "uniform_all_degree_c2_enclosed=0" in output
 
 
+def test_cover_defaults_to_the_verified_difficult_cell_refinement_depth():
+    arguments = checker._arguments([])
+
+    assert arguments.maximum_refinement_depth == 5
+    assert "quadratic-v2" in checker.CHAPTER6_C2_COVER_CERTIFICATE_ID
+
+
 def test_cover_checker_rejects_claim_boundary_promotion():
     row = replace(
         checker._evaluate_smoke_row(),
