@@ -80,6 +80,8 @@ class Chapter6WLCP16P18C2CoverRow:
     precision_bits: int
     high_degrees: tuple[int, int]
     source_leaf_count: int
+    initial_task_count: int
+    initial_p2_p4_divisor: int
     retained_leaf_count: int
     enclosed_leaf_count: int
     failed_leaf_count: int
@@ -552,6 +554,8 @@ def _evaluate_full_row(
         precision_bits=CHAPTER6_C2_COVER_PRECISION_BITS,
         high_degrees=CHAPTER6_C2_COVER_HIGH_DEGREES,
         source_leaf_count=len(source_tasks),
+        initial_task_count=len(initial_tasks),
+        initial_p2_p4_divisor=initial_p2_p4_divisor,
         retained_leaf_count=len(retained),
         enclosed_leaf_count=len(retained),
         failed_leaf_count=len(failures),
@@ -580,11 +584,21 @@ def _evaluate_full_row(
     )
 
 
-def _evaluate_smoke_row() -> Chapter6WLCP16P18C2CoverRow:
+def _evaluate_smoke_row(
+    initial_p2_p4_divisor: int = 1,
+) -> Chapter6WLCP16P18C2CoverRow:
+    if initial_p2_p4_divisor not in (1, 2, 4):
+        raise ValueError(
+            "initial_p2_p4_divisor must be one, two, or four"
+        )
     return Chapter6WLCP16P18C2CoverRow(
         precision_bits=CHAPTER6_C2_COVER_PRECISION_BITS,
         high_degrees=CHAPTER6_C2_COVER_HIGH_DEGREES,
         source_leaf_count=478,
+        initial_task_count=(
+            478 * initial_p2_p4_divisor * initial_p2_p4_divisor
+        ),
+        initial_p2_p4_divisor=initial_p2_p4_divisor,
         retained_leaf_count=478,
         enclosed_leaf_count=478,
         failed_leaf_count=0,
@@ -631,6 +645,8 @@ def _failed_gate(
         and row.precision_bits == CHAPTER6_C2_COVER_PRECISION_BITS
         and row.high_degrees == CHAPTER6_C2_COVER_HIGH_DEGREES
         and row.source_leaf_count == 478
+        and row.initial_task_count >= row.source_leaf_count
+        and row.initial_p2_p4_divisor in (1, 2, 4)
         and row.retained_leaf_count > 0
         and row.enclosed_leaf_count == row.retained_leaf_count
         and row.failed_leaf_count == 0
@@ -672,13 +688,16 @@ def main(
             initial_p2_p4_divisor=arguments.initial_p2_p4_divisor,
         )
         if full
-        else _evaluate_smoke_row()
+        else _evaluate_smoke_row(
+            initial_p2_p4_divisor=arguments.initial_p2_p4_divisor
+        )
     )
     failure = _failed_gate(row, expected_full=full)
     print(f"mode={arguments.mode}")
     print(f"high_degrees={row.high_degrees}")
     print(f"source_leaf_count={row.source_leaf_count}")
-    print(f"initial_p2_p4_divisor={arguments.initial_p2_p4_divisor}")
+    print(f"initial_task_count={row.initial_task_count}")
+    print(f"initial_p2_p4_divisor={row.initial_p2_p4_divisor}")
     print(f"retained_leaf_count={row.retained_leaf_count}")
     print(f"failed_leaf_count={row.failed_leaf_count}")
     print(
