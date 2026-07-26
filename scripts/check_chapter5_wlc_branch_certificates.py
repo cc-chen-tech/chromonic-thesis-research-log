@@ -141,7 +141,6 @@ def main() -> None:
         upper_bounds=upper,
         initial_seeds=tuple(seeds),
         residual_tolerance=3e-5,
-        root_deduplication_tolerance=1e-3,
     )
 
     def free_energy(vector: np.ndarray) -> float:
@@ -193,7 +192,7 @@ def main() -> None:
     )
     print(f"bounded_unresolved_cells={len(bounded.unresolved_cells)}")
     print("bounded_distinct_branch_count_available=false")
-    print(f"bounded_extra_branches={str(bounded.extra_branches_found).lower()}")
+    print("bounded_extra_branches=unavailable")
     print(f"bounded_status={bounded.status}")
     print(f"convex_hull_status={hull.status}")
 

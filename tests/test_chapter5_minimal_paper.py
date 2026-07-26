@@ -97,8 +97,10 @@ atlas_geometric_coverage_complete=true
 atlas_neighborhood_radii_certified=false
 bounded_multistart_candidates=1
 bounded_physical_candidates=1
+bounded_search_coordinate_box=rho_I:[1,2.2],rho_N:[2,3.5],w2:[-3,-0.05],higher_w:[-1,1],lambda:[0.05,5]
+bounded_physical_filter=S_N:[0.3,0.999),tail_gap:[0.02,inf)
 bounded_unresolved_cells=1
-bounded_extra_branches=false
+bounded_extra_branches=unavailable
 bounded_status=interval_extension_unavailable
 convex_hull_status=convex_hull_coverage_incomplete
 finite_roots=true
@@ -127,6 +129,24 @@ def test_production_grid_rejects_duplicate_or_wrong_persistence_points():
         builder._require_production_persistence_grid(duplicate, "duplicate")
     with pytest.raises(ValueError, match="persistence grid"):
         builder._require_production_persistence_grid(wrong, "wrong")
+
+
+def test_default_production_target_rejects_short_injected_transcripts(tmp_path):
+    outputs = {
+        "bifurcation": BIFURCATION_OUTPUT,
+        "fractionation": FRACTIONATION_OUTPUT,
+        "rigid": RIGID_OUTPUT,
+        "common-tangent": COMMON_TANGENT_OUTPUT,
+        "branch-certificate": BRANCH_CERTIFICATE_OUTPUT,
+    }
+    arguments = ["--check"]
+    for label, output in outputs.items():
+        path = tmp_path / f"{label}.txt"
+        path.write_text(output, encoding="utf-8")
+        arguments.extend([f"--{label}-output", str(path)])
+
+    with pytest.raises(ValueError, match="production endpoint counts"):
+        builder.main(arguments)
 
 
 def test_parse_authoritative_chapter5_outputs():
@@ -177,6 +197,14 @@ def test_common_tangent_gate_fails_closed(broken):
         BRANCH_CERTIFICATE_OUTPUT.replace(
             "bounded_global_uniqueness=false",
             "bounded_global_uniqueness=true",
+        ),
+        BRANCH_CERTIFICATE_OUTPUT.replace(
+            "bounded_search_coordinate_box=",
+            "bounded_search_box_drifted=",
+        ),
+        BRANCH_CERTIFICATE_OUTPUT.replace(
+            "bounded_extra_branches=unavailable",
+            "bounded_extra_branches=false",
         ),
         BRANCH_CERTIFICATE_OUTPUT.replace(" 0.03 300 ", " 0 300 ", 1),
         BRANCH_CERTIFICATE_OUTPUT.replace(" true\n", " false\n", 1),
