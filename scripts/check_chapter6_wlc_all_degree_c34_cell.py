@@ -67,6 +67,10 @@ class Chapter6WLCAllDegreeC34CellRow:
     high_degrees: tuple[int, ...]
     gaunt_selection_limit: int
     spectral_gap_lower: float
+    fixed_mass_spectral_gap_lower: float
+    mass_susceptibility_lower: float
+    generator_displacement_upper: float
+    lambda_displacement_upper: float
     c3_low_component_uppers: tuple[float, ...]
     normalized_c3_upper: float
     normalized_c3_target: float
@@ -74,6 +78,7 @@ class Chapter6WLCAllDegreeC34CellRow:
     normalized_c4_upper: float
     normalized_c4_target: float
     normalized_c4_margin_factor: float
+    c4_multiplier_coefficient_uppers: tuple[float, ...]
     elapsed_seconds: float
     arb_backend_available: bool
     authoritative_source_evaluated: bool
@@ -191,6 +196,10 @@ def _evaluate_cell_row(
         / math.factorial(4),
         math.inf,
     )
+    multiplier_uppers = tuple(
+        _outward_float_upper(abs(coefficient))
+        for coefficient in shared_path.multiplier_coefficient_balls[1:5]
+    )
     marked_closed = bool(len(marked) == 4 and all(item.closed for item in marked))
     enclosed = bool(
         cell.closed
@@ -215,6 +224,12 @@ def _evaluate_cell_row(
         high_degrees=hull.high_degrees,
         gaunt_selection_limit=hull.gaunt_selection_limit,
         spectral_gap_lower=cell.spectral_gap_lower,
+        fixed_mass_spectral_gap_lower=shared_path.spectral_gap_lower,
+        mass_susceptibility_lower=shared_path.mass_susceptibility_lower,
+        generator_displacement_upper=(
+            cell.generator_displacement_upper_bound
+        ),
+        lambda_displacement_upper=cell.lambda_displacement_upper_bound,
         c3_low_component_uppers=tuple(c3_components),
         normalized_c3_upper=normalized_c3,
         normalized_c3_target=c3_target,
@@ -222,6 +237,7 @@ def _evaluate_cell_row(
         normalized_c4_upper=normalized_c4,
         normalized_c4_target=c4_target,
         normalized_c4_margin_factor=c4_target / normalized_c4,
+        c4_multiplier_coefficient_uppers=multiplier_uppers,
         elapsed_seconds=time.perf_counter() - started,
         arb_backend_available=True,
         authoritative_source_evaluated=True,
@@ -295,6 +311,10 @@ def _evaluate_smoke_row() -> Chapter6WLCAllDegreeC34CellRow:
         high_degrees=tuple(range(16, 121, 2)),
         gaunt_selection_limit=120,
         spectral_gap_lower=0.17,
+        fixed_mass_spectral_gap_lower=0.16,
+        mass_susceptibility_lower=1.0,
+        generator_displacement_upper=0.05,
+        lambda_displacement_upper=0.02,
         c3_low_component_uppers=(29.4, 7.3, 2.7, 1.0),
         normalized_c3_upper=30.4,
         normalized_c3_target=10910.0,
@@ -302,6 +322,7 @@ def _evaluate_smoke_row() -> Chapter6WLCAllDegreeC34CellRow:
         normalized_c4_upper=84.3,
         normalized_c4_target=43782.0,
         normalized_c4_margin_factor=519.0,
+        c4_multiplier_coefficient_uppers=(0.01, 0.6, 0.4, 8.0),
         elapsed_seconds=0.0,
         arb_backend_available=chapter6_arb_backend_available(),
         authoritative_source_evaluated=False,
@@ -337,6 +358,10 @@ def _failed_gate(
         return "hull"
     diagnostics = (
         row.spectral_gap_lower,
+        row.fixed_mass_spectral_gap_lower,
+        row.mass_susceptibility_lower,
+        row.generator_displacement_upper,
+        row.lambda_displacement_upper,
         *row.c3_low_component_uppers,
         row.normalized_c3_upper,
         row.normalized_c3_target,
@@ -344,12 +369,18 @@ def _failed_gate(
         row.normalized_c4_upper,
         row.normalized_c4_target,
         row.normalized_c4_margin_factor,
+        *row.c4_multiplier_coefficient_uppers,
         row.elapsed_seconds,
     )
     if not (
         len(row.c3_low_component_uppers) == 4
+        and len(row.c4_multiplier_coefficient_uppers) == 4
         and all(math.isfinite(value) and value >= 0.0 for value in diagnostics)
         and row.spectral_gap_lower > 0.0
+        and row.fixed_mass_spectral_gap_lower > 0.0
+        and row.mass_susceptibility_lower > 0.0
+        and row.generator_displacement_upper >= 0.0
+        and row.lambda_displacement_upper >= 0.0
         and row.normalized_c3_upper < row.normalized_c3_target
         and row.normalized_c4_upper < row.normalized_c4_target
         and row.p2468_base_cell_enclosed
@@ -383,6 +414,22 @@ def main(
     failure = _failed_gate(row, expected_full=full)
     print(f"mode={arguments.mode}")
     print(f"bounds={row.coordinate_bounds}")
+    print(
+        "fixed_mass_spectral_gap_lower="
+        f"{row.fixed_mass_spectral_gap_lower:.15g}"
+    )
+    print(
+        "mass_susceptibility_lower="
+        f"{row.mass_susceptibility_lower:.15g}"
+    )
+    print(
+        "generator_displacement_upper="
+        f"{row.generator_displacement_upper:.15g}"
+    )
+    print(
+        "lambda_displacement_upper="
+        f"{row.lambda_displacement_upper:.15g}"
+    )
     print(f"c3_low_component_uppers={row.c3_low_component_uppers}")
     print(f"normalized_c3_upper={row.normalized_c3_upper:.15g}")
     print(f"normalized_c3_target={row.normalized_c3_target:.15g}")
@@ -390,6 +437,10 @@ def main(
     print(f"normalized_c4_upper={row.normalized_c4_upper:.15g}")
     print(f"normalized_c4_target={row.normalized_c4_target:.15g}")
     print(f"normalized_c4_margin_factor={row.normalized_c4_margin_factor:.15g}")
+    print(
+        "c4_multiplier_coefficient_uppers="
+        f"{row.c4_multiplier_coefficient_uppers}"
+    )
     print(
         "finite_all_degree_c34_cell_enclosed="
         f"{int(row.finite_all_degree_c34_cell_enclosed)}"
