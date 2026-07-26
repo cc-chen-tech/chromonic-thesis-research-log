@@ -11,6 +11,7 @@ from chromonic.chapter5_wlc_arb_low_ball import (
     evaluate_chapter5_wlc_arb_low_ball_tube,
     evaluate_chapter5_wlc_arb_low_ball_cell,
     evaluate_chapter5_wlc_arb_low_ball_projection_cell,
+    evaluate_chapter5_wlc_hessian_fourth_ceiling,
     evaluate_chapter5_wlc_low_ball_variation_target,
 )
 from chromonic.chapter6_wlc_arb_multiplier_taylor import (
@@ -163,6 +164,20 @@ def test_chapter5_low_ball_variation_target_rejects_invalid_inputs(
         )
 
 
+def test_corrected_fourth_ceiling_charges_the_center_cubic_tensor():
+    ceiling = evaluate_chapter5_wlc_hessian_fourth_ceiling(
+        physical_energy_radius=0.00207509192075417,
+        low_response_variation_budget=0.0964917743151,
+        center_cubic_frobenius_upper=2.15062450208,
+    )
+
+    assert ceiling.closed
+    assert 42744.49 < ceiling.maximum_uniform_fourth_response < 42744.50
+    assert ceiling.reconstructed_variation_upper <= (
+        ceiling.low_response_variation_budget
+    )
+
+
 def test_chapter5_low_ball_cell_rejects_box_outside_certified_radius():
     context = _context()
 
@@ -197,6 +212,7 @@ def test_chapter5_low_ball_cell_passes_source_specific_context_to_engine():
     assert keyword["exact_infinite_length"] is False
     assert keyword["length_cutoff"] == 180
     assert keyword["precision_bits"] == 160
+    assert keyword["maximum_lambda_recentering_steps"] == 2
 
 
 def test_chapter5_low_ball_cell_can_remove_length_cutoff_exactly():
@@ -220,9 +236,14 @@ def test_chapter5_low_ball_cell_can_remove_length_cutoff_exactly():
 
 
 def test_chapter5_low_ball_tube_reuses_only_source_bound_cell_evaluator():
-    context = _context()
+    context = replace(
+        _context(),
+        generator=np.eye(4),
+        gaunt_matrices=np.stack((np.eye(4),) * 4),
+    )
     sentinel = SimpleNamespace(closed=False)
-    synthetic_cell = SimpleNamespace(closed=True)
+    synthetic_projected_cell = SimpleNamespace(closed=True)
+    synthetic_lifted_cell = SimpleNamespace(closed=True)
     boundary_bounds = (
         (0.009, 0.01),
         (-0.001, 0.001),
@@ -238,8 +259,13 @@ def test_chapter5_low_ball_tube_reuses_only_source_bound_cell_evaluator():
         patch(
             "chromonic.chapter5_wlc_arb_low_ball."
             "evaluate_chapter6_arb_p2468_box_cell",
-            return_value=synthetic_cell,
+            return_value=synthetic_projected_cell,
         ) as cell_evaluator,
+        patch(
+            "chromonic.chapter5_wlc_arb_low_ball."
+            "evaluate_chapter5_wlc_arb_low_ball_projection_cell",
+            return_value=synthetic_lifted_cell,
+        ) as projection_evaluator,
         patch(
             "chromonic.chapter5_wlc_arb_low_ball."
             "evaluate_chapter6_arb_p2468_ball_tube",
@@ -257,9 +283,13 @@ def test_chapter5_low_ball_tube_reuses_only_source_bound_cell_evaluator():
             length_cutoff=190,
             precision_bits=160,
             exact_infinite_length=True,
+            projected_maximum_degree=2,
         )
         keyword = tube_evaluator.call_args.kwargs
-        assert keyword["cell_evaluator"](boundary_bounds) is synthetic_cell
+        assert (
+            keyword["cell_evaluator"](boundary_bounds)
+            is synthetic_lifted_cell
+        )
 
     assert result is sentinel
     assert keyword["physical_energy_radius"] == context.physical_energy_radius
@@ -268,15 +298,24 @@ def test_chapter5_low_ball_tube_reuses_only_source_bound_cell_evaluator():
     assert keyword["initial_counts"] == (2, 3, 4, 5)
     assert keyword["maximum_depth"] == 3
     assert keyword["effect_scales"] == (1.0, 2.0, 3.0, 4.0)
+    assert keyword["budget_metric"] == "total_frobenius"
 
     cell_keyword = cell_evaluator.call_args.kwargs
     assert cell_keyword["coordinate_bounds"] == boundary_bounds
-    assert cell_keyword["generator"] is context.generator
+    assert cell_keyword["generator"].shape == (2, 2)
     assert cell_keyword["target_molecular_density"] == 2.365
     assert cell_keyword["lambda_domain_radius"] == 0.02
     assert cell_keyword["length_cutoff"] == 190
     assert cell_keyword["precision_bits"] == 160
     assert cell_keyword["exact_infinite_length"] is True
+
+    assert projection_evaluator.call_args.args == (
+        context,
+        synthetic_projected_cell,
+    )
+    projection_keyword = projection_evaluator.call_args.kwargs
+    assert projection_keyword["finite_shell_maximum_degrees"] == (2,)
+    assert not projection_keyword["evaluate_positive_full_majorant"]
 
 
 def test_chapter5_low_ball_tube_rejects_unclosed_context():

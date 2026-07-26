@@ -29,6 +29,7 @@ class Chapter6ArbP2468BallTube:
     physical_energy_radius: float
     mixed_fourth_tensor_target: float
     quadratic_tensor_ceiling: float
+    budget_metric: str
     initial_counts: tuple[int, int, int, int]
     maximum_depth: int
     effect_scales: tuple[float, float, float, float]
@@ -42,6 +43,7 @@ class Chapter6ArbP2468BallTube:
     maximum_pure_p246_frobenius_upper: float
     maximum_mixed_p8_frobenius_upper: float
     maximum_quadratic_tensor_eigenvalue: float
+    maximum_selected_budget_value: float
     mixed_target_margin_factor: float
     quadratic_tensor_margin_factor: float
     cover_ledger_closed: bool
@@ -51,6 +53,7 @@ class Chapter6ArbP2468BallTube:
     length_cutoff_removed: bool
     mixed_p8_ball_budget_positive: bool
     correlated_tensor_budget_positive: bool
+    total_tensor_budget_positive: bool
     p2468_ball_tensor_tube_enclosed: bool
     finite_low_tensor_certified: bool
     continuum_source_enclosed: bool
@@ -67,8 +70,20 @@ class Chapter6ArbP2468BallTube:
                 self.infinite_length_sum_certified
                 == self.length_cutoff_removed
             )
-            and self.mixed_p8_ball_budget_positive
-            and self.correlated_tensor_budget_positive
+            and (
+                (
+                    self.budget_metric == "correlated_sector"
+                    and self.mixed_p8_ball_budget_positive
+                    and self.correlated_tensor_budget_positive
+                    and not self.total_tensor_budget_positive
+                )
+                or (
+                    self.budget_metric == "total_frobenius"
+                    and not self.mixed_p8_ball_budget_positive
+                    and not self.correlated_tensor_budget_positive
+                    and self.total_tensor_budget_positive
+                )
+            )
             and self.p2468_ball_tensor_tube_enclosed
             and not self.finite_low_tensor_certified
             and not self.continuum_source_enclosed
@@ -229,6 +244,7 @@ def evaluate_chapter6_arb_p2468_ball_tube(
         1.0,
         1.0,
     ),
+    budget_metric: str = "correlated_sector",
 ) -> Chapter6ArbP2468BallTube:
     """Adaptively cover the physical P2468 ball with certified box cells."""
 
@@ -248,6 +264,10 @@ def evaluate_chapter6_arb_p2468_ball_tube(
     )
     counts = _validated_counts(initial_counts)
     scales = _validated_effect_scales(effect_scales)
+    if budget_metric not in {"correlated_sector", "total_frobenius"}:
+        raise ValueError(
+            "budget_metric must be correlated_sector or total_frobenius"
+        )
     if (
         isinstance(maximum_depth, bool)
         or not isinstance(maximum_depth, Integral)
@@ -288,14 +308,20 @@ def evaluate_chapter6_arb_p2468_ball_tube(
             if not getattr(cell, "closed", False):
                 failure_reason = "cell_not_closed"
             else:
-                cell_eigenvalue = (
-                    chapter6_p2468_quadratic_tensor_eigenvalue(
+                cell_budget = (
+                    cell.total_frobenius_upper
+                    if budget_metric == "total_frobenius"
+                    else chapter6_p2468_quadratic_tensor_eigenvalue(
                         cell.pure_p246_frobenius_upper,
                         cell.mixed_p8_frobenius_upper,
                     )
                 )
-                if cell_eigenvalue >= ceiling:
-                    failure_reason = "correlated_tensor_budget"
+                if cell_budget >= ceiling:
+                    failure_reason = (
+                        "total_frobenius_budget"
+                        if budget_metric == "total_frobenius"
+                        else "correlated_tensor_budget"
+                    )
         except (RuntimeError, ValueError) as error:
             failure_reason = f"{type(error).__name__}:{error}"
 
@@ -372,6 +398,11 @@ def evaluate_chapter6_arb_p2468_ball_tube(
             )
             for cell in cells
         )
+        maximum_selected = (
+            maximum_total
+            if budget_metric == "total_frobenius"
+            else maximum_quadratic
+        )
         margin = (
             target / maximum_mixed
             if math.isfinite(maximum_mixed) and maximum_mixed > 0.0
@@ -388,12 +419,13 @@ def evaluate_chapter6_arb_p2468_ball_tube(
         maximum_pure = math.inf
         maximum_mixed = math.inf
         maximum_quadratic = math.inf
+        maximum_selected = math.inf
         margin = 0.0
         quadratic_margin = 0.0
     budget = bool(
         every_leaf
-        and math.isfinite(maximum_quadratic)
-        and maximum_quadratic < ceiling
+        and math.isfinite(maximum_selected)
+        and maximum_selected < ceiling
     )
     tube_enclosed = bool(
         cover_ledger_closed
@@ -406,6 +438,7 @@ def evaluate_chapter6_arb_p2468_ball_tube(
         physical_energy_radius=radius,
         mixed_fourth_tensor_target=target,
         quadratic_tensor_ceiling=ceiling,
+        budget_metric=budget_metric,
         initial_counts=counts,
         maximum_depth=depth_limit,
         effect_scales=scales,
@@ -419,6 +452,7 @@ def evaluate_chapter6_arb_p2468_ball_tube(
         maximum_pure_p246_frobenius_upper=maximum_pure,
         maximum_mixed_p8_frobenius_upper=maximum_mixed,
         maximum_quadratic_tensor_eigenvalue=maximum_quadratic,
+        maximum_selected_budget_value=maximum_selected,
         mixed_target_margin_factor=float(margin),
         quadratic_tensor_margin_factor=float(quadratic_margin),
         cover_ledger_closed=cover_ledger_closed,
@@ -426,8 +460,15 @@ def evaluate_chapter6_arb_p2468_ball_tube(
         aggregate_length_tail_enclosed=aggregate_tail,
         infinite_length_sum_certified=infinite_length,
         length_cutoff_removed=cutoff_removed,
-        mixed_p8_ball_budget_positive=budget,
-        correlated_tensor_budget_positive=budget,
+        mixed_p8_ball_budget_positive=bool(
+            budget and budget_metric == "correlated_sector"
+        ),
+        correlated_tensor_budget_positive=bool(
+            budget and budget_metric == "correlated_sector"
+        ),
+        total_tensor_budget_positive=bool(
+            budget and budget_metric == "total_frobenius"
+        ),
         p2468_ball_tensor_tube_enclosed=tube_enclosed,
         finite_low_tensor_certified=False,
         continuum_source_enclosed=False,

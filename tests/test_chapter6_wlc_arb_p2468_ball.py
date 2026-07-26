@@ -134,3 +134,31 @@ def test_correlated_budget_rejects_small_mixed_block_with_large_pure_block():
     assert result.failed_leaves[0].failure_reason == "correlated_tensor_budget"
     assert not result.correlated_tensor_budget_positive
     assert not result.p2468_ball_tensor_tube_enclosed
+
+
+def test_total_frobenius_budget_does_not_apply_correlated_sector_majorant():
+    def evaluator(bounds):
+        return _FakeCell(
+            tuple(bounds),
+            total_frobenius_upper=12.0,
+            pure_p246_frobenius_upper=18.0,
+            mixed_p8_frobenius_upper=9.0,
+        )
+
+    result = evaluate_chapter6_arb_p2468_ball_tube(
+        cell_evaluator=evaluator,
+        physical_energy_radius=1.0,
+        mixed_fourth_tensor_target=10.0,
+        quadratic_tensor_ceiling=13.0,
+        initial_counts=(1, 1, 1, 1),
+        maximum_depth=0,
+        effect_scales=(1.0, 1.0, 1.0, 1.0),
+        budget_metric="total_frobenius",
+    )
+
+    assert result.maximum_total_frobenius_upper == 12.0
+    assert result.maximum_quadratic_tensor_eigenvalue > 13.0
+    assert result.total_tensor_budget_positive
+    assert not result.correlated_tensor_budget_positive
+    assert result.p2468_ball_tensor_tube_enclosed
+    assert result.closed

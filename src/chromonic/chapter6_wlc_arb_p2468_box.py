@@ -247,6 +247,7 @@ def _evaluate_chapter6_arb_p2468_box_cell(
     coordinate_bounds: object,
     lambda_predictor: float,
     lambda_domain_radius: float,
+    maximum_lambda_recentering_steps: int,
     reference_spectral_gap: float,
     source_lambda: float,
     affine_multiplier_slopes: object,
@@ -290,6 +291,14 @@ def _evaluate_chapter6_arb_p2468_box_cell(
         raise TypeError("exact_infinite_length must be boolean")
     if not isinstance(correlated_only, bool):
         raise TypeError("correlated_only must be boolean")
+    if (
+        isinstance(maximum_lambda_recentering_steps, bool)
+        or not isinstance(maximum_lambda_recentering_steps, int)
+        or maximum_lambda_recentering_steps < 0
+    ):
+        raise ValueError(
+            "maximum_lambda_recentering_steps must be a nonnegative integer"
+        )
     if (
         isinstance(infinite_geometric_split_length, bool)
         or not isinstance(infinite_geometric_split_length, int)
@@ -399,91 +408,107 @@ def _evaluate_chapter6_arb_p2468_box_cell(
             _arb_row_sum_norm_bound(parameter_shift, arb)
         )
 
-        predictor_ball = chapter6_enclose_binary64(predictor)
-        lambda_domain = predictor_ball + arb(0, repr(domain_radius))
         source_lambda_ball = chapter6_enclose_binary64(source_multiplier)
-        lambda_shift_upper = _outward_float_upper(
-            abs(lambda_domain - source_lambda_ball)
-        )
-        cell_gap = math.nextafter(
-            reference_gap - generator_shift_upper - lambda_shift_upper,
-            -math.inf,
-        )
-        if cell_gap <= 0.0:
-            raise RuntimeError("P2468 box exhausts the reference gap")
-
         activity_ball = chapter6_enclose_binary64(activity)
         target_ball = chapter6_enclose_binary64(target)
         zero_matrix = arb_mat(
             generator_values.shape[0],
             generator_values.shape[1],
         )
-        domain_blocks = _generator_coefficient_blocks(
-            parameter_generator,
-            zero_matrix,
-            (lambda_domain,),
-            0,
-            arb_mat,
-        )
-        domain_mass, zero_tail = _mass_from_generator_blocks_with_tail(
-            domain_blocks,
-            activity_ball,
-            cell_gap,
-            length_cutoff,
-            precision_bits,
-            arb,
-            exact_infinite_length,
-            infinite_geometric_split_length,
-        )
-        domain_susceptibility = (
-            domain_mass.susceptibility_ball
-            + _positive_tail_interval(
-                zero_tail.susceptibility_tail_bound,
-                arb,
+        predictor_center = predictor
+        for recentering_step in range(maximum_lambda_recentering_steps + 1):
+            predictor_ball = chapter6_enclose_binary64(predictor_center)
+            lambda_domain = predictor_ball + arb(0, repr(domain_radius))
+            lambda_shift_upper = _outward_float_upper(
+                abs(lambda_domain - source_lambda_ball)
             )
-        )
-        susceptibility_positive = bool(
-            float(domain_susceptibility.lower()) > 0.0
-        )
-        if not susceptibility_positive:
-            raise RuntimeError("P2468 box susceptibility contains zero")
+            cell_gap = math.nextafter(
+                reference_gap - generator_shift_upper - lambda_shift_upper,
+                -math.inf,
+            )
+            if cell_gap <= 0.0:
+                raise RuntimeError("P2468 box exhausts the reference gap")
 
-        predictor_blocks = _generator_coefficient_blocks(
-            parameter_generator,
-            zero_matrix,
-            (predictor_ball,),
-            0,
-            arb_mat,
-        )
-        predictor_mass, _ = _mass_from_generator_blocks_with_tail(
-            predictor_blocks,
-            activity_ball,
-            cell_gap,
-            length_cutoff,
-            precision_bits,
-            arb,
-            exact_infinite_length,
-            infinite_geometric_split_length,
-        )
-        predictor_residual = (
-            predictor_mass.mass_coefficient_balls[0]
-            + _positive_tail_interval(
-                zero_tail.mass_coefficient_tail_bounds[0],
+            domain_blocks = _generator_coefficient_blocks(
+                parameter_generator,
+                zero_matrix,
+                (lambda_domain,),
+                0,
+                arb_mat,
+            )
+            domain_mass, zero_tail = _mass_from_generator_blocks_with_tail(
+                domain_blocks,
+                activity_ball,
+                cell_gap,
+                length_cutoff,
+                precision_bits,
                 arb,
+                exact_infinite_length,
+                infinite_geometric_split_length,
             )
-            - target_ball
-        )
-        lambda_newton = (
-            predictor_ball + predictor_residual / domain_susceptibility
-        )
-        newton_enclosed = _strictly_inside(lambda_newton, lambda_domain)
-        if not newton_enclosed:
-            raise RuntimeError(
-                "P2468 box lambda Newton image left its domain: "
-                f"domain={lambda_domain}, image={lambda_newton}, "
-                f"residual={predictor_residual}, "
-                f"susceptibility={domain_susceptibility}"
+            domain_susceptibility = (
+                domain_mass.susceptibility_ball
+                + _positive_tail_interval(
+                    zero_tail.susceptibility_tail_bound,
+                    arb,
+                )
             )
+            susceptibility_positive = bool(
+                float(domain_susceptibility.lower()) > 0.0
+            )
+            if not susceptibility_positive:
+                raise RuntimeError("P2468 box susceptibility contains zero")
+
+            predictor_blocks = _generator_coefficient_blocks(
+                parameter_generator,
+                zero_matrix,
+                (predictor_ball,),
+                0,
+                arb_mat,
+            )
+            predictor_mass, _ = _mass_from_generator_blocks_with_tail(
+                predictor_blocks,
+                activity_ball,
+                cell_gap,
+                length_cutoff,
+                precision_bits,
+                arb,
+                exact_infinite_length,
+                infinite_geometric_split_length,
+            )
+            predictor_residual = (
+                predictor_mass.mass_coefficient_balls[0]
+                + _positive_tail_interval(
+                    zero_tail.mass_coefficient_tail_bounds[0],
+                    arb,
+                )
+                - target_ball
+            )
+            lambda_newton = (
+                predictor_ball + predictor_residual / domain_susceptibility
+            )
+            newton_enclosed = _strictly_inside(
+                lambda_newton,
+                lambda_domain,
+            )
+            if newton_enclosed:
+                predictor = predictor_center
+                break
+            if recentering_step == maximum_lambda_recentering_steps:
+                raise RuntimeError(
+                    "P2468 box lambda Newton image left its domain: "
+                    f"domain={lambda_domain}, image={lambda_newton}, "
+                    "domain_bounds="
+                    f"({float(lambda_domain.lower()):.17g},"
+                    f"{float(lambda_domain.upper()):.17g}), "
+                    "image_bounds="
+                    f"({float(lambda_newton.lower()):.17g},"
+                    f"{float(lambda_newton.upper()):.17g}), "
+                    f"recentering_steps={recentering_step}, "
+                    f"residual={predictor_residual}, "
+                    f"susceptibility={domain_susceptibility}"
+                )
+            predictor_center = float(lambda_newton.mid())
 
         base_blocks = _generator_coefficient_blocks(
             parameter_generator,
@@ -798,6 +823,7 @@ def evaluate_chapter6_arb_p2468_box_cell(
     exact_infinite_length: bool = False,
     infinite_geometric_split_length: int = 0,
     precision_bits: int = 128,
+    maximum_lambda_recentering_steps: int = 0,
 ) -> Chapter6ArbP2468BoxCell:
     """Enclose all 35 fourth-response directions on one P2468 box."""
 
@@ -810,6 +836,7 @@ def evaluate_chapter6_arb_p2468_box_cell(
         coordinate_bounds=coordinate_bounds,
         lambda_predictor=lambda_predictor,
         lambda_domain_radius=lambda_domain_radius,
+        maximum_lambda_recentering_steps=maximum_lambda_recentering_steps,
         reference_spectral_gap=reference_spectral_gap,
         source_lambda=source_lambda,
         affine_multiplier_slopes=affine_multiplier_slopes,
@@ -844,6 +871,7 @@ def evaluate_chapter6_arb_p2468_correlated_box_cell(
     exact_infinite_length: bool = False,
     infinite_geometric_split_length: int = 0,
     precision_bits: int = 128,
+    maximum_lambda_recentering_steps: int = 0,
 ) -> Chapter6ArbP2468CorrelatedBoxCell:
     """Enclose only the 20 cubic common directions needed by one-high response."""
 
@@ -856,6 +884,7 @@ def evaluate_chapter6_arb_p2468_correlated_box_cell(
         coordinate_bounds=coordinate_bounds,
         lambda_predictor=lambda_predictor,
         lambda_domain_radius=lambda_domain_radius,
+        maximum_lambda_recentering_steps=maximum_lambda_recentering_steps,
         reference_spectral_gap=reference_spectral_gap,
         source_lambda=source_lambda,
         affine_multiplier_slopes=affine_multiplier_slopes,

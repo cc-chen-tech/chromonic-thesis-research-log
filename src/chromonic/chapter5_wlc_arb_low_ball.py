@@ -8,7 +8,7 @@ the Chapter 5 nematic.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR, localcontext
 import math
 from numbers import Real
@@ -59,6 +59,20 @@ class Chapter5WLCLowBallVariationTarget:
     directed_rounding_closed: bool
     finite_low_ball_certified: bool
     continuum_source_enclosed: bool
+    closed: bool
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter5WLCHessianFourthCeiling:
+    """Directed fourth-tensor ceiling after charging the center cubic term."""
+
+    physical_energy_radius: float
+    low_response_variation_budget: float
+    center_cubic_frobenius_upper: float
+    maximum_uniform_fourth_response: float
+    reconstructed_variation_upper: float
+    directed_rounding_closed: bool
     closed: bool
     status: str
 
@@ -267,6 +281,78 @@ def evaluate_chapter5_wlc_low_ball_variation_target(
             "chapter5_wlc_low_ball_variation_target_closed"
             if directed
             else "chapter5_wlc_low_ball_variation_target_open"
+        ),
+    )
+
+
+def evaluate_chapter5_wlc_hessian_fourth_ceiling(
+    *,
+    physical_energy_radius: float,
+    low_response_variation_budget: float,
+    center_cubic_frobenius_upper: float,
+) -> Chapter5WLCHessianFourthCeiling:
+    """Invert the corrected finite-ball Taylor charge with directed rounding."""
+
+    radius = _positive_real(
+        physical_energy_radius,
+        "physical_energy_radius",
+    )
+    budget = _positive_real(
+        low_response_variation_budget,
+        "low_response_variation_budget",
+    )
+    cubic = _positive_real(
+        center_cubic_frobenius_upper,
+        "center_cubic_frobenius_upper",
+    )
+    with localcontext() as context:
+        context.prec = 80
+        radius_decimal = Decimal.from_float(radius)
+        budget_decimal = Decimal.from_float(budget)
+        cubic_decimal = Decimal.from_float(cubic)
+        cubic_charge = radius_decimal * cubic_decimal
+        remaining = budget_decimal - cubic_charge
+        if remaining <= 0:
+            raise ValueError(
+                "center cubic charge exhausts the low-response budget"
+            )
+        context.rounding = ROUND_FLOOR
+        exact_ceiling = (
+            Decimal(2)
+            * remaining
+            / (radius_decimal * radius_decimal)
+        )
+        ceiling = math.nextafter(float(exact_ceiling), -math.inf)
+        context.rounding = ROUND_CEILING
+        reconstructed_decimal = (
+            cubic_charge
+            + radius_decimal
+            * radius_decimal
+            * Decimal.from_float(ceiling)
+            / Decimal(2)
+        )
+    reconstructed = math.nextafter(
+        float(reconstructed_decimal),
+        math.inf,
+    )
+    directed = bool(
+        math.isfinite(ceiling)
+        and ceiling > 0.0
+        and math.isfinite(reconstructed)
+        and reconstructed_decimal <= Decimal.from_float(budget)
+    )
+    return Chapter5WLCHessianFourthCeiling(
+        physical_energy_radius=radius,
+        low_response_variation_budget=budget,
+        center_cubic_frobenius_upper=cubic,
+        maximum_uniform_fourth_response=ceiling,
+        reconstructed_variation_upper=reconstructed,
+        directed_rounding_closed=directed,
+        closed=directed,
+        status=(
+            "chapter5_wlc_hessian_fourth_ceiling_closed"
+            if directed
+            else "chapter5_wlc_hessian_fourth_ceiling_open"
         ),
     )
 
@@ -524,6 +610,7 @@ def evaluate_chapter5_wlc_arb_low_ball_projection_cell(
         100,
     ),
     precision_bits: int = 128,
+    evaluate_positive_full_majorant: bool = True,
 ) -> Chapter5WLCArbLowBallProjectionCell:
     """Bound one projected box's L100--L400 common-path difference.
 
@@ -561,6 +648,8 @@ def evaluate_chapter5_wlc_arb_low_ball_projection_cell(
         or precision_bits < 64
     ):
         raise ValueError("precision_bits must be an integer of at least 64")
+    if not isinstance(evaluate_positive_full_majorant, bool):
+        raise TypeError("evaluate_positive_full_majorant must be boolean")
     try:
         shell_degrees = tuple(int(value) for value in finite_shell_maximum_degrees)
     except TypeError as error:
@@ -978,7 +1067,7 @@ def evaluate_chapter5_wlc_arb_low_ball_projection_cell(
             )
             for physical_blocks in physical_block_families
         )
-        if full_root
+        if full_root and evaluate_positive_full_majorant
         else ()
     )
     every_multiplier = bool(
@@ -997,7 +1086,7 @@ def evaluate_chapter5_wlc_arb_low_ball_projection_cell(
         if every_multiplier
         else math.inf
     )
-    full_tensor_enclosed = bool(
+    positive_tensor_enclosed = bool(
         full_root
         and every_multiplier
         and math.isfinite(positive_fixed_mass_frobenius)
@@ -1007,6 +1096,9 @@ def evaluate_chapter5_wlc_arb_low_ball_projection_cell(
         every_signed_correction
         and math.isfinite(signed_correction_frobenius)
         and signed_correction_frobenius >= 0.0
+    )
+    full_tensor_enclosed = bool(
+        positive_tensor_enclosed or fixed_mass_projection
     )
     if fixed_mass_projection:
         total = math.nextafter(
@@ -1150,6 +1242,7 @@ def _evaluate_chapter5_wlc_arb_low_ball_cell_with_radius_limit(
         coordinate_bounds=bounds,
         lambda_predictor=context.source_lambda,
         lambda_domain_radius=lambda_domain_radius,
+        maximum_lambda_recentering_steps=2,
         reference_spectral_gap=context.reference_spectral_gap,
         source_lambda=context.source_lambda,
         affine_multiplier_slopes=context.affine_multiplier_slopes,
@@ -1178,6 +1271,7 @@ def evaluate_chapter5_wlc_arb_low_ball_tube(
     length_cutoff: int = 180,
     precision_bits: int = 128,
     exact_infinite_length: bool = False,
+    projected_maximum_degree: int = 100,
 ) -> Chapter6ArbP2468BallTube:
     """Cover the physical Chapter 5 P2468 ball with source-bound cells.
 
@@ -1191,26 +1285,65 @@ def evaluate_chapter5_wlc_arb_low_ball_tube(
         raise TypeError("context has the wrong type")
     if not context.closed:
         raise ValueError("context must be closed")
+    source_maximum_degree = 2 * (context.generator.shape[0] - 1)
+    if (
+        isinstance(projected_maximum_degree, bool)
+        or not isinstance(projected_maximum_degree, int)
+        or projected_maximum_degree <= 0
+        or projected_maximum_degree % 2
+        or projected_maximum_degree >= source_maximum_degree
+    ):
+        raise ValueError(
+            "projected_maximum_degree must be positive, even, and "
+            "below the source maximum degree"
+        )
+    projected_dimension = projected_maximum_degree // 2 + 1
+    projected_context = replace(
+        context,
+        generator=context.generator[
+            :projected_dimension,
+            :projected_dimension,
+        ],
+        gaunt_matrices=context.gaunt_matrices[
+            :,
+            :projected_dimension,
+            :projected_dimension,
+        ],
+    )
 
     def evaluate_cell(
         coordinate_bounds: tuple[tuple[float, float], ...],
-    ) -> Chapter6ArbP2468BoxCell:
+    ) -> Chapter5WLCArbLowBallProjectionCell:
         # The adaptive cover uses boxes intersecting the physical ball.  A
         # boundary box can have corners outside that ball, but it remains in
         # the enclosing four-cube and hence has Euclidean radius at most 2R.
         # The interval engine independently verifies the spectral gap and
         # multiplier Newton image on the entire rectangular superset.
-        return _evaluate_chapter5_wlc_arb_low_ball_cell_with_radius_limit(
+        projected_cell = (
+            _evaluate_chapter5_wlc_arb_low_ball_cell_with_radius_limit(
+                projected_context,
+                coordinate_bounds=coordinate_bounds,
+                coordinate_radius_limit=math.nextafter(
+                    2.0 * context.physical_energy_radius,
+                    math.inf,
+                ),
+                lambda_domain_radius=lambda_domain_radius,
+                length_cutoff=length_cutoff,
+                precision_bits=precision_bits,
+                exact_infinite_length=exact_infinite_length,
+            )
+        )
+        finite_shell_degrees = tuple(
+            degree
+            for degree in (20, 40, 60, 80)
+            if degree < projected_maximum_degree
+        ) + (projected_maximum_degree,)
+        return evaluate_chapter5_wlc_arb_low_ball_projection_cell(
             context,
-            coordinate_bounds=coordinate_bounds,
-            coordinate_radius_limit=math.nextafter(
-                2.0 * context.physical_energy_radius,
-                math.inf,
-            ),
-            lambda_domain_radius=lambda_domain_radius,
-            length_cutoff=length_cutoff,
+            projected_cell,
+            finite_shell_maximum_degrees=finite_shell_degrees,
             precision_bits=precision_bits,
-            exact_infinite_length=exact_infinite_length,
+            evaluate_positive_full_majorant=False,
         )
 
     return evaluate_chapter6_arb_p2468_ball_tube(
@@ -1221,4 +1354,5 @@ def evaluate_chapter5_wlc_arb_low_ball_tube(
         initial_counts=initial_counts,
         maximum_depth=maximum_depth,
         effect_scales=effect_scales,
+        budget_metric="total_frobenius",
     )

@@ -4,15 +4,31 @@
 from __future__ import annotations
 
 import argparse
+from collections import deque
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from dataclasses import dataclass, replace
+import json
 import math
+from pathlib import Path
+import time
 from types import SimpleNamespace
 from typing import Any
 
+import numpy as np
+
 from chromonic.chapter5_wlc_arb_low_ball import (
+    _evaluate_chapter5_wlc_arb_low_ball_cell_with_radius_limit,
+    evaluate_chapter5_wlc_arb_low_ball_projection_cell,
     evaluate_chapter5_wlc_arb_low_ball_tube,
+    evaluate_chapter5_wlc_hessian_fourth_ceiling,
     evaluate_chapter5_wlc_low_ball_variation_target,
+)
+from chromonic.chapter6_wlc_arb_p2468_ball import (
+    _box_intersects_closed_ball,
+    _partition_axis,
+    _split_bounds,
+    evaluate_chapter6_arb_p2468_ball_tube,
 )
 
 try:
@@ -33,6 +49,39 @@ except ModuleNotFoundError:  # Direct execution sets sys.path[0] to scripts/.
     )
 
 
+CHAPTER5_LOW_BALL_DEFAULT_COUNTS = (3, 3, 3, 3)
+CHAPTER5_LOW_BALL_DEFAULT_MAXIMUM_DEPTH = 2
+CHAPTER5_LOW_BALL_DEFAULT_WORKERS = 4
+CHAPTER5_LOW_BALL_PROJECTED_MAXIMUM_DEGREE = 100
+CHAPTER5_LOW_BALL_PRECISION_BITS = 128
+CHAPTER5_LOW_BALL_LAMBDA_DOMAIN_RADIUS = 0.006
+CHAPTER5_LOW_BALL_CENTER_CUBIC_FROBENIUS_UPPER = 2.15062450208
+CHAPTER5_LOW_BALL_CERTIFICATE_ID = (
+    "chapter5-low-ball-l400-signed-projection-v1"
+)
+CHAPTER5_LOW_BALL_DEFAULT_CHECKPOINT = (
+    ".chapter5-checkpoints/l400-low-ball-atlas.jsonl"
+)
+
+
+@dataclass(frozen=True)
+class Chapter5ProjectedCellSummary:
+    """Serializable finite-L400 fields consumed by the cover replay."""
+
+    coordinate_bounds: tuple[tuple[float, float], ...]
+    total_frobenius_upper: float
+    pure_p246_frobenius_upper: float
+    mixed_p8_frobenius_upper: float
+    aggregate_length_tail_enclosed: bool
+    infinite_length_sum_certified: bool
+    length_cutoff_removed: bool
+    closed: bool
+
+
+_WORKER_CONTEXT: Any = None
+_WORKER_PROJECTED_CONTEXT: Any = None
+
+
 @dataclass(frozen=True)
 class Chapter5WLCArbLowBallTubeReport:
     target_molecular_density: float
@@ -47,6 +96,8 @@ class Chapter5WLCArbLowBallTubeReport:
     failed_leaf_reasons: tuple[str, ...]
     maximum_total_frobenius_upper: float
     maximum_quadratic_tensor_eigenvalue: float
+    maximum_selected_budget_value: float
+    budget_metric: str
     source_context_closed: bool
     target_directed_rounding_closed: bool
     cover_ledger_closed: bool
@@ -67,7 +118,8 @@ class Chapter5WLCArbLowBallTubeReport:
             and self.every_retained_leaf_enclosed
             and self.aggregate_length_tail_enclosed
             and self.failed_leaf_count == 0
-            and self.maximum_quadratic_tensor_eigenvalue
+            and self.budget_metric == "total_frobenius"
+            and self.maximum_selected_budget_value
             < self.maximum_uniform_fourth_response
             and self.finite_p2468_ball_certified
             and not self.continuum_source_enclosed
@@ -93,8 +145,10 @@ def assemble_chapter5_wlc_arb_low_ball_tube_report(
         and target_directed_rounding_closed
         and getattr(tube, "closed", False)
         and getattr(tube, "p2468_ball_tensor_tube_enclosed", False)
+        and getattr(tube, "budget_metric", "") == "total_frobenius"
+        and getattr(tube, "total_tensor_budget_positive", False)
         and not getattr(tube, "failed_leaves", ())
-        and getattr(tube, "maximum_quadratic_tensor_eigenvalue", math.inf)
+        and getattr(tube, "maximum_selected_budget_value", math.inf)
         < maximum_uniform_fourth_response
     )
     return Chapter5WLCArbLowBallTubeReport(
@@ -114,6 +168,10 @@ def assemble_chapter5_wlc_arb_low_ball_tube_report(
         maximum_quadratic_tensor_eigenvalue=float(
             tube.maximum_quadratic_tensor_eigenvalue
         ),
+        maximum_selected_budget_value=float(
+            tube.maximum_selected_budget_value
+        ),
+        budget_metric=str(tube.budget_metric),
         source_context_closed=bool(source_context_closed),
         target_directed_rounding_closed=bool(target_directed_rounding_closed),
         cover_ledger_closed=bool(tube.cover_ledger_closed),
@@ -131,28 +189,337 @@ def assemble_chapter5_wlc_arb_low_ball_tube_report(
     )
 
 
-def _evaluate_full_report(
-    *,
-    exact_infinite_length: bool = False,
-    initial_counts: tuple[int, int, int, int] = (1, 1, 1, 1),
-    maximum_depth: int = 0,
-    lambda_domain_radius: float = 0.01,
-) -> Chapter5WLCArbLowBallTubeReport:
+def _bounds_key(bounds: tuple[tuple[float, float], ...]) -> str:
+    return "|".join(
+        f"{float(lower).hex()}:{float(upper).hex()}"
+        for lower, upper in bounds
+    )
+
+
+def _initial_leaves(
+    radius: float,
+    counts: tuple[int, int, int, int],
+) -> tuple[
+    tuple[str, int, tuple[tuple[float, float], ...]],
+    ...,
+]:
+    axes = tuple(_partition_axis(radius, count) for count in counts)
+    leaves = []
+    for i in range(counts[0]):
+        for j in range(counts[1]):
+            for k in range(counts[2]):
+                for ell in range(counts[3]):
+                    bounds = (
+                        (axes[0][i], axes[0][i + 1]),
+                        (axes[1][j], axes[1][j + 1]),
+                        (axes[2][k], axes[2][k + 1]),
+                        (axes[3][ell], axes[3][ell + 1]),
+                    )
+                    if _box_intersects_closed_ball(bounds, radius):
+                        leaves.append((f"{i}.{j}.{k}.{ell}", 0, bounds))
+    return tuple(leaves)
+
+
+def _effect_scales(context: Any) -> tuple[float, float, float, float]:
+    scales = []
+    for matrix, weight, slope in zip(
+        context.gaunt_matrices,
+        context.interaction_weights,
+        context.affine_multiplier_slopes,
+    ):
+        values = np.asarray(matrix, dtype=float)
+        direction = (
+            -math.sqrt(float(weight)) * values
+            - float(slope) * np.eye(len(values))
+        )
+        scales.append(float(np.max(np.sum(np.abs(direction), axis=1))))
+    return tuple(scales)  # type: ignore[return-value]
+
+
+def _initialize_worker_context() -> None:
+    global _WORKER_CONTEXT, _WORKER_PROJECTED_CONTEXT
     context = load_chapter5_wlc_arb_low_ball_context_from_artifacts(
-        exact_infinite_length=exact_infinite_length,
+        exact_infinite_length=True,
     )
-    target = evaluate_chapter5_wlc_low_ball_variation_target(
-        physical_energy_radius=WORKING_ENERGY_RADIUS,
-        low_response_variation_budget=LOW_VARIATION_TRIAL,
-    )
-    tube = evaluate_chapter5_wlc_arb_low_ball_tube(
+    dimension = CHAPTER5_LOW_BALL_PROJECTED_MAXIMUM_DEGREE // 2 + 1
+    _WORKER_CONTEXT = context
+    _WORKER_PROJECTED_CONTEXT = replace(
         context,
-        mixed_fourth_tensor_target=target.maximum_uniform_fourth_response,
-        quadratic_tensor_ceiling=target.maximum_uniform_fourth_response,
+        generator=context.generator[:dimension, :dimension],
+        gaunt_matrices=context.gaunt_matrices[:, :dimension, :dimension],
+    )
+
+
+def _evaluate_worker_task(
+    task: tuple[str, int, tuple[tuple[float, float], ...]],
+) -> dict[str, Any]:
+    leaf_id, depth, bounds = task
+    started = time.perf_counter()
+    try:
+        if _WORKER_CONTEXT is None or _WORKER_PROJECTED_CONTEXT is None:
+            raise RuntimeError("worker contexts were not initialized")
+        projected_cell = (
+            _evaluate_chapter5_wlc_arb_low_ball_cell_with_radius_limit(
+                _WORKER_PROJECTED_CONTEXT,
+                coordinate_bounds=bounds,
+                coordinate_radius_limit=math.nextafter(
+                    2.0 * WORKING_ENERGY_RADIUS,
+                    math.inf,
+                ),
+                lambda_domain_radius=(
+                    CHAPTER5_LOW_BALL_LAMBDA_DOMAIN_RADIUS
+                ),
+                length_cutoff=1,
+                precision_bits=CHAPTER5_LOW_BALL_PRECISION_BITS,
+                exact_infinite_length=True,
+            )
+        )
+        lifted_cell = evaluate_chapter5_wlc_arb_low_ball_projection_cell(
+            _WORKER_CONTEXT,
+            projected_cell,
+            precision_bits=CHAPTER5_LOW_BALL_PRECISION_BITS,
+            evaluate_positive_full_majorant=False,
+        )
+        return {
+            "certificate_id": CHAPTER5_LOW_BALL_CERTIFICATE_ID,
+            "leaf_id": leaf_id,
+            "depth": depth,
+            "bounds": bounds,
+            "bounds_key": _bounds_key(bounds),
+            "ok": True,
+            "error": "",
+            "total_frobenius_upper": lifted_cell.total_frobenius_upper,
+            "pure_p246_frobenius_upper": (
+                lifted_cell.pure_p246_frobenius_upper
+            ),
+            "mixed_p8_frobenius_upper": (
+                lifted_cell.mixed_p8_frobenius_upper
+            ),
+            "aggregate_length_tail_enclosed": (
+                lifted_cell.aggregate_length_tail_enclosed
+            ),
+            "infinite_length_sum_certified": (
+                lifted_cell.infinite_length_sum_certified
+            ),
+            "length_cutoff_removed": lifted_cell.length_cutoff_removed,
+            "closed": lifted_cell.closed,
+            "elapsed_seconds": time.perf_counter() - started,
+        }
+    except Exception as error:
+        return {
+            "certificate_id": CHAPTER5_LOW_BALL_CERTIFICATE_ID,
+            "leaf_id": leaf_id,
+            "depth": depth,
+            "bounds": bounds,
+            "bounds_key": _bounds_key(bounds),
+            "ok": False,
+            "error": f"{type(error).__name__}:{error}",
+            "elapsed_seconds": time.perf_counter() - started,
+        }
+
+
+def _load_checkpoint(path: Path) -> dict[str, dict[str, Any]]:
+    outcomes = {}
+    if not path.exists():
+        return outcomes
+    with path.open(encoding="utf-8") as stream:
+        for raw_line in stream:
+            line = raw_line.strip()
+            if not line:
+                continue
+            record = json.loads(line)
+            if record.get("certificate_id") == CHAPTER5_LOW_BALL_CERTIFICATE_ID:
+                outcomes[str(record["bounds_key"])] = record
+    return outcomes
+
+
+def _append_checkpoint(path: Path, outcome: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps(outcome, sort_keys=True) + "\n")
+        stream.flush()
+
+
+def _outcome_passes(
+    outcome: dict[str, Any],
+    fourth_tensor_ceiling: float,
+) -> bool:
+    return bool(
+        outcome.get("ok", False)
+        and outcome.get("closed", False)
+        and outcome.get("aggregate_length_tail_enclosed", False)
+        and float(outcome.get("total_frobenius_upper", math.inf))
+        < fourth_tensor_ceiling
+    )
+
+
+def _summary_from_outcome(
+    outcome: dict[str, Any],
+) -> Chapter5ProjectedCellSummary:
+    return Chapter5ProjectedCellSummary(
+        coordinate_bounds=tuple(
+            (float(lower), float(upper))
+            for lower, upper in outcome["bounds"]
+        ),
+        total_frobenius_upper=float(outcome["total_frobenius_upper"]),
+        pure_p246_frobenius_upper=float(
+            outcome["pure_p246_frobenius_upper"]
+        ),
+        mixed_p8_frobenius_upper=float(
+            outcome["mixed_p8_frobenius_upper"]
+        ),
+        aggregate_length_tail_enclosed=bool(
+            outcome["aggregate_length_tail_enclosed"]
+        ),
+        infinite_length_sum_certified=bool(
+            outcome["infinite_length_sum_certified"]
+        ),
+        length_cutoff_removed=bool(outcome["length_cutoff_removed"]),
+        closed=bool(outcome["closed"]),
+    )
+
+
+def _evaluate_parallel_tube(
+    *,
+    initial_counts: tuple[int, int, int, int],
+    maximum_depth: int,
+    worker_count: int,
+    checkpoint_path: str,
+    fourth_tensor_ceiling: float,
+) -> Any:
+    if worker_count <= 0:
+        raise ValueError("worker_count must be positive")
+    context = load_chapter5_wlc_arb_low_ball_context_from_artifacts(
+        exact_infinite_length=True,
+    )
+    radius = context.physical_energy_radius
+    scales = _effect_scales(context)
+    checkpoint = Path(checkpoint_path)
+    outcomes = _load_checkpoint(checkpoint)
+    queue = deque(_initial_leaves(radius, initial_counts))
+    executor = ProcessPoolExecutor(
+        max_workers=worker_count,
+        initializer=_initialize_worker_context,
+    )
+    futures = {}
+    completed_new = 0
+
+    def enqueue_children(task: Any, outcome: dict[str, Any]) -> None:
+        leaf_id, depth, bounds = task
+        if (
+            _outcome_passes(outcome, fourth_tensor_ceiling)
+            or depth >= maximum_depth
+        ):
+            return
+        widths = tuple(upper - lower for lower, upper in bounds)
+        split_axis = max(
+            range(4),
+            key=lambda axis: scales[axis] * widths[axis],
+        )
+        children = tuple(
+            child
+            for child in _split_bounds(bounds, split_axis)
+            if _box_intersects_closed_ball(child, radius)
+        )
+        for child_index in reversed(range(len(children))):
+            queue.appendleft(
+                (
+                    f"{leaf_id}/{child_index}",
+                    depth + 1,
+                    children[child_index],
+                )
+            )
+
+    try:
+        while queue or futures:
+            while queue and len(futures) < 2 * worker_count:
+                task = queue.popleft()
+                prior = outcomes.get(_bounds_key(task[2]))
+                if prior is not None:
+                    enqueue_children(task, prior)
+                    continue
+                futures[executor.submit(_evaluate_worker_task, task)] = task
+            if not futures:
+                continue
+            future = next(as_completed(futures))
+            task = futures.pop(future)
+            outcome = future.result()
+            outcomes[str(outcome["bounds_key"])] = outcome
+            _append_checkpoint(checkpoint, outcome)
+            completed_new += 1
+            enqueue_children(task, outcome)
+            print(
+                "cell_progress="
+                f"{completed_new} "
+                f"leaf={outcome['leaf_id']} "
+                f"depth={outcome['depth']} "
+                f"ok={int(bool(outcome['ok']))} "
+                "budget="
+                f"{int(_outcome_passes(outcome, fourth_tensor_ceiling))} "
+                f"queued={len(queue)} "
+                f"running={len(futures)} "
+                f"elapsed={float(outcome['elapsed_seconds']):.2f}",
+                flush=True,
+            )
+    except BaseException:
+        for future in futures:
+            future.cancel()
+        executor.shutdown(wait=False, cancel_futures=True)
+        raise
+    else:
+        executor.shutdown(wait=True)
+
+    def replay(bounds: tuple[tuple[float, float], ...]) -> Any:
+        outcome = outcomes[_bounds_key(bounds)]
+        if not outcome.get("ok", False):
+            raise RuntimeError(str(outcome.get("error", "cell failed")))
+        return _summary_from_outcome(outcome)
+
+    return evaluate_chapter6_arb_p2468_ball_tube(
+        cell_evaluator=replay,
+        physical_energy_radius=radius,
+        mixed_fourth_tensor_target=fourth_tensor_ceiling,
+        quadratic_tensor_ceiling=fourth_tensor_ceiling,
         initial_counts=initial_counts,
         maximum_depth=maximum_depth,
-        lambda_domain_radius=lambda_domain_radius,
-        exact_infinite_length=exact_infinite_length,
+        effect_scales=scales,
+        budget_metric="total_frobenius",
+    )
+
+
+def _evaluate_full_report(
+    *,
+    exact_infinite_length: bool = True,
+    initial_counts: tuple[int, int, int, int] = (
+        CHAPTER5_LOW_BALL_DEFAULT_COUNTS
+    ),
+    maximum_depth: int = CHAPTER5_LOW_BALL_DEFAULT_MAXIMUM_DEPTH,
+    lambda_domain_radius: float = CHAPTER5_LOW_BALL_LAMBDA_DOMAIN_RADIUS,
+    worker_count: int = CHAPTER5_LOW_BALL_DEFAULT_WORKERS,
+    checkpoint_path: str = CHAPTER5_LOW_BALL_DEFAULT_CHECKPOINT,
+) -> Chapter5WLCArbLowBallTubeReport:
+    if not exact_infinite_length:
+        raise ValueError("the production projected atlas requires exact length")
+    if lambda_domain_radius != CHAPTER5_LOW_BALL_LAMBDA_DOMAIN_RADIUS:
+        raise ValueError(
+            "lambda_domain_radius must match the certificate identifier"
+        )
+    context = load_chapter5_wlc_arb_low_ball_context_from_artifacts(
+        exact_infinite_length=True,
+    )
+    target = evaluate_chapter5_wlc_hessian_fourth_ceiling(
+        physical_energy_radius=WORKING_ENERGY_RADIUS,
+        low_response_variation_budget=LOW_VARIATION_TRIAL,
+        center_cubic_frobenius_upper=(
+            CHAPTER5_LOW_BALL_CENTER_CUBIC_FROBENIUS_UPPER
+        ),
+    )
+    tube = _evaluate_parallel_tube(
+        initial_counts=initial_counts,
+        maximum_depth=maximum_depth,
+        worker_count=worker_count,
+        checkpoint_path=checkpoint_path,
+        fourth_tensor_ceiling=target.maximum_uniform_fourth_response,
     )
     return assemble_chapter5_wlc_arb_low_ball_tube_report(
         target_molecular_density=context.target_molecular_density,
@@ -175,15 +542,21 @@ def _evaluate_smoke_report() -> Chapter5WLCArbLowBallTubeReport:
         failed_leaves=(),
         maximum_total_frobenius_upper=4.0,
         maximum_quadratic_tensor_eigenvalue=5.0,
+        maximum_selected_budget_value=4.0,
+        budget_metric="total_frobenius",
+        total_tensor_budget_positive=True,
         cover_ledger_closed=True,
         every_retained_leaf_enclosed=True,
         aggregate_length_tail_enclosed=True,
         p2468_ball_tensor_tube_enclosed=True,
         closed=True,
     )
-    target = evaluate_chapter5_wlc_low_ball_variation_target(
+    target = evaluate_chapter5_wlc_hessian_fourth_ceiling(
         physical_energy_radius=WORKING_ENERGY_RADIUS,
         low_response_variation_budget=LOW_VARIATION_TRIAL,
+        center_cubic_frobenius_upper=(
+            CHAPTER5_LOW_BALL_CENTER_CUBIC_FROBENIUS_UPPER
+        ),
     )
     return assemble_chapter5_wlc_arb_low_ball_tube_report(
         target_molecular_density=2.365513476625477,
@@ -232,17 +605,26 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument(
         "--initial-counts",
         type=counts,
-        default=(1, 1, 1, 1),
+        default=CHAPTER5_LOW_BALL_DEFAULT_COUNTS,
     )
     parser.add_argument(
         "--maximum-depth",
         type=nonnegative_integer,
-        default=0,
+        default=CHAPTER5_LOW_BALL_DEFAULT_MAXIMUM_DEPTH,
     )
     parser.add_argument(
         "--lambda-domain-radius",
         type=positive_float,
-        default=0.01,
+        default=CHAPTER5_LOW_BALL_LAMBDA_DOMAIN_RADIUS,
+    )
+    parser.add_argument(
+        "--workers",
+        type=nonnegative_integer,
+        default=CHAPTER5_LOW_BALL_DEFAULT_WORKERS,
+    )
+    parser.add_argument(
+        "--checkpoint",
+        default=CHAPTER5_LOW_BALL_DEFAULT_CHECKPOINT,
     )
     return parser.parse_args(argv)
 
@@ -261,6 +643,8 @@ def main(
                 initial_counts=arguments.initial_counts,
                 maximum_depth=arguments.maximum_depth,
                 lambda_domain_radius=arguments.lambda_domain_radius,
+                worker_count=arguments.workers,
+                checkpoint_path=arguments.checkpoint,
             )
         else:
             report = _evaluate_smoke_report()
@@ -291,6 +675,11 @@ def main(
     print(
         "maximum_quadratic_tensor_eigenvalue="
         f"{report.maximum_quadratic_tensor_eigenvalue:.15g}"
+    )
+    print(f"budget_metric={report.budget_metric}")
+    print(
+        "maximum_selected_budget_value="
+        f"{report.maximum_selected_budget_value:.15g}"
     )
     print(
         "finite_p2468_ball_certified="

@@ -14,6 +14,9 @@ def _tube(**overrides):
         "failed_leaves": (),
         "maximum_total_frobenius_upper": 2.0,
         "maximum_quadratic_tensor_eigenvalue": 3.0,
+        "maximum_selected_budget_value": 2.0,
+        "budget_metric": "total_frobenius",
+        "total_tensor_budget_positive": True,
         "cover_ledger_closed": True,
         "every_retained_leaf_enclosed": True,
         "aggregate_length_tail_enclosed": True,
@@ -122,5 +125,7 @@ def test_full_low_ball_checker_forwards_exact_infinite_length(capsys):
         initial_counts=(2, 3, 4, 5),
         maximum_depth=6,
         lambda_domain_radius=0.004,
+        worker_count=checker.CHAPTER5_LOW_BALL_DEFAULT_WORKERS,
+        checkpoint_path=checker.CHAPTER5_LOW_BALL_DEFAULT_CHECKPOINT,
     )
     assert "check=passed" in capsys.readouterr().out
