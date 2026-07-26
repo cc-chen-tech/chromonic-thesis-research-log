@@ -121,6 +121,27 @@ approximately two difficult cells per `469` seconds, so the conservative
 wall-clock estimate is about twenty-one days.  This route is a fallback
 certificate, not the preferred proof.
 
+## Correlation-preserving pre-refinement
+
+The failed Schur transport audit confirms that direct correlated cells remain
+the viable certificate.  The cover checker now supports
+
+```text
+--initial-p2-p4-divisor 4
+```
+
+which divides both the P2 and P4 intervals of every retained depth-5 leaf by
+four before evaluating C2.  This produces at most sixteen children per source
+leaf and removes only children disjoint from the closed physical ball.
+Adaptive refinement depth is counted after this exact pre-partition.
+
+This changes neither the covered set nor the correlated Schur formula.  It
+only avoids evaluating intermediate parents already shown to fail from
+interval dependency.  Relative to binary refinement through the same
+two-axis partition, it removes the expensive internal-node evaluations and
+should reduce the conservative direct-cover cost by nearly a factor two.  It
+is a throughput optimization, not a new C2 claim.
+
 ## Correct transport derivative
 
 The existing normalized `C3` and `C4` constants count three and four high

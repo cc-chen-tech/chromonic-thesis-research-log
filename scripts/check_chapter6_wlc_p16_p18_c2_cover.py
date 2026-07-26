@@ -129,6 +129,12 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         type=int,
         default=CHAPTER6_C2_COVER_DEFAULT_MAXIMUM_REFINEMENT_DEPTH,
     )
+    parser.add_argument(
+        "--initial-p2-p4-divisor",
+        type=int,
+        choices=(1, 2, 4),
+        default=1,
+    )
     return parser.parse_args(argv)
 
 
@@ -203,6 +209,38 @@ def _refined_children(
         (f"{leaf_id}/{index}", depth + 1, child)
         for index, child in enumerate(children)
     )
+
+
+def _presplit_p2_p4_tasks(
+    tasks: Sequence[tuple[str, int, tuple[tuple[float, float], ...]]],
+    *,
+    divisor: int,
+    physical_energy_radius: float,
+) -> tuple[tuple[str, int, tuple[tuple[float, float], ...]], ...]:
+    """Split P2 and P4 uniformly while preserving adaptive-depth budget."""
+
+    if divisor not in (1, 2, 4):
+        raise ValueError("divisor must be one, two, or four")
+    current = tuple(tasks)
+    rounds = int(math.log2(divisor))
+    for round_index in range(rounds):
+        for axis in (0, 1):
+            children = []
+            for leaf_id, depth, bounds in current:
+                for child_index, child in enumerate(
+                    _split_bounds(bounds, axis)
+                ):
+                    if _box_intersects_closed_ball(
+                        child,
+                        physical_energy_radius,
+                    ):
+                        children.append((
+                            f"{leaf_id}/pre{round_index}.{axis}.{child_index}",
+                            depth,
+                            child,
+                        ))
+            current = tuple(children)
+    return current
 
 
 def _outcome_passes(
@@ -363,6 +401,7 @@ def _evaluate_full_row(
     maximum_refinement_depth: int = (
         CHAPTER6_C2_COVER_DEFAULT_MAXIMUM_REFINEMENT_DEPTH
     ),
+    initial_p2_p4_divisor: int = 1,
 ) -> Chapter6WLCP16P18C2CoverRow:
     if not chapter6_arb_backend_available():
         raise RuntimeError("python-flint is required for the full checker")
@@ -370,21 +409,30 @@ def _evaluate_full_row(
         raise ValueError("worker_count must be positive")
     if maximum_refinement_depth < 0:
         raise ValueError("maximum_refinement_depth must be nonnegative")
+    if initial_p2_p4_divisor not in (1, 2, 4):
+        raise ValueError(
+            "initial_p2_p4_divisor must be one, two, or four"
+        )
     started = time.perf_counter()
     artifact = artifact_checker._evaluate_artifact_row()
     artifact_path = Path(depth5_artifact_path)
     root = source_checker._authoritative_l60_root()
     context = box_checker._authoritative_context_from_root(root)
-    initial_tasks = _load_depth5_leaf_tasks(
+    source_tasks = _load_depth5_leaf_tasks(
         artifact_path,
         quadratic_tensor_ceiling=context.quadratic_tensor_ceiling,
     )
     if not (
         artifact.status == "closed"
         and artifact.p2468_ball_tensor_tube_enclosed
-        and len(initial_tasks) == artifact.retained_leaf_count
+        and len(source_tasks) == artifact.retained_leaf_count
     ):
         raise RuntimeError("the depth-5 P2468 cover artifact is not closed")
+    initial_tasks = _presplit_p2_p4_tasks(
+        source_tasks,
+        divisor=initial_p2_p4_divisor,
+        physical_energy_radius=context.physical_energy_radius,
+    )
     _, _, _, _, normalized_target = _high_direction_data(context, root)
     effect_scales = cover_checker._effect_scales(context)
     checkpoint = Path(checkpoint_path)
@@ -498,12 +546,12 @@ def _evaluate_full_row(
         not failures
         and retained
         and maximum_normalized < normalized_target
-        and len(initial_tasks) == 478
+        and len(source_tasks) == 478
     )
     return Chapter6WLCP16P18C2CoverRow(
         precision_bits=CHAPTER6_C2_COVER_PRECISION_BITS,
         high_degrees=CHAPTER6_C2_COVER_HIGH_DEGREES,
-        source_leaf_count=len(initial_tasks),
+        source_leaf_count=len(source_tasks),
         retained_leaf_count=len(retained),
         enclosed_leaf_count=len(retained),
         failed_leaf_count=len(failures),
@@ -621,6 +669,7 @@ def main(
             checkpoint_path=arguments.checkpoint,
             depth5_artifact_path=arguments.depth5_artifact,
             maximum_refinement_depth=arguments.maximum_refinement_depth,
+            initial_p2_p4_divisor=arguments.initial_p2_p4_divisor,
         )
         if full
         else _evaluate_smoke_row()
@@ -629,6 +678,7 @@ def main(
     print(f"mode={arguments.mode}")
     print(f"high_degrees={row.high_degrees}")
     print(f"source_leaf_count={row.source_leaf_count}")
+    print(f"initial_p2_p4_divisor={arguments.initial_p2_p4_divisor}")
     print(f"retained_leaf_count={row.retained_leaf_count}")
     print(f"failed_leaf_count={row.failed_leaf_count}")
     print(
