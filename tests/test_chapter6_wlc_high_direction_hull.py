@@ -1,0 +1,81 @@
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pytest
+
+from chromonic.chapter6_wlc_high_direction_hull import (
+    evaluate_chapter6_arb_normalized_high_direction_hull,
+)
+
+
+def test_normalized_high_direction_hull_contains_every_explicit_degree():
+    gaunt16 = np.array(((2.0, -0.5), (-0.5, 1.0)), dtype=float)
+    gaunt18 = np.array(((-1.0, 0.75), (0.75, 3.0)), dtype=float)
+
+    result = evaluate_chapter6_arb_normalized_high_direction_hull(
+        high_gaunt_matrices=(gaunt16, gaunt18),
+        high_degrees=(16, 18),
+        basis_maximum_degree=9,
+        precision_bits=128,
+    )
+
+    assert result.closed
+    assert result.high_degrees == (16, 18)
+    assert result.minimum_high_degree == 16
+    assert result.maximum_explicit_degree == 18
+    assert result.gaunt_selection_limit == 18
+    assert result.gaunt_selection_tail_zero
+    assert result.every_normalized_direction_enclosed
+    assert result.normalized_direction_hull_enclosed
+    assert not result.continuum_source_enclosed
+    assert not result.continuum_coercivity
+    for degree, gaunt in zip((16, 18), (gaunt16, gaunt18)):
+        normalized = -gaunt / math.sqrt(2 * degree + 1)
+        for row in range(2):
+            for column in range(2):
+                assert result.normalized_direction_ball[
+                    row,
+                    column,
+                ].contains(float(normalized[row, column]))
+    assert result.normalized_direction_ball[0, 1].overlaps(
+        result.normalized_direction_ball[1, 0]
+    )
+
+
+@pytest.mark.parametrize(
+    ("degrees", "basis_maximum_degree"),
+    (
+        ((16,), 9),
+        ((16, 20), 10),
+        ((16, 18), 10),
+    ),
+)
+def test_normalized_high_direction_hull_requires_complete_selection_support(
+    degrees,
+    basis_maximum_degree,
+):
+    matrices = tuple(np.eye(2, dtype=float) for _ in degrees)
+
+    with pytest.raises(
+        ValueError,
+        match="exhaust the finite Gaunt support",
+    ):
+        evaluate_chapter6_arb_normalized_high_direction_hull(
+            high_gaunt_matrices=matrices,
+            high_degrees=degrees,
+            basis_maximum_degree=basis_maximum_degree,
+        )
+
+
+def test_normalized_high_direction_hull_rejects_nonsymmetric_matrix():
+    with pytest.raises(ValueError, match="symmetric"):
+        evaluate_chapter6_arb_normalized_high_direction_hull(
+            high_gaunt_matrices=(
+                np.array(((1.0, 2.0), (0.0, 1.0)), dtype=float),
+                np.eye(2, dtype=float),
+            ),
+            high_degrees=(16, 18),
+            basis_maximum_degree=9,
+        )
