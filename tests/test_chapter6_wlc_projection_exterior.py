@@ -14,6 +14,7 @@ from chromonic.chapter6_wlc_correlated_response import (
 from chromonic.chapter6_wlc_projection_exterior import (
     evaluate_chapter6_arb_cubic_magnitude_frobenius_upper,
     evaluate_chapter6_arb_fixed_mass_multiplier_majorant,
+    evaluate_chapter6_arb_marked_coefficient_perturbation_jet,
     evaluate_chapter6_arb_marked_block_departure_one_high_jet,
     evaluate_chapter6_arb_marked_block_projection_exterior_common_jet,
     evaluate_chapter6_arb_marked_block_projection_exterior_one_high_jet,
@@ -388,6 +389,101 @@ def test_positive_multiplier_majorant_contains_full_fixed_mass_jet():
             majorant.multiplier_coefficient_uppers,
             actual.multiplier_coefficient_balls[1:],
         )
+    )
+
+
+def test_marked_coefficient_perturbation_contains_signed_jet_difference():
+    from chromonic.chapter6_wlc_arb_block_jet import (
+        evaluate_chapter6_arb_matrix_exponential_jet_balls,
+    )
+    from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
+        evaluate_chapter6_arb_infinite_length_mass_jet,
+    )
+
+    arb, arb_mat, _ = _load_flint()
+    signed_common = (
+        _matrix(((-0.8, 0.12), (0.12, -3.0)), arb_mat),
+        _matrix(((0.08, -0.03), (-0.03, 0.04)), arb_mat),
+        _matrix(((-0.01, 0.002), (0.002, 0.005)), arb_mat),
+        _matrix(((0.001, 0.0), (0.0, -0.0005)), arb_mat),
+        _matrix(((-0.0002, 0.0001), (0.0001, 0.0003)), arb_mat),
+    )
+    signed_delta = (
+        arb("0.0004"),
+        arb("-0.0003"),
+        arb("0.00002"),
+        arb("-0.000001"),
+        arb("0.0000002"),
+    )
+    signed_full = []
+    for common, delta in zip(signed_common, signed_delta):
+        block = _matrix(
+            tuple(
+                tuple(common[row, column] for column in range(2))
+                for row in range(2)
+            ),
+            arb_mat,
+        )
+        for index in range(2):
+            block[index, index] += delta
+        signed_full.append(block)
+    common_transfer = evaluate_chapter6_arb_matrix_exponential_jet_balls(
+        signed_common,
+        contour_length_ball=arb(1),
+    )
+    full_transfer = evaluate_chapter6_arb_matrix_exponential_jet_balls(
+        tuple(signed_full),
+        contour_length_ball=arb(1),
+    )
+    common_mass = evaluate_chapter6_arb_infinite_length_mass_jet(
+        common_transfer.coefficient_blocks,
+        activity_ball=arb("0.8"),
+        spectral_gap_lower=0.7,
+    )
+    full_mass = evaluate_chapter6_arb_infinite_length_mass_jet(
+        full_transfer.coefficient_blocks,
+        activity_ball=arb("0.8"),
+        spectral_gap_lower=0.7,
+    )
+    exact_mass_difference = tuple(
+        full - common
+        for full, common in zip(
+            full_mass.mass_coefficient_balls,
+            common_mass.mass_coefficient_balls,
+        )
+    )
+    exact_fixed_mass_difference = math.factorial(4) * (
+        full_mass.aggregate_coefficient_balls[4]
+        - common_mass.aggregate_coefficient_balls[4]
+        + arb("2.0") * signed_delta[4]
+    ) / arb("2.0")
+
+    majorant = evaluate_chapter6_arb_marked_coefficient_perturbation_jet(
+        base_comparison_matrix=((-0.8, 0.12), (0.12, -3.0)),
+        common_taylor_block_norm_matrices=(
+            ((0.08, 0.03), (0.03, 0.04)),
+            ((0.01, 0.002), (0.002, 0.005)),
+            ((0.001, 0.0), (0.0, 0.0005)),
+            ((0.0002, 0.0001), (0.0001, 0.0003)),
+        ),
+        perturbation_coefficient_uppers=tuple(
+            float(abs(value)) for value in signed_delta
+        ),
+        endpoint_block_index=0,
+        activity_prefactor=0.8,
+        molecular_density=2.0,
+    )
+
+    assert majorant.closed
+    assert all(
+        upper >= abs(float(exact.mid()))
+        for upper, exact in zip(
+            majorant.mass_difference_coefficient_uppers,
+            exact_mass_difference,
+        )
+    )
+    assert majorant.normalized_fixed_mass_difference_upper >= float(
+        abs(exact_fixed_mass_difference.mid())
     )
 
 

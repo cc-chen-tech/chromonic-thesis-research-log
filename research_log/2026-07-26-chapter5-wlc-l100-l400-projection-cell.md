@@ -1,4 +1,4 @@
-# Chapter 5 WLC: L100-to-L400 common-multiplier-path projection bridge
+# Chapter 5 WLC: central finite-L400 fixed-mass cell
 
 ## Result
 
@@ -9,11 +9,12 @@ P2,P4,P6,P8 in [-R/3,R/3],
 R = 0.00207509192075417,
 ```
 
-the aggregate-length sum and all paths that visit degrees 102 through 400 can
-be enclosed exactly along the same substituted multiplier path.  This closes
-a major projection component, but it is not yet a fixed-mass L400 cell:
-the true L400 mass constraint has its own multiplier path
-`lambda_400(h)`, while the projected box supplies `lambda_100(h)`.
+the aggregate-length sum, all paths that visit degrees 102 through 400, and
+the difference between the degree-100 and degree-400 mass multipliers are
+enclosed.  The resulting finite-L400 fixed-mass fourth tensor remains inside
+the corrected Taylor allowance.  Thus this one central nonzero-volume cell
+is certified.  It is still only a strict subset of the physical four-ball
+and is not an angular-continuum certificate.
 
 ## Projected box
 
@@ -92,7 +93,7 @@ F_100(h) = A_100(h, lambda_100(h)) + rho lambda_100(h).
 Therefore the small marked response does not by itself bound
 `D4 F_400-D4 F_100`.
 
-The checker now also performs a second, independent calculation.  It bounds
+The checker also performs a deliberately coarse independent calculation.  It bounds
 the exterior mass residual and susceptibility, encloses the L400 multiplier
 root inside the projected Newton domain, and recursively majorizes all four
 multiplier Taylor coefficients.  Substituting those positive coefficient
@@ -101,7 +102,6 @@ fourth-response enclosure.  This part closes:
 
 ```text
 common_multiplier_path_projection_enclosed = true
-fixed_mass_projection_error_certified       = false
 full_multiplier_root_enclosed               = true
 every_full_multiplier_majorant_enclosed     = true
 full_l400_fixed_mass_tensor_enclosed         = true
@@ -113,10 +113,10 @@ authoritative run gives
 ```text
 exterior mass residual upper             = 2.06690155801e-20
 exterior susceptibility upper            = 1.80656814692e-19
-full susceptibility lower                = 9.91020966694
-lambda0 correction upper                 = 2.08562848565e-21
+full susceptibility lower                = 9.79288620129
+lambda0 correction upper                 = 2.11061531353e-21
 lambda0 Newton-domain margin lower       = 0.000307717433316
-full fixed-mass fourth Frobenius upper    = 4.2069907034e12
+full positive-majorant fourth upper       = 4.52238382716e12
 ```
 
 The last number is far above the corrected admissible fourth bound
@@ -133,9 +133,46 @@ This is a rigorous no-go for this *positive-majorant proof route*.  It is not
 a negative physical mode and is not evidence that the finite L400 Hessian is
 unstable.
 
-## Corrected Hessian charge and the remaining signed bridge
+## Signed multiplier-difference bridge
 
-Along the common multiplier path, the certified center cubic tensor
+The useful calculation retains the signed L100 response and majorizes only
+terms containing at least one coefficient of
+
+```text
+delta lambda(h) = lambda_400(h) - lambda_100(h).
+```
+
+For each quartic interpolation direction, a doubled finite-shell system has
+an unmarked copy following the L100 multiplier path and a marked copy
+following the perturbed path.  The transition inserts the first
+`delta lambda` coefficient.  Consequently the marked endpoint sums the
+positive comparison of terms containing at least one multiplier difference;
+it does not re-majorize the already enclosed L100 tensor.
+
+The zeroth multiplier correction follows from the exterior mass residual and
+the susceptibility lower bound over the complete projected multiplier
+domain.  Orders one through four are then enclosed recursively: at order
+`k`, all lower correction coefficients are inserted, the known order-`k`
+mass residual is bounded, and division by the same positive full
+susceptibility lower bound encloses the next coefficient.
+
+The authoritative result is
+
+```text
+maximum directional signed correction upper = 3.23261558849e-10
+signed correction Frobenius upper            = 3.18765107869e-09
+full L400 fourth Frobenius upper              = 38765.8676187
+fixed_mass_projection_error_certified         = true
+every_signed_multiplier_correction_enclosed   = true
+```
+
+The sign-erasing `4.52238382716e12` bound remains a valid no-go diagnostic,
+but it is superseded for the cell certificate by the small signed
+correction.
+
+## Corrected Hessian charge
+
+The certified center cubic tensor
 
 ```text
 C3 = 2.15062450208
@@ -149,48 +186,43 @@ declared low-variation budget  = 0.0964917743151
 remaining margin lower         = 0.00856599220997.
 ```
 
-would leave positive Hessian-variation margin.  The full positive multiplier
-majorant is much too loose to preserve this margin.  The remaining route is
-therefore narrower than before: retain the signed L100 tensor and bound only
-the correction generated by
+leaves positive Hessian-variation margin after the signed correction:
 
 ```text
-delta lambda(h) = lambda_400(h) - lambda_100(h)
+total Hessian variation upper    = 0.0879257821051
+remaining variation margin lower = 0.00856599220996
+fourth_response_budget_positive  = true
+finite_l400_cell_certified        = true
 ```
-
-together with paths that visit degrees above 100.  Until that signed
-multiplier-difference tensor is enclosed below the remaining allowance,
-`0.00856599220997` is a conditional margin, not an L400 fixed-mass
-certificate.
 
 ## Claim boundary
 
 Established:
 
-- one central nonzero-radius L100 four-dimensional box;
+- one central nonzero-radius four-dimensional box at the authoritative finite
+  L400 source;
 - exact aggregate-length summation in the projected response and marked
   common-path projection response;
 - a rigorous degree-100 to degree-400 fourth-tensor bound along the L100
   multiplier path;
 - an enclosed L400 multiplier root and a direct all-positive fixed-mass fourth
   tensor majorant;
-- a positive conditional corrected Hessian-variation margin.
+- an enclosed signed L100-to-L400 multiplier correction through order four;
+- a positive corrected Hessian-variation margin for this finite L400 cell.
 
 Not established:
 
 ```text
 complete physical P2468 ball covered = false
-small signed L100-to-L400 fixed-mass correction = false
-finite L400 low-ball cell certified = false
 degrees above L400 source enclosed   = false
 continuum stationary source          = false
 continuum angular coercivity          = false
 ```
 
-After the multiplier bridge closes, the central box will still be a strict
-subset of the physical four-ball and boundary cells will require adaptive
-coverage.  The L400 source itself remains the authoritative finite source;
-this record does not replace the separate stationary-source angular-tail gate.
+The central box is a strict subset of the physical four-ball; boundary cells
+still require adaptive coverage.  The L400 source itself remains the
+authoritative finite source, and this record does not replace the separate
+stationary-source angular-tail gate.
 
 ## Reproduction
 

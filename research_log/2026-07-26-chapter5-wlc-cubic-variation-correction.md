@@ -107,11 +107,13 @@ degree-400 response difference along the L100 multiplier path, with
 conditional lifted fourth bound `38765.8676187` and conditional
 Hessian-variation margin `0.00856599220997`.  The full L400 multiplier root
 and a direct fixed-mass tensor majorant also close, but the sign-erasing
-fourth bound `4.2069907034e12` is much too large for the Taylor budget.  This
-rigorous proof-route no-go and the remaining signed multiplier-difference
-problem are recorded in
-`2026-07-26-chapter5-wlc-l100-l400-projection-cell.md`.  The finite L400 cell,
-complete physical ball, and angular continuum remain open.
+fourth bound `4.52238382716e12` is much too large for the Taylor budget.  A
+subsequent marked signed-difference calculation bounds only
+`lambda_400-lambda_100` and the exterior paths by `3.18765107869e-9`, so the
+central finite-L400 cell does close with positive margin.  Both the
+positive-majorant no-go and the signed completion are recorded in
+`2026-07-26-chapter5-wlc-l100-l400-projection-cell.md`.  The complete physical
+ball and angular continuum remain open.
 
 ## Projection-bridge audit
 

@@ -62,6 +62,7 @@ class Chapter6ArbP2468BoxCell:
     lambda_displacement_upper_bound: float
     spectral_gap_lower: float
     infinite_geometric_split_length: int
+    lambda_domain_susceptibility_ball: Any
     susceptibility_ball: Any
     activity_ball: Any
     target_molecular_density_ball: Any
@@ -101,6 +102,7 @@ class Chapter6ArbP2468BoxCell:
     def closed(self) -> bool:
         return bool(
             self.lambda_interval_newton_enclosed
+            and float(self.lambda_domain_susceptibility_ball.lower()) > 0.0
             and self.susceptibility_positive
             and self.every_directional_jet_enclosed
             and self.tensor.closed
@@ -738,6 +740,7 @@ def _evaluate_chapter6_arb_p2468_box_cell(
         lambda_displacement_upper_bound=lambda_shift_upper,
         spectral_gap_lower=cell_gap,
         infinite_geometric_split_length=infinite_geometric_split_length,
+        lambda_domain_susceptibility_ball=domain_susceptibility,
         susceptibility_ball=susceptibility,
         activity_ball=activity_ball,
         target_molecular_density_ball=target_ball,

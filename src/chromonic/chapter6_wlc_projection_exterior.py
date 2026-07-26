@@ -198,6 +198,65 @@ class Chapter6ArbMarkedBlockProjectionExteriorCommonJet:
 
 
 @dataclass(frozen=True)
+class Chapter6ArbMarkedCoefficientPerturbationJet:
+    """Response difference caused by one bounded scalar coefficient path."""
+
+    order: int
+    block_count: int
+    endpoint_block_index: int
+    marked_dimension: int
+    precision_bits: int
+    common_spectral_upper: float
+    perturbed_spectral_upper: float
+    perturbed_spectral_gap_lower: float
+    perturbation_coefficient_uppers: tuple[float, ...]
+    aggregate_difference_coefficient_balls: tuple[Any, ...]
+    aggregate_difference_coefficient_uppers: tuple[float, ...]
+    mass_difference_coefficient_balls: tuple[Any, ...]
+    mass_difference_coefficient_uppers: tuple[float, ...]
+    normalized_fixed_mass_difference_ball: Any
+    normalized_fixed_mass_difference_upper: float
+    marked_perturbation_paths_enclosed: bool
+    finite_projection_error_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.order == 4
+            and self.block_count >= 1
+            and 0 <= self.endpoint_block_index < self.block_count
+            and self.marked_dimension == 2 * self.block_count
+            and self.common_spectral_upper < 0.0
+            and self.perturbed_spectral_upper < 0.0
+            and self.perturbed_spectral_gap_lower > 0.0
+            and len(self.perturbation_coefficient_uppers) == 5
+            and len(self.aggregate_difference_coefficient_balls) == 5
+            and len(self.aggregate_difference_coefficient_uppers) == 5
+            and len(self.mass_difference_coefficient_balls) == 5
+            and len(self.mass_difference_coefficient_uppers) == 5
+            and all(value >= 0.0 for value in self.perturbation_coefficient_uppers)
+            and all(
+                value >= 0.0
+                for value in self.aggregate_difference_coefficient_uppers
+            )
+            and all(
+                value >= 0.0
+                for value in self.mass_difference_coefficient_uppers
+            )
+            and self.normalized_fixed_mass_difference_upper >= 0.0
+            and self.marked_perturbation_paths_enclosed
+            and self.finite_projection_error_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_arb_marked_coefficient_perturbation_jet_closed"
+        )
+
+
+@dataclass(frozen=True)
 class Chapter6ArbMarkedBlockDepartureJet:
     """Response from every path that leaves one protected angular block."""
 
@@ -459,6 +518,28 @@ def _marked_multiblock_matrix(values: np.ndarray, arb_mat: Any) -> Any:
     result[marked_tail, marked_tail] = chapter6_enclose_binary64(
         float(values[tail, tail])
     )
+    return result
+
+
+def _marked_coefficient_perturbation_matrix(
+    common_values: np.ndarray,
+    perturbation_upper: float,
+    arb_mat: Any,
+) -> Any:
+    """Mark the first scalar perturbation while retaining later perturbations."""
+
+    count = common_values.shape[0]
+    result = arb_mat(2 * count, 2 * count)
+    perturbation = chapter6_enclose_binary64(perturbation_upper)
+    for output in range(count):
+        for input_index in range(count):
+            common = chapter6_enclose_binary64(
+                float(common_values[output, input_index])
+            )
+            result[output, input_index] = common
+            result[count + output, count + input_index] = common
+        result[count + output, output] = perturbation
+        result[count + output, count + output] += perturbation
     return result
 
 
@@ -1189,6 +1270,213 @@ def evaluate_chapter6_arb_marked_block_projection_exterior_common_jet(
             "chapter6_arb_marked_block_projection_exterior_common_jet_closed"
             if enclosed
             else "chapter6_arb_marked_block_projection_exterior_common_jet_not_closed"
+        ),
+    )
+
+
+def evaluate_chapter6_arb_marked_coefficient_perturbation_jet(
+    *,
+    base_comparison_matrix: object,
+    common_taylor_block_norm_matrices: object,
+    perturbation_coefficient_uppers: object,
+    endpoint_block_index: int,
+    activity_prefactor: float,
+    molecular_density: float,
+    precision_bits: int = 128,
+) -> Chapter6ArbMarkedCoefficientPerturbationJet:
+    """Bound a fourth jet difference while preserving the common path.
+
+    The unmarked block evolves under the supplied common comparison path.
+    The marked block evolves under the common path plus a scalar identity
+    perturbation.  A transition from unmarked to marked inserts the first
+    perturbation, so the marked endpoint contains exactly the positive
+    comparison of terms with at least one perturbation coefficient.
+    """
+
+    base = _symmetric_comparison_matrix(
+        base_comparison_matrix,
+        "base_comparison_matrix",
+        diagonal_may_be_negative=True,
+    )
+    count = base.shape[0]
+    if (
+        isinstance(endpoint_block_index, bool)
+        or not isinstance(endpoint_block_index, int)
+        or not 0 <= endpoint_block_index < count
+    ):
+        raise ValueError("endpoint_block_index must select one comparison block")
+    try:
+        raw_common = tuple(common_taylor_block_norm_matrices)
+    except TypeError as error:
+        raise TypeError(
+            "common_taylor_block_norm_matrices must contain four matrices"
+        ) from error
+    if len(raw_common) != 4:
+        raise ValueError(
+            "common_taylor_block_norm_matrices must contain four matrices"
+        )
+    common = tuple(
+        _symmetric_comparison_matrix(
+            value,
+            f"common_taylor_block_norm_matrices[{index}]",
+            diagonal_may_be_negative=False,
+        )
+        for index, value in enumerate(raw_common)
+    )
+    if any(matrix.shape != base.shape for matrix in common):
+        raise ValueError("every common comparison matrix must match the base")
+    try:
+        raw_perturbation = tuple(perturbation_coefficient_uppers)
+    except TypeError as error:
+        raise TypeError(
+            "perturbation_coefficient_uppers must contain five values"
+        ) from error
+    if len(raw_perturbation) != 5:
+        raise ValueError(
+            "perturbation_coefficient_uppers must contain five values"
+        )
+    perturbation = tuple(
+        _nonnegative_real(
+            value,
+            f"perturbation_coefficient_uppers[{index}]",
+        )
+        for index, value in enumerate(raw_perturbation)
+    )
+    activity = _nonnegative_real(activity_prefactor, "activity_prefactor")
+    density = _finite_real(molecular_density, "molecular_density")
+    if activity <= 0.0 or density <= 0.0:
+        raise ValueError("activity_prefactor and molecular_density must be positive")
+    if (
+        isinstance(precision_bits, bool)
+        or not isinstance(precision_bits, int)
+        or precision_bits < 64
+    ):
+        raise ValueError("precision_bits must be an integer of at least 64")
+
+    spectral = evaluate_chapter6_arb_symmetric_spectral_upper(
+        base,
+        precision_bits=precision_bits,
+    )
+    common_spectral = spectral.maximum_eigenvalue_upper_bound
+    perturbed_spectral = math.nextafter(
+        common_spectral + perturbation[0],
+        math.inf,
+    )
+    if perturbed_spectral >= 0.0:
+        raise ValueError("the perturbed comparison semigroup must decay")
+    gap = math.nextafter(-perturbed_spectral, 0.0)
+
+    arb, arb_mat, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = int(precision_bits)
+        generator_blocks = tuple(
+            _marked_coefficient_perturbation_matrix(
+                matrix,
+                coefficient,
+                arb_mat,
+            )
+            for matrix, coefficient in zip(
+                (base, *common),
+                perturbation,
+            )
+        )
+        exponential = evaluate_chapter6_arb_matrix_exponential_jet_balls(
+            generator_blocks,
+            contour_length_ball=arb(1),
+            precision_bits=precision_bits,
+        )
+        transfer = exponential.coefficient_blocks
+        resolvent = _arb_resolvent_series(transfer, arb_mat)
+        aggregate = _arb_matrix_series_product(
+            transfer,
+            resolvent,
+            arb_mat,
+        )
+        squared_resolvent = _arb_matrix_series_product(
+            resolvent,
+            resolvent,
+            arb_mat,
+        )
+        mass = _arb_matrix_series_product(
+            transfer,
+            squared_resolvent,
+            arb_mat,
+        )
+        output_row = count + endpoint_block_index
+        output_column = endpoint_block_index
+        activity_ball = chapter6_enclose_binary64(activity)
+        density_ball = chapter6_enclose_binary64(density)
+        aggregate_difference = tuple(
+            activity_ball * matrix[output_row, output_column]
+            for matrix in aggregate
+        )
+        mass_difference = tuple(
+            activity_ball * matrix[output_row, output_column]
+            for matrix in mass
+        )
+        aggregate_uppers = tuple(
+            math.nextafter(float(abs(value).upper()), math.inf)
+            for value in aggregate_difference
+        )
+        mass_uppers = tuple(
+            math.nextafter(float(abs(value).upper()), math.inf)
+            for value in mass_difference
+        )
+        normalized = (
+            math.factorial(4)
+            * (
+                aggregate_difference[4]
+                + density_ball
+                * chapter6_enclose_binary64(perturbation[4])
+            )
+            / density_ball
+        )
+        normalized_upper = math.nextafter(
+            float(abs(normalized).upper()),
+            math.inf,
+        )
+        entries = tuple(
+            matrix[row, column]
+            for matrix in (*transfer, *resolvent, *aggregate, *mass)
+            for row in range(matrix.nrows())
+            for column in range(matrix.ncols())
+        ) + (*aggregate_difference, *mass_difference, normalized)
+        finite_entries = bool(all(value.is_finite() for value in entries))
+    finally:
+        ctx.prec = previous
+
+    enclosed = bool(
+        spectral.closed
+        and exponential.closed
+        and finite_entries
+        and math.isfinite(normalized_upper)
+        and normalized_upper >= 0.0
+    )
+    return Chapter6ArbMarkedCoefficientPerturbationJet(
+        order=4,
+        block_count=count,
+        endpoint_block_index=endpoint_block_index,
+        marked_dimension=2 * count,
+        precision_bits=int(precision_bits),
+        common_spectral_upper=common_spectral,
+        perturbed_spectral_upper=perturbed_spectral,
+        perturbed_spectral_gap_lower=gap,
+        perturbation_coefficient_uppers=perturbation,
+        aggregate_difference_coefficient_balls=aggregate_difference,
+        aggregate_difference_coefficient_uppers=aggregate_uppers,
+        mass_difference_coefficient_balls=mass_difference,
+        mass_difference_coefficient_uppers=mass_uppers,
+        normalized_fixed_mass_difference_ball=normalized,
+        normalized_fixed_mass_difference_upper=normalized_upper,
+        marked_perturbation_paths_enclosed=enclosed,
+        finite_projection_error_certified=enclosed,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_arb_marked_coefficient_perturbation_jet_closed"
+            if enclosed
+            else "chapter6_arb_marked_coefficient_perturbation_jet_open"
         ),
     )
 

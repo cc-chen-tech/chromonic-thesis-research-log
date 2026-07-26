@@ -41,6 +41,7 @@ from chromonic.chapter6_wlc_high_resolvent import (
 )
 from chromonic.chapter6_wlc_projection_exterior import (
     evaluate_chapter6_arb_fixed_mass_multiplier_majorant,
+    evaluate_chapter6_arb_marked_coefficient_perturbation_jet,
     evaluate_chapter6_arb_marked_block_projection_exterior_common_jet,
     evaluate_chapter6_arb_quartic_magnitude_frobenius_upper,
     evaluate_chapter6_arb_rectangular_frobenius_upper,
@@ -119,7 +120,10 @@ class Chapter5WLCArbLowBallProjectionCell:
     full_susceptibility_lower: float
     lambda0_correction_upper: float
     lambda0_domain_margin_lower: float
+    positive_fixed_mass_fourth_frobenius_upper: float
     full_fixed_mass_fourth_frobenius_upper: float
+    maximum_directional_signed_fixed_mass_correction_upper: float
+    signed_fixed_mass_correction_frobenius_upper: float
     projected_total_frobenius_upper: float
     projected_pure_p246_frobenius_upper: float
     projected_mixed_p8_frobenius_upper: float
@@ -133,6 +137,7 @@ class Chapter5WLCArbLowBallProjectionCell:
     full_multiplier_root_enclosed: bool
     every_full_multiplier_majorant_enclosed: bool
     full_l400_fixed_mass_tensor_enclosed: bool
+    every_signed_multiplier_correction_enclosed: bool
     aggregate_length_tail_enclosed: bool
     infinite_length_sum_certified: bool
     length_cutoff_removed: bool
@@ -158,7 +163,11 @@ class Chapter5WLCArbLowBallProjectionCell:
             and self.full_susceptibility_lower > 0.0
             and self.lambda0_correction_upper >= 0.0
             and self.lambda0_domain_margin_lower > 0.0
+            and self.positive_fixed_mass_fourth_frobenius_upper >= 0.0
             and self.full_fixed_mass_fourth_frobenius_upper >= 0.0
+            and self.maximum_directional_signed_fixed_mass_correction_upper
+            >= 0.0
+            and self.signed_fixed_mass_correction_frobenius_upper >= 0.0
             and self.total_frobenius_upper
             >= self.projected_total_frobenius_upper
             and self.pure_p246_frobenius_upper
@@ -168,7 +177,16 @@ class Chapter5WLCArbLowBallProjectionCell:
             and self.every_block_norm_enclosed
             and self.every_directional_projection_jet_enclosed
             and self.common_multiplier_path_projection_enclosed
-            and not self.fixed_mass_projection_error_certified
+            and (
+                (
+                    self.fixed_mass_projection_error_certified
+                    and self.every_signed_multiplier_correction_enclosed
+                )
+                or (
+                    not self.fixed_mass_projection_error_certified
+                    and not self.every_signed_multiplier_correction_enclosed
+                )
+            )
             and self.aggregate_length_tail_enclosed
             and self.infinite_length_sum_certified
             and self.length_cutoff_removed
@@ -177,7 +195,10 @@ class Chapter5WLCArbLowBallProjectionCell:
             and not self.continuum_source_enclosed
             and not self.continuum_coercivity
             and self.status
-            == "chapter5_wlc_arb_low_ball_common_path_projection_enclosed"
+            in {
+                "chapter5_wlc_arb_low_ball_common_path_projection_enclosed",
+                "chapter5_wlc_arb_low_ball_signed_fixed_mass_projection_enclosed",
+            }
         )
 
 
@@ -695,6 +716,7 @@ def evaluate_chapter5_wlc_arb_low_ball_projection_cell(
     )
     directional_jets = []
     physical_block_families = []
+    common_block_families = []
     for direction in context.frame.directions:
         norm = math.sqrt(sum(component * component for component in direction))
         coordinates = tuple(component / norm for component in direction)
@@ -741,6 +763,7 @@ def evaluate_chapter5_wlc_arb_low_ball_projection_cell(
             else:
                 np.fill_diagonal(matrix, multiplier_coefficient)
             common.append(matrix)
+        common_block_families.append(tuple(common))
         directional_jets.append(
             evaluate_chapter6_arb_marked_block_projection_exterior_common_jet(
                 base_comparison_matrix=base,
@@ -773,7 +796,7 @@ def evaluate_chapter5_wlc_arb_low_ball_projection_cell(
         jet.exterior_susceptibility_upper for jet in directional_jets
     )
     projected_susceptibility_lower = float(
-        projected_cell.susceptibility_ball.lower()
+        projected_cell.lambda_domain_susceptibility_ball.lower()
     )
     full_susceptibility_lower = math.nextafter(
         projected_susceptibility_lower - exterior_susceptibility,
@@ -801,6 +824,148 @@ def evaluate_chapter5_wlc_arb_low_ball_projection_cell(
         and lambda0_margin > 0.0
         and lambda0_correction < lambda0_margin
     )
+    signed_directional_corrections = []
+    signed_correction_jets_enclosed = []
+    if full_root:
+        finite_count = block_count - 1
+        finite_base = base[:finite_count, :finite_count]
+        for common in common_block_families:
+            delta_coefficients = [lambda0_correction]
+            final_projected_delta = None
+            final_exterior_delta = None
+            for coefficient_order in range(1, 5):
+                trial_delta = tuple(
+                    (
+                        *delta_coefficients,
+                        *[0.0] * (5 - len(delta_coefficients)),
+                    )
+                )
+                final_projected_delta = (
+                    evaluate_chapter6_arb_marked_coefficient_perturbation_jet(
+                        base_comparison_matrix=finite_base,
+                        common_taylor_block_norm_matrices=tuple(
+                            matrix[:finite_count, :finite_count]
+                            for matrix in common
+                        ),
+                        perturbation_coefficient_uppers=trial_delta,
+                        endpoint_block_index=0,
+                        activity_prefactor=activity_upper,
+                        molecular_density=density_lower,
+                        precision_bits=precision_bits,
+                    )
+                )
+                perturbed_base = base.copy()
+                for row in range(block_count):
+                    perturbed_base[row, row] = math.nextafter(
+                        perturbed_base[row, row] + trial_delta[0],
+                        math.inf,
+                    )
+                perturbed_common = []
+                for order, matrix in enumerate(common, start=1):
+                    perturbed = matrix.copy()
+                    for row in range(block_count):
+                        perturbed[row, row] = math.nextafter(
+                            perturbed[row, row] + trial_delta[order],
+                            math.inf,
+                        )
+                    perturbed_common.append(perturbed)
+                final_exterior_delta = (
+                    evaluate_chapter6_arb_marked_block_projection_exterior_common_jet(
+                        base_comparison_matrix=perturbed_base,
+                        common_taylor_block_norm_matrices=perturbed_common,
+                        endpoint_block_index=0,
+                        activity_prefactor=activity_upper,
+                        molecular_density=density_lower,
+                        precision_bits=precision_bits,
+                    )
+                )
+                known_mass = math.nextafter(
+                    final_projected_delta.mass_difference_coefficient_uppers[
+                        coefficient_order
+                    ]
+                    + final_exterior_delta.exterior_mass_coefficient_uppers[
+                        coefficient_order
+                    ],
+                    math.inf,
+                )
+                delta_coefficients.append(
+                    math.nextafter(
+                        known_mass / full_susceptibility_lower,
+                        math.inf,
+                    )
+                )
+
+            final_delta = tuple(delta_coefficients)
+            final_projected_delta = (
+                evaluate_chapter6_arb_marked_coefficient_perturbation_jet(
+                    base_comparison_matrix=finite_base,
+                    common_taylor_block_norm_matrices=tuple(
+                        matrix[:finite_count, :finite_count]
+                        for matrix in common
+                    ),
+                    perturbation_coefficient_uppers=final_delta,
+                    endpoint_block_index=0,
+                    activity_prefactor=activity_upper,
+                    molecular_density=density_lower,
+                    precision_bits=precision_bits,
+                )
+            )
+            perturbed_base = base.copy()
+            for row in range(block_count):
+                perturbed_base[row, row] = math.nextafter(
+                    perturbed_base[row, row] + final_delta[0],
+                    math.inf,
+                )
+            perturbed_common = []
+            for order, matrix in enumerate(common, start=1):
+                perturbed = matrix.copy()
+                for row in range(block_count):
+                    perturbed[row, row] = math.nextafter(
+                        perturbed[row, row] + final_delta[order],
+                        math.inf,
+                    )
+                perturbed_common.append(perturbed)
+            final_exterior_delta = (
+                evaluate_chapter6_arb_marked_block_projection_exterior_common_jet(
+                    base_comparison_matrix=perturbed_base,
+                    common_taylor_block_norm_matrices=perturbed_common,
+                    endpoint_block_index=0,
+                    activity_prefactor=activity_upper,
+                    molecular_density=density_lower,
+                    precision_bits=precision_bits,
+                )
+            )
+            signed_directional_corrections.append(
+                math.nextafter(
+                    final_projected_delta.normalized_fixed_mass_difference_upper
+                    + final_exterior_delta.exterior_response_upper,
+                    math.inf,
+                )
+            )
+            signed_correction_jets_enclosed.append(
+                bool(
+                    final_projected_delta.closed
+                    and final_exterior_delta.closed
+                    and len(final_delta) == 5
+                    and all(
+                        math.isfinite(value) and value >= 0.0
+                        for value in final_delta
+                    )
+                )
+            )
+    every_signed_correction = bool(
+        len(signed_directional_corrections) == context.frame.component_count
+        and all(signed_correction_jets_enclosed)
+    )
+    signed_correction_frobenius = (
+        evaluate_chapter6_arb_quartic_magnitude_frobenius_upper(
+            tuple(signed_directional_corrections),
+            frame=context.frame,
+            precision_bits=precision_bits,
+        )
+        if every_signed_correction
+        else math.inf
+    )
     multiplier_majorants = (
         tuple(
             evaluate_chapter6_arb_fixed_mass_multiplier_majorant(
@@ -820,7 +985,7 @@ def evaluate_chapter5_wlc_arb_low_ball_projection_cell(
         len(multiplier_majorants) == context.frame.component_count
         and all(majorant.closed for majorant in multiplier_majorants)
     )
-    full_fixed_mass_frobenius = (
+    positive_fixed_mass_frobenius = (
         evaluate_chapter6_arb_quartic_magnitude_frobenius_upper(
             tuple(
                 majorant.normalized_fourth_response_upper
@@ -835,13 +1000,34 @@ def evaluate_chapter5_wlc_arb_low_ball_projection_cell(
     full_tensor_enclosed = bool(
         full_root
         and every_multiplier
-        and math.isfinite(full_fixed_mass_frobenius)
-        and full_fixed_mass_frobenius >= 0.0
+        and math.isfinite(positive_fixed_mass_frobenius)
+        and positive_fixed_mass_frobenius >= 0.0
     )
-    if full_tensor_enclosed:
-        total = full_fixed_mass_frobenius
-        pure = full_fixed_mass_frobenius
-        mixed = full_fixed_mass_frobenius
+    fixed_mass_projection = bool(
+        every_signed_correction
+        and math.isfinite(signed_correction_frobenius)
+        and signed_correction_frobenius >= 0.0
+    )
+    if fixed_mass_projection:
+        total = math.nextafter(
+            projected_cell.total_frobenius_upper
+            + signed_correction_frobenius,
+            math.inf,
+        )
+        pure = math.nextafter(
+            projected_cell.pure_p246_frobenius_upper
+            + signed_correction_frobenius,
+            math.inf,
+        )
+        mixed = math.nextafter(
+            projected_cell.mixed_p8_frobenius_upper
+            + signed_correction_frobenius,
+            math.inf,
+        )
+    elif full_tensor_enclosed:
+        total = positive_fixed_mass_frobenius
+        pure = positive_fixed_mass_frobenius
+        mixed = positive_fixed_mass_frobenius
     else:
         total = math.inf
         pure = math.inf
@@ -854,7 +1040,10 @@ def evaluate_chapter5_wlc_arb_low_ball_projection_cell(
         and projection_frobenius >= 0.0
     )
     enclosed = bool(
-        projected_cell.closed and projection_closed and full_tensor_enclosed
+        projected_cell.closed
+        and projection_closed
+        and full_tensor_enclosed
+        and fixed_mass_projection
     )
     return Chapter5WLCArbLowBallProjectionCell(
         coordinate_bounds=projected_cell.coordinate_bounds,
@@ -872,7 +1061,18 @@ def evaluate_chapter5_wlc_arb_low_ball_projection_cell(
         full_susceptibility_lower=full_susceptibility_lower,
         lambda0_correction_upper=lambda0_correction,
         lambda0_domain_margin_lower=lambda0_margin,
-        full_fixed_mass_fourth_frobenius_upper=full_fixed_mass_frobenius,
+        positive_fixed_mass_fourth_frobenius_upper=(
+            positive_fixed_mass_frobenius
+        ),
+        full_fixed_mass_fourth_frobenius_upper=total,
+        maximum_directional_signed_fixed_mass_correction_upper=(
+            max(signed_directional_corrections)
+            if signed_directional_corrections
+            else math.inf
+        ),
+        signed_fixed_mass_correction_frobenius_upper=(
+            signed_correction_frobenius
+        ),
         projected_total_frobenius_upper=(
             projected_cell.total_frobenius_upper
         ),
@@ -888,10 +1088,13 @@ def evaluate_chapter5_wlc_arb_low_ball_projection_cell(
         every_block_norm_enclosed=every_block,
         every_directional_projection_jet_enclosed=every_jet,
         common_multiplier_path_projection_enclosed=projection_closed,
-        fixed_mass_projection_error_certified=False,
+        fixed_mass_projection_error_certified=fixed_mass_projection,
         full_multiplier_root_enclosed=full_root,
         every_full_multiplier_majorant_enclosed=every_multiplier,
         full_l400_fixed_mass_tensor_enclosed=full_tensor_enclosed,
+        every_signed_multiplier_correction_enclosed=(
+            every_signed_correction
+        ),
         aggregate_length_tail_enclosed=(
             projected_cell.aggregate_length_tail_enclosed
         ),
@@ -905,8 +1108,10 @@ def evaluate_chapter5_wlc_arb_low_ball_projection_cell(
         continuum_source_enclosed=False,
         continuum_coercivity=False,
         status=(
-            "chapter5_wlc_arb_low_ball_common_path_projection_enclosed"
+            "chapter5_wlc_arb_low_ball_signed_fixed_mass_projection_enclosed"
             if enclosed
+            else "chapter5_wlc_arb_low_ball_common_path_projection_enclosed"
+            if projected_cell.closed and projection_closed and full_tensor_enclosed
             else "chapter5_wlc_arb_low_ball_common_path_projection_open"
         ),
     )

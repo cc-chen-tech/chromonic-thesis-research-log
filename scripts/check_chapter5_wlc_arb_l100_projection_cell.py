@@ -50,7 +50,10 @@ class Chapter5WLCL100ProjectionCellReport:
     full_susceptibility_lower: float
     lambda0_correction_upper: float
     lambda0_domain_margin_lower: float
+    positive_fixed_mass_fourth_frobenius_upper: float
     full_fixed_mass_fourth_frobenius_upper: float
+    maximum_directional_signed_fixed_mass_correction_upper: float
+    signed_fixed_mass_correction_frobenius_upper: float
     total_hessian_variation_upper: float
     remaining_variation_margin_lower: float
     authoritative_source_evaluated: bool
@@ -59,6 +62,7 @@ class Chapter5WLCL100ProjectionCellReport:
     full_multiplier_root_enclosed: bool
     every_full_multiplier_majorant_enclosed: bool
     full_l400_fixed_mass_tensor_enclosed: bool
+    every_signed_multiplier_correction_enclosed: bool
     fourth_response_budget_positive: bool
     finite_l400_cell_certified: bool
     full_low_ball_certified: bool
@@ -80,14 +84,28 @@ class Chapter5WLCL100ProjectionCellReport:
             and self.full_susceptibility_lower > 0.0
             and self.lambda0_correction_upper >= 0.0
             and self.lambda0_domain_margin_lower > 0.0
+            and self.positive_fixed_mass_fourth_frobenius_upper
+            >= self.projected_fourth_frobenius_upper
             and self.full_fixed_mass_fourth_frobenius_upper
             >= self.projected_fourth_frobenius_upper
+            and self.maximum_directional_signed_fixed_mass_correction_upper
+            >= 0.0
+            and self.signed_fixed_mass_correction_frobenius_upper >= 0.0
             and self.authoritative_source_evaluated
             and self.common_multiplier_path_projection_enclosed
-            and not self.fixed_mass_projection_error_certified
             and self.full_multiplier_root_enclosed
             and self.every_full_multiplier_majorant_enclosed
             and self.full_l400_fixed_mass_tensor_enclosed
+            and (
+                (
+                    self.fixed_mass_projection_error_certified
+                    and self.every_signed_multiplier_correction_enclosed
+                )
+                or (
+                    not self.fixed_mass_projection_error_certified
+                    and not self.every_signed_multiplier_correction_enclosed
+                )
+            )
             and not self.full_low_ball_certified
             and not self.continuum_source_enclosed
             and not self.continuum_coercivity
@@ -95,6 +113,7 @@ class Chapter5WLCL100ProjectionCellReport:
                 (
                     self.fourth_response_budget_positive
                     and self.finite_l400_cell_certified
+                    and self.fixed_mass_projection_error_certified
                     and self.status
                     == "chapter5_wlc_l100_projection_cell_certified"
                 )
@@ -102,7 +121,10 @@ class Chapter5WLCL100ProjectionCellReport:
                     not self.fourth_response_budget_positive
                     and not self.finite_l400_cell_certified
                     and self.status
-                    == "chapter5_wlc_l100_fixed_mass_majorant_no_go_closed"
+                    in {
+                        "chapter5_wlc_l100_fixed_mass_majorant_no_go_closed",
+                        "chapter5_wlc_l100_signed_fixed_mass_budget_no_go_closed",
+                    }
                 )
             )
         )
@@ -182,10 +204,34 @@ def assemble_chapter5_wlc_l100_projection_cell_report(
         lambda0_domain_margin_lower=float(
             getattr(lifted_cell, "lambda0_domain_margin_lower", 1.0)
         ),
+        positive_fixed_mass_fourth_frobenius_upper=float(
+            getattr(
+                lifted_cell,
+                "positive_fixed_mass_fourth_frobenius_upper",
+                getattr(
+                    lifted_cell,
+                    "full_fixed_mass_fourth_frobenius_upper",
+                ),
+            )
+        ),
         full_fixed_mass_fourth_frobenius_upper=float(
             getattr(
                 lifted_cell,
                 "full_fixed_mass_fourth_frobenius_upper",
+            )
+        ),
+        maximum_directional_signed_fixed_mass_correction_upper=float(
+            getattr(
+                lifted_cell,
+                "maximum_directional_signed_fixed_mass_correction_upper",
+                0.0,
+            )
+        ),
+        signed_fixed_mass_correction_frobenius_upper=float(
+            getattr(
+                lifted_cell,
+                "signed_fixed_mass_correction_frobenius_upper",
+                0.0,
             )
         ),
         total_hessian_variation_upper=float(
@@ -202,7 +248,13 @@ def assemble_chapter5_wlc_l100_projection_cell_report(
                 False,
             )
         ),
-        fixed_mass_projection_error_certified=False,
+        fixed_mass_projection_error_certified=bool(
+            getattr(
+                lifted_cell,
+                "fixed_mass_projection_error_certified",
+                False,
+            )
+        ),
         full_multiplier_root_enclosed=bool(
             getattr(lifted_cell, "full_multiplier_root_enclosed", False)
         ),
@@ -220,14 +272,47 @@ def assemble_chapter5_wlc_l100_projection_cell_report(
                 False,
             )
         ),
+        every_signed_multiplier_correction_enclosed=bool(
+            getattr(
+                lifted_cell,
+                "every_signed_multiplier_correction_enclosed",
+                False,
+            )
+        ),
         fourth_response_budget_positive=budget,
-        finite_l400_cell_certified=budget,
+        finite_l400_cell_certified=bool(
+            budget
+            and getattr(
+                lifted_cell,
+                "fixed_mass_projection_error_certified",
+                False,
+            )
+        ),
         full_low_ball_certified=False,
         continuum_source_enclosed=False,
         continuum_coercivity=False,
         status=(
             "chapter5_wlc_l100_projection_cell_certified"
-            if common_path and full_tensor and budget
+            if (
+                common_path
+                and full_tensor
+                and budget
+                and getattr(
+                    lifted_cell,
+                    "fixed_mass_projection_error_certified",
+                    False,
+                )
+            )
+            else "chapter5_wlc_l100_signed_fixed_mass_budget_no_go_closed"
+            if (
+                common_path
+                and full_tensor
+                and getattr(
+                    lifted_cell,
+                    "fixed_mass_projection_error_certified",
+                    False,
+                )
+            )
             else "chapter5_wlc_l100_fixed_mass_majorant_no_go_closed"
             if common_path and full_tensor
             else "chapter5_wlc_l100_common_path_projection_open"
@@ -299,12 +384,16 @@ def _evaluate_smoke_report() -> Chapter5WLCL100ProjectionCellReport:
         full_susceptibility_lower=10.0,
         lambda0_correction_upper=1e-13,
         lambda0_domain_margin_lower=1e-3,
+        positive_fixed_mass_fourth_frobenius_upper=1e12,
         full_fixed_mass_fourth_frobenius_upper=1e12,
+        maximum_directional_signed_fixed_mass_correction_upper=0.0,
+        signed_fixed_mass_correction_frobenius_upper=0.0,
         total_frobenius_upper=1e12,
         common_multiplier_path_projection_enclosed=True,
         full_multiplier_root_enclosed=True,
         every_full_multiplier_majorant_enclosed=True,
         full_l400_fixed_mass_tensor_enclosed=True,
+        every_signed_multiplier_correction_enclosed=False,
     )
     variation = SimpleNamespace(
         closed=False,
@@ -361,7 +450,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         "full_susceptibility_lower",
         "lambda0_correction_upper",
         "lambda0_domain_margin_lower",
+        "positive_fixed_mass_fourth_frobenius_upper",
         "full_fixed_mass_fourth_frobenius_upper",
+        "maximum_directional_signed_fixed_mass_correction_upper",
+        "signed_fixed_mass_correction_frobenius_upper",
     ):
         print(f"{name}={getattr(report, name):.12g}")
     print(
@@ -379,6 +471,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "full_multiplier_root_enclosed",
         "every_full_multiplier_majorant_enclosed",
         "full_l400_fixed_mass_tensor_enclosed",
+        "every_signed_multiplier_correction_enclosed",
         "fourth_response_budget_positive",
         "finite_l400_cell_certified",
         "full_low_ball_certified",
@@ -390,7 +483,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not report.closed:
         print("check=failed: L100 fixed-mass majorant audit did not close")
         return 1
-    print("check=passed: L100 fixed-mass majorant no-go audited")
+    if report.finite_l400_cell_certified:
+        print("check=passed: central finite-L400 fixed-mass cell certified")
+    else:
+        print("check=passed: L100 fixed-mass majorant no-go audited")
     return 0
 
 

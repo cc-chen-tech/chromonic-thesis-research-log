@@ -20,12 +20,17 @@ def test_projection_cell_report_promotes_only_complete_l400_lift():
         full_susceptibility_lower=10.0,
         lambda0_correction_upper=1e-13,
         lambda0_domain_margin_lower=1e-3,
+        positive_fixed_mass_fourth_frobenius_upper=1e12,
         full_fixed_mass_fourth_frobenius_upper=100.000000000002,
+        maximum_directional_signed_fixed_mass_correction_upper=1e-13,
+        signed_fixed_mass_correction_frobenius_upper=2e-12,
         total_frobenius_upper=100.000000000002,
         common_multiplier_path_projection_enclosed=True,
+        fixed_mass_projection_error_certified=True,
         full_multiplier_root_enclosed=True,
         every_full_multiplier_majorant_enclosed=True,
         full_l400_fixed_mass_tensor_enclosed=True,
+        every_signed_multiplier_correction_enclosed=True,
     )
     variation = SimpleNamespace(
         closed=True,
@@ -42,7 +47,8 @@ def test_projection_cell_report_promotes_only_complete_l400_lift():
 
     assert report.closed
     assert report.common_multiplier_path_projection_enclosed
-    assert not report.fixed_mass_projection_error_certified
+    assert report.fixed_mass_projection_error_certified
+    assert report.every_signed_multiplier_correction_enclosed
     assert report.fourth_response_budget_positive
     assert report.finite_l400_cell_certified
     assert not report.full_low_ball_certified
@@ -67,12 +73,17 @@ def test_projection_cell_report_fails_closed_without_lift():
             full_susceptibility_lower=10.0,
             lambda0_correction_upper=1e-13,
             lambda0_domain_margin_lower=1e-3,
+            positive_fixed_mass_fourth_frobenius_upper=1e12,
             full_fixed_mass_fourth_frobenius_upper=100.000000000002,
+            maximum_directional_signed_fixed_mass_correction_upper=0.0,
+            signed_fixed_mass_correction_frobenius_upper=0.0,
             total_frobenius_upper=100.000000000002,
             common_multiplier_path_projection_enclosed=False,
+            fixed_mass_projection_error_certified=False,
             full_multiplier_root_enclosed=False,
             every_full_multiplier_majorant_enclosed=False,
             full_l400_fixed_mass_tensor_enclosed=False,
+            every_signed_multiplier_correction_enclosed=False,
         ),
         variation=SimpleNamespace(
             closed=False,
