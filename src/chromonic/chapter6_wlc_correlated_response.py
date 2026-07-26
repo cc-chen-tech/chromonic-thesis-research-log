@@ -15,6 +15,9 @@ from chromonic.chapter6_wlc_arb_block_jet import (
     chapter6_enclose_binary64,
     evaluate_chapter6_arb_matrix_exponential_jet_balls,
 )
+from chromonic.chapter6_wlc_arb_sparse_ordered_exp import (
+    evaluate_chapter6_arb_sparse_ordered_two_insertion_aggregate_series,
+)
 from chromonic.chapter6_wlc_arb_symmetric_cubic import (
     Chapter6ArbSymmetricCubicTensorND,
     Chapter6SymmetricCubicFrame,
@@ -739,7 +742,7 @@ def _arb_scalar_series_inverse(
     return tuple(inverse)
 
 
-def _arb_ordered_two_insertion_aggregate_series(
+def _arb_dense_ordered_two_insertion_aggregate_series(
     *,
     blocks: tuple[Any, ...],
     first_direction: Any,
@@ -787,6 +790,26 @@ def _arb_ordered_two_insertion_aggregate_series(
         )
     )
     return aggregate, finite
+
+
+def _arb_ordered_two_insertion_aggregate_series(
+    *,
+    blocks: tuple[Any, ...],
+    first_direction: Any,
+    second_direction: Any,
+    precision_bits: int,
+    arb_mat: Any,
+) -> tuple[tuple[Any, ...], bool]:
+    del arb_mat
+    result = (
+        evaluate_chapter6_arb_sparse_ordered_two_insertion_aggregate_series(
+            common_generator_coefficient_blocks=blocks,
+            first_direction_ball=first_direction,
+            second_direction_ball=second_direction,
+            precision_bits=precision_bits,
+        )
+    )
+    return result.aggregate_series, result.closed
 
 
 def evaluate_chapter6_arb_correlated_two_high_second_jet(

@@ -274,16 +274,19 @@ def test_two_high_schur_jet_cancels_the_only_scalar_generator_direction():
 def test_two_high_schur_jet_reuses_identical_mass_insertion_path(monkeypatch):
     arb, arb_mat, _ = _load_flint()
     calls = 0
-    original = response_module.evaluate_chapter6_arb_matrix_exponential_jet_balls
+    original = (
+        response_module
+        .evaluate_chapter6_arb_sparse_ordered_two_insertion_aggregate_series
+    )
 
-    def counted(*args, **kwargs):
+    def counted(**kwargs):
         nonlocal calls
         calls += 1
-        return original(*args, **kwargs)
+        return original(**kwargs)
 
     monkeypatch.setattr(
         response_module,
-        "evaluate_chapter6_arb_matrix_exponential_jet_balls",
+        "evaluate_chapter6_arb_sparse_ordered_two_insertion_aggregate_series",
         counted,
     )
     response_module.evaluate_chapter6_arb_correlated_two_high_second_jet(
