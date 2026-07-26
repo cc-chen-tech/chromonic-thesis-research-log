@@ -44,7 +44,9 @@ from chromonic.chapter6_wlc_arb_symmetric_tensor import (
 )
 from chromonic.chapter6_wlc_correlated_response import (
     Chapter6ArbCorrelatedOneHighTensor,
+    Chapter6ArbCorrelatedTwoHighQuadraticTensor,
     evaluate_chapter6_arb_correlated_one_high_tensor,
+    evaluate_chapter6_arb_correlated_two_high_quadratic_tensor,
 )
 
 
@@ -896,6 +898,40 @@ def evaluate_chapter6_arb_p2468_correlated_high_cell(
         molecular_density_ball=cell.target_molecular_density_ball,
         spectral_gap_lower=cell.spectral_gap_lower,
         frame=chapter6_p2468_anchored_cubic_frame(),
+        precision_bits=(
+            cell.precision_bits
+            if isinstance(cell, Chapter6ArbP2468CorrelatedBoxCell)
+            else cell.directional_jets[0].precision_bits
+        ),
+    )
+
+
+def evaluate_chapter6_arb_p2468_correlated_two_high_cell(
+    cell: Chapter6ArbP2468BoxCell | Chapter6ArbP2468CorrelatedBoxCell,
+    *,
+    first_high_direction_ball: object,
+    second_high_direction_ball: object,
+) -> Chapter6ArbCorrelatedTwoHighQuadraticTensor:
+    """Enclose ``T(h,k,.,.)`` over one checked P2468 base cell."""
+
+    if not isinstance(
+        cell,
+        (Chapter6ArbP2468BoxCell, Chapter6ArbP2468CorrelatedBoxCell),
+    ):
+        raise TypeError("cell must be a closed P2468 box cell")
+    if not cell.closed:
+        raise ValueError("cell must be closed")
+    if not cell.correlated_common_paths_enclosed:
+        raise ValueError("cell correlated common paths must be enclosed")
+    return evaluate_chapter6_arb_correlated_two_high_quadratic_tensor(
+        common_generator_block_families=(
+            cell.correlated_common_generator_block_families
+        ),
+        first_high_direction_ball=first_high_direction_ball,
+        second_high_direction_ball=second_high_direction_ball,
+        activity_ball=cell.activity_ball,
+        molecular_density_ball=cell.target_molecular_density_ball,
+        spectral_gap_lower=cell.spectral_gap_lower,
         precision_bits=(
             cell.precision_bits
             if isinstance(cell, Chapter6ArbP2468CorrelatedBoxCell)
