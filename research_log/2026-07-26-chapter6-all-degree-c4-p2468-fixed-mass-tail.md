@@ -22,6 +22,19 @@ fixed-mass target margin factor           =     1.88426587700638
 Thus the complete angular tail remains below the C4 budget after the scalar
 mass multiplier is rematched at every point of the low-mode ball.
 
+The same marked jet and Schur recursion also close the lower orders:
+
+```text
+fixed-mass P122+ C2 tail upper             =    0.437978662446351
+finite plus fixed-mass P122+ C3 upper      =  223.075121655141
+normalized C2 target                       = 4440.11965684677
+normalized C3 target                       = 10910.7345998844
+```
+
+The C2 number is only the angular-state tail and must still be added to the
+finite all-cell C2 maximum. The C3 number already includes the finite P0--P120
+maximum and therefore closes the full fixed-mass C3 response over the ball.
+
 ## Enriched P2468 cover
 
 Every one of the 478 retained cells was recomputed with the same 128-bit Arb
@@ -108,6 +121,8 @@ full P2468 projected-multiplier C4 enclosed = 1
 scalar length-moment majorant enclosed      = 1
 base multiplier shift bracket enclosed      = 1
 fixed-mass Schur correction enclosed        = 1
+fixed-mass P122+ C2 tail enclosed            = 1
+full P2468 fixed-mass C3 enclosed            = 1
 full fixed-mass multiplier matched          = 1
 continuum source enclosed                    = 0
 continuum coercivity                         = 0
@@ -145,6 +160,7 @@ Established:
 
 - complete finite `P0--P120` all-degree C3/C4 over the physical `P2468` ball;
 - a structured infinite `P122+` angular-state C4 tail over the same ball;
+- the corresponding fixed-mass C2 tail and complete fixed-mass C3 response;
 - exact all-chain-length scalar moment majorants through `L5/C4`;
 - transport of the continuum mass multiplier over the full low-mode ball;
 - a fixed-mass C4 total below target with factor `1.8843` margin.

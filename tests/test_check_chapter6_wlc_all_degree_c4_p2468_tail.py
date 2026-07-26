@@ -17,13 +17,21 @@ def test_smoke_row_closes_p2468_fixed_mass_tail_but_not_source(capsys):
     assert row.scalar_length_moment_majorant_enclosed
     assert row.base_multiplier_shift_upper > 0.0
     assert row.schur_normalized_c4_correction_upper > 0.0
+    assert row.p122_tail_fixed_mass_c2_upper < row.normalized_c2_target
+    assert row.fixed_mass_total_normalized_c3_upper < row.normalized_c3_target
     assert row.fixed_mass_total_normalized_c4_upper < row.normalized_c4_target
+    assert row.p122_tail_fixed_mass_c2_enclosed
+    assert row.full_p2468_ball_fixed_mass_c3_enclosed
     assert row.full_p2468_ball_projected_multiplier_c4_enclosed
     assert row.full_fixed_mass_multiplier_matched
     assert not row.continuum_source_enclosed
     assert not row.continuum_coercivity
 
     output = capsys.readouterr().out
+    assert "p122_tail_fixed_mass_c2_upper=" in output
+    assert "fixed_mass_total_normalized_c3_upper=" in output
+    assert "p122_tail_fixed_mass_c2_enclosed=1" in output
+    assert "full_p2468_ball_fixed_mass_c3_enclosed=1" in output
     assert "full_p2468_ball_projected_multiplier_c4_enclosed=1" in output
     assert "full_fixed_mass_multiplier_matched=1" in output
     assert "continuum_source_enclosed=0" in output

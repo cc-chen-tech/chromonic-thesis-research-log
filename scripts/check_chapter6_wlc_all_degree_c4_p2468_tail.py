@@ -14,6 +14,7 @@ try:
         check_chapter6_wlc_all_degree_c34_cover as cover_checker,
     )
     from scripts import check_chapter6_wlc_arb_p2468_box as box_checker
+    from scripts import check_chapter6_wlc_p16_p18_c2_center as c2_center
     from scripts import (
         check_chapter6_wlc_p10_p14_matched_l120_p122 as matched_checker,
     )
@@ -21,6 +22,7 @@ try:
 except ModuleNotFoundError:
     import check_chapter6_wlc_all_degree_c34_cover as cover_checker
     import check_chapter6_wlc_arb_p2468_box as box_checker
+    import check_chapter6_wlc_p16_p18_c2_center as c2_center
     import check_chapter6_wlc_p10_p14_matched_l120_p122 as matched_checker
     import check_chapter6_wlc_source_contraction as source_checker
 
@@ -36,6 +38,9 @@ from chromonic.chapter6_wlc_length_moment_majorant import (
 from chromonic.chapter6_wlc_multiplier_schur import (
     evaluate_chapter6_base_multiplier_shift_bracket,
     evaluate_chapter6_fixed_mass_multiplier_schur_majorant,
+)
+from chromonic.chapter6_wlc_multihigh_envelope import (
+    evaluate_chapter6_multihigh_normalized_target,
 )
 from chromonic.chapter6_wlc_projection_exterior import (
     evaluate_chapter6_arb_marked_tail_aggregate_mass_jet,
@@ -60,7 +65,10 @@ class Chapter6WLCAllDegreeC4P2468TailRow:
     normalized_block_operator_upper: float
     aggregate_tail_coefficient_uppers: tuple[float, ...]
     mass_tail_coefficient_uppers: tuple[float, ...]
+    maximum_finite_normalized_c3_upper: float
     maximum_finite_normalized_c4_upper: float
+    p122_tail_normalized_c2_upper: float
+    p122_tail_normalized_c3_upper: float
     p122_tail_normalized_c4_upper: float
     finite_plus_tail_normalized_c4_upper: float
     generator_coefficient_norm_uppers: tuple[float, ...]
@@ -69,9 +77,18 @@ class Chapter6WLCAllDegreeC4P2468TailRow:
     base_multiplier_shift_upper: float
     endpoint_mass_susceptibility_lower: float
     schur_multiplier_displacement_coefficient_uppers: tuple[float, ...]
+    schur_legendre_correction_coefficient_uppers: tuple[float, ...]
+    schur_normalized_c2_correction_upper: float
+    schur_normalized_c3_correction_upper: float
     schur_normalized_c4_correction_upper: float
+    p122_tail_fixed_mass_c2_upper: float
+    fixed_mass_total_normalized_c3_upper: float
     fixed_mass_total_normalized_c4_upper: float
+    normalized_c2_target: float
+    normalized_c3_target: float
     normalized_c4_target: float
+    p122_tail_fixed_mass_c2_margin_factor: float
+    fixed_mass_total_c3_margin_factor: float
     finite_plus_tail_margin_factor: float
     fixed_mass_total_margin_factor: float
     elapsed_seconds: float
@@ -85,6 +102,8 @@ class Chapter6WLCAllDegreeC4P2468TailRow:
     scalar_length_moment_majorant_enclosed: bool
     base_multiplier_shift_bracket_enclosed: bool
     fixed_mass_schur_correction_enclosed: bool
+    p122_tail_fixed_mass_c2_enclosed: bool
+    full_p2468_ball_fixed_mass_c3_enclosed: bool
     full_p2468_ball_projected_multiplier_c4_enclosed: bool
     full_fixed_mass_multiplier_matched: bool
     continuum_source_enclosed: bool
@@ -166,6 +185,18 @@ def _evaluate_full_row(
         / density_lower,
         math.inf,
     )
+    tail_c2 = math.nextafter(
+        math.factorial(2)
+        * tail.aggregate_coefficient_upper_bounds[2]
+        / density_lower,
+        math.inf,
+    )
+    tail_c3 = math.nextafter(
+        math.factorial(3)
+        * tail.aggregate_coefficient_upper_bounds[3]
+        / density_lower,
+        math.inf,
+    )
     combined_c4 = math.nextafter(
         cover.maximum_normalized_c4_upper + tail_c4,
         math.inf,
@@ -212,10 +243,39 @@ def _evaluate_full_row(
         ),
         molecular_density=density_lower,
     )
+    schur_c2 = math.nextafter(
+        math.factorial(2)
+        * schur.legendre_correction_coefficient_uppers[2]
+        / density_lower,
+        math.inf,
+    )
+    schur_c3 = math.nextafter(
+        math.factorial(3)
+        * schur.legendre_correction_coefficient_uppers[3]
+        / density_lower,
+        math.inf,
+    )
+    fixed_mass_c2_tail = math.nextafter(
+        tail_c2 + schur_c2,
+        math.inf,
+    )
+    fixed_mass_c3_total = math.nextafter(
+        cover.maximum_normalized_c3_upper + tail_c3 + schur_c3,
+        math.inf,
+    )
     fixed_mass_total = math.nextafter(
         combined_c4 + schur.normalized_c4_correction_upper,
         math.inf,
     )
+    target_c2 = evaluate_chapter6_multihigh_normalized_target(
+        high_multiplicity=2,
+        high_generator_square_sum_upper=(
+            c2_center.CHAPTER6_HIGH_GENERATOR_SQUARE_SUM_UPPER
+        ),
+        mixed_fourth_target=context.mixed_fourth_tensor_target,
+        onsager_high_square_tail_enclosed=True,
+    ).maximum_normalized_response_constant
+    target_c3 = cover.normalized_c3_target
     target = cover.normalized_c4_target
     projected_enclosed = bool(
         cover.full_p2468_ball_all_degree_c34_enclosed
@@ -231,6 +291,16 @@ def _evaluate_full_row(
         and base_shift.closed
         and schur.closed
         and fixed_mass_total < target
+    )
+    c2_tail_enclosed = bool(
+        projected_enclosed
+        and schur.closed
+        and fixed_mass_c2_tail < target_c2
+    )
+    c3_enclosed = bool(
+        projected_enclosed
+        and schur.closed
+        and fixed_mass_c3_total < target_c3
     )
     return Chapter6WLCAllDegreeC4P2468TailRow(
         precision_bits=CHAPTER6_C4_P2468_TAIL_PRECISION_BITS,
@@ -259,9 +329,14 @@ def _evaluate_full_row(
             tail.aggregate_coefficient_upper_bounds
         ),
         mass_tail_coefficient_uppers=tail.mass_coefficient_upper_bounds,
+        maximum_finite_normalized_c3_upper=(
+            cover.maximum_normalized_c3_upper
+        ),
         maximum_finite_normalized_c4_upper=(
             cover.maximum_normalized_c4_upper
         ),
+        p122_tail_normalized_c2_upper=tail_c2,
+        p122_tail_normalized_c3_upper=tail_c3,
         p122_tail_normalized_c4_upper=tail_c4,
         finite_plus_tail_normalized_c4_upper=combined_c4,
         generator_coefficient_norm_uppers=generator_norm_uppers,
@@ -276,11 +351,24 @@ def _evaluate_full_row(
         schur_multiplier_displacement_coefficient_uppers=(
             schur.multiplier_displacement_coefficient_uppers
         ),
+        schur_legendre_correction_coefficient_uppers=(
+            schur.legendre_correction_coefficient_uppers
+        ),
+        schur_normalized_c2_correction_upper=schur_c2,
+        schur_normalized_c3_correction_upper=schur_c3,
         schur_normalized_c4_correction_upper=(
             schur.normalized_c4_correction_upper
         ),
+        p122_tail_fixed_mass_c2_upper=fixed_mass_c2_tail,
+        fixed_mass_total_normalized_c3_upper=fixed_mass_c3_total,
         fixed_mass_total_normalized_c4_upper=fixed_mass_total,
+        normalized_c2_target=target_c2,
+        normalized_c3_target=target_c3,
         normalized_c4_target=target,
+        p122_tail_fixed_mass_c2_margin_factor=(
+            target_c2 / fixed_mass_c2_tail
+        ),
+        fixed_mass_total_c3_margin_factor=target_c3 / fixed_mass_c3_total,
         finite_plus_tail_margin_factor=target / combined_c4,
         fixed_mass_total_margin_factor=target / fixed_mass_total,
         elapsed_seconds=time.perf_counter() - started,
@@ -300,6 +388,8 @@ def _evaluate_full_row(
         scalar_length_moment_majorant_enclosed=moments.closed,
         base_multiplier_shift_bracket_enclosed=base_shift.closed,
         fixed_mass_schur_correction_enclosed=schur.closed,
+        p122_tail_fixed_mass_c2_enclosed=c2_tail_enclosed,
+        full_p2468_ball_fixed_mass_c3_enclosed=c3_enclosed,
         full_p2468_ball_projected_multiplier_c4_enclosed=(
             projected_enclosed
         ),
@@ -315,10 +405,17 @@ def _evaluate_full_row(
 
 
 def _evaluate_smoke_row() -> Chapter6WLCAllDegreeC4P2468TailRow:
+    finite_c3 = 160.0
     finite_c4 = 207.0
+    tail_c2 = 0.5
+    tail_c3 = 60.0
     tail_c4 = 8122.0
     combined = math.nextafter(finite_c4 + tail_c4, math.inf)
     schur_correction = 12000.0
+    schur_c2 = 0.2
+    schur_c3 = 100.0
+    fixed_mass_c2_tail = tail_c2 + schur_c2
+    fixed_mass_c3_total = finite_c3 + tail_c3 + schur_c3
     fixed_mass_total = math.nextafter(
         combined + schur_correction,
         math.inf,
@@ -343,7 +440,10 @@ def _evaluate_smoke_row() -> Chapter6WLCAllDegreeC4P2468TailRow:
             930.0,
         ),
         mass_tail_coefficient_uppers=(1.0e-5, 0.02, 7.0, 470.0, 22000.0),
+        maximum_finite_normalized_c3_upper=finite_c3,
         maximum_finite_normalized_c4_upper=finite_c4,
+        p122_tail_normalized_c2_upper=tail_c2,
+        p122_tail_normalized_c3_upper=tail_c3,
         p122_tail_normalized_c4_upper=tail_c4,
         finite_plus_tail_normalized_c4_upper=combined,
         generator_coefficient_norm_uppers=(4.1, 1.5, 8.0, 90.0),
@@ -358,9 +458,24 @@ def _evaluate_smoke_row() -> Chapter6WLCAllDegreeC4P2468TailRow:
             2700.0,
             4.0e6,
         ),
+        schur_legendre_correction_coefficient_uppers=(
+            0.0,
+            0.0,
+            0.3,
+            40.0,
+            1400.0,
+        ),
+        schur_normalized_c2_correction_upper=schur_c2,
+        schur_normalized_c3_correction_upper=schur_c3,
         schur_normalized_c4_correction_upper=schur_correction,
+        p122_tail_fixed_mass_c2_upper=fixed_mass_c2_tail,
+        fixed_mass_total_normalized_c3_upper=fixed_mass_c3_total,
         fixed_mass_total_normalized_c4_upper=fixed_mass_total,
+        normalized_c2_target=4440.0,
+        normalized_c3_target=10910.0,
         normalized_c4_target=target,
+        p122_tail_fixed_mass_c2_margin_factor=4440.0 / fixed_mass_c2_tail,
+        fixed_mass_total_c3_margin_factor=10910.0 / fixed_mass_c3_total,
         finite_plus_tail_margin_factor=target / combined,
         fixed_mass_total_margin_factor=target / fixed_mass_total,
         elapsed_seconds=0.0,
@@ -374,6 +489,8 @@ def _evaluate_smoke_row() -> Chapter6WLCAllDegreeC4P2468TailRow:
         scalar_length_moment_majorant_enclosed=True,
         base_multiplier_shift_bracket_enclosed=True,
         fixed_mass_schur_correction_enclosed=True,
+        p122_tail_fixed_mass_c2_enclosed=True,
+        full_p2468_ball_fixed_mass_c3_enclosed=True,
         full_p2468_ball_projected_multiplier_c4_enclosed=True,
         full_fixed_mass_multiplier_matched=True,
         continuum_source_enclosed=False,
@@ -408,7 +525,10 @@ def _failed_gate(
         *row.aggregate_tail_coefficient_uppers,
         *row.mass_tail_coefficient_uppers,
         *row.generator_coefficient_norm_uppers,
+        row.maximum_finite_normalized_c3_upper,
         row.maximum_finite_normalized_c4_upper,
+        row.p122_tail_normalized_c2_upper,
+        row.p122_tail_normalized_c3_upper,
         row.p122_tail_normalized_c4_upper,
         row.finite_plus_tail_normalized_c4_upper,
         row.scalar_length_moment_gap_lower,
@@ -416,9 +536,18 @@ def _failed_gate(
         row.base_multiplier_shift_upper,
         row.endpoint_mass_susceptibility_lower,
         *row.schur_multiplier_displacement_coefficient_uppers,
+        *row.schur_legendre_correction_coefficient_uppers,
+        row.schur_normalized_c2_correction_upper,
+        row.schur_normalized_c3_correction_upper,
         row.schur_normalized_c4_correction_upper,
+        row.p122_tail_fixed_mass_c2_upper,
+        row.fixed_mass_total_normalized_c3_upper,
         row.fixed_mass_total_normalized_c4_upper,
+        row.normalized_c2_target,
+        row.normalized_c3_target,
         row.normalized_c4_target,
+        row.p122_tail_fixed_mass_c2_margin_factor,
+        row.fixed_mass_total_c3_margin_factor,
         row.finite_plus_tail_margin_factor,
         row.fixed_mass_total_margin_factor,
         row.elapsed_seconds,
@@ -432,6 +561,10 @@ def _failed_gate(
         and row.scalar_length_moment_gap_lower > 0.0
         and row.endpoint_mass_susceptibility_lower > 0.0
         and len(row.schur_multiplier_displacement_coefficient_uppers) == 5
+        and len(row.schur_legendre_correction_coefficient_uppers) == 5
+        and row.p122_tail_fixed_mass_c2_upper < row.normalized_c2_target
+        and row.fixed_mass_total_normalized_c3_upper
+        < row.normalized_c3_target
         and row.finite_plus_tail_normalized_c4_upper
         < row.normalized_c4_target
         and row.fixed_mass_total_normalized_c4_upper
@@ -446,6 +579,8 @@ def _failed_gate(
         and row.scalar_length_moment_majorant_enclosed
         and row.base_multiplier_shift_bracket_enclosed
         and row.fixed_mass_schur_correction_enclosed
+        and row.p122_tail_fixed_mass_c2_enclosed
+        and row.full_p2468_ball_fixed_mass_c3_enclosed
         and row.full_p2468_ball_projected_multiplier_c4_enclosed
         and row.full_fixed_mass_multiplier_matched
         and row.status == "p2468_fixed_mass_c4_tail_closed"
@@ -488,6 +623,14 @@ def main(
         f"{row.multiplier_coefficient_absolute_uppers}"
     )
     print(
+        "p122_tail_fixed_mass_c2_upper="
+        f"{row.p122_tail_fixed_mass_c2_upper:.15g}"
+    )
+    print(
+        "fixed_mass_total_normalized_c3_upper="
+        f"{row.fixed_mass_total_normalized_c3_upper:.15g}"
+    )
+    print(
         "maximum_finite_normalized_c4_upper="
         f"{row.maximum_finite_normalized_c4_upper:.15g}"
     )
@@ -523,6 +666,14 @@ def main(
     print(
         "full_p2468_ball_projected_multiplier_c4_enclosed="
         f"{int(row.full_p2468_ball_projected_multiplier_c4_enclosed)}"
+    )
+    print(
+        "p122_tail_fixed_mass_c2_enclosed="
+        f"{int(row.p122_tail_fixed_mass_c2_enclosed)}"
+    )
+    print(
+        "full_p2468_ball_fixed_mass_c3_enclosed="
+        f"{int(row.full_p2468_ball_fixed_mass_c3_enclosed)}"
     )
     print(
         "full_fixed_mass_multiplier_matched="
