@@ -33,6 +33,7 @@ def test_low_ball_tube_report_promotes_only_complete_source_bound_cover():
         source_context_closed=True,
         maximum_uniform_fourth_response=46.5,
         low_response_variation_budget=0.096,
+        center_cubic_certified=True,
         target_directed_rounding_closed=True,
         tube=_tube(),
         authoritative_source_evaluated=True,
@@ -40,6 +41,9 @@ def test_low_ball_tube_report_promotes_only_complete_source_bound_cover():
 
     assert report.closed
     assert report.finite_p2468_ball_certified
+    assert report.hessian_variation_certified
+    assert report.total_hessian_variation_upper < 0.096
+    assert report.remaining_variation_margin_lower > 0.0
     assert not report.continuum_source_enclosed
     assert not report.continuum_coercivity
     assert report.status == "chapter5_wlc_arb_low_ball_tube_closed"
@@ -51,6 +55,7 @@ def test_low_ball_tube_report_fails_closed_for_unresolved_leaf():
         source_context_closed=True,
         maximum_uniform_fourth_response=46.5,
         low_response_variation_budget=0.096,
+        center_cubic_certified=True,
         target_directed_rounding_closed=True,
         tube=_tube(
             failed_leaves=(SimpleNamespace(failure_reason="cell_not_closed"),),
@@ -63,6 +68,7 @@ def test_low_ball_tube_report_fails_closed_for_unresolved_leaf():
 
     assert not report.closed
     assert not report.finite_p2468_ball_certified
+    assert not report.hessian_variation_certified
     assert report.failed_leaf_count == 1
     assert report.failed_leaf_reasons == ("cell_not_closed",)
     assert report.status == "chapter5_wlc_arb_low_ball_tube_open"
@@ -74,6 +80,7 @@ def test_low_ball_tube_checker_prints_claim_boundary(capsys):
         source_context_closed=True,
         maximum_uniform_fourth_response=46.5,
         low_response_variation_budget=0.096,
+        center_cubic_certified=True,
         target_directed_rounding_closed=True,
         tube=_tube(),
         authoritative_source_evaluated=False,
@@ -82,9 +89,28 @@ def test_low_ball_tube_checker_prints_claim_boundary(capsys):
     assert checker.main([], evaluator=lambda: report) == 0
     output = capsys.readouterr().out
     assert "finite_p2468_ball_certified=true" in output
+    assert "hessian_variation_certified=true" in output
+    assert "remaining_variation_margin_lower=" in output
     assert "continuum_source_enclosed=false" in output
     assert "continuum_coercivity=false" in output
     assert "check=passed" in output
+
+
+def test_low_ball_tube_report_fails_closed_without_center_cubic_certificate():
+    report = checker.assemble_chapter5_wlc_arb_low_ball_tube_report(
+        target_molecular_density=2.365,
+        source_context_closed=True,
+        maximum_uniform_fourth_response=46.5,
+        low_response_variation_budget=0.096,
+        center_cubic_certified=False,
+        target_directed_rounding_closed=True,
+        tube=_tube(),
+        authoritative_source_evaluated=True,
+    )
+
+    assert report.finite_p2468_ball_certified
+    assert not report.hessian_variation_certified
+    assert not report.closed
 
 
 def test_full_low_ball_checker_forwards_exact_infinite_length(capsys):
@@ -93,6 +119,7 @@ def test_full_low_ball_checker_forwards_exact_infinite_length(capsys):
         source_context_closed=True,
         maximum_uniform_fourth_response=46.5,
         low_response_variation_budget=0.096,
+        center_cubic_certified=True,
         target_directed_rounding_closed=True,
         tube=_tube(),
         authoritative_source_evaluated=True,

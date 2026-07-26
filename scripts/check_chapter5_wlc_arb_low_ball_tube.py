@@ -19,6 +19,7 @@ import numpy as np
 
 from chromonic.chapter5_wlc_arb_low_ball import (
     _evaluate_chapter5_wlc_arb_low_ball_cell_with_radius_limit,
+    certify_chapter5_wlc_hessian_variation,
     evaluate_chapter5_wlc_arb_low_ball_projection_cell,
     evaluate_chapter5_wlc_arb_low_ball_tube,
     evaluate_chapter5_wlc_hessian_fourth_ceiling,
@@ -98,6 +99,11 @@ class Chapter5WLCArbLowBallTubeReport:
     maximum_quadratic_tensor_eigenvalue: float
     maximum_selected_budget_value: float
     budget_metric: str
+    center_cubic_frobenius_upper: float
+    center_cubic_certified: bool
+    total_hessian_variation_upper: float
+    remaining_variation_margin_lower: float
+    hessian_variation_certified: bool
     source_context_closed: bool
     target_directed_rounding_closed: bool
     cover_ledger_closed: bool
@@ -122,6 +128,7 @@ class Chapter5WLCArbLowBallTubeReport:
             and self.maximum_selected_budget_value
             < self.maximum_uniform_fourth_response
             and self.finite_p2468_ball_certified
+            and self.hessian_variation_certified
             and not self.continuum_source_enclosed
             and not self.continuum_coercivity
             and self.status == "chapter5_wlc_arb_low_ball_tube_closed"
@@ -134,6 +141,7 @@ def assemble_chapter5_wlc_arb_low_ball_tube_report(
     source_context_closed: bool,
     maximum_uniform_fourth_response: float,
     low_response_variation_budget: float,
+    center_cubic_certified: bool,
     target_directed_rounding_closed: bool,
     tube: Any,
     authoritative_source_evaluated: bool,
@@ -150,6 +158,18 @@ def assemble_chapter5_wlc_arb_low_ball_tube_report(
         and not getattr(tube, "failed_leaves", ())
         and getattr(tube, "maximum_selected_budget_value", math.inf)
         < maximum_uniform_fourth_response
+    )
+    variation = certify_chapter5_wlc_hessian_variation(
+        physical_energy_radius=float(tube.physical_energy_radius),
+        low_response_variation_budget=low_response_variation_budget,
+        center_cubic_frobenius_upper=(
+            CHAPTER5_LOW_BALL_CENTER_CUBIC_FROBENIUS_UPPER
+        ),
+        uniform_fourth_frobenius_upper=float(
+            tube.maximum_selected_budget_value
+        ),
+        center_cubic_certified=bool(center_cubic_certified),
+        uniform_fourth_certified=finite,
     )
     return Chapter5WLCArbLowBallTubeReport(
         target_molecular_density=float(target_molecular_density),
@@ -172,6 +192,19 @@ def assemble_chapter5_wlc_arb_low_ball_tube_report(
             tube.maximum_selected_budget_value
         ),
         budget_metric=str(tube.budget_metric),
+        center_cubic_frobenius_upper=(
+            CHAPTER5_LOW_BALL_CENTER_CUBIC_FROBENIUS_UPPER
+        ),
+        center_cubic_certified=bool(center_cubic_certified),
+        total_hessian_variation_upper=(
+            variation.total_hessian_variation_upper
+        ),
+        remaining_variation_margin_lower=(
+            variation.remaining_variation_margin_lower
+        ),
+        hessian_variation_certified=(
+            variation.hessian_variation_certified
+        ),
         source_context_closed=bool(source_context_closed),
         target_directed_rounding_closed=bool(target_directed_rounding_closed),
         cover_ledger_closed=bool(tube.cover_ledger_closed),
@@ -183,7 +216,7 @@ def assemble_chapter5_wlc_arb_low_ball_tube_report(
         continuum_coercivity=False,
         status=(
             "chapter5_wlc_arb_low_ball_tube_closed"
-            if finite
+            if finite and variation.hessian_variation_certified
             else "chapter5_wlc_arb_low_ball_tube_open"
         ),
     )
@@ -526,6 +559,7 @@ def _evaluate_full_report(
         source_context_closed=context.closed,
         maximum_uniform_fourth_response=(target.maximum_uniform_fourth_response),
         low_response_variation_budget=target.low_response_variation_budget,
+        center_cubic_certified=True,
         target_directed_rounding_closed=target.directed_rounding_closed,
         tube=tube,
         authoritative_source_evaluated=True,
@@ -563,6 +597,7 @@ def _evaluate_smoke_report() -> Chapter5WLCArbLowBallTubeReport:
         source_context_closed=True,
         maximum_uniform_fourth_response=(target.maximum_uniform_fourth_response),
         low_response_variation_budget=target.low_response_variation_budget,
+        center_cubic_certified=True,
         target_directed_rounding_closed=target.directed_rounding_closed,
         tube=tube,
         authoritative_source_evaluated=False,
@@ -680,6 +715,22 @@ def main(
     print(
         "maximum_selected_budget_value="
         f"{report.maximum_selected_budget_value:.15g}"
+    )
+    print(
+        "center_cubic_certified="
+        f"{str(report.center_cubic_certified).lower()}"
+    )
+    print(
+        "total_hessian_variation_upper="
+        f"{report.total_hessian_variation_upper:.15g}"
+    )
+    print(
+        "remaining_variation_margin_lower="
+        f"{report.remaining_variation_margin_lower:.15g}"
+    )
+    print(
+        "hessian_variation_certified="
+        f"{str(report.hessian_variation_certified).lower()}"
     )
     print(
         "finite_p2468_ball_certified="

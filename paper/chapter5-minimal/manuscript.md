@@ -319,19 +319,25 @@ diagnostic currently contains only four retained directions and is not an
 interval enclosure.  We therefore record the
 [preconditioned-source reduction](../../research_log/2026-07-19-chapter5-wlc-preconditioned-source.md)
 while keeping the continuum stationary-source and coercivity claims open.
-On that same real `L=400` source, a 128-bit Arb calculation now encloses the
-fixed-mass `P2` fourth response in `[0.52770,2.77706]`.  Its polarized charge
-`0.06147` fits inside the declared `0.09649` trial allowance.  This closes the
-dominant diagonal direction but not the mixed-direction tensor through
-`P100`; accordingly the full low-variation and continuum flags remain open.
-The same cutoff-180 calculation also closes the pure `P4`, `P6`, and `P8`
-axes and the leading four-mode mixture selected by the finite response
-matrix. The mixed interval is `[-0.68173,2.46145]`, giving polarized charge
-`0.05448`. These are rigorous sampled-direction certificates, not a covering
-of the retained low-mode unit sphere; the uniform low tensor and continuum
-source therefore remain unproved. The numerical values and absolute-interval
-bookkeeping are recorded in the
-[sampled low-direction record](../../research_log/2026-07-19-chapter5-wlc-arb-low-directions-l400.md).
+On that same real `L=400` source, the complete physical
+`P2,P4,P6,P8` energy ball has now been covered by 81 source-bound Arb cells.
+Each cell sums all aggregate lengths exactly in a degree-100 projection and
+is lifted to degree 400 with a signed multiplier-difference enclosure.  The
+largest complete fourth-tensor Frobenius upper bound is `39957.89169`.
+Together with the independently certified center cubic norm
+`2.15062450208`, the ordered-source Taylor formula gives
+
+```text
+sup_ball ||D2F(h)-D2F(0)|| <= 0.09049221380,
+```
+
+leaving strict margin `0.005999560515` below the declared `0.096491774315`
+variation budget.  All 81 cells close under warnings-as-errors, with no
+failed or adaptively split leaf.  This establishes the finite-L400 retained
+four-mode variation gate; it does not include `P10` through `P400`, degrees
+above `L400`, or the continuum stationary source.  The full ledger and
+reproduction command are recorded in the
+[finite-low-ball atlas](../../research_log/2026-07-26-chapter5-wlc-l400-low-ball-atlas.md).
 
 There is now an exact route that preserves the cancellations lost by a
 termwise absolute-value estimate. If the one-step transfer operator is
@@ -353,6 +359,17 @@ blocks over the whole retained low-mode ball, a uniform fixed-mass tensor
 norm, or a continuum source/coercivity certificate. The identity,
 implementation, and precise open gates are recorded in the
 [correlated-response record](../../research_log/2026-07-25-chapter6-wlc-correlated-one-high-identity.md).
+
+At the baseline Chapter 5 source, the matched exact-in-length replay is now
+complete for the repeated `P12` sectors.  Exact rational reconstruction from
+35 pure-low rays and 15 multihigh rays gives normalized bounds
+`C2=0.0129701`, `C3=0.00663961`, and `C4=0.00211124`, all below the
+predeclared single-sector targets.  The earlier `C2=83.18` enclosure was
+therefore an interval-subtraction loss caused by combining exact-in-length
+mixed rays with a less precise pure-low ledger, not evidence for a large
+physical response.  This closes one repeated degree at the source center; it
+does not yet control distinct high degrees, transport the tensor across the
+finite low ball, or prove a uniform all-degree comparison.
 
 The unresolved high-angular block can now be reduced more sharply. If the
 ordered fixed-mass response satisfies the Sobolev estimate

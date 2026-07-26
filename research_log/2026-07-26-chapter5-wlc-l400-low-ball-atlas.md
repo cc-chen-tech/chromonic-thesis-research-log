@@ -79,20 +79,68 @@ cell [-R,-R/3]^4:
   projected total Frobenius upper = 39957.5367824
 ```
 
-All three values are below the corrected ceiling.  These samples do not prove
-the complete atlas; only a zero-failure replay of every retained leaf can do
-so.
+All three values are below the corrected ceiling.  These samples were used
+only as preflight checks; the complete result below comes from every retained
+leaf.
+
+## Authoritative atlas result
+
+The production run completed all 81 initial cells without a failed leaf or an
+adaptive split:
+
+```text
+retained leaf count                  = 81
+failed leaf count                    = 0
+maximum total Frobenius upper        = 39957.8916935803
+uniform fourth-response ceiling      = 42744.4924770385
+center cubic certified               = true
+total Hessian variation upper        = 0.0904922138002833
+remaining variation margin lower     = 0.00599956051478569
+finite P2468 ball certified          = true.
+```
+
+The worst retained cell is `0.0.2.0`, with bounds
+
+```text
+P2 in [-R,-R/3]
+P4 in [-R,-R/3]
+P6 in [ R/3,R]
+P8 in [-R,-R/3].
+```
+
+Substituting the atlas maximum into
+
+```text
+R C3 + R^2 C4 / 2
+```
+
+therefore closes the complete finite-L400 retained-low Hessian-variation
+gate.  The result uses the exact aggregate-length resolvent and does not
+contain a chain-length cutoff.
 
 ## Claim boundary
 
-Until the production replay completes:
+Closed:
 
 ```text
-complete finite-L400 P2468 ball = false
+complete finite-L400 P2468 ball = true
+finite-L400 Hessian variation   = true
+aggregate length cutoff removed = true
+```
+
+Still open:
+
+```text
+retained modes P10--P400        = false
 degrees above L400              = false
 continuum stationary source     = false
 continuum coercivity             = false
 ```
+
+In particular, `maximum_quadratic_tensor_eigenvalue=64448.0038529184` is the
+separate Chapter 6 sector majorant.  It is not the norm used by the Chapter 5
+retained-low Taylor theorem and does not negate the total-Frobenius
+certificate above.
 
 ## Reproduction
 

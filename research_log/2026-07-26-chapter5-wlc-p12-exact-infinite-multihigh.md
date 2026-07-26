@@ -93,24 +93,46 @@ pure-low interval during exact rational subtraction.  The present
 a physical two-high divergence.  It is the rigorous upper bound obtained
 with a mixed exact/finite-tail input ledger.
 
-The next tightening step is precise: repeat the 35 pure-low center rays with
-the same exact-infinite aggregate resolvent, then reconstruct the P12
-two-high tensor against that sharper low input.  Repeating the 15 P12 rays
-again would add no information.
+The next tightening step was therefore precise: repeat the 35 pure-low center
+rays with the same exact-infinite aggregate resolvent, then reconstruct the
+P12 two-high tensor against that sharper low input.  Repeating the 15 P12 rays
+would add no information.
+
+## Completed matched-precision replay
+
+The 35 pure-low exact-infinite checkpoint is now complete.  Replaying the
+same 15 P12 rays against that matched input gives
+
+```text
+exactly two P12 arguments, Frobenius   = 0.00195045698831
+exactly three P12 arguments, Frobenius = 0.000201999491767
+exactly four P12 arguments, Frobenius  = 0.00000795746172052
+
+C2(P12 repeated) = 0.0129700639912
+C3(P12 repeated) = 0.00663960633466
+C4(P12 repeated) = 0.00211123847006.
+```
+
+All three constants are strictly below the predeclared P12-and-higher
+single-sector targets.  In particular, the old `C2=83.18` upper bound has
+collapsed by more than three orders of magnitude without changing the P12
+production rays.  This confirms that the former obstruction was the
+mixed-precision subtraction ledger, not a large repeated-P12 response.
 
 ## Claim boundary
 
 Closed:
 
 - exact annealed-length summation for all 15 P12 multihigh rays;
+- exact annealed-length summation for all 35 pure-low rays used in the
+  subtraction;
 - repeated-P12 source-center sectors below the unnormalized target;
-- repeated-P12 normalized C3 and C4 below the P12+ targets;
-- a reproducible identification of the remaining C2 enclosure width.
+- repeated-P12 normalized C2, C3, and C4 below the P12+ targets;
+- a reproducible resolution of the former C2 enclosure width.
 
 Open:
 
 ```text
-repeated-P12 normalized C2 target       = false
 uniform all-degree C2/C3/C4 comparison  = false
 mixed distinct high-degree pairs        = false
 finite P2468 ball                        = false
@@ -122,6 +144,14 @@ continuum angular error                   = false
 
 ```bash
 PYTHONWARNINGS=error PYTHONPATH=src .venv/bin/python \
+  scripts/run_chapter5_wlc_quartic_directions_l400.py \
+  --exact-infinite-length
+
+PYTHONWARNINGS=error PYTHONPATH=src .venv/bin/python \
   scripts/run_chapter5_wlc_multihigh_directions_l400.py \
   --high-degree 12 --direction-index 0 --exact-infinite-length
 ```
+
+The first command builds or replays the 35-ray matched pure-low ledger.  The
+second command may be rerun without `--direction-index` after the 15-ray
+checkpoint is complete to print the final normalized constants.
