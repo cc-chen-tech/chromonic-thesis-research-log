@@ -179,6 +179,8 @@ class Chapter6ArbCorrelatedTwoHighSecondJet:
     maximum_output_radius: float
     certified_mass_susceptibility_used: bool
     certified_mass_susceptibility_overlap: bool
+    ordered_pair_evaluation_count: int
+    self_adjoint_path_reversal_used: bool
     ordered_two_insertion_paths_enclosed: bool
     aggregate_resolvent_series_enclosed: bool
     fixed_mass_schur_complement_enclosed: bool
@@ -195,6 +197,8 @@ class Chapter6ArbCorrelatedTwoHighSecondJet:
                 not self.certified_mass_susceptibility_used
                 or self.certified_mass_susceptibility_overlap
             )
+            and self.ordered_pair_evaluation_count == 4
+            and self.self_adjoint_path_reversal_used
             and self.ordered_two_insertion_paths_enclosed
             and self.aggregate_resolvent_series_enclosed
             and self.fixed_mass_schur_complement_enclosed
@@ -739,6 +743,19 @@ def _arb_scalar_series_inverse(
     return tuple(inverse)
 
 
+def _arb_encloses_symmetric_matrix(matrix: Any) -> bool:
+    """Return whether transpose entry balls admit one symmetric matrix."""
+
+    return bool(
+        matrix.nrows() == matrix.ncols()
+        and all(
+            matrix[row, column].overlaps(matrix[column, row])
+            for row in range(matrix.nrows())
+            for column in range(row + 1, matrix.ncols())
+        )
+    )
+
+
 def _arb_ordered_two_insertion_aggregate_series(
     *,
     blocks: tuple[Any, ...],
@@ -841,6 +858,21 @@ def evaluate_chapter6_arb_correlated_two_high_second_jet(
             or direction.ncols() != size
         ):
             raise ValueError(f"{name} must match the common generator")
+    if not all(_arb_encloses_symmetric_matrix(block) for block in blocks):
+        raise ValueError(
+            "common_generator_coefficient_blocks must enclose symmetric "
+            "matrices"
+        )
+    if not all(
+        _arb_encloses_symmetric_matrix(direction)
+        for direction in (
+            first_high_direction_ball,
+            second_high_direction_ball,
+        )
+    ):
+        raise ValueError(
+            "high direction balls must enclose symmetric matrices"
+        )
     for value, name in (
         (activity_ball, "activity_ball"),
         (molecular_density_ball, "molecular_density_ball"),
@@ -872,22 +904,10 @@ def evaluate_chapter6_arb_correlated_two_high_second_jet(
                     arb_mat=arb_mat,
                 )
             )
-            reverse, reverse_closed = (
-                _arb_ordered_two_insertion_aggregate_series(
-                    blocks=blocks,
-                    first_direction=second,
-                    second_direction=first,
-                    precision_bits=precision,
-                    arb_mat=arb_mat,
-                )
-            )
             scale = activity_ball / molecular_density_ball
             return (
-                tuple(scale * (left + right) for left, right in zip(
-                    forward,
-                    reverse,
-                )),
-                bool(forward_closed and reverse_closed),
+                tuple(scale * 2 * value for value in forward),
+                forward_closed,
             )
 
         direct, direct_closed = symmetric_series(
@@ -984,6 +1004,8 @@ def evaluate_chapter6_arb_correlated_two_high_second_jet(
         maximum_output_radius=maximum_radius,
         certified_mass_susceptibility_used=certified_used,
         certified_mass_susceptibility_overlap=certified_overlap,
+        ordered_pair_evaluation_count=4,
+        self_adjoint_path_reversal_used=True,
         ordered_two_insertion_paths_enclosed=ordered,
         aggregate_resolvent_series_enclosed=ordered,
         fixed_mass_schur_complement_enclosed=schur,
