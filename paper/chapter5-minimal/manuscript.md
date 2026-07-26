@@ -387,6 +387,15 @@ only `0.197`.  None of these route tests certifies a physical multihigh
 sector; they identify which generic estimates cannot supply the missing
 continuum lift.
 
+Direct correlated calculations are much smaller than those generic
+majorants.  At the authoritative source center, an exact-in-length P14
+reconstruction gives repeated-degree normalized constants
+`C2=0.00755083`, `C3=0.00245880`, and `C4=0.000800526`; the complete one-high
+P14 sector is bounded by `0.00695408`.  All 35 low, 20 one-high, and 15
+multihigh production rays close.  This certifies the repeated-P14 center
+sectors only.  It does not cover distinct high degrees or transport the
+tensor over the retained low-mode ball.
+
 There is now an exact route that preserves the cancellations lost by a
 termwise absolute-value estimate. If the one-step transfer operator is
 `B=exp(G-lambda I)` and `R=(I-B)^(-1)`, the annealed all-length sum is
