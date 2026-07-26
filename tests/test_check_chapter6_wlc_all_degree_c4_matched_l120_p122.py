@@ -21,21 +21,26 @@ def test_smoke_row_closes_finite_l120_and_structured_p122_tail(capsys):
     assert row.finite_and_tail_separately_enclosed
     assert row.quadratic_stationary_candidate_c4_upper < 3.0
     assert row.candidate_total_normalized_c4_upper < row.normalized_c4_target
-    assert not row.quadratic_legendre_correction_proved
-    assert not row.full_fixed_mass_multiplier_matched
+    assert row.quadratic_legendre_correction_proved
+    assert row.length_moment_jet_enclosed
+    assert row.directional_schur_at_projected_base_enclosed
+    assert row.base_multiplier_shift_bracket_enclosed
+    assert 0.0 < row.base_multiplier_shift_upper < 2.0e-7
+    assert row.continuum_base_multiplier_shift_transported
+    assert row.full_fixed_mass_multiplier_matched
     assert not row.full_p2468_ball_enclosed
     assert not row.continuum_source_enclosed
     assert checker.main(["--mode", "smoke"]) == 0
     output = capsys.readouterr().out
     assert "finite_l120_fixed_mass_c4_enclosed=1" in output
     assert "structured_p122_tail_enclosed=1" in output
-    assert "full_fixed_mass_multiplier_matched=0" in output
+    assert "full_fixed_mass_multiplier_matched=1" in output
 
 
-def test_checker_rejects_full_multiplier_claim_promotion():
+def test_checker_rejects_continuum_source_claim_promotion():
     row = replace(
         checker._evaluate_smoke_row(),
-        full_fixed_mass_multiplier_matched=True,
+        continuum_source_enclosed=True,
     )
 
     assert checker._failed_gate(

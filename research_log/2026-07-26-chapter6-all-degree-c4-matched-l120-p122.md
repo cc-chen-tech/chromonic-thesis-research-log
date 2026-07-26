@@ -6,8 +6,9 @@ At the authoritative ordered source, the exact finite-`P120` fixed-mass C4
 response for every normalized high direction `P16--P240` is
 `18.0814803152`; adding the structured infinite-state `P122+` tail along the
 same multiplier path gives `3101.19824328`, below the `43782.20959601` target
-by a factor of `14.1178`. The remaining gap is the formal implicit correction
-from the projected mass multiplier to the full continuum multiplier.
+by a factor of `14.1178`. A coefficientwise Schur recursion and a base
+multiplier interval bracket also close the full continuum mass multiplier,
+conditional on the current projected source field.
 
 ## Why L120 is the matched finite problem
 
@@ -145,7 +146,7 @@ Similarly, marking every path that leaves `P60`, even with the correct
 dimension-free insertion norm, gives `422826.805760`. Finite buffer paths must
 be computed as finite paths, not charged to the continuum tail.
 
-## The remaining multiplier correction
+## Coefficientwise multiplier Schur correction
 
 At the projected multiplier, the continuum tail leaves a small mass residual
 series with the coefficients listed above. The fourth coefficient of the
@@ -172,18 +173,73 @@ and the candidate total would be
     = 3103.99134419683.
 ```
 
-This is strong numerical evidence that the final multiplier correction fits
-comfortably inside the remaining budget. It is not yet a theorem. A pointwise
-strong-convexity estimate alone does not automatically bound one Taylor
-coefficient. The proof still needs a coefficientwise formal-series
-majorant, or an equivalent interval Schur recursion, that encloses
-susceptibility variation and higher powers of the multiplier displacement.
-
-The checker therefore records
+The quadratic number is only a diagnostic: a pointwise strong-convexity
+estimate alone does not bound one Taylor coefficient. The implemented proof
+instead uses exact Arb length-moment jets `L0--L5`. After the constant mass
+residual has been removed, the multiplier displacement has zero constant
+coefficient and the mass equation is triangular:
 
 ```text
-quadratic_legendre_correction_proved=0
-full_fixed_mass_multiplier_matched=0
+0 = E + sum_(j=1)^4 (-delta lambda)^j L_(j+1) / j! + O(t^5).
+```
+
+Isolating `chi_min` gives a coefficientwise Schur recursion. Substitution of
+the same mass equation into the Legendre transform cancels the linear
+multiplier term exactly:
+
+```text
+Delta F
+ = -(delta lambda)^2 L2 / 2
+   +(delta lambda)^3 L3 / 3
+   -(delta lambda)^4 L4 / 8
+   +O(t^5).
+```
+
+The authoritative majorant gives
+
+```text
+|delta lambda_1| <= 0.000300497404153208,
+|delta lambda_2| <= 0.158442751195218,
+|delta lambda_3| <= 8.43737082625101,
+|delta lambda_4| <= 310.556230869426,
+
+normalized Schur C4 correction <= 2.78844916660535,
+full-multiplier total C4 <= 3103.98669244636.
+```
+
+Thus the directional order-one through order-four multiplier correction is
+coefficientwise enclosed, including susceptibility variation and all
+multiplier powers that can contribute through fourth order.
+
+The projected path has a nonzero constant tail mass residual
+`e0=3.1772e-6`. A positive multiplier shift decreases mass monotonically.
+The continuum spectral gap gives
+
+```text
+L3 <= 1743.16073536956,
+M(0)-M(d) >= chi_min d - L3 d^2/2.
+```
+
+The smaller root that removes `e0` is enclosed by
+
+```text
+0 <= delta lambda_0 <= 1.50316809973768e-7.
+```
+
+This entire interval is subtracted from the finite generator diagonal before
+recomputing the Arb `L2--L5` jets. The marked tail moments decrease under a
+positive scalar shift, so their source-point majorants remain valid over the
+same interval. The transported Schur result gives the values above and closes
+the full continuum mass multiplier for the retained source field.
+
+The checker records
+
+```text
+quadratic_legendre_correction_proved=1
+directional_schur_at_projected_base_enclosed=1
+base_multiplier_shift_bracket_enclosed=1
+continuum_base_multiplier_shift_transported=1
+full_fixed_mass_multiplier_matched=1
 continuum_source_enclosed=0.
 ```
 
@@ -199,6 +255,8 @@ PYTHONPATH=src:. python \
   --mode full
 
 PYTHONPATH=src:. pytest -q \
+  tests/test_chapter6_wlc_length_moment_jet.py \
+  tests/test_chapter6_wlc_multiplier_schur.py \
   tests/test_chapter6_wlc_arb_matrix_direction.py \
   tests/test_check_chapter6_wlc_all_degree_c4_matched_l120_p122.py
 ```
@@ -212,8 +270,27 @@ finite_l120_normalized_c4_upper=18.081480315188
 p122_tail_normalized_c4_upper=3083.11676296457
 finite_plus_tail_normalized_c4_upper=3101.19824327975
 finite_plus_tail_margin_factor=14.1178364494701
-elapsed_seconds=416.53
+schur_multiplier_displacement_coefficient_uppers=
+  (0.0, 0.000300497404153208, 0.158442751195218,
+   8.43737082625101, 310.556230869426)
+schur_normalized_c4_correction_upper=2.78844916660535
+schur_candidate_total_normalized_c4_upper=3103.98669244636
+directional_schur_at_projected_base_enclosed=1
+base_third_length_moment_global_upper=1743.16073536956
+base_multiplier_shift_upper=1.50316809973768e-7
+base_multiplier_shift_bracket_enclosed=1
+continuum_base_multiplier_shift_transported=1
+full_fixed_mass_multiplier_matched=1
+elapsed_seconds=1019.93
 check=passed
+```
+
+Focused regression: `23 passed`.
+
+Full Chapter 6 regression:
+
+```text
+1075 passed, 1 skipped, 28 subtests passed in 1554.27s
 ```
 
 ## Claim boundary
@@ -226,17 +303,22 @@ Established:
 - the structured `P122+` all-length angular-state tail along the matched
   projected multiplier;
 - the finite-plus-tail projected-multiplier C4 budget with factor `14.1178`
-  margin.
+  margin;
+- exact all-length raw moment jets `L0--L5`;
+- the coefficientwise scalar Schur lemma and directional multiplier
+  displacement through order four;
+- a monotone interval bracket for the constant base multiplier shift;
+- interval transport of `L2--L5` over that bracket and closure of the full
+  continuum mass multiplier, conditional on the current projected source
+  field.
 
 Not established:
 
-- a coefficientwise enclosure of the continuum multiplier correction;
 - transport of the matched continuum-tail result over the full `P2468` ball;
 - the still-running all-cell C2 certificate;
 - continuum source closure or continuum coercivity;
 - global stability against disconnected or spatially modulated phases.
 
-The next proof target is a scalar formal-series Schur lemma: tail mass
-residual coefficients plus a positive susceptibility lower bound imply an
-enclosed multiplier displacement and a quadratic-starting Legendre
-correction through order four.
+The next proof target is no longer the scalar mass multiplier. It is transport
+of the matched C4 certificate over the `P2468` ball and, separately, closure
+of the continuum source field beyond the current projected source.
