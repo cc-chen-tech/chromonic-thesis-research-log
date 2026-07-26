@@ -39,6 +39,7 @@ class Chapter6ArbFixedMassMatrixDirectionJet:
     substituted_mass_residual_balls: tuple[Any, ...]
     normalized_fourth_derivative_ball: Any
     lambda0_interval_newton_enclosed: bool
+    base_generator_interval_certified: bool
     base_mass_enclosed: bool
     susceptibility_positive: bool
     mass_residuals_enclosed: tuple[bool, ...]
@@ -56,7 +57,10 @@ class Chapter6ArbFixedMassMatrixDirectionJet:
             and self.precision_bits >= 64
             and self.spectral_gap_lower > 0.0
             and len(self.generator_coefficient_blocks) == 5
-            and self.lambda0_interval_newton_enclosed
+            and (
+                self.lambda0_interval_newton_enclosed
+                or self.base_generator_interval_certified
+            )
             and self.base_mass_enclosed
             and self.susceptibility_positive
             and all(self.mass_residuals_enclosed)
@@ -385,10 +389,255 @@ def evaluate_chapter6_arb_fixed_mass_matrix_direction_jet(
         substituted_mass_residual_balls=tuple(substituted_residuals),
         normalized_fourth_derivative_ball=normalized_fourth,
         lambda0_interval_newton_enclosed=newton_enclosed,
+        base_generator_interval_certified=False,
         base_mass_enclosed=base_enclosed,
         susceptibility_positive=susceptibility_positive,
         mass_residuals_enclosed=tuple(residual_gates),
         direction_matrix_interval_certified=direction_certified,
+        fixed_mass_matrix_direction_jet_enclosed=enclosed,
+        infinite_length_sum_certified=True,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_arb_fixed_mass_matrix_direction_jet_closed"
+            if enclosed
+            else "chapter6_arb_fixed_mass_matrix_direction_jet_open"
+        ),
+    )
+
+
+def evaluate_chapter6_arb_fixed_mass_matrix_direction_jet_from_base(
+    *,
+    base_generator_ball: object,
+    direction_matrix_ball: object,
+    activity_ball: object,
+    target_molecular_density_ball: object,
+    spectral_gap_lower: float,
+    length_cutoff: int = 200,
+    precision_bits: int = 128,
+    infinite_geometric_split_length: int = 0,
+) -> Chapter6ArbFixedMassMatrixDirectionJet:
+    """Continue a fixed-mass direction jet from an enclosed base generator."""
+
+    if (
+        isinstance(length_cutoff, bool)
+        or not isinstance(length_cutoff, int)
+        or length_cutoff <= 0
+    ):
+        raise ValueError("length_cutoff must be a positive integer")
+    if (
+        isinstance(precision_bits, bool)
+        or not isinstance(precision_bits, int)
+        or precision_bits < 64
+    ):
+        raise ValueError("precision_bits must be an integer of at least 64")
+    if (
+        isinstance(infinite_geometric_split_length, bool)
+        or not isinstance(infinite_geometric_split_length, int)
+        or infinite_geometric_split_length < 0
+    ):
+        raise ValueError(
+            "infinite_geometric_split_length must be a nonnegative integer"
+        )
+    gap = _positive_real(spectral_gap_lower, "spectral_gap_lower")
+    arb, arb_mat, ctx = _load_flint()
+    for value, name in (
+        (base_generator_ball, "base_generator_ball"),
+        (direction_matrix_ball, "direction_matrix_ball"),
+    ):
+        if not isinstance(value, arb_mat):
+            raise TypeError(f"{name} must be an Arb matrix")
+    dimension = base_generator_ball.nrows()
+    if (
+        dimension <= 0
+        or base_generator_ball.ncols() != dimension
+        or direction_matrix_ball.nrows() != dimension
+        or direction_matrix_ball.ncols() != dimension
+    ):
+        raise ValueError("base and direction matrices must be matching square")
+    for value, name in (
+        (activity_ball, "activity_ball"),
+        (target_molecular_density_ball, "target_molecular_density_ball"),
+    ):
+        if (
+            not isinstance(value, arb)
+            or not value.is_finite()
+            or float(value.lower()) <= 0.0
+        ):
+            raise ValueError(f"{name} must be a finite positive Arb scalar")
+
+    previous = ctx.prec
+    try:
+        ctx.prec = precision_bits
+        base = arb_mat(dimension, dimension)
+        direction = arb_mat(dimension, dimension)
+        for row in range(dimension):
+            for column in range(row, dimension):
+                base_value = base_generator_ball[row, column].union(
+                    base_generator_ball[column, row]
+                )
+                direction_value = direction_matrix_ball[row, column].union(
+                    direction_matrix_ball[column, row]
+                )
+                base[row, column] = base_value
+                base[column, row] = base_value
+                direction[row, column] = direction_value
+                direction[column, row] = direction_value
+        base_certified = bool(
+            all(
+                base[row, column].contains(
+                    base_generator_ball[row, column]
+                )
+                and direction[row, column].contains(
+                    direction_matrix_ball[row, column]
+                )
+                for row in range(dimension)
+                for column in range(dimension)
+            )
+        )
+
+        base_mass, base_tail = _mass_from_generator_blocks_with_tail(
+            (base,),
+            activity_ball,
+            gap,
+            length_cutoff,
+            precision_bits,
+            arb,
+            True,
+            infinite_geometric_split_length,
+        )
+        susceptibility = (
+            base_mass.susceptibility_ball
+            + _positive_tail_interval(
+                base_tail.susceptibility_tail_bound,
+                arb,
+            )
+        )
+        if float(susceptibility.lower()) <= 0.0:
+            raise RuntimeError("mass susceptibility interval contains zero")
+        base_residual = (
+            base_mass.mass_coefficient_balls[0]
+            + _positive_tail_interval(
+                base_tail.mass_coefficient_tail_bounds[0],
+                arb,
+            )
+            - target_molecular_density_ball
+        )
+
+        multiplier_coefficients = [arb(0)]
+        substituted_residuals = []
+        residual_gates = []
+        final_mass = base_mass
+        final_tail = base_tail
+        final_blocks = (base,)
+        for order in range(1, 5):
+            trial_coefficients = tuple(
+                [
+                    *multiplier_coefficients,
+                    *[arb(0)]
+                    * (order + 1 - len(multiplier_coefficients)),
+                ]
+            )
+            trial_blocks = _generator_coefficient_blocks(
+                base,
+                direction,
+                trial_coefficients,
+                order,
+                arb_mat,
+            )
+            trial_mass, trial_tail = _mass_from_generator_blocks_with_tail(
+                trial_blocks,
+                activity_ball,
+                gap,
+                length_cutoff,
+                precision_bits,
+                arb,
+                True,
+                infinite_geometric_split_length,
+            )
+            known = (
+                trial_mass.mass_coefficient_balls[order]
+                + _symmetric_tail_interval(
+                    trial_tail.mass_coefficient_tail_bounds[order],
+                    arb,
+                )
+            )
+            multiplier_coefficients.append(known / susceptibility)
+
+            final_blocks = _generator_coefficient_blocks(
+                base,
+                direction,
+                tuple(multiplier_coefficients),
+                order,
+                arb_mat,
+            )
+            final_mass, final_tail = _mass_from_generator_blocks_with_tail(
+                final_blocks,
+                activity_ball,
+                gap,
+                length_cutoff,
+                precision_bits,
+                arb,
+                True,
+                infinite_geometric_split_length,
+            )
+            residual = (
+                final_mass.mass_coefficient_balls[order]
+                + _symmetric_tail_interval(
+                    final_tail.mass_coefficient_tail_bounds[order],
+                    arb,
+                )
+            )
+            substituted_residuals.append(residual)
+            residual_gates.append(bool(residual.contains(0)))
+
+        aggregate_fourth = (
+            final_mass.aggregate_coefficient_balls[4]
+            + _symmetric_tail_interval(
+                final_tail.aggregate_coefficient_tail_bounds[4],
+                arb,
+            )
+        )
+        transformed_fourth = (
+            aggregate_fourth
+            + target_molecular_density_ball * multiplier_coefficients[4]
+        )
+        normalized_fourth = (
+            math.factorial(4)
+            * transformed_fourth
+            / target_molecular_density_ball
+        )
+        base_enclosed = bool(base_residual.contains(0))
+        susceptibility_positive = bool(float(susceptibility.lower()) > 0.0)
+        enclosed = bool(
+            base_certified
+            and base_enclosed
+            and susceptibility_positive
+            and all(residual_gates)
+            and normalized_fourth.is_finite()
+        )
+        multiplier_derivatives = tuple(
+            math.factorial(order) * coefficient
+            for order, coefficient in enumerate(multiplier_coefficients)
+        )
+    finally:
+        ctx.prec = previous
+
+    return Chapter6ArbFixedMassMatrixDirectionJet(
+        length_cutoff=length_cutoff,
+        precision_bits=precision_bits,
+        spectral_gap_lower=final_tail.spectral_gap_lower,
+        generator_coefficient_blocks=tuple(final_blocks),
+        multiplier_coefficient_balls=tuple(multiplier_coefficients),
+        multiplier_derivative_balls=multiplier_derivatives,
+        substituted_mass_residual_balls=tuple(substituted_residuals),
+        normalized_fourth_derivative_ball=normalized_fourth,
+        lambda0_interval_newton_enclosed=False,
+        base_generator_interval_certified=base_certified,
+        base_mass_enclosed=base_enclosed,
+        susceptibility_positive=susceptibility_positive,
+        mass_residuals_enclosed=tuple(residual_gates),
+        direction_matrix_interval_certified=base_certified,
         fixed_mass_matrix_direction_jet_enclosed=enclosed,
         infinite_length_sum_certified=True,
         continuum_source_enclosed=False,

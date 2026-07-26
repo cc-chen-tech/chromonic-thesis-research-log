@@ -11,6 +11,7 @@ from chromonic.chapter6_wlc_arb_block_jet import (
 )
 from chromonic.chapter6_wlc_arb_matrix_direction import (
     evaluate_chapter6_arb_fixed_mass_matrix_direction_jet,
+    evaluate_chapter6_arb_fixed_mass_matrix_direction_jet_from_base,
 )
 
 
@@ -50,3 +51,29 @@ def test_interval_matrix_direction_preserves_exact_scalar_fixed_mass_path():
     assert result.normalized_fourth_derivative_ball.contains(0.0)
     assert not result.continuum_source_enclosed
     assert not result.continuum_coercivity
+
+
+def test_interval_base_generator_continues_the_fixed_mass_direction_path():
+    arb, arb_mat, _ = _load_flint()
+    base = arb_mat(1, 1)
+    base[0, 0] = arb("-1.0", "0.01")
+    direction = arb_mat(1, 1)
+    direction[0, 0] = arb("-1.0", "0.1")
+    ratio = math.exp(-1.0)
+    activity = 0.2
+    target = activity * ratio / (1.0 - ratio) ** 2
+
+    result = evaluate_chapter6_arb_fixed_mass_matrix_direction_jet_from_base(
+        base_generator_ball=base,
+        direction_matrix_ball=direction,
+        activity_ball=arb(str(activity)),
+        target_molecular_density_ball=arb(str(target)),
+        spectral_gap_lower=0.8,
+        length_cutoff=200,
+        precision_bits=128,
+    )
+
+    assert result.closed
+    assert result.base_mass_enclosed
+    assert result.direction_matrix_interval_certified
+    assert result.normalized_fourth_derivative_ball.contains(0.0)
