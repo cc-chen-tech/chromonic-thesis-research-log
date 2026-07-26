@@ -366,6 +366,17 @@ the fourth-response budget.  This certifies those two `P18+` channels, but
 not the transverse fixed-mass response and not the finite intermediate modes
 `P10,P12,P14,P16`.
 
+The remaining `P18+` transverse failure is also not repaired by retuning the
+Cauchy radius after the sharp-gap improvement.  Covering the entire
+positive-decay radius domain by 256 directed intervals, and optimistically
+setting every multiplier-derivative charge to zero, gives the uniform lower
+bound `335057.76713` for the current fourth transverse absolute-value
+estimate.  This exceeds the available `42744.49248` budget by
+`292313.27465`.  Thus the complete current `P18+` Cauchy family is excluded.
+This still does not imply a physical high-mode instability: it says that the
+proof must use degree-dependent WLC smoothing or a correlated response
+identity rather than this dimension-free absolute bound.
+
 There is now an exact route that preserves the cancellations lost by a
 termwise absolute-value estimate. If the one-step transfer operator is
 `B=exp(G-lambda I)` and `R=(I-B)^(-1)`, the annealed all-length sum is
