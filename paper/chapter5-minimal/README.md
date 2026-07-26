@@ -15,7 +15,7 @@ PYTHONPATH=src:. python3 scripts/build_chapter5_minimal_paper.py \
   --output-root paper/chapter5-minimal
 ```
 
-The builder freshly runs the seven authoritative Chapter 5 checkers. On the
+The builder freshly runs eight authoritative Chapter 5 checkers. On the
 reference workstation the full build takes several minutes, dominated by the
 high-rigidity continuation. Expected terminal summary:
 
@@ -58,6 +58,7 @@ PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_infinit
 PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_infinite_fractionation.py
 PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_infinite_rigid_limit.py
 PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_branch_certificates.py
+PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_p14_p16_distinct_center.py --mode full
 ```
 
 Each checker must print its complete set of Boolean success markers and its

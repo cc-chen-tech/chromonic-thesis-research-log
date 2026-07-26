@@ -223,6 +223,32 @@ def validate_wavevector_identifiability_output(text: str) -> None:
     )
 
 
+def validate_distinct_high_center_output(text: str) -> None:
+    """Require the locked P14/P16 center result and its open boundaries."""
+
+    _require_markers(
+        text,
+        (
+            "high_degrees=14,16",
+            "completed_directions=21/21",
+            "every_direction_jet_closed=true",
+            "exact_infinite_length=true",
+            "prerequisite_same_high_sectors_closed=true",
+            "distinct_high_sector_certified=true",
+            "only_p14_p16_pair_enclosed=true",
+            "uniform_all_degree_comparison=false",
+            "full_p2468_ball_enclosed=false",
+            "continuum_source_enclosed=false",
+            "continuum_coercivity=false",
+            "check=passed: exact-in-length P14/P16 distinct-high center sector certified",
+        ),
+    )
+    bound = _metadata_float(text, "distinct_high_frobenius_upper")
+    target = _metadata_float(text, "distinct_high_sector_target")
+    if bound < 0.0 or target <= 0.0 or bound >= target:
+        raise ValueError("distinct-high center bound does not close its target")
+
+
 def parse_bifurcation_output(text: str) -> tuple[SpinodalRow, ...]:
     _require_markers(
         text,
@@ -825,14 +851,18 @@ def render_paper_artifacts(
     )
 
 
-def _run_checker(script_name: str) -> str:
+def _run_checker(script_name: str, *script_arguments: str) -> str:
     environment = dict(os.environ)
     environment["PYTHONPATH"] = os.pathsep.join(
         (str(PROJECT_ROOT / "src"), str(PROJECT_ROOT))
     )
     environment["PYTHONWARNINGS"] = "error"
     completed = subprocess.run(
-        [sys.executable, str(PROJECT_ROOT / "scripts" / script_name)],
+        [
+            sys.executable,
+            str(PROJECT_ROOT / "scripts" / script_name),
+            *script_arguments,
+        ],
         cwd=PROJECT_ROOT,
         env=environment,
         text=True,
@@ -863,11 +893,20 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--branch-certificate-output", type=Path)
     parser.add_argument("--q0-continuum-output", type=Path)
     parser.add_argument("--wavevector-output", type=Path)
+    parser.add_argument("--distinct-high-center-output", type=Path)
     return parser.parse_args(argv)
 
 
-def _read_or_run(path: Path | None, script_name: str) -> str:
-    return path.read_text(encoding="utf-8") if path is not None else _run_checker(script_name)
+def _read_or_run(
+    path: Path | None,
+    script_name: str,
+    *script_arguments: str,
+) -> str:
+    return (
+        path.read_text(encoding="utf-8")
+        if path is not None
+        else _run_checker(script_name, *script_arguments)
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -880,11 +919,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         arguments.branch_certificate_output,
         arguments.q0_continuum_output,
         arguments.wavevector_output,
+        arguments.distinct_high_center_output,
     )
     if any(value is not None for value in supplied) and not all(
         value is not None for value in supplied
     ):
-        raise ValueError("all seven injected checker outputs must be supplied")
+        raise ValueError("all eight injected checker outputs must be supplied")
     spinodal = parse_bifurcation_output(
         _read_or_run(
             arguments.bifurcation_output,
@@ -925,6 +965,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         _read_or_run(
             arguments.wavevector_output,
             "check_chapter5_wlc_wavevector_identifiability.py",
+        )
+    )
+    validate_distinct_high_center_output(
+        _read_or_run(
+            arguments.distinct_high_center_output,
+            "check_chapter5_wlc_p14_p16_distinct_center.py",
+            "--mode",
+            "full",
         )
     )
     if (

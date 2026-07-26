@@ -14,6 +14,7 @@ from scripts.build_chapter5_minimal_paper import (
     render_paper_artifacts,
     validate_branch_certificate_output,
     validate_common_tangent_output,
+    validate_distinct_high_center_output,
     validate_q0_continuum_output,
     validate_wavevector_identifiability_output,
 )
@@ -145,6 +146,24 @@ check=passed: finite-q stability is not identified by the homogeneous model
 """
 
 
+DISTINCT_HIGH_CENTER_OUTPUT = """\
+high_degrees=14,16
+completed_directions=21/21
+every_direction_jet_closed=true
+exact_infinite_length=true
+prerequisite_same_high_sectors_closed=true
+distinct_high_frobenius_upper=0.00105655403034674
+distinct_high_sector_target=46.5
+distinct_high_sector_certified=true
+only_p14_p16_pair_enclosed=true
+uniform_all_degree_comparison=false
+full_p2468_ball_enclosed=false
+continuum_source_enclosed=false
+continuum_coercivity=false
+check=passed: exact-in-length P14/P16 distinct-high center sector certified
+"""
+
+
 def test_production_grid_rejects_duplicate_or_wrong_persistence_points():
     expected = builder.CHAPTER5_COEXISTENCE_PERSISTENCE_GRID
     valid = [SimpleNamespace(persistence_length=value) for value in expected]
@@ -167,6 +186,7 @@ def test_default_production_target_rejects_short_injected_transcripts(tmp_path):
         "branch-certificate": BRANCH_CERTIFICATE_OUTPUT,
         "q0-continuum": Q0_CONTINUUM_OUTPUT,
         "wavevector": WAVEVECTOR_OUTPUT,
+        "distinct-high-center": DISTINCT_HIGH_CENTER_OUTPUT,
     }
     arguments = ["--check"]
     for label, output in outputs.items():
@@ -187,6 +207,7 @@ def test_parse_authoritative_chapter5_outputs():
     validate_branch_certificate_output(BRANCH_CERTIFICATE_OUTPUT)
     validate_q0_continuum_output(Q0_CONTINUUM_OUTPUT)
     validate_wavevector_identifiability_output(WAVEVECTOR_OUTPUT)
+    validate_distinct_high_center_output(DISTINCT_HIGH_CENTER_OUTPUT)
 
     assert [row.persistence_length for row in spinodal] == [3.0, 10.0]
     assert all(row.leading_degree == 2 for row in spinodal)
@@ -202,6 +223,48 @@ def test_parse_authoritative_chapter5_outputs():
         (30.0, 28),
     ]
     assert all(row.tail_gap > 0.0 for row in rigid)
+
+
+def test_distinct_high_center_output_requires_the_locked_pair_and_open_boundaries():
+    validate_distinct_high_center_output(DISTINCT_HIGH_CENTER_OUTPUT)
+
+    for broken in (
+        DISTINCT_HIGH_CENTER_OUTPUT.replace("high_degrees=14,16", "high_degrees=14,18"),
+        DISTINCT_HIGH_CENTER_OUTPUT.replace(
+            "completed_directions=21/21",
+            "completed_directions=20/21",
+        ),
+        DISTINCT_HIGH_CENTER_OUTPUT.replace(
+            "uniform_all_degree_comparison=false",
+            "uniform_all_degree_comparison=true",
+        ),
+        DISTINCT_HIGH_CENTER_OUTPUT.replace(
+            "distinct_high_frobenius_upper=0.00105655403034674",
+            "distinct_high_frobenius_upper=50",
+        ),
+    ):
+        with pytest.raises(ValueError):
+            validate_distinct_high_center_output(broken)
+
+
+def test_checker_runner_forwards_required_production_mode(monkeypatch):
+    commands = []
+
+    def fake_run(command, **kwargs):
+        commands.append((command, kwargs))
+        return SimpleNamespace(returncode=0, stdout="production-output", stderr="")
+
+    monkeypatch.setattr(builder.subprocess, "run", fake_run)
+
+    assert (
+        builder._run_checker(
+            "check_chapter5_wlc_p14_p16_distinct_center.py",
+            "--mode",
+            "full",
+        )
+        == "production-output"
+    )
+    assert commands[0][0][-2:] == ["--mode", "full"]
 
 
 @pytest.mark.parametrize(

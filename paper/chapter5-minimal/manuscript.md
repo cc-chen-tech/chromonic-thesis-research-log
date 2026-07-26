@@ -412,6 +412,16 @@ isolated repeated degrees at the source center, not a uniform all-degree
 bound, distinct high-degree combinations, or transport across the retained
 low-mode ball.
 
+The first genuinely distinct high-degree calculation also closes at this
+source center.  Combining `P14` and `P16`, 21 exact-in-length Arb direction
+jets reconstruct every fourth-order coefficient containing both high modes.
+The resulting distinct-high Frobenius upper bound is `0.00105656`, compared
+with the locked finite-center fourth-response target `46.5`.  This establishes
+the `P14/P16` cross sector, rather than inferring it from the two repeated-mode
+calculations.  It remains one degree pair at one source point: it does not
+provide a uniform comparison over all high degrees, transport over the
+retained low-mode ball, or an angular-continuum source or coercivity theorem.
+
 There is now an exact route that preserves the cancellations lost by a
 termwise absolute-value estimate. If the one-step transfer operator is
 `B=exp(G-lambda I)` and `R=(I-B)^(-1)`, the annealed all-length sum is
