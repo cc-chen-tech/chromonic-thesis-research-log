@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -32,6 +34,7 @@ def _closed_correlated_cell():
         * 20,
         directional_jets=(_ClosedJet(),) * 20,
         precision_bits=128,
+        common_derivative_order=3,
         lambda_interval_newton_enclosed=True,
         susceptibility_positive=True,
         every_correlated_directional_jet_enclosed=True,
@@ -57,6 +60,22 @@ def test_correlated_box_cell_closes_only_the_twenty_common_directions():
     assert cell.closed
     assert not cell.p2468_full_box_tensor_enclosed
     assert not cell.continuum_source_enclosed
+
+
+def test_quadratic_correlated_box_closes_only_ten_second_order_paths():
+    cell = _closed_correlated_cell()
+    cell = replace(
+        cell,
+        correlated_common_generator_block_families=(
+            (object(), object(), object()),
+        )
+        * 10,
+        directional_jets=(_ClosedJet(),) * 10,
+        common_derivative_order=2,
+    )
+
+    assert cell.direction_count == 10
+    assert cell.closed
 
 
 class _ClosedJet:
@@ -108,4 +127,24 @@ def test_correlated_box_evaluator_fails_closed_before_arb_setup():
             affine_multiplier_slopes=(0.0,) * 4,
             multiplier_taylor=object(),
             frame=object(),
+        )
+
+
+def test_quadratic_correlated_box_evaluator_fails_closed_before_arb_setup():
+    with pytest.raises(TypeError, match="multiplier_taylor"):
+        evaluate_chapter6_arb_p2468_correlated_box_cell(
+            generator=np.eye(2),
+            gaunt_matrices=(np.eye(2),) * 4,
+            interaction_weights=(1.0,) * 4,
+            activity_prefactor=1.0,
+            target_molecular_density=1.0,
+            coordinate_bounds=((-0.1, 0.1),) * 4,
+            lambda_predictor=1.0,
+            lambda_domain_radius=0.1,
+            reference_spectral_gap=1.0,
+            source_lambda=1.0,
+            affine_multiplier_slopes=(0.0,) * 4,
+            multiplier_taylor=object(),
+            frame=object(),
+            common_derivative_order=2,
         )

@@ -109,6 +109,7 @@ def _evaluate_full_row() -> Chapter6WLCP16P18C2BoxRow:
         length_cutoff=200,
         exact_infinite_length=False,
         precision_bits=center_checker.CHAPTER6_ARB_P246_PRECISION_BITS,
+        common_derivative_order=2,
     )
     state = root.result.state
     high_gaunts = mode_checker._restricted_high_gaunt_matrices(

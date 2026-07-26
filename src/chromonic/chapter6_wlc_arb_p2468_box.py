@@ -22,6 +22,7 @@ from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
     _mass_from_generator_blocks_with_tail,
     _outward_float_upper,
     _positive_tail_interval,
+    _symmetric_tail_interval,
     _strictly_inside,
 )
 from chromonic.chapter6_wlc_arb_multiplier_taylor import (
@@ -36,6 +37,9 @@ from chromonic.chapter6_wlc_arb_p246_ball import (
 )
 from chromonic.chapter6_wlc_arb_symmetric_cubic import (
     chapter6_p2468_anchored_cubic_frame,
+)
+from chromonic.chapter6_wlc_arb_symmetric_quadratic import (
+    chapter6_p2468_anchored_quadratic_frame,
 )
 from chromonic.chapter6_wlc_arb_symmetric_tensor import (
     Chapter6ArbSymmetricFourthTensorND,
@@ -123,7 +127,7 @@ class Chapter6ArbP2468BoxCell:
 
 @dataclass(frozen=True)
 class Chapter6ArbP2468CorrelatedBoxCell:
-    """Source-adjacent box retaining only the 20 cubic common directions."""
+    """Box retaining the common directions needed by one correlated tensor."""
 
     coordinate_bounds: tuple[tuple[float, float], ...]
     coordinate_balls: tuple[Any, ...]
@@ -138,12 +142,10 @@ class Chapter6ArbP2468CorrelatedBoxCell:
     susceptibility_ball: Any
     activity_ball: Any
     target_molecular_density_ball: Any
-    correlated_common_generator_block_families: tuple[
-        tuple[Any, Any, Any, Any],
-        ...,
-    ]
-    directional_jets: tuple[Chapter6ArbFixedMassDirectionJet, ...]
+    correlated_common_generator_block_families: tuple[tuple[Any, ...], ...]
+    directional_jets: tuple[Any, ...]
     precision_bits: int
+    common_derivative_order: int
     lambda_interval_newton_enclosed: bool
     susceptibility_positive: bool
     every_correlated_directional_jet_enclosed: bool
@@ -166,9 +168,16 @@ class Chapter6ArbP2468CorrelatedBoxCell:
 
     @property
     def closed(self) -> bool:
+        expected = 10 if self.common_derivative_order == 2 else 20
         return bool(
-            self.direction_count == 20
-            and len(self.correlated_common_generator_block_families) == 20
+            self.common_derivative_order in (2, 3)
+            and self.direction_count == expected
+            and len(self.correlated_common_generator_block_families)
+            == expected
+            and all(
+                len(blocks) == self.common_derivative_order + 1
+                for blocks in self.correlated_common_generator_block_families
+            )
             and all(jet.closed for jet in self.directional_jets)
             and self.lambda_interval_newton_enclosed
             and self.susceptibility_positive
@@ -185,6 +194,38 @@ class Chapter6ArbP2468CorrelatedBoxCell:
             and not self.continuum_coercivity
             and self.status
             == "chapter6_arb_p2468_correlated_box_cell_enclosed"
+        )
+
+
+@dataclass(frozen=True)
+class Chapter6ArbCorrelatedDirectionPath:
+    """One fixed-mass common path through a requested derivative order."""
+
+    common_derivative_order: int
+    generator_coefficient_blocks: tuple[Any, ...]
+    multiplier_coefficient_balls: tuple[Any, ...]
+    substituted_mass_residual_balls: tuple[Any, ...]
+    spectral_gap_lower: float
+    infinite_length_sum_certified: bool
+    length_cutoff_removed: bool
+    base_mass_enclosed: bool
+    susceptibility_positive: bool
+    mass_residuals_enclosed: tuple[bool, ...]
+    correlated_direction_path_enclosed: bool
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.common_derivative_order == 2
+            and len(self.generator_coefficient_blocks) == 3
+            and len(self.multiplier_coefficient_balls) == 3
+            and len(self.substituted_mass_residual_balls) == 2
+            and self.base_mass_enclosed
+            and self.susceptibility_positive
+            and all(self.mass_residuals_enclosed)
+            and self.correlated_direction_path_enclosed
+            and self.infinite_length_sum_certified
+            == self.length_cutoff_removed
         )
 
 
@@ -238,6 +279,130 @@ def _sector_frobenius_upper(
     return math.nextafter(float(squared.sqrt().upper()), math.inf)
 
 
+def _evaluate_quadratic_correlated_direction_path(
+    *,
+    direction: tuple[int, ...],
+    parameter_generator: Any,
+    direction_matrices: tuple[Any, ...],
+    predictor_direction_coefficients: tuple[Any, ...],
+    lambda_newton: Any,
+    activity_ball: Any,
+    base_tail: Any,
+    base_finite: Any,
+    base_residual: Any,
+    susceptibility: Any,
+    spectral_gap_lower: float,
+    length_cutoff: int,
+    precision_bits: int,
+    exact_infinite_length: bool,
+    infinite_geometric_split_length: int,
+    arb: Any,
+    arb_mat: Any,
+) -> Chapter6ArbCorrelatedDirectionPath:
+    norm_ball = arb(sum(entry * entry for entry in direction)).sqrt()
+    normalized = tuple(arb(entry) / norm_ball for entry in direction)
+    direction_ball = arb_mat(
+        parameter_generator.nrows(),
+        parameter_generator.ncols(),
+    )
+    for coordinate, matrix in zip(normalized, direction_matrices):
+        direction_ball += matrix * coordinate
+    known_blocks = [
+        arb_mat(parameter_generator.nrows(), parameter_generator.ncols())
+        for _ in range(3)
+    ]
+    for row in range(parameter_generator.nrows()):
+        for column in range(parameter_generator.ncols()):
+            known_blocks[1][row, column] = direction_ball[row, column]
+        known_blocks[1][row, row] -= predictor_direction_coefficients[1]
+        known_blocks[2][row, row] -= predictor_direction_coefficients[2]
+
+    multiplier_coefficients = [lambda_newton]
+    residuals = []
+    residual_gates = []
+    final_blocks = ()
+    for order in range(1, 3):
+        trial_coefficients = tuple(
+            [
+                *multiplier_coefficients,
+                *[arb(0)] * (order + 1 - len(multiplier_coefficients)),
+            ]
+        )
+        trial_blocks = _generator_blocks_with_predictor(
+            parameter_generator,
+            tuple(known_blocks),
+            trial_coefficients,
+            order,
+            arb_mat,
+        )
+        trial_finite, trial_tail = _mass_from_generator_blocks_with_tail(
+            trial_blocks,
+            activity_ball,
+            spectral_gap_lower,
+            length_cutoff,
+            precision_bits,
+            arb,
+            exact_infinite_length,
+            infinite_geometric_split_length,
+        )
+        known = (
+            trial_finite.mass_coefficient_balls[order]
+            + _symmetric_tail_interval(
+                trial_tail.mass_coefficient_tail_bounds[order],
+                arb,
+            )
+        )
+        multiplier_coefficients.append(known / susceptibility)
+        final_blocks = _generator_blocks_with_predictor(
+            parameter_generator,
+            tuple(known_blocks),
+            tuple(multiplier_coefficients),
+            order,
+            arb_mat,
+        )
+        final_finite, final_tail = _mass_from_generator_blocks_with_tail(
+            final_blocks,
+            activity_ball,
+            spectral_gap_lower,
+            length_cutoff,
+            precision_bits,
+            arb,
+            exact_infinite_length,
+            infinite_geometric_split_length,
+        )
+        residual = (
+            final_finite.mass_coefficient_balls[order]
+            + _symmetric_tail_interval(
+                final_tail.mass_coefficient_tail_bounds[order],
+                arb,
+            )
+        )
+        residuals.append(residual)
+        residual_gates.append(bool(residual.contains(0)))
+
+    base_enclosed = bool(base_residual.contains(0))
+    susceptibility_positive = bool(float(susceptibility.lower()) > 0.0)
+    enclosed = bool(
+        base_enclosed
+        and susceptibility_positive
+        and all(residual_gates)
+        and len(final_blocks) == 3
+    )
+    return Chapter6ArbCorrelatedDirectionPath(
+        common_derivative_order=2,
+        generator_coefficient_blocks=tuple(final_blocks),
+        multiplier_coefficient_balls=tuple(multiplier_coefficients),
+        substituted_mass_residual_balls=tuple(residuals),
+        spectral_gap_lower=float(final_tail.spectral_gap_lower),
+        infinite_length_sum_certified=exact_infinite_length,
+        length_cutoff_removed=exact_infinite_length,
+        base_mass_enclosed=base_enclosed,
+        susceptibility_positive=susceptibility_positive,
+        mass_residuals_enclosed=tuple(residual_gates),
+        correlated_direction_path_enclosed=enclosed,
+    )
+
+
 def _evaluate_chapter6_arb_p2468_box_cell(
     generator: object,
     gaunt_matrices: object,
@@ -257,6 +422,7 @@ def _evaluate_chapter6_arb_p2468_box_cell(
     infinite_geometric_split_length: int = 0,
     precision_bits: int = 128,
     correlated_only: bool = False,
+    correlated_common_derivative_order: int = 3,
 ) -> Chapter6ArbP2468BoxCell | Chapter6ArbP2468CorrelatedBoxCell:
     """Enclose one all-length P2468 full or correlated response box."""
 
@@ -290,6 +456,14 @@ def _evaluate_chapter6_arb_p2468_box_cell(
         raise TypeError("exact_infinite_length must be boolean")
     if not isinstance(correlated_only, bool):
         raise TypeError("correlated_only must be boolean")
+    if (
+        isinstance(correlated_common_derivative_order, bool)
+        or not isinstance(correlated_common_derivative_order, int)
+        or correlated_common_derivative_order not in (2, 3)
+    ):
+        raise ValueError(
+            "correlated_common_derivative_order must be two or three"
+        )
     if (
         isinstance(infinite_geometric_split_length, bool)
         or not isinstance(infinite_geometric_split_length, int)
@@ -522,9 +696,15 @@ def _evaluate_chapter6_arb_p2468_box_cell(
         actual_multiplier_coefficients = []
         correlated_block_families = {}
         cubic_frame = chapter6_p2468_anchored_cubic_frame()
-        cubic_directions = set(cubic_frame.directions)
+        quadratic_frame = chapter6_p2468_anchored_quadratic_frame()
+        correlated_frame = (
+            quadratic_frame
+            if correlated_only and correlated_common_derivative_order == 2
+            else cubic_frame
+        )
+        correlated_directions = set(correlated_frame.directions)
         evaluated_directions = (
-            cubic_frame.directions if correlated_only else frame.directions
+            correlated_frame.directions if correlated_only else frame.directions
         )
         for direction in evaluated_directions:
             norm = arb(sum(entry * entry for entry in direction)).sqrt()
@@ -539,6 +719,33 @@ def _evaluate_chapter6_arb_p2468_box_cell(
                     normalized_direction,
                 )
             )
+            if correlated_only and correlated_common_derivative_order == 2:
+                path = _evaluate_quadratic_correlated_direction_path(
+                    direction=direction,
+                    parameter_generator=parameter_generator,
+                    direction_matrices=centered_matrices,
+                    predictor_direction_coefficients=predictor_direction,
+                    lambda_newton=lambda_newton,
+                    activity_ball=activity_ball,
+                    base_tail=zero_tail,
+                    base_finite=base_mass,
+                    base_residual=base_residual,
+                    susceptibility=susceptibility,
+                    spectral_gap_lower=cell_gap,
+                    length_cutoff=length_cutoff,
+                    precision_bits=precision_bits,
+                    exact_infinite_length=exact_infinite_length,
+                    infinite_geometric_split_length=(
+                        infinite_geometric_split_length
+                    ),
+                    arb=arb,
+                    arb_mat=arb_mat,
+                )
+                jets.append(path)
+                correlated_block_families[direction] = (
+                    path.generator_coefficient_blocks
+                )
+                continue
             jet = _evaluate_box_direction_jet(
                 direction=direction,
                 parameter_generator=parameter_generator,
@@ -568,7 +775,7 @@ def _evaluate_chapter6_arb_p2468_box_cell(
                 + jet.multiplier_coefficient_balls[order]
                 for order in range(1, 5)
             ))
-            if direction in cubic_directions:
+            if direction in correlated_directions:
                 direction_ball = arb_mat(
                     parameter_generator.nrows(),
                     parameter_generator.ncols(),
@@ -608,7 +815,7 @@ def _evaluate_chapter6_arb_p2468_box_cell(
                 )
         directional_jets = tuple(jets)
         expected_direction_count = (
-            cubic_frame.component_count
+            correlated_frame.component_count
             if correlated_only
             else frame.component_count
         )
@@ -620,12 +827,13 @@ def _evaluate_chapter6_arb_p2468_box_cell(
             raise RuntimeError("at least one P2468 box jet did not close")
         ordered_correlated_blocks = tuple(
             correlated_block_families[direction]
-            for direction in cubic_frame.directions
+            for direction in correlated_frame.directions
         )
         correlated_paths_enclosed = bool(
-            len(ordered_correlated_blocks) == cubic_frame.component_count
+            len(ordered_correlated_blocks)
+            == correlated_frame.component_count
             and all(
-                len(blocks) == 4
+                len(blocks) == correlated_common_derivative_order + 1
                 and all(
                     block.nrows() == parameter_generator.nrows()
                     and block.ncols() == parameter_generator.ncols()
@@ -708,6 +916,7 @@ def _evaluate_chapter6_arb_p2468_box_cell(
             ),
             directional_jets=directional_jets,
             precision_bits=precision_bits,
+            common_derivative_order=correlated_common_derivative_order,
             lambda_interval_newton_enclosed=newton_enclosed,
             susceptibility_positive=susceptibility_positive,
             every_correlated_directional_jet_enclosed=every_jet,
@@ -843,8 +1052,9 @@ def evaluate_chapter6_arb_p2468_correlated_box_cell(
     exact_infinite_length: bool = False,
     infinite_geometric_split_length: int = 0,
     precision_bits: int = 128,
+    common_derivative_order: int = 3,
 ) -> Chapter6ArbP2468CorrelatedBoxCell:
-    """Enclose only the 20 cubic common directions needed by one-high response."""
+    """Enclose the common paths needed by a correlated response tensor."""
 
     result = _evaluate_chapter6_arb_p2468_box_cell(
         generator=generator,
@@ -865,6 +1075,7 @@ def evaluate_chapter6_arb_p2468_correlated_box_cell(
         infinite_geometric_split_length=infinite_geometric_split_length,
         precision_bits=precision_bits,
         correlated_only=True,
+        correlated_common_derivative_order=common_derivative_order,
     )
     if not isinstance(result, Chapter6ArbP2468CorrelatedBoxCell):
         raise RuntimeError(
@@ -889,6 +1100,11 @@ def evaluate_chapter6_arb_p2468_correlated_high_cell(
         raise ValueError("cell must be closed")
     if not cell.correlated_common_paths_enclosed:
         raise ValueError("cell correlated common paths must be enclosed")
+    if (
+        isinstance(cell, Chapter6ArbP2468CorrelatedBoxCell)
+        and cell.common_derivative_order != 3
+    ):
+        raise ValueError("one-high response requires cubic common paths")
     return evaluate_chapter6_arb_correlated_one_high_tensor(
         common_generator_block_families=(
             cell.correlated_common_generator_block_families

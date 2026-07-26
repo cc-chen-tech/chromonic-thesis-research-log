@@ -306,6 +306,7 @@ def _evaluate_worker_task(
             length_cutoff=CHAPTER6_C2_COVER_LENGTH_PREFIX,
             exact_infinite_length=False,
             precision_bits=CHAPTER6_C2_COVER_PRECISION_BITS,
+            common_derivative_order=2,
         )
         tensor = evaluate_chapter6_arb_p2468_correlated_two_high_cell(
             cell,
