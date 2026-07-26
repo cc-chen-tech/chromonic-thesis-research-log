@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from chromonic.chapter6_wlc_high_direction_hull import (
+    evaluate_chapter6_normalized_high_block_operator_envelope,
     evaluate_chapter6_arb_signed_high_direction_sum_hull,
     evaluate_chapter6_arb_normalized_high_direction_hull,
 )
@@ -90,6 +91,26 @@ def test_signed_high_direction_sum_hull_contains_every_polarization_sum():
             assert larger.signed_sum_direction_ball[row, column].contains(
                 result.signed_sum_direction_ball[row, column]
             )
+
+
+def test_normalized_high_block_operator_envelope_has_no_dimension_factor():
+    result = evaluate_chapter6_normalized_high_block_operator_envelope(
+        high_multiplicity=4,
+        block_count=3,
+    )
+
+    assert result.closed
+    assert result.high_multiplicity == 4
+    assert result.block_count == 3
+    assert np.array_equal(
+        result.block_operator_norm_upper,
+        np.full((3, 3), 4.0),
+    )
+    assert result.normalized_legendre_multiplication_contractive
+    assert result.orthogonal_projection_blocks_contractive
+    assert result.signed_sum_triangle_bound_enclosed
+    assert result.continuum_high_direction_enclosed
+    assert not result.continuum_source_enclosed
 
 
 @pytest.mark.parametrize(

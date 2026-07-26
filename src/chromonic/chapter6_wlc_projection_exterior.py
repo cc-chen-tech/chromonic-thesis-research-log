@@ -341,6 +341,74 @@ class Chapter6ArbFixedMassMultiplierMajorant:
 
 
 @dataclass(frozen=True)
+class Chapter6ArbMarkedDepartureAggregateMassJet:
+    """All-length coefficient bounds for paths leaving one protected block."""
+
+    order: int
+    block_count: int
+    endpoint_block_index: int
+    marked_dimension: int
+    marker_kind: str
+    precision_bits: int
+    base_comparison_spectral_upper: float
+    marked_majorant_gap_lower: float
+    aggregate_coefficient_balls: tuple[Any, ...]
+    mass_coefficient_balls: tuple[Any, ...]
+    aggregate_coefficient_upper_bounds: tuple[float, ...]
+    mass_coefficient_upper_bounds: tuple[float, ...]
+    base_comparison_spectrum_enclosed: bool
+    every_departure_path_enclosed: bool
+    infinite_length_sum_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            1 <= self.order <= 4
+            and self.block_count >= 2
+            and 0 <= self.endpoint_block_index < self.block_count
+            and (
+                (
+                    self.marker_kind == "departure"
+                    and self.marked_dimension == self.block_count + 1
+                )
+                or (
+                    self.marker_kind == "final_block"
+                    and self.endpoint_block_index < self.block_count - 1
+                    and self.marked_dimension == 2 * self.block_count - 1
+                )
+            )
+            and self.precision_bits >= 64
+            and self.base_comparison_spectral_upper < 0.0
+            and self.marked_majorant_gap_lower > 0.0
+            and len(self.aggregate_coefficient_balls) == self.order + 1
+            and len(self.mass_coefficient_balls) == self.order + 1
+            and len(self.aggregate_coefficient_upper_bounds) == self.order + 1
+            and len(self.mass_coefficient_upper_bounds) == self.order + 1
+            and all(
+                math.isfinite(value) and value >= 0.0
+                for value in (
+                    *self.aggregate_coefficient_upper_bounds,
+                    *self.mass_coefficient_upper_bounds,
+                )
+            )
+            and self.base_comparison_spectrum_enclosed
+            and self.every_departure_path_enclosed
+            and self.infinite_length_sum_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == (
+                "chapter6_arb_marked_departure_aggregate_mass_jet_closed"
+                if self.marker_kind == "departure"
+                else "chapter6_arb_marked_tail_aggregate_mass_jet_closed"
+            )
+        )
+
+
+@dataclass(frozen=True)
 class Chapter6ArbRectangularFrobeniusUpper:
     """Arb Frobenius upper bound for one binary64 rectangular block."""
 
@@ -570,6 +638,302 @@ def _marked_departure_matrix(
                 float(values[output, input_index])
             )
     return result
+
+
+def _arb_identity_matrix(size: int, arb: Any, arb_mat: Any) -> Any:
+    identity = arb_mat(size, size)
+    for index in range(size):
+        identity[index, index] = arb(1)
+    return identity
+
+
+def _arb_matrix_series_product(
+    left: tuple[Any, ...],
+    right: tuple[Any, ...],
+    arb_mat: Any,
+) -> tuple[Any, ...]:
+    order = min(len(left), len(right)) - 1
+    size = left[0].nrows()
+    result = []
+    for coefficient_order in range(order + 1):
+        coefficient = arb_mat(size, size)
+        for left_order in range(coefficient_order + 1):
+            coefficient += (
+                left[left_order]
+                * right[coefficient_order - left_order]
+            )
+        result.append(coefficient)
+    return tuple(result)
+
+
+def _arb_resolvent_series(
+    transfer: tuple[Any, ...],
+    arb: Any,
+    arb_mat: Any,
+) -> tuple[Any, ...]:
+    size = transfer[0].nrows()
+    identity = _arb_identity_matrix(size, arb, arb_mat)
+    base = (identity - transfer[0]).inv()
+    result = [base]
+    for coefficient_order in range(1, len(transfer)):
+        forcing = arb_mat(size, size)
+        for transfer_order in range(1, coefficient_order + 1):
+            forcing += (
+                transfer[transfer_order]
+                * result[coefficient_order - transfer_order]
+            )
+        result.append(base * forcing)
+    return tuple(result)
+
+
+def evaluate_chapter6_arb_marked_departure_aggregate_mass_jet(
+    *,
+    base_comparison_matrix: object,
+    direction_block_norm_matrix: object,
+    multiplier_coefficient_absolute_uppers: object,
+    endpoint_block_index: int,
+    activity_prefactor: float,
+    precision_bits: int = 128,
+    mark_final_block_only: bool = False,
+) -> Chapter6ArbMarkedDepartureAggregateMassJet:
+    """Bound aggregate and mass jets from every path leaving one block.
+
+    The base matrix is a Metzler block comparison for the shifted generator.
+    The direction matrix contains block operator-norm bounds. Higher generator
+    coefficients are scalar fixed-mass multiplier bounds. The marked lift
+    records the first departure from ``endpoint_block_index``; its returning
+    matrix element therefore contains exactly the projection error paths.
+    """
+
+    base = _symmetric_comparison_matrix(
+        base_comparison_matrix,
+        "base_comparison_matrix",
+        diagonal_may_be_negative=True,
+    )
+    direction = _symmetric_comparison_matrix(
+        direction_block_norm_matrix,
+        "direction_block_norm_matrix",
+        diagonal_may_be_negative=False,
+    )
+    if direction.shape != base.shape:
+        raise ValueError("base and direction block matrices must have one shape")
+    base = np.nextafter(base, math.inf)
+    direction = np.nextafter(direction, math.inf)
+    count = base.shape[0]
+    if not isinstance(mark_final_block_only, bool):
+        raise TypeError("mark_final_block_only must be boolean")
+    maximum_endpoint = count - 1 if mark_final_block_only else count
+    if (
+        isinstance(endpoint_block_index, bool)
+        or not isinstance(endpoint_block_index, int)
+        or not 0 <= endpoint_block_index < maximum_endpoint
+    ):
+        raise ValueError("endpoint_block_index must select one block")
+    if isinstance(multiplier_coefficient_absolute_uppers, (str, bytes)):
+        raise TypeError(
+            "multiplier_coefficient_absolute_uppers must be a sequence"
+        )
+    try:
+        multiplier = tuple(multiplier_coefficient_absolute_uppers)
+    except TypeError as error:
+        raise TypeError(
+            "multiplier_coefficient_absolute_uppers must be a sequence"
+        ) from error
+    if not 1 <= len(multiplier) <= 4:
+        raise ValueError(
+            "multiplier_coefficient_absolute_uppers must contain "
+            "orders one through four"
+        )
+    multiplier_bounds = tuple(
+        math.nextafter(
+            _nonnegative_real(
+                value,
+                f"multiplier_coefficient_absolute_uppers[{index}]",
+            ),
+            math.inf,
+        )
+        for index, value in enumerate(multiplier)
+    )
+    activity = _nonnegative_real(activity_prefactor, "activity_prefactor")
+    if activity <= 0.0:
+        raise ValueError("activity_prefactor must be positive")
+    activity = math.nextafter(activity, math.inf)
+    if (
+        isinstance(precision_bits, bool)
+        or not isinstance(precision_bits, int)
+        or precision_bits < 64
+    ):
+        raise ValueError("precision_bits must be an integer of at least 64")
+
+    spectral = evaluate_chapter6_arb_symmetric_spectral_upper(
+        base,
+        precision_bits=precision_bits,
+    )
+    spectral_upper = max(
+        spectral.maximum_eigenvalue_upper_bound,
+        float(base[endpoint_block_index, endpoint_block_index]),
+    )
+    if spectral_upper >= 0.0:
+        raise ValueError("the marked departure comparison must decay")
+    gap = math.nextafter(-spectral_upper, 0.0)
+
+    arb, arb_mat, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = int(precision_bits)
+        if mark_final_block_only:
+            marked_base = _marked_multiblock_matrix(base, arb_mat)
+            marked_direction = _marked_multiblock_matrix(
+                direction,
+                arb_mat,
+            )
+            marked_size = 2 * count - 1
+            output = count + endpoint_block_index
+            marker_kind = "final_block"
+        else:
+            marked_base = _marked_departure_matrix(
+                base,
+                endpoint_block_index,
+                arb_mat,
+            )
+            marked_direction = _marked_departure_matrix(
+                direction,
+                endpoint_block_index,
+                arb_mat,
+            )
+            marked_size = count + 1
+            output = 1 + endpoint_block_index
+            marker_kind = "departure"
+        identity = _arb_identity_matrix(marked_size, arb, arb_mat)
+        coefficient_blocks = [marked_base]
+        for order, bound in enumerate(multiplier_bounds, start=1):
+            coefficient = identity * chapter6_enclose_binary64(bound)
+            if order == 1:
+                coefficient += marked_direction
+            coefficient_blocks.append(coefficient)
+
+        exponential = evaluate_chapter6_arb_matrix_exponential_jet_balls(
+            tuple(coefficient_blocks),
+            contour_length_ball=arb(1),
+            precision_bits=precision_bits,
+        )
+        transfer = exponential.coefficient_blocks
+        resolvent = _arb_resolvent_series(transfer, arb, arb_mat)
+        squared_resolvent = _arb_matrix_series_product(
+            resolvent,
+            resolvent,
+            arb_mat,
+        )
+        aggregate_balls = tuple(
+            chapter6_enclose_binary64(activity)
+            * coefficient[output, 0]
+            for coefficient in resolvent
+        )
+        mass_balls = tuple(
+            chapter6_enclose_binary64(activity)
+            * (left[output, 0] - right[output, 0])
+            for left, right in zip(squared_resolvent, resolvent)
+        )
+        def outward_upper(value: Any) -> float:
+            upper = float(abs(value).upper())
+            allowance = (
+                4096.0
+                * np.finfo(float).eps
+                * max(1.0, upper)
+                * marked_size
+                * (len(multiplier_bounds) + 1)
+            )
+            return math.nextafter(upper + allowance, math.inf)
+
+        aggregate_uppers = tuple(
+            outward_upper(value) for value in aggregate_balls
+        )
+        mass_uppers = tuple(
+            outward_upper(value) for value in mass_balls
+        )
+        entries_finite = bool(
+            exponential.closed
+            and all(value.is_finite() for value in (*aggregate_balls, *mass_balls))
+            and all(
+                entry.is_finite()
+                for matrix in (*resolvent, *squared_resolvent)
+                for row in range(marked_size)
+                for entry in (
+                    matrix[row, column]
+                    for column in range(marked_size)
+                )
+            )
+        )
+    finally:
+        ctx.prec = previous
+
+    spectral_radius_upper = math.nextafter(math.exp(-gap), math.inf)
+    infinite = bool(entries_finite and 0.0 < spectral_radius_upper < 1.0)
+    enclosed = bool(
+        spectral.closed
+        and entries_finite
+        and infinite
+        and all(
+            math.isfinite(value) and value >= 0.0
+            for value in (*aggregate_uppers, *mass_uppers)
+        )
+    )
+    return Chapter6ArbMarkedDepartureAggregateMassJet(
+        order=len(multiplier_bounds),
+        block_count=count,
+        endpoint_block_index=endpoint_block_index,
+        marked_dimension=marked_size,
+        marker_kind=marker_kind,
+        precision_bits=int(precision_bits),
+        base_comparison_spectral_upper=spectral_upper,
+        marked_majorant_gap_lower=gap,
+        aggregate_coefficient_balls=aggregate_balls,
+        mass_coefficient_balls=mass_balls,
+        aggregate_coefficient_upper_bounds=aggregate_uppers,
+        mass_coefficient_upper_bounds=mass_uppers,
+        base_comparison_spectrum_enclosed=spectral.closed,
+        every_departure_path_enclosed=enclosed,
+        infinite_length_sum_certified=infinite,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            (
+                "chapter6_arb_marked_departure_aggregate_mass_jet_closed"
+                if marker_kind == "departure"
+                else "chapter6_arb_marked_tail_aggregate_mass_jet_closed"
+            )
+            if enclosed
+            else (
+                "chapter6_arb_marked_departure_aggregate_mass_jet_open"
+                if marker_kind == "departure"
+                else "chapter6_arb_marked_tail_aggregate_mass_jet_open"
+            )
+        ),
+    )
+
+
+def evaluate_chapter6_arb_marked_tail_aggregate_mass_jet(
+    *,
+    base_comparison_matrix: object,
+    direction_block_norm_matrix: object,
+    multiplier_coefficient_absolute_uppers: object,
+    endpoint_block_index: int,
+    activity_prefactor: float,
+    precision_bits: int = 128,
+) -> Chapter6ArbMarkedDepartureAggregateMassJet:
+    """Bound paths that visit the final block and return to one finite block."""
+
+    return evaluate_chapter6_arb_marked_departure_aggregate_mass_jet(
+        base_comparison_matrix=base_comparison_matrix,
+        direction_block_norm_matrix=direction_block_norm_matrix,
+        multiplier_coefficient_absolute_uppers=(
+            multiplier_coefficient_absolute_uppers
+        ),
+        endpoint_block_index=endpoint_block_index,
+        activity_prefactor=activity_prefactor,
+        precision_bits=precision_bits,
+        mark_final_block_only=True,
+    )
 
 
 def evaluate_chapter6_arb_rectangular_frobenius_upper(
@@ -1176,7 +1540,7 @@ def evaluate_chapter6_arb_marked_block_projection_exterior_common_jet(
             precision_bits=precision_bits,
         )
         transfer = exponential.coefficient_blocks
-        resolvent = _arb_resolvent_series(transfer, arb_mat)
+        resolvent = _arb_resolvent_series(transfer, arb, arb_mat)
         aggregate = _arb_matrix_series_product(
             transfer,
             resolvent,
@@ -1387,7 +1751,7 @@ def evaluate_chapter6_arb_marked_coefficient_perturbation_jet(
             precision_bits=precision_bits,
         )
         transfer = exponential.coefficient_blocks
-        resolvent = _arb_resolvent_series(transfer, arb_mat)
+        resolvent = _arb_resolvent_series(transfer, arb, arb_mat)
         aggregate = _arb_matrix_series_product(
             transfer,
             resolvent,
