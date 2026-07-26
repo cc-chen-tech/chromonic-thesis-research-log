@@ -181,7 +181,18 @@ def main() -> None:
     )
     print(f"bounded_multistart_candidates={len(bounded.candidates)}")
     print(f"bounded_physical_candidates={physical_candidates}")
+    print("bounded_arithmetic=float64_diagnostic")
+    print(
+        "bounded_search_coordinate_box="
+        "rho_I:[1,2.2],rho_N:[2,3.5],w2:[-3,-0.05],"
+        "higher_w:[-1,1],lambda:[0.05,5]"
+    )
+    print(
+        "bounded_physical_filter="
+        "S_N:[0.3,0.999),tail_gap:[0.02,inf)"
+    )
     print(f"bounded_unresolved_cells={len(bounded.unresolved_cells)}")
+    print("bounded_distinct_branch_count_available=false")
     print(f"bounded_extra_branches={str(bounded.extra_branches_found).lower()}")
     print(f"bounded_status={bounded.status}")
     print(f"convex_hull_status={hull.status}")
@@ -199,7 +210,9 @@ def main() -> None:
             and not atlas.coverage_complete
             and atlas.status == "local_branch_atlas_radius_unverified"
         ),
-        "bounded_multistart_reproduces_branch": physical_candidates >= 1,
+        "bounded_multistart_finds_physical_candidates": (
+            physical_candidates >= 1
+        ),
         "bounded_interval_extension_available": False,
         "bounded_global_uniqueness": hull.certified_unique_global_minimum,
         "bounded_claim_fail_closed": (
@@ -216,7 +229,7 @@ def main() -> None:
         gates["sampled_atlas_geometrically_covered"],
         gates["local_claim_fail_closed"],
         not gates["uniform_local_uniqueness"],
-        gates["bounded_multistart_reproduces_branch"],
+        gates["bounded_multistart_finds_physical_candidates"],
         gates["bounded_claim_fail_closed"],
         not gates["bounded_interval_extension_available"],
         not gates["bounded_global_uniqueness"],
