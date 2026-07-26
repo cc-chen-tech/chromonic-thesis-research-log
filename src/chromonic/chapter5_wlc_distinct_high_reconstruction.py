@@ -212,15 +212,49 @@ def _known_single_high_coefficients(
 ) -> dict[Exponent, Interval]:
     low_design = chapter5_wlc_quartic_direction_design()
     one_design = chapter5_wlc_one_high_cubic_direction_design()
-    low = dict(zip(low_design.exponents, low_enclosure.coefficient_intervals))
+    low = dict(
+        zip(
+            low_design.exponents,
+            (_interval(value) for value in low_enclosure.coefficient_intervals),
+        )
+    )
     first_one = dict(
-        zip(one_design.exponents, first_one_high.coefficient_intervals)
+        zip(
+            one_design.exponents,
+            (_interval(value) for value in first_one_high.coefficient_intervals),
+        )
     )
     second_one = dict(
-        zip(one_design.exponents, second_one_high.coefficient_intervals)
+        zip(
+            one_design.exponents,
+            (_interval(value) for value in second_one_high.coefficient_intervals),
+        )
     )
-    first_multi = dict(first_multihigh.coefficient_intervals)
-    second_multi = dict(second_multihigh.coefficient_intervals)
+    canonical_multihigh = {
+        (*low_exponent, high_power)
+        for high_power in (2, 3, 4)
+        for low_exponent in _compositions(4 - high_power, 4)
+    }
+
+    def validated_multihigh(
+        value: Chapter5WLCMultiHighCoefficientIntervals,
+    ) -> dict[tuple[int, ...], Interval]:
+        entries = tuple(value.coefficient_intervals)
+        keys = tuple(exponent for exponent, _ in entries)
+        if (
+            len(entries) != 15
+            or len(set(keys)) != 15
+            or set(keys) != canonical_multihigh
+        ):
+            raise ValueError(
+                "multihigh inputs must cover the canonical exponent set"
+            )
+        return {
+            exponent: _interval(interval) for exponent, interval in entries
+        }
+
+    first_multi = validated_multihigh(first_multihigh)
+    second_multi = validated_multihigh(second_multihigh)
     if not (
         len(low) == 35
         and len(first_one) == 20
@@ -358,13 +392,28 @@ def bound_chapter5_wlc_distinct_two_high_frobenius(
         Chapter5WLCDistinctTwoHighCoefficientIntervals,
     ):
         raise TypeError("enclosure must be a distinct-high coefficient enclosure")
-    if not enclosure.coefficient_intervals_closed:
-        raise ValueError("distinct-high coefficient intervals must close")
+    design = chapter5_wlc_distinct_two_high_direction_design()
+    entries = tuple(enclosure.coefficient_intervals)
+    exponents = tuple(exponent for exponent, _ in entries)
+    if not (
+        enclosure.direction_intervals_closed
+        and enclosure.coefficient_intervals_closed
+        and enclosure.exact_first_single_high_tensor_consumed
+        and enclosure.exact_second_single_high_tensor_consumed
+        and len(enclosure.direction_intervals) == len(design.directions)
+        and len(entries) == len(design.exponents)
+        and len(set(exponents)) == len(design.exponents)
+        and set(exponents) == set(design.exponents)
+    ):
+        raise ValueError(
+            "distinct-high enclosure must carry complete exact provenance"
+        )
     total = Fraction(0)
     pairs: dict[tuple[int, int], Fraction] = {}
     coefficients = []
     multiplicities = []
-    for exponent, (lower, upper) in enclosure.coefficient_intervals:
+    for exponent, raw_interval in entries:
+        lower, upper = _interval(raw_interval)
         coefficient = max(abs(lower), abs(upper))
         multiplicity = math.factorial(4) // math.prod(
             math.factorial(power) for power in exponent

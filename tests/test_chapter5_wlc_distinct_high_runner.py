@@ -57,6 +57,33 @@ def test_distinct_high_checkpoint_canonicalizes_degree_order():
     assert first.name == "chapter5-wlc-distinct-p14-p16-l400-exact-infinite.json"
 
 
+def test_distinct_high_signature_canonicalizes_paired_mode_data():
+    source = _source()
+    first_gaunt = np.eye(2)
+    second_gaunt = np.eye(2) * 2.0
+
+    forward = runner._source_signature_for_high_degrees(
+        source,
+        first_gaunt,
+        4.0,
+        second_gaunt,
+        5.0,
+        first_high_degree=14,
+        second_high_degree=16,
+    )
+    reverse = runner._source_signature_for_high_degrees(
+        source,
+        second_gaunt,
+        5.0,
+        first_gaunt,
+        4.0,
+        first_high_degree=16,
+        second_high_degree=14,
+    )
+
+    assert forward == reverse
+
+
 def test_exact_infinite_evaluator_uses_both_high_modes():
     ball = SimpleNamespace(lower=lambda: -3.0, upper=lambda: 6.0)
     jet = SimpleNamespace(
@@ -147,3 +174,32 @@ def test_status_only_never_promotes_complete_count(tmp_path, capsys):
     assert "completed=21/21" in output
     assert "distinct_high_sector_certified=false" in output
     assert "status=status_only_does_not_reconstruct_tensor" in output
+
+
+def test_single_high_tensor_loader_rejects_complete_open_checkpoint():
+    open_result = SimpleNamespace(
+        lower=-1.0,
+        upper=1.0,
+        jet_closed=False,
+    )
+    state = SimpleNamespace(results=(open_result,) * 15)
+
+    with (
+        patch.object(
+            runner,
+            "_known_tensor_enclosures",
+            return_value=(SimpleNamespace(), SimpleNamespace()),
+        ),
+        patch.object(
+            runner,
+            "load_chapter5_wlc_quartic_runner_state",
+            return_value=state,
+        ),
+        pytest.raises(RuntimeError, match="jet_closed"),
+    ):
+        runner._single_high_tensors(
+            source=_source(),
+            high_gaunt=np.eye(2),
+            high_weight=4.0,
+            high_degree=14,
+        )

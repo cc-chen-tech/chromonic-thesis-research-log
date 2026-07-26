@@ -126,10 +126,15 @@ def _source_signature_for_high_degrees(
     first_high_degree: int,
     second_high_degree: int,
 ) -> str:
+    raw_first = int(_parse_high_degree(str(first_high_degree)))
+    raw_second = int(_parse_high_degree(str(second_high_degree)))
     first_high_degree, second_high_degree = _canonical_high_degrees(
         first_high_degree,
         second_high_degree,
     )
+    if raw_first > raw_second:
+        first_gaunt, second_gaunt = second_gaunt, first_gaunt
+        first_weight, second_weight = second_weight, first_weight
     digest = hashlib.sha256()
     digest.update(_source_signature(source).encode("ascii"))
     digest.update(np.asarray(first_gaunt, dtype=float).tobytes())
@@ -241,6 +246,12 @@ def _single_high_tensors(
         directions=design.directions,
         require_complete=True,
     )
+    if any(
+        result is None or not result.jet_closed for result in state.results
+    ):
+        raise RuntimeError(
+            "every prerequisite same-high direction must have jet_closed=true"
+        )
     intervals = tuple(
         (
             Fraction.from_float(result.lower),

@@ -5,6 +5,7 @@ import math
 import pytest
 
 from chromonic.chapter5_wlc_distinct_high_reconstruction import (
+    Chapter5WLCDistinctTwoHighCoefficientIntervals,
     bound_chapter5_wlc_distinct_two_high_frobenius,
     chapter5_wlc_distinct_two_high_direction_design,
     reconstruct_chapter5_wlc_distinct_two_high_coefficient_intervals,
@@ -253,3 +254,33 @@ def test_distinct_high_reconstruction_rejects_open_input_provenance():
             known[4],
             directions,
         )
+
+
+def test_distinct_high_reconstruction_rejects_noncanonical_multihigh_keys():
+    known = _synthetic_known_enclosures()
+    broken_entries = list(known[2].coefficient_intervals)
+    broken_entries[0] = ((4, 0, 0, 0, 4), broken_entries[0][1])
+
+    with pytest.raises(ValueError, match="canonical exponent"):
+        reconstruct_chapter5_wlc_distinct_two_high_coefficient_intervals(
+            known[0],
+            known[1],
+            replace(known[2], coefficient_intervals=tuple(broken_entries)),
+            known[3],
+            known[4],
+            tuple(_point(0) for _ in range(21)),
+        )
+
+
+def test_distinct_high_frobenius_rejects_missing_or_open_provenance():
+    empty = Chapter5WLCDistinctTwoHighCoefficientIntervals(
+        direction_intervals=(),
+        coefficient_intervals=(),
+        direction_intervals_closed=True,
+        coefficient_intervals_closed=True,
+        exact_first_single_high_tensor_consumed=False,
+        exact_second_single_high_tensor_consumed=False,
+    )
+
+    with pytest.raises(ValueError, match="complete exact provenance"):
+        bound_chapter5_wlc_distinct_two_high_frobenius(empty)
