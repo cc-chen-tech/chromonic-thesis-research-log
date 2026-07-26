@@ -249,10 +249,56 @@ the marked lifted-transfer increment over the already certified P2468 ball.
 Once its four Schur-block increments are enclosed, the scalar Schur-Neumann
 gate above can be evaluated without further source computation.
 
+## Separate-quartet transport no-go
+
+The proposed transport was tested before launching a full cover.  A direct
+Arb diagnostic reconstructed the interval increments of `X,Y,Z,S` separately
+and then applied exactly the Schur inequality above.
+
+On the source-adjacent cell used by the existing C2 checker,
+
+```text
+d_X                              = 0.0496012704478858
+d_Y                              = 0.730943043453725
+d_Z                              = 0.729924471587895
+d_S                              = 0.924462273882859
+a d_S                            = 0.120524930779834
+transported normalized C2        = 267656.715898637
+target                           = 4440.11965684677.
+```
+
+Shrinking every coordinate width by a factor four gives
+
+```text
+d_X                              = 0.0114283492732956
+d_Y                              = 0.132307653028705
+d_Z                              = 0.132170452069791
+d_S                              = 3.22609962808453
+a d_S                            = 0.420596324315777
+transported normalized C2        = 31992.1500695618
+direct correlated cell C2        = 445.404604659797
+target                           = 4440.11965684677.
+```
+
+The decisive comparison is the last three lines.  The exact correlated Schur
+cell is already below budget by almost a factor ten, while separate-quartet
+norm transport remains above budget by a factor `7.2`.  The obstruction is
+therefore not the ordinary resolvent analytic domain and not a physical C2
+blow-up.  It is the loss of joint `Y Z / S` correlation when the three factors
+are bounded independently.
+
+Consequently, the separate-quartet Schur-Neumann route is rejected as the
+uniform closing argument.  Its implementation remains useful as a fail-closed
+diagnostic, but it must not promote the P16/P18 ball claim.  The viable route
+is the existing direct correlated Schur evaluator on an adaptive cell cover,
+with computational work directed at parallelism and subdivision efficiency
+rather than looser analytic majorants.
+
 The depth-5 low-mode cover remains an input because it supplies the uniform
-`L2,L3` multiplier bounds and physical gap.  This route removes the need to
-recompute P16/P18 C2 on every one of its 478 leaves; it does not remove the
-logical dependence on the low-mode cover.
+multiplier bounds, physical gap, and initial 478 cells.  Since the transport
+route is rejected, the direct closing computation must revisit those cells
+and adaptively subdivide only the ones whose correlated C2 interval remains
+above budget.
 
 ## Claim boundary
 
