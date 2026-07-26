@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 from numbers import Integral, Real
+from typing import Mapping
 
 
 @dataclass(frozen=True)
@@ -67,6 +68,33 @@ class Chapter6MultiHighFactorizedSector:
         )
 
 
+@dataclass(frozen=True)
+class Chapter6TwoHighFixedSlotBlock:
+    low_dimension: int
+    common_high_axis: int
+    selected_component_count: int
+    fixed_slot_frobenius_upper: float
+    exact_high_multiplicity_selected: bool
+    low_pair_multiplicity_enclosed: bool
+    fixed_slot_block_enclosed: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.exact_high_multiplicity_selected
+            and self.low_pair_multiplicity_enclosed
+            and self.fixed_slot_block_enclosed
+            and self.fixed_slot_frobenius_upper >= 0.0
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_two_high_fixed_slot_block_enclosed"
+        )
+
+
 def _positive_real(value: object, name: str) -> float:
     if isinstance(value, bool) or not isinstance(value, Real):
         raise TypeError(f"{name} must be a finite positive real scalar")
@@ -74,6 +102,101 @@ def _positive_real(value: object, name: str) -> float:
     if not math.isfinite(scalar) or scalar <= 0.0:
         raise ValueError(f"{name} must be a finite positive real scalar")
     return scalar
+
+
+def evaluate_chapter6_two_high_fixed_slot_block(
+    *,
+    component_absolute_uppers: Mapping[tuple[int, ...], float],
+    common_high_axis: int,
+) -> Chapter6TwoHighFixedSlotBlock:
+    """Extract ``T(h_l,h_m,.,.)`` from a one-high cubic tensor.
+
+    The first high argument is the distinguished slot used by the correlated
+    one-high identity.  In the reconstructed cubic tensor, the second high
+    argument must occur exactly once.  The remaining two arguments are low
+    modes, so their ordered-pair Frobenius multiplicity is
+
+    ``2! / product_i alpha_i!``.
+    """
+
+    if not isinstance(component_absolute_uppers, Mapping):
+        raise TypeError("component_absolute_uppers must be a mapping")
+    if (
+        isinstance(common_high_axis, bool)
+        or not isinstance(common_high_axis, Integral)
+    ):
+        raise TypeError("common_high_axis must be an integer")
+    axis = int(common_high_axis)
+    if axis < 1:
+        raise ValueError("common_high_axis must follow at least one low axis")
+
+    squared = 0.0
+    selected = 0
+    dimension = axis + 1
+    for raw_alpha, raw_upper in component_absolute_uppers.items():
+        try:
+            alpha = tuple(raw_alpha)
+        except TypeError as error:
+            raise TypeError("every component index must be a tuple") from error
+        if len(alpha) != dimension:
+            raise ValueError("every component index must match the common frame")
+        if any(
+            isinstance(value, bool)
+            or not isinstance(value, Integral)
+            or int(value) < 0
+            for value in alpha
+        ):
+            raise TypeError(
+                "every component index must contain nonnegative integers"
+            )
+        alpha = tuple(int(value) for value in alpha)
+        if sum(alpha) != 3:
+            raise ValueError("every component multi-index must sum to three")
+        if isinstance(raw_upper, bool) or not isinstance(raw_upper, Real):
+            raise TypeError("component upper bounds must be real scalars")
+        upper = float(raw_upper)
+        if not math.isfinite(upper) or upper < 0.0:
+            raise ValueError(
+                "component upper bounds must be finite and nonnegative"
+            )
+        if alpha[axis] != 1:
+            continue
+        low_alpha = alpha[:axis]
+        if sum(low_alpha) != 2:
+            continue
+        multiplicity = math.factorial(2) // math.prod(
+            math.factorial(value) for value in low_alpha
+        )
+        squared = math.nextafter(
+            squared + multiplicity * upper * upper,
+            math.inf,
+        )
+        selected += 1
+
+    frobenius = (
+        math.nextafter(math.sqrt(squared), math.inf)
+        if squared > 0.0
+        else 0.0
+    )
+    enclosed = bool(
+        selected > 0 and math.isfinite(frobenius) and frobenius >= 0.0
+    )
+    return Chapter6TwoHighFixedSlotBlock(
+        low_dimension=axis,
+        common_high_axis=axis,
+        selected_component_count=selected,
+        fixed_slot_frobenius_upper=frobenius,
+        exact_high_multiplicity_selected=True,
+        low_pair_multiplicity_enclosed=True,
+        fixed_slot_block_enclosed=enclosed,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_two_high_fixed_slot_block_enclosed"
+            if enclosed
+            else "chapter6_two_high_fixed_slot_block_open"
+        ),
+    )
 
 
 def _high_multiplicity(value: object) -> int:
