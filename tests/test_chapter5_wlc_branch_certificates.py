@@ -1,5 +1,6 @@
 import numpy as np
 from dataclasses import replace
+import pytest
 
 from chromonic.chapter5_wlc import (
     even_legendre_wlc_basis,
@@ -203,13 +204,85 @@ def test_bounded_interval_atlas_finds_disconnected_simple_branches():
     )
 
     roots = sorted(candidate.variable_vector[0] for candidate in enumeration.candidates)
-    assert enumeration.coverage_complete
-    assert enumeration.extra_branches_found
+    assert not enumeration.coverage_complete
+    assert not enumeration.extra_branches_found
     assert np.allclose(roots, [-1.0, 1.0], atol=1e-7)
-    assert hull.coverage_complete
+    assert not hull.coverage_complete
+    assert not any(
+        candidate.interval_enclosed for candidate in enumeration.candidates
+    )
+    assert enumeration.status == "floating_interval_diagnostic_not_rigorous"
     assert not hull.certified_unique_global_minimum
     assert hull.stable_candidate_indices == (0,)
-    assert hull.status == "convex_hull_potential_not_interval_enclosed"
+    assert hull.status == "convex_hull_coverage_incomplete"
+
+
+def test_close_distinct_roots_are_not_merged_by_user_deduplication_tolerance():
+    separation = 4.0e-7
+
+    def residual(vector):
+        return np.array(
+            [(vector[0] - separation) * (vector[0] + separation)]
+        )
+
+    enumeration = enumerate_chapter5_wlc_bounded_branches(
+        residual_evaluator=residual,
+        residual_interval_evaluator=lambda lower, upper: (
+            np.array([-1.0]),
+            np.array([1.0]),
+        ),
+        jacobian_interval_evaluator=lambda lower, upper: (
+            np.array([[2.0 * lower[0]]]),
+            np.array([[2.0 * upper[0]]]),
+        ),
+        lower_bounds=np.array([-1.0e-6]),
+        upper_bounds=np.array([1.0e-6]),
+        initial_seeds=(
+            np.array([-separation]),
+            np.array([separation]),
+        ),
+        maximum_subdivision_depth=0,
+        root_deduplication_tolerance=1.0e-6,
+    )
+
+    roots = sorted(
+        candidate.variable_vector[0]
+        for candidate in enumeration.candidates
+    )
+    assert roots == pytest.approx([-separation, separation], abs=1e-14)
+    assert len(enumeration.candidates) == 2
+    assert not enumeration.extra_branches_found
+    assert not enumeration.coverage_complete
+    assert not any(
+        candidate.interval_enclosed for candidate in enumeration.candidates
+    )
+    assert enumeration.status == "floating_interval_diagnostic_not_rigorous"
+
+
+def test_float_interval_callbacks_can_never_issue_a_rigorous_unique_status():
+    enumeration = enumerate_chapter5_wlc_bounded_branches(
+        residual_evaluator=lambda vector: np.array([vector[0] - 0.25]),
+        residual_interval_evaluator=lambda lower, upper: (
+            np.array([lower[0] - 0.25]),
+            np.array([upper[0] - 0.25]),
+        ),
+        jacobian_interval_evaluator=lambda lower, upper: (
+            np.array([[1.0]]),
+            np.array([[1.0]]),
+        ),
+        lower_bounds=np.array([0.0]),
+        upper_bounds=np.array([1.0]),
+        initial_seeds=(np.array([0.25]),),
+        maximum_subdivision_depth=2,
+    )
+
+    assert len(enumeration.candidates) >= 1
+    assert not any(
+        candidate.interval_enclosed for candidate in enumeration.candidates
+    )
+    assert not enumeration.coverage_complete
+    assert enumeration.status == "floating_interval_diagnostic_not_rigorous"
+    assert enumeration.status != "bounded_unique_branch_enclosed"
 
 
 def test_bounded_interval_atlas_fails_closed_for_repeated_root_or_missing_bounds():
@@ -246,7 +319,7 @@ def test_bounded_interval_atlas_fails_closed_for_repeated_root_or_missing_bounds
 
     assert not repeated.coverage_complete
     assert repeated.unresolved_cells
-    assert repeated.status == "bounded_branch_coverage_incomplete"
+    assert repeated.status == "floating_interval_diagnostic_not_rigorous"
     assert not missing_interval_extension.coverage_complete
     assert missing_interval_extension.status == "interval_extension_unavailable"
     assert not outside_seed.candidates

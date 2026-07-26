@@ -195,22 +195,28 @@ is therefore a detected fold or repeated root in its retained basis.
 That evidence is not a uniform theorem over `10<=l_p<=300`.  Intervals drawn
 around the sampled points overlap geometrically, but their radii have not been
 proved to lie inside quantitative implicit-function neighborhoods.  Likewise,
-multistart at `l_p=10` recovers the physical branch inside
+multistart at `l_p=10` recovers a candidate in the coordinate box
 
 ```text
-1<=rho_I<=2.2,  2<=rho_N<=3.5,  0.3<=S_N<0.999,  tau>=0.02,
+1<=rho_I<=2.2,  2<=rho_N<=3.5,
+-3<=w_2<=-0.05,  -1<=w_4,...,w_L<=1,
+0.05<=lambda_eff<=5.
 ```
 
-but rigorous interval extensions of the WLC spectral residual and Jacobian
-are not available.  Consequently interval subdivision cannot exclude every
-unresolved box, and the bounded convex-hull calculation cannot certify either
-global uniqueness or the absence of a disconnected branch.  Even complete
-root-box coverage would still require interval bounds on the thermodynamic
-potential and a common-control convex-envelope construction; comparing free
-energies only at approximate root centers is a diagnostic, not a certificate.  The checker
-returns this negative result deliberately.  The complete construction and
-the distinction between pointwise evidence, geometric coverage, and a true
-interval certificate are recorded in the
+The observable conditions `0.3<=S_N<0.999` and `tau>=0.02` are applied only
+as a post-solve filter.  The coordinate box is therefore not identical to a
+complete physical-domain parameterization.  Moreover, the subdivision code
+uses binary64 NumPy arithmetic without directed outward rounding.  Its
+multistart and cell calculations are numerical diagnostics: they cannot set
+rigorous interval-enclosure or coverage flags.  Consequently the bounded
+calculation cannot certify global uniqueness or the absence of a disconnected
+branch.  Even a future rigorous root-box cover would still require interval
+bounds on the thermodynamic potential and a common-control convex-envelope
+construction; comparing free energies only at approximate root centers is a
+diagnostic, not a certificate.  The checker returns this negative result
+deliberately.  The complete construction and the distinction between
+pointwise evidence, geometric coverage, and a true interval certificate are
+recorded in the
 [branch-certificate record](../../research_log/2026-07-18-chapter5-wlc-branch-certificates.md).
 
 ## Proposition B: Exact-in-Length Fractionation Law
