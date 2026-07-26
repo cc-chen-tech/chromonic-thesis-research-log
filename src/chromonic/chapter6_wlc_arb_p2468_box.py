@@ -964,6 +964,9 @@ def evaluate_chapter6_arb_p2468_correlated_two_high_cell(
         activity_ball=cell.activity_ball,
         molecular_density_ball=cell.target_molecular_density_ball,
         spectral_gap_lower=cell.spectral_gap_lower,
+        certified_mass_susceptibility_ball=(
+            cell.susceptibility_ball / cell.target_molecular_density_ball
+        ),
         precision_bits=(
             cell.precision_bits
             if isinstance(cell, Chapter6ArbP2468CorrelatedBoxCell)

@@ -23,9 +23,9 @@ def _closed_correlated_cell():
         lambda_displacement_upper_bound=0.1,
         spectral_gap_lower=0.2,
         infinite_geometric_split_length=0,
-        susceptibility_ball=object(),
+        susceptibility_ball=4.0,
         activity_ball=object(),
-        target_molecular_density_ball=object(),
+        target_molecular_density_ball=2.0,
         correlated_common_generator_block_families=(
             (object(), object(), object(), object()),
         )
@@ -78,6 +78,7 @@ def test_correlated_box_forwards_two_high_tensor_to_checked_common_paths(
             sentinel
             if kwargs["common_generator_block_families"]
             is cell.correlated_common_generator_block_families
+            and kwargs["certified_mass_susceptibility_ball"] == 2.0
             else None
         ),
     )
