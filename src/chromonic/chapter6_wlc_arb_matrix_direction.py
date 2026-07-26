@@ -38,6 +38,8 @@ class Chapter6ArbFixedMassMatrixDirectionJet:
     multiplier_derivative_balls: tuple[Any, ...]
     substituted_mass_residual_balls: tuple[Any, ...]
     normalized_fourth_derivative_ball: Any
+    mass_susceptibility_ball: Any
+    mass_susceptibility_lower: float
     lambda0_interval_newton_enclosed: bool
     base_generator_interval_certified: bool
     base_mass_enclosed: bool
@@ -63,6 +65,10 @@ class Chapter6ArbFixedMassMatrixDirectionJet:
             )
             and self.base_mass_enclosed
             and self.susceptibility_positive
+            and self.mass_susceptibility_ball.is_finite()
+            and math.isfinite(self.mass_susceptibility_lower)
+            and 0.0 < self.mass_susceptibility_lower
+            <= float(self.mass_susceptibility_ball.lower())
             and all(self.mass_residuals_enclosed)
             and self.direction_matrix_interval_certified
             and self.fixed_mass_matrix_direction_jet_enclosed
@@ -388,6 +394,11 @@ def evaluate_chapter6_arb_fixed_mass_matrix_direction_jet(
         multiplier_derivative_balls=multiplier_derivatives,
         substituted_mass_residual_balls=tuple(substituted_residuals),
         normalized_fourth_derivative_ball=normalized_fourth,
+        mass_susceptibility_ball=susceptibility,
+        mass_susceptibility_lower=math.nextafter(
+            float(susceptibility.lower()),
+            0.0,
+        ),
         lambda0_interval_newton_enclosed=newton_enclosed,
         base_generator_interval_certified=False,
         base_mass_enclosed=base_enclosed,
@@ -632,6 +643,11 @@ def evaluate_chapter6_arb_fixed_mass_matrix_direction_jet_from_base(
         multiplier_derivative_balls=multiplier_derivatives,
         substituted_mass_residual_balls=tuple(substituted_residuals),
         normalized_fourth_derivative_ball=normalized_fourth,
+        mass_susceptibility_ball=susceptibility,
+        mass_susceptibility_lower=math.nextafter(
+            float(susceptibility.lower()),
+            0.0,
+        ),
         lambda0_interval_newton_enclosed=False,
         base_generator_interval_certified=base_certified,
         base_mass_enclosed=base_enclosed,

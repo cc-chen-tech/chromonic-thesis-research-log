@@ -44,6 +44,10 @@ def test_interval_matrix_direction_preserves_exact_scalar_fixed_mass_path():
     assert result.closed
     assert result.direction_matrix_interval_certified
     assert result.infinite_length_sum_certified
+    assert result.mass_susceptibility_lower <= float(
+        result.mass_susceptibility_ball.lower()
+    )
+    assert result.mass_susceptibility_lower > 0.0
     assert len(result.generator_coefficient_blocks) == 5
     assert result.multiplier_derivative_balls[1].contains(-1.0)
     for derivative in result.multiplier_derivative_balls[2:]:
@@ -75,5 +79,9 @@ def test_interval_base_generator_continues_the_fixed_mass_direction_path():
 
     assert result.closed
     assert result.base_mass_enclosed
+    assert result.mass_susceptibility_lower <= float(
+        result.mass_susceptibility_ball.lower()
+    )
+    assert result.mass_susceptibility_lower > 0.0
     assert result.direction_matrix_interval_certified
     assert result.normalized_fourth_derivative_ball.contains(0.0)
