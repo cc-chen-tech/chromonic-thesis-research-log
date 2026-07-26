@@ -43,6 +43,9 @@ class Chapter5WLCP14CenterSectorRow:
     status: str
 
 
+Chapter5WLCRepeatedCenterSectorRow = Chapter5WLCP14CenterSectorRow
+
+
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=("smoke", "full"), default="smoke")
@@ -83,36 +86,38 @@ def _smoke_row() -> Chapter5WLCP14CenterSectorRow:
     )
 
 
-def _full_row() -> Chapter5WLCP14CenterSectorRow:
+def _full_row(
+    high_degree: int = HIGH_DEGREE,
+) -> Chapter5WLCP14CenterSectorRow:
     source = runner._load_source_cache(runner.DEFAULT_SOURCE_CACHE)
     high_gaunt = runner.even_legendre_gaunt_slice(
         maximum_degree=runner.MAXIMUM_DEGREE,
-        direction_degree=HIGH_DEGREE,
+        direction_degree=high_degree,
         quadrature_points=runner.GAUNT_QUADRATURE_POINTS,
     )
     high_weight = float(
         -2.0
         * source.molecular_density
-        * runner.onsager_legendre_eigenvalue(HIGH_DEGREE)
+        * runner.onsager_legendre_eigenvalue(high_degree)
     )
     low, one_high = runner._known_tensor_enclosures(
         source=source,
         high_gaunt=high_gaunt,
         high_weight=high_weight,
-        high_degree=HIGH_DEGREE,
+        high_degree=high_degree,
         exact_infinite_length=True,
     )
     design = runner.chapter5_wlc_multihigh_direction_design()
     state = runner.load_chapter5_wlc_quartic_runner_state(
         checkpoint_path=runner._checkpoint_for_high_degree(
-            HIGH_DEGREE,
+            high_degree,
             exact_infinite_length=True,
         ),
         source_signature=runner._multihigh_source_signature(
             source,
             high_gaunt,
             high_weight,
-            high_degree=HIGH_DEGREE,
+            high_degree=high_degree,
             exact_infinite_length=True,
         ),
         directions=design.directions,
@@ -133,7 +138,7 @@ def _full_row() -> Chapter5WLCP14CenterSectorRow:
     )
     bound = runner.bound_chapter5_wlc_multihigh_sector_frobenius(enclosure)
     square_weight = math.nextafter(
-        high_weight * (2 * HIGH_DEGREE + 1),
+        high_weight * (2 * high_degree + 1),
         0.0,
     )
     normalized_map = runner._repeated_degree_normalized_constants(
@@ -178,7 +183,7 @@ def _full_row() -> Chapter5WLCP14CenterSectorRow:
         and met
     )
     return Chapter5WLCP14CenterSectorRow(
-        high_degree=HIGH_DEGREE,
+        high_degree=high_degree,
         one_high_frobenius_upper=(
             one_high_sector.one_high_sector_frobenius_upper
         ),
@@ -197,14 +202,17 @@ def _full_row() -> Chapter5WLCP14CenterSectorRow:
         continuum_source_enclosed=False,
         continuum_coercivity=False,
         status=(
-            "chapter5_wlc_p14_center_sectors_certified"
+            f"chapter5_wlc_p{high_degree}_center_sectors_certified"
             if certified
-            else "chapter5_wlc_p14_center_sectors_open"
+            else f"chapter5_wlc_p{high_degree}_center_sectors_open"
         ),
     )
 
 
-def failed_gate(row: Chapter5WLCP14CenterSectorRow) -> str | None:
+def failed_gate(
+    row: Chapter5WLCP14CenterSectorRow,
+    expected_degree: int = HIGH_DEGREE,
+) -> str | None:
     values = (
         row.one_high_frobenius_upper,
         *row.multihigh_frobenius_upper,
@@ -214,7 +222,7 @@ def failed_gate(row: Chapter5WLCP14CenterSectorRow) -> str | None:
     if not all(math.isfinite(value) and value > 0.0 for value in values):
         return "finite_positive"
     if not (
-        row.high_degree == HIGH_DEGREE
+        row.high_degree == expected_degree
         and row.one_high_checkpoint_complete
         and row.multihigh_checkpoint_complete
         and row.every_direction_jet_closed
@@ -239,14 +247,26 @@ def failed_gate(row: Chapter5WLCP14CenterSectorRow) -> str | None:
         or row.continuum_coercivity
     ):
         return "claim_boundary"
-    if row.status != "chapter5_wlc_p14_center_sectors_certified":
+    expected_status = (
+        f"chapter5_wlc_p{expected_degree}_center_sectors_certified"
+    )
+    if row.status != expected_status:
         return "status"
     return None
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def run_center_sector_check(
+    argv: Sequence[str] | None,
+    *,
+    high_degree: int,
+    smoke_row: Chapter5WLCP14CenterSectorRow,
+) -> int:
     arguments = _arguments(argv)
-    row = _full_row() if arguments.mode == "full" else _smoke_row()
+    row = (
+        _full_row(high_degree)
+        if arguments.mode == "full"
+        else smoke_row
+    )
     print(f"high_degree={row.high_degree}")
     print(f"one_high_frobenius_upper={row.one_high_frobenius_upper:.15g}")
     for index, power in enumerate((2, 3, 4)):
@@ -283,14 +303,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"{str(row.continuum_source_enclosed).lower()}"
     )
     print(f"continuum_coercivity={str(row.continuum_coercivity).lower()}")
-    failure = failed_gate(row)
+    failure = failed_gate(row, expected_degree=high_degree)
     if failure is not None:
         print(f"check=failed: {failure}")
         return 1
     print(
-        "check=passed: exact-in-length repeated-P14 center sectors certified"
+        "check=passed: exact-in-length repeated-"
+        f"P{high_degree} center sectors certified"
     )
     return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    return run_center_sector_check(
+        argv,
+        high_degree=HIGH_DEGREE,
+        smoke_row=_smoke_row(),
+    )
 
 
 if __name__ == "__main__":

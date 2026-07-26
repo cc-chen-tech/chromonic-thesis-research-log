@@ -396,6 +396,16 @@ multihigh production rays close.  This certifies the repeated-P14 center
 sectors only.  It does not cover distinct high degrees or transport the
 tensor over the retained low-mode ball.
 
+The matched P16 reconstruction closes as well.  Its repeated-degree
+normalized constants are `C2=0.00482969`, `C3=0.000944104`, and
+`C4=0.000344931`, while the complete one-high P16 sector is bounded by
+`0.00367768`.  These values continue the decrease seen from P12 to P14 to
+P16 and are constructive evidence that the generic Cauchy no-go loses
+important correlated cancellations.  The calculation still certifies three
+isolated repeated degrees at the source center, not a uniform all-degree
+bound, distinct high-degree combinations, or transport across the retained
+low-mode ball.
+
 There is now an exact route that preserves the cancellations lost by a
 termwise absolute-value estimate. If the one-step transfer operator is
 `B=exp(G-lambda I)` and `R=(I-B)^(-1)`, the annealed all-length sum is

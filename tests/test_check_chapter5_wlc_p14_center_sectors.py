@@ -8,6 +8,15 @@ from scripts import check_chapter5_wlc_p14_center_sectors as checker
 
 
 class CheckChapter5WLCP14CenterSectorsTests(unittest.TestCase):
+    def test_gate_rejects_a_row_from_the_wrong_repeated_degree(self):
+        self.assertEqual(
+            checker.failed_gate(
+                checker._smoke_row(),
+                expected_degree=16,
+            ),
+            "production_certificate",
+        )
+
     def test_smoke_checker_closes_only_the_repeated_center_sectors(self):
         stream = io.StringIO()
         with contextlib.redirect_stdout(stream):
