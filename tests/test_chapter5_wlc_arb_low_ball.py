@@ -7,6 +7,7 @@ import pytest
 
 from chromonic.chapter5_wlc_arb_low_ball import (
     build_chapter5_wlc_arb_low_ball_context,
+    certify_chapter5_wlc_hessian_variation,
     evaluate_chapter5_wlc_arb_low_ball_tube,
     evaluate_chapter5_wlc_arb_low_ball_cell,
     evaluate_chapter5_wlc_low_ball_variation_target,
@@ -101,6 +102,41 @@ def test_chapter5_low_ball_variation_target_rounds_ceiling_downward():
     assert target.directed_rounding_closed
     assert not target.finite_low_ball_certified
     assert not target.continuum_source_enclosed
+
+
+def test_hessian_variation_uses_center_cubic_and_quartic_remainder():
+    result = certify_chapter5_wlc_hessian_variation(
+        physical_energy_radius=0.002,
+        low_response_variation_budget=0.01,
+        center_cubic_frobenius_upper=1.5,
+        uniform_fourth_frobenius_upper=100.0,
+        center_cubic_certified=True,
+        uniform_fourth_certified=True,
+    )
+
+    assert result.center_cubic_charge_upper >= 0.003
+    assert result.quartic_remainder_charge_upper >= 0.0002
+    assert result.total_hessian_variation_upper >= 0.0032
+    assert result.total_hessian_variation_upper < 0.01
+    assert result.center_cubic_certified
+    assert result.uniform_fourth_certified
+    assert result.hessian_variation_certified
+    assert result.closed
+
+
+def test_hessian_variation_fails_closed_without_uniform_fourth_certificate():
+    result = certify_chapter5_wlc_hessian_variation(
+        physical_energy_radius=0.002,
+        low_response_variation_budget=0.01,
+        center_cubic_frobenius_upper=1.5,
+        uniform_fourth_frobenius_upper=100.0,
+        center_cubic_certified=True,
+        uniform_fourth_certified=False,
+    )
+
+    assert result.total_hessian_variation_upper < result.low_response_variation_budget
+    assert not result.hessian_variation_certified
+    assert not result.closed
 
 
 @pytest.mark.parametrize(

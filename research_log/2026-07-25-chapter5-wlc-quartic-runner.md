@@ -224,7 +224,8 @@ spectral-gap and multiplier interval-Newton tests to close on the entire
 box.  Requiring every rectangular corner to remain inside `R` would make a
 finite axis-aligned cover of the ball boundary impossible.
 
-The uniform fourth-response target is now evaluated with directed rounding:
+The historical uniform fourth-response target was evaluated with directed
+rounding:
 
 ```text
 C_max = low-response variation budget / R
@@ -233,7 +234,16 @@ C_max = low-response variation budget / R
 
 The stored value is rounded downward and is accepted only when multiplying it
 back by the binary64 radius is no larger than the declared variation budget.
-This scalar is a proof target, not a completed ball enclosure.
+This scalar is not a completed ball enclosure.  It is also superseded as a
+standalone Hessian-variation target: the ordered source has a nonzero cubic
+tensor, so the correct Taylor charge is
+
+```text
+R ||D3 F(0)|| + (R^2/2) sup ||D4 F||.
+```
+
+The exact cubic reconstruction and corrected target are recorded in
+`2026-07-26-chapter5-wlc-cubic-variation-correction.md`.
 
 ## Completed 35-direction center tensor
 
@@ -248,8 +258,8 @@ completed directions                 = 35/35
 multiplier Taylor enclosed           = true
 quartic unit-sphere absolute upper   = 40.0607652929
 quartic tensor Frobenius upper       = 18.0213297997
-uniform center-tensor target         = 46.5
-center-tensor budget positive        = true
+historical center-tensor scale       = 46.5
+center tensor below historical scale = true
 ```
 
 The Frobenius calculation restores the symmetric tensor multiplicities.  If
@@ -260,10 +270,12 @@ ordered tensor contribution is `c_alpha^2/m_alpha`, with
 m_alpha = 4! / product_i alpha_i!.
 ```
 
-Thus the retained `P2,P4,P6,P8` source-center tensor consumes less than
-39 percent of the declared fourth-response ceiling.  This closes the exact
-finite-dimensional center tensor; it is stronger than a sampled-direction
-maximum and does not rely on the looser quartic unit-sphere triangle bound.
+Thus the retained `P2,P4,P6,P8` source-center tensor lies below the historical
+scale.  This closes the exact finite-dimensional center tensor; it is stronger
+than a sampled-direction maximum and does not rely on the looser quartic
+unit-sphere triangle bound.  It does not by itself bound Hessian variation,
+because the center cubic term must be included and the fourth tensor must be
+uniform over the ball.
 
 The following flags remain independent:
 

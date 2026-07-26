@@ -174,6 +174,7 @@ class Chapter6ArbFixedMassDirectionJet:
     substituted_mass_residual_balls: tuple[Any, ...]
     all_length_susceptibility_ball: Any
     normalized_second_derivative_ball: Any
+    normalized_third_derivative_ball: Any | None
     normalized_fourth_derivative_ball: Any | None
     mass_residuals_enclosed: tuple[bool, ...]
     maximum_multiplier_radius: float
@@ -197,7 +198,7 @@ class Chapter6ArbFixedMassDirectionJet:
     @property
     def closed(self) -> bool:
         return bool(
-            self.order in (2, 4)
+            self.order in (2, 3, 4)
             and self.lambda0_interval_newton_enclosed
             and self.base_mass_enclosed
             and self.susceptibility_positive
@@ -767,9 +768,9 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
     if (
         isinstance(maximum_order, bool)
         or not isinstance(maximum_order, Integral)
-        or int(maximum_order) not in (2, 4)
+        or int(maximum_order) not in (2, 3, 4)
     ):
-        raise ValueError("maximum_order must be two or four")
+        raise ValueError("maximum_order must be two, three, or four")
     jet_order = int(maximum_order)
     lambda_center = float(lambda_effective)
     activity = _positive_real(activity_prefactor, "activity_prefactor")
@@ -1072,6 +1073,21 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
         )
         transformed_second = aggregate_second + target_ball * multiplier_coefficients[2]
         normalized_second = math.factorial(2) * transformed_second / target_ball
+        if jet_order >= 3:
+            aggregate_third = final_finite.aggregate_coefficient_balls[
+                3
+            ] + _symmetric_tail_interval(
+                final_tail.aggregate_coefficient_tail_bounds[3],
+                arb,
+            )
+            transformed_third = (
+                aggregate_third + target_ball * multiplier_coefficients[3]
+            )
+            normalized_third = (
+                math.factorial(3) * transformed_third / target_ball
+            )
+        else:
+            normalized_third = None
         if jet_order == 4:
             aggregate_fourth = final_finite.aggregate_coefficient_balls[
                 4
@@ -1091,6 +1107,7 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
             and susceptibility_positive
             and all(residual_gates)
             and normalized_second.is_finite()
+            and (normalized_third is None or normalized_third.is_finite())
             and (normalized_fourth is None or normalized_fourth.is_finite())
         )
         maximum_multiplier_radius = max(
@@ -1123,6 +1140,7 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
         substituted_mass_residual_balls=tuple(substituted_residuals),
         all_length_susceptibility_ball=susceptibility,
         normalized_second_derivative_ball=normalized_second,
+        normalized_third_derivative_ball=normalized_third,
         normalized_fourth_derivative_ball=normalized_fourth,
         mass_residuals_enclosed=tuple(residual_gates),
         maximum_multiplier_radius=maximum_multiplier_radius,

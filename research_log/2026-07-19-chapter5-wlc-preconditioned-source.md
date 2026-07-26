@@ -159,13 +159,20 @@ high invariance slack lower = 1.00075e-4,
 ball-radius slack lower     = 1.31918e-4.
 ```
 
-Equivalently, the present proof would still close if a complete low-direction
-variation theorem supplied a coefficient of roughly `46.5` multiplying the
-energy radius.  After the standard fourth-order polarization factor
-`4^4/4! = 10.6667`, this reduces the missing analytic target to a uniform
-diagonal fourth-response bound below about `4.36`; a looser optimized radii
-choice permits a diagonal bound up to roughly `7.5`.  These are target
-constants, not established interval bounds.
+The earlier version of this record described the same trial allowance as a
+coefficient of roughly `46.5` multiplying the energy radius.  That
+standalone reduction is incomplete at the ordered source because
+`D3 F(0)` is nonzero.  The corrected Taylor requirement is
+
+```text
+R ||D3 F(0)|| + (R^2/2) sup ||D4 F|| < delta_trial.
+```
+
+The exact retained-low cubic reconstruction gives
+`||D3 F(0)||_F <= 2.15062450208`, leaving a conditional uniform fourth-tensor
+allowance of `42744.492477...`.  The derivation, interval implementation, and
+remaining projection gap are recorded in
+`2026-07-26-chapter5-wlc-cubic-variation-correction.md`.
 
 For comparison, the same prospective scan at `L=240` found no invariant
 rectangle through retained degree 80 because its Sobolev tail residual was

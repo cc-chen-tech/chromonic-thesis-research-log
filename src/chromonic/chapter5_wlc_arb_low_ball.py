@@ -9,7 +9,7 @@ the Chapter 5 nematic.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import Decimal, ROUND_FLOOR, localcontext
+from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR, localcontext
 import math
 from numbers import Real
 from typing import Any
@@ -44,6 +44,26 @@ class Chapter5WLCLowBallVariationTarget:
     directed_rounding_closed: bool
     finite_low_ball_certified: bool
     continuum_source_enclosed: bool
+    closed: bool
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter5WLCHessianVariationCertificate:
+    """Taylor enclosure of the retained-low Hessian variation."""
+
+    physical_energy_radius: float
+    low_response_variation_budget: float
+    center_cubic_frobenius_upper: float
+    uniform_fourth_frobenius_upper: float
+    center_cubic_charge_upper: float
+    quartic_remainder_charge_upper: float
+    total_hessian_variation_upper: float
+    remaining_variation_margin_lower: float
+    directed_rounding_closed: bool
+    center_cubic_certified: bool
+    uniform_fourth_certified: bool
+    hessian_variation_certified: bool
     closed: bool
     status: str
 
@@ -89,12 +109,14 @@ def evaluate_chapter5_wlc_low_ball_variation_target(
     physical_energy_radius: float,
     low_response_variation_budget: float,
 ) -> Chapter5WLCLowBallVariationTarget:
-    """Compute a downward-rounded uniform fourth-response ceiling.
+    """Compute the legacy downward-rounded ``budget / radius`` scale.
 
-    The retained response variation is bounded by ``R sup ||D^4 F||``.
-    Consequently a verified fourth-response upper bound strictly below the
-    returned ceiling consumes no more than the declared low-response budget.
-    This object is only the scalar target; it does not certify the ball.
+    This scalar was originally introduced as a fourth-response target.  At an
+    ordered source the center cubic tensor need not vanish, so ``budget / R``
+    is *not* by itself a valid Hessian-variation ceiling.  Use
+    :func:`certify_chapter5_wlc_hessian_variation` with a certified center
+    cubic tensor and a uniform fourth tensor for the actual Taylor enclosure.
+    The legacy scale remains useful for reproducing historical target tables.
     """
 
     radius = _positive_real(
@@ -131,6 +153,101 @@ def evaluate_chapter5_wlc_low_ball_variation_target(
             "chapter5_wlc_low_ball_variation_target_closed"
             if directed
             else "chapter5_wlc_low_ball_variation_target_open"
+        ),
+    )
+
+
+def certify_chapter5_wlc_hessian_variation(
+    *,
+    physical_energy_radius: float,
+    low_response_variation_budget: float,
+    center_cubic_frobenius_upper: float,
+    uniform_fourth_frobenius_upper: float,
+    center_cubic_certified: bool,
+    uniform_fourth_certified: bool,
+) -> Chapter5WLCHessianVariationCertificate:
+    """Enclose ``sup ||D2 F(x)-D2 F(0)||`` on one energy ball.
+
+    Along ``x=t h``, the fundamental theorem of calculus and one further
+    Taylor step give
+
+    ``||D2F(h)-D2F(0)|| <= R C3 + R^2 C4 / 2``,
+
+    where ``C3`` is a source-center Frobenius upper bound for ``D3F`` and
+    ``C4`` is a uniform ballwise Frobenius upper bound for ``D4F``.  The
+    Frobenius bounds dominate the required multilinear operator norms.
+    """
+
+    radius = _positive_real(physical_energy_radius, "physical_energy_radius")
+    budget = _positive_real(
+        low_response_variation_budget,
+        "low_response_variation_budget",
+    )
+    cubic = _positive_real(
+        center_cubic_frobenius_upper,
+        "center_cubic_frobenius_upper",
+    )
+    quartic = _positive_real(
+        uniform_fourth_frobenius_upper,
+        "uniform_fourth_frobenius_upper",
+    )
+    if not isinstance(center_cubic_certified, (bool, np.bool_)):
+        raise TypeError("center_cubic_certified must be boolean")
+    if not isinstance(uniform_fourth_certified, (bool, np.bool_)):
+        raise TypeError("uniform_fourth_certified must be boolean")
+
+    with localcontext() as context:
+        context.prec = 80
+        context.rounding = ROUND_CEILING
+        radius_decimal = Decimal.from_float(radius)
+        budget_decimal = Decimal.from_float(budget)
+        cubic_charge_decimal = radius_decimal * Decimal.from_float(cubic)
+        quartic_charge_decimal = (
+            radius_decimal
+            * radius_decimal
+            * Decimal.from_float(quartic)
+            / Decimal(2)
+        )
+        total_decimal = cubic_charge_decimal + quartic_charge_decimal
+        context.rounding = ROUND_FLOOR
+        margin_decimal = budget_decimal - total_decimal
+
+    cubic_charge = math.nextafter(float(cubic_charge_decimal), math.inf)
+    quartic_charge = math.nextafter(float(quartic_charge_decimal), math.inf)
+    total = math.nextafter(float(total_decimal), math.inf)
+    margin = math.nextafter(float(margin_decimal), -math.inf)
+    directed = bool(
+        all(
+            math.isfinite(value)
+            for value in (cubic_charge, quartic_charge, total, margin)
+        )
+        and total >= cubic_charge
+        and total >= quartic_charge
+    )
+    certified = bool(
+        directed
+        and bool(center_cubic_certified)
+        and bool(uniform_fourth_certified)
+        and margin > 0.0
+    )
+    return Chapter5WLCHessianVariationCertificate(
+        physical_energy_radius=radius,
+        low_response_variation_budget=budget,
+        center_cubic_frobenius_upper=cubic,
+        uniform_fourth_frobenius_upper=quartic,
+        center_cubic_charge_upper=cubic_charge,
+        quartic_remainder_charge_upper=quartic_charge,
+        total_hessian_variation_upper=total,
+        remaining_variation_margin_lower=margin,
+        directed_rounding_closed=directed,
+        center_cubic_certified=bool(center_cubic_certified),
+        uniform_fourth_certified=bool(uniform_fourth_certified),
+        hessian_variation_certified=certified,
+        closed=certified,
+        status=(
+            "chapter5_wlc_hessian_variation_certified"
+            if certified
+            else "chapter5_wlc_hessian_variation_open"
         ),
     )
 
