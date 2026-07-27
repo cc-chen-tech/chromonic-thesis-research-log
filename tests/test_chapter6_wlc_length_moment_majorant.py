@@ -10,6 +10,7 @@ from chromonic.chapter6_wlc_length_moment_jet import (
     evaluate_chapter6_arb_length_moment_jet,
 )
 from chromonic.chapter6_wlc_length_moment_majorant import (
+    evaluate_chapter6_arb_bivariate_scalar_length_moment_majorant,
     evaluate_chapter6_arb_scalar_length_moment_majorant,
 )
 
@@ -111,3 +112,32 @@ def test_scalar_majorant_dominates_noncommuting_two_by_two_jet():
                     moment_order
                 ][coefficient_order]
             )
+
+
+def test_bivariate_scalar_majorant_resolves_two_direction_counts():
+    result = evaluate_chapter6_arb_bivariate_scalar_length_moment_majorant(
+        spectral_gap_lower=0.17,
+        activity_prefactor=0.002,
+        first_direction_operator_norm_upper=1.0,
+        second_direction_operator_norm_upper=3.0,
+        multiplier_coefficient_absolute_uppers=(0.2, 1.0, 5.0, 30.0),
+        maximum_length_moment=5,
+        precision_bits=128,
+    )
+
+    assert result.closed
+    assert result.maximum_total_order == 4
+    assert result.maximum_length_moment == 5
+    assert len(result.monomials) == 15
+    assert all(
+        len(coefficients) == 15
+        for coefficients in result.length_moment_coefficient_upper_bounds
+    )
+    first = result.monomials.index((1, 0))
+    second = result.monomials.index((0, 1))
+    assert (
+        result.length_moment_coefficient_upper_bounds[1][first]
+        <= result.length_moment_coefficient_upper_bounds[1][second]
+    )
+    assert not result.continuum_source_enclosed
+    assert not result.continuum_coercivity

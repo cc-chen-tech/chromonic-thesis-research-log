@@ -598,6 +598,52 @@ def test_bivariate_marked_tail_jet_resolves_direction_counts():
         assert mass_sum >= diagonal.mass_coefficient_upper_bounds[total_order]
 
 
+def test_bivariate_marked_tail_constant_term_is_direction_independent():
+    base = (
+        (-0.18059412011619097, 0.9372918862923676, 0.0),
+        (0.9372918862923676, -196.4788902276604, 0.9372306445602481),
+        (0.0, 0.9372306445602481, -749.6001532404554),
+    )
+    first = (
+        (1.7804169484004995, 0.4675913526134189, 0.0),
+        (0.4675913526134189, 1.6931663886014077, 0.46729567874855443),
+        (0.0, 0.46729567874855443, 1.0000000000009097),
+    )
+    multiplier = (
+        0.5421984912827612,
+        12.161420822143556,
+        334.9920535087586,
+        11647.474166870119,
+    )
+    zero_second = evaluate_chapter6_arb_bivariate_marked_tail_aggregate_mass_jet(
+        base_comparison_matrix=base,
+        first_direction_block_norm_matrix=first,
+        second_direction_block_norm_matrix=((0.0,) * 3,) * 3,
+        multiplier_coefficient_absolute_uppers=multiplier,
+        endpoint_block_index=0,
+        activity_prefactor=0.7408182206817179,
+    )
+    large_second = evaluate_chapter6_arb_bivariate_marked_tail_aggregate_mass_jet(
+        base_comparison_matrix=base,
+        first_direction_block_norm_matrix=first,
+        second_direction_block_norm_matrix=((3.0,) * 3,) * 3,
+        multiplier_coefficient_absolute_uppers=multiplier,
+        endpoint_block_index=0,
+        activity_prefactor=0.7408182206817179,
+    )
+
+    assert zero_second.closed
+    assert large_second.closed
+    assert zero_second.mass_coefficient_upper_bounds[0] == pytest.approx(
+        large_second.mass_coefficient_upper_bounds[0],
+        rel=1.0e-12,
+    )
+    assert zero_second.aggregate_coefficient_upper_bounds[0] == pytest.approx(
+        large_second.aggregate_coefficient_upper_bounds[0],
+        rel=1.0e-12,
+    )
+
+
 def test_arb_rectangular_frobenius_upper_contains_operator_norm():
     import numpy as np
 

@@ -8,7 +8,7 @@ from typing import Any
 
 from chromonic.chapter6_wlc_arb_block_jet import _load_flint
 from chromonic.chapter6_wlc_length_moment_jet import (
-    _MOMENT_POWER_COEFFICIENTS,
+    evaluate_chapter6_arb_length_moment_jet,
 )
 
 
@@ -84,13 +84,6 @@ def _triangular_monomials(order: int) -> tuple[tuple[int, int], ...]:
     )
 
 
-def _identity_matrix(size: int, arb: Any, arb_mat: Any) -> Any:
-    identity = arb_mat(size, size)
-    for index in range(size):
-        identity[index, index] = arb(1)
-    return identity
-
-
 def _validated_order(value: object, name: str, maximum: int) -> int:
     if isinstance(value, bool) or not isinstance(value, Integral):
         raise TypeError(f"{name} must be an integer")
@@ -112,9 +105,10 @@ def evaluate_chapter6_arb_bivariate_length_moment_jet(
 ) -> Chapter6ArbBivariateLengthMomentJet:
     """Evaluate a triangular bivariate generator jet without a length cutoff.
 
-    The truncated polynomial algebra is represented by an upper block matrix.
-    Matrix exponential, geometric resolvent, and moment polynomials can then
-    be evaluated directly with Arb while preserving noncommutative ordering.
+    Each total-degree coefficient is reconstructed from rigorous univariate
+    slices ``u=z*t``. This keeps high-order coefficient magnitudes out of the
+    lower-order Arb matrix-exponential recursions and avoids block-lift
+    wrapping while preserving noncommutative matrix ordering.
     """
 
     order = _validated_order(
@@ -187,59 +181,75 @@ def evaluate_chapter6_arb_bivariate_length_moment_jet(
         raise ValueError("activity_ball must be a finite Arb scalar")
 
     monomials = _triangular_monomials(order)
-    indices = {monomial: index for index, monomial in enumerate(monomials)}
     lifted_dimension = len(monomials) * dimension
     previous = ctx.prec
     try:
         ctx.prec = int(precision_bits)
-        lifted = arb_mat(lifted_dimension, lifted_dimension)
-        for source_index, source in enumerate(monomials):
-            for increment, block in blocks.items():
-                target = (
-                    source[0] + increment[0],
-                    source[1] + increment[1],
-                )
-                target_index = indices.get(target)
-                if target_index is None:
-                    continue
-                for row in range(dimension):
-                    for column in range(dimension):
-                        lifted[
-                            source_index * dimension + row,
-                            target_index * dimension + column,
-                        ] = block[row, column]
-
-        transfer = lifted.exp()
-        identity = _identity_matrix(lifted_dimension, arb, arb_mat)
-        resolvent = (identity - transfer).inv()
-        powers = [None, resolvent]
-        for _ in range(2, maximum_moment + 2):
-            powers.append(powers[-1] * resolvent)
-
-        moments = []
-        for moment_order in range(maximum_moment + 1):
-            moment_matrix = arb_mat(lifted_dimension, lifted_dimension)
-            for power, scalar in enumerate(
-                _MOMENT_POWER_COEFFICIENTS[moment_order]
-            ):
-                if power > 0 and scalar:
-                    moment_matrix += scalar * powers[power]
-            if moment_order == 0:
-                moment_matrix -= identity
-            moments.append(
-                tuple(
-                    activity_ball
-                    * moment_matrix[
-                        int(output_row),
-                        monomial_index * dimension + int(output_column),
-                    ]
-                    for monomial_index in range(len(monomials))
-                )
+        interpolation_points = {
+            0: (0,),
+            1: (0, 1),
+            2: (-1, 0, 1),
+            3: (-1, 0, 1, 2),
+            4: (-2, -1, 0, 1, 2),
+        }
+        slice_points = tuple(
+            sorted(
+                {
+                    point
+                    for points in interpolation_points.values()
+                    for point in points
+                }
             )
-        finite = all(
-            value.is_finite()
-            for coefficients in moments
-            for value in coefficients
+        )
+        slices = {}
+        for point in slice_points:
+            univariate_blocks = []
+            for total_order in range(order + 1):
+                combined = arb_mat(dimension, dimension)
+                for first_order in range(total_order, -1, -1):
+                    second_order = total_order - first_order
+                    block = blocks.get((first_order, second_order))
+                    if block is not None:
+                        combined += block * arb(point**second_order)
+                univariate_blocks.append(combined)
+            slices[point] = evaluate_chapter6_arb_length_moment_jet(
+                generator_coefficient_blocks=tuple(univariate_blocks),
+                activity_ball=activity_ball,
+                maximum_length_moment=maximum_moment,
+                output_row=int(output_row),
+                output_column=int(output_column),
+                precision_bits=int(precision_bits),
+            )
+
+        moment_lists = [[] for _ in range(maximum_moment + 1)]
+        for total_order in range(order + 1):
+            points = interpolation_points[total_order]
+            vandermonde = arb_mat(len(points), len(points))
+            for row, point in enumerate(points):
+                for second_order in range(len(points)):
+                    vandermonde[row, second_order] = arb(
+                        point**second_order
+                    )
+            inverse = vandermonde.inv()
+            for moment_order in range(maximum_moment + 1):
+                values = arb_mat(len(points), 1)
+                for row, point in enumerate(points):
+                    values[row, 0] = slices[point].length_moment_coefficient_balls[
+                        moment_order
+                    ][total_order]
+                coefficients = inverse * values
+                moment_lists[moment_order].extend(
+                    coefficients[second_order, 0]
+                    for second_order in range(len(points))
+                )
+        moments = tuple(tuple(values) for values in moment_lists)
+        finite = bool(
+            all(slice_jet.closed for slice_jet in slices.values())
+            and all(
+                value.is_finite()
+                for coefficients in moments
+                for value in coefficients
+            )
         )
     finally:
         ctx.prec = previous
