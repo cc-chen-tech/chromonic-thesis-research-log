@@ -1,4 +1,4 @@
-# Chapter 6 P16+ multihigh closure and the P12+ boundary
+# Chapter 6 P16+ and P12+ multihigh closure
 
 ## P16+ result
 
@@ -106,9 +106,42 @@ high-angular-mode or long-chain contribution.
 The three maxima occur on three different leaves. This directly demonstrates
 that the failed global envelope assembled mutually incompatible extrema.
 
-The complete P12+ multihigh ledger remains open only because the finite
-P12--P120 C2 cover is still running. This result does not promote the
-continuum source or continuum coercivity claims.
+## Complete P12+ multihigh ledger
+
+The finite P12--P120 C2 cover has also completed on the same 478 leaves:
+
+```text
+maximum finite normalized C2 upper            =    12.3621765425837
+normalized C2 target                          =  3290.09322860758
+finite C2 margin factor                       =   266.141906101589
+worst finite C2 leaf                          = 4.0.0.0
+failed leaves                                 = 0
+```
+
+Combining the finite C2 artifact with the leafwise fixed-mass tail gives the
+complete angular P12+ ledger:
+
+```text
+complete fixed-mass P12+ C2 upper             =    12.8005108867858
+complete fixed-mass P12+ C3 upper             =  1316.63624752229
+complete fixed-mass P12+ C4 upper             = 23159.9846443977
+normalized C2 target                          =  3290.09322860758
+normalized C3 target                          =  6959.43987630813
+normalized C4 target                          = 24039.4615733048
+C2 margin factor                              =   257.028274707692
+C3 margin factor                              =     5.28577265695422
+C4 margin factor                              =     1.03797398583854
+full P12+ multihigh sector enclosed           = 1
+```
+
+The finite C2 artifact was reproduced independently on 152 overlapping
+leaves using a two-core remote run. All discrete fields and closure flags
+agreed. The maximum relative difference in C2 bounds was `2.33e-8`.
+
+This closes the axisymmetric fixed-mass angular P12+ multihigh sector over the
+certified low-mode ball. It does not promote the continuum source or continuum
+coercivity claims. The direct low-mode source obstruction is now the
+correlated P10 response over the nonzero P2468 base field.
 
 ## Terminology
 
@@ -136,5 +169,17 @@ PYTHONPATH=src:. /tmp/chromonic-arb-venv312/bin/python \
   --source \
   data/processed/chapter6-p12-plus-c34/chapter6_p12_plus_c34_cover_v1.jsonl.gz \
   --checkpoint \
+  data/processed/chapter6-p12-plus-leafwise-tail/chapter6_p12_plus_leafwise_tail_v1.jsonl.gz
+
+PYTHONPATH=src:. /tmp/chromonic-arb-venv312/bin/python \
+  scripts/check_chapter6_wlc_p12_plus_multihigh_ledger.py \
+  --mode full \
+  --c2-workers 1 \
+  --c2-checkpoint \
+  data/processed/chapter6-p12-plus-c2/chapter6_p12_plus_c2_cover_v1.jsonl.gz \
+  --tail-workers 1 \
+  --tail-source \
+  data/processed/chapter6-p12-plus-c34/chapter6_p12_plus_c34_cover_v1.jsonl.gz \
+  --tail-checkpoint \
   data/processed/chapter6-p12-plus-leafwise-tail/chapter6_p12_plus_leafwise_tail_v1.jsonl.gz
 ```
