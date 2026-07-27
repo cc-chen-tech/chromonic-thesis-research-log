@@ -8,6 +8,7 @@ from collections import deque
 from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
+import gzip
 import json
 import math
 from pathlib import Path
@@ -136,38 +137,63 @@ def _bounds_key(bounds: tuple[tuple[float, float], ...]) -> str:
     return base_cover._bounds_key(bounds)
 
 
-def _load_checkpoint(path: Path) -> dict[str, dict[str, Any]]:
+def _load_checkpoint(
+    path: Path,
+    *,
+    certificate_id: str = CHAPTER6_ALL_DEGREE_C2_COVER_CERTIFICATE_ID,
+) -> dict[str, dict[str, Any]]:
     outcomes: dict[str, dict[str, Any]] = {}
     if not path.exists():
         return outcomes
-    with path.open(encoding="utf-8") as stream:
+    opener = gzip.open if path.suffix == ".gz" else Path.open
+    with opener(path, mode="rt", encoding="utf-8") as stream:
         for raw_line in stream:
             if not raw_line.strip():
                 continue
             record = json.loads(raw_line)
-            if (
-                record.get("certificate_id")
-                == CHAPTER6_ALL_DEGREE_C2_COVER_CERTIFICATE_ID
-            ):
+            if record.get("certificate_id") == certificate_id:
                 outcomes[str(record["bounds_key"])] = record
     return outcomes
 
 
 def _append_checkpoint(path: Path, outcome: dict[str, Any]) -> None:
+    if path.suffix == ".gz":
+        raise ValueError("a compressed checkpoint is replay-only")
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as stream:
         stream.write(json.dumps(outcome, sort_keys=True) + "\n")
         stream.flush()
 
 
-def _high_hull_data(context: Any, root: Any) -> tuple[Any, float]:
+def _high_degrees(
+    *,
+    minimum_high_degree: int,
+    basis_maximum_degree: int,
+) -> tuple[int, ...]:
+    if minimum_high_degree < 4 or minimum_high_degree % 2:
+        raise ValueError("minimum_high_degree must be an even integer at least 4")
+    if basis_maximum_degree < minimum_high_degree // 2:
+        raise ValueError("basis_maximum_degree does not reach the high cutoff")
+    return tuple(
+        range(minimum_high_degree, 2 * basis_maximum_degree + 1, 2)
+    )
+
+
+def _high_hull_data(
+    context: Any,
+    root: Any,
+    *,
+    minimum_high_degree: int = (
+        CHAPTER6_ALL_DEGREE_C2_COVER_MINIMUM_HIGH_DEGREE
+    ),
+    high_generator_square_sum_upper: float = (
+        c2_center.CHAPTER6_HIGH_GENERATOR_SQUARE_SUM_UPPER
+    ),
+) -> tuple[Any, float]:
     maximum_degree = int(root.result.state.basis.maximum_degree)
-    degrees = tuple(
-        range(
-            CHAPTER6_ALL_DEGREE_C2_COVER_MINIMUM_HIGH_DEGREE,
-            2 * maximum_degree + 1,
-            2,
-        )
+    degrees = _high_degrees(
+        minimum_high_degree=minimum_high_degree,
+        basis_maximum_degree=maximum_degree,
     )
     gaunts = mode_checker._restricted_high_gaunt_matrices(
         root.result.state.basis,
@@ -181,21 +207,32 @@ def _high_hull_data(context: Any, root: Any) -> tuple[Any, float]:
     )
     target = evaluate_chapter6_multihigh_normalized_target(
         high_multiplicity=2,
-        high_generator_square_sum_upper=(
-            c2_center.CHAPTER6_HIGH_GENERATOR_SQUARE_SUM_UPPER
-        ),
+        high_generator_square_sum_upper=high_generator_square_sum_upper,
         mixed_fourth_target=context.mixed_fourth_tensor_target,
         onsager_high_square_tail_enclosed=True,
     ).maximum_normalized_response_constant
     return hull, target
 
 
-def _initialize_worker_context() -> None:
+def _initialize_worker_context(
+    minimum_high_degree: int = (
+        CHAPTER6_ALL_DEGREE_C2_COVER_MINIMUM_HIGH_DEGREE
+    ),
+    high_generator_square_sum_upper: float = (
+        c2_center.CHAPTER6_HIGH_GENERATOR_SQUARE_SUM_UPPER
+    ),
+    certificate_id: str = CHAPTER6_ALL_DEGREE_C2_COVER_CERTIFICATE_ID,
+) -> None:
     global _WORKER_CONTEXT
     root = source_checker._authoritative_l60_root()
     context = box_checker._authoritative_context_from_root(root)
-    hull, target = _high_hull_data(context, root)
-    _WORKER_CONTEXT = (context, hull, target)
+    hull, target = _high_hull_data(
+        context,
+        root,
+        minimum_high_degree=minimum_high_degree,
+        high_generator_square_sum_upper=high_generator_square_sum_upper,
+    )
+    _WORKER_CONTEXT = (context, hull, target, certificate_id)
 
 
 def _evaluate_worker_task(
@@ -206,7 +243,7 @@ def _evaluate_worker_task(
     try:
         if _WORKER_CONTEXT is None:
             raise RuntimeError("worker context was not initialized")
-        context, hull, target = _WORKER_CONTEXT
+        context, hull, target, certificate_id = _WORKER_CONTEXT
         cell = evaluate_chapter6_arb_p2468_correlated_box_cell(
             generator=context.generator,
             gaunt_matrices=context.gaunt_matrices,
@@ -236,7 +273,7 @@ def _evaluate_worker_task(
             math.inf,
         )
         return {
-            "certificate_id": CHAPTER6_ALL_DEGREE_C2_COVER_CERTIFICATE_ID,
+            "certificate_id": certificate_id,
             "ordered_exponential_backend": (
                 CHAPTER6_ALL_DEGREE_C2_COVER_ORDERED_EXPONENTIAL_BACKEND
             ),
@@ -273,8 +310,13 @@ def _evaluate_worker_task(
             "elapsed_seconds": time.perf_counter() - started,
         }
     except Exception as error:
+        certificate_id = (
+            _WORKER_CONTEXT[3]
+            if _WORKER_CONTEXT is not None
+            else CHAPTER6_ALL_DEGREE_C2_COVER_CERTIFICATE_ID
+        )
         return {
-            "certificate_id": CHAPTER6_ALL_DEGREE_C2_COVER_CERTIFICATE_ID,
+            "certificate_id": certificate_id,
             "ordered_exponential_backend": (
                 CHAPTER6_ALL_DEGREE_C2_COVER_ORDERED_EXPONENTIAL_BACKEND
             ),
@@ -317,6 +359,13 @@ def _evaluate_full_row(
     maximum_refinement_depth: int = (
         CHAPTER6_ALL_DEGREE_C2_COVER_DEFAULT_MAXIMUM_REFINEMENT_DEPTH
     ),
+    minimum_high_degree: int = (
+        CHAPTER6_ALL_DEGREE_C2_COVER_MINIMUM_HIGH_DEGREE
+    ),
+    high_generator_square_sum_upper: float = (
+        c2_center.CHAPTER6_HIGH_GENERATOR_SQUARE_SUM_UPPER
+    ),
+    certificate_id: str = CHAPTER6_ALL_DEGREE_C2_COVER_CERTIFICATE_ID,
 ) -> Chapter6WLCAllDegreeC2CoverRow:
     if not chapter6_arb_backend_available():
         raise RuntimeError("python-flint is required for the full checker")
@@ -324,6 +373,15 @@ def _evaluate_full_row(
         raise ValueError("worker_count must be positive")
     if maximum_refinement_depth < 0:
         raise ValueError("maximum_refinement_depth must be nonnegative")
+    if (
+        not math.isfinite(high_generator_square_sum_upper)
+        or high_generator_square_sum_upper <= 0.0
+    ):
+        raise ValueError(
+            "high_generator_square_sum_upper must be finite and positive"
+        )
+    if not certificate_id:
+        raise ValueError("certificate_id must be nonempty")
     started = time.perf_counter()
     artifact = artifact_checker._evaluate_artifact_row()
     root = source_checker._authoritative_l60_root()
@@ -338,10 +396,18 @@ def _evaluate_full_row(
         and len(source_tasks) == artifact.retained_leaf_count
     ):
         raise RuntimeError("the depth-5 P2468 cover artifact is not closed")
-    hull, normalized_target = _high_hull_data(context, root)
+    hull, normalized_target = _high_hull_data(
+        context,
+        root,
+        minimum_high_degree=minimum_high_degree,
+        high_generator_square_sum_upper=high_generator_square_sum_upper,
+    )
     effect_scales = base_cover.cover_checker._effect_scales(context)
     checkpoint = Path(checkpoint_path)
-    outcomes = _load_checkpoint(checkpoint)
+    outcomes = _load_checkpoint(
+        checkpoint,
+        certificate_id=certificate_id,
+    )
     queue = deque(source_tasks)
     futures = {}
     completed_new = 0
@@ -361,6 +427,11 @@ def _evaluate_full_row(
     executor = ProcessPoolExecutor(
         max_workers=worker_count,
         initializer=_initialize_worker_context,
+        initargs=(
+            minimum_high_degree,
+            high_generator_square_sum_upper,
+            certificate_id,
+        ),
     )
     try:
         while queue or futures:

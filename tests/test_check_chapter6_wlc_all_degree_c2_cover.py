@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+import gzip
 import json
 
 from scripts import check_chapter6_wlc_all_degree_c2_cover as checker
@@ -28,6 +29,47 @@ def test_all_degree_c2_checkpoint_keeps_latest_matching_certificate(tmp_path):
     loaded = checker._load_checkpoint(checkpoint)
 
     assert loaded[checker._bounds_key(bounds)]["normalized_c2_upper"] == 1.0
+
+
+def test_all_degree_c2_checkpoint_accepts_explicit_certificate_id(tmp_path):
+    checkpoint = tmp_path / "p12-plus-c2.jsonl"
+    bounds = ((-1.0, 0.0),) * 4
+    expected = {
+        "certificate_id": "chapter6-p12-plus-c2-test",
+        "bounds_key": checker._bounds_key(bounds),
+        "normalized_c2_upper": 1.0,
+    }
+    checkpoint.write_text(json.dumps(expected) + "\n", encoding="utf-8")
+
+    loaded = checker._load_checkpoint(
+        checkpoint,
+        certificate_id="chapter6-p12-plus-c2-test",
+    )
+
+    assert loaded[checker._bounds_key(bounds)] == expected
+
+
+def test_all_degree_c2_checkpoint_replays_gzip_artifact(tmp_path):
+    checkpoint = tmp_path / "all-degree-c2.jsonl.gz"
+    bounds = ((-1.0, 0.0),) * 4
+    expected = {
+        "certificate_id": checker.CHAPTER6_ALL_DEGREE_C2_COVER_CERTIFICATE_ID,
+        "bounds_key": checker._bounds_key(bounds),
+        "normalized_c2_upper": 1.0,
+    }
+    with gzip.open(checkpoint, "wt", encoding="utf-8") as stream:
+        stream.write(json.dumps(expected) + "\n")
+
+    loaded = checker._load_checkpoint(checkpoint)
+
+    assert loaded[checker._bounds_key(bounds)] == expected
+
+
+def test_all_degree_c2_high_degrees_accept_lower_even_cutoff():
+    assert checker._high_degrees(
+        minimum_high_degree=12,
+        basis_maximum_degree=60,
+    ) == tuple(range(12, 121, 2))
 
 
 def test_all_degree_c2_cover_smoke_closes_finite_ball_only(capsys):
