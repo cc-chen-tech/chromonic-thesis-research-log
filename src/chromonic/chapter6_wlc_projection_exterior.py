@@ -16,6 +16,7 @@ from chromonic.chapter6_terminal_theorem import (
 from chromonic.chapter6_wlc_arb_block_jet import (
     _load_flint,
     chapter6_enclose_binary64,
+    evaluate_chapter6_arb_matrix_exponential_jet_balls,
 )
 from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
     _arb_matrix_from_binary64,
@@ -1519,7 +1520,7 @@ def evaluate_chapter6_arb_marked_block_projection_exterior_common_jet(
             precision_bits=precision_bits,
         )
         transfer = exponential.coefficient_blocks
-        resolvent = _arb_resolvent_series(transfer, arb, arb_mat)
+        resolvent = _arb_resolvent_series(transfer, arb_mat)
         aggregate = _arb_matrix_series_product(
             transfer,
             resolvent,
@@ -1730,7 +1731,7 @@ def evaluate_chapter6_arb_marked_coefficient_perturbation_jet(
             precision_bits=precision_bits,
         )
         transfer = exponential.coefficient_blocks
-        resolvent = _arb_resolvent_series(transfer, arb, arb_mat)
+        resolvent = _arb_resolvent_series(transfer, arb_mat)
         aggregate = _arb_matrix_series_product(
             transfer,
             resolvent,

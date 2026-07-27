@@ -35,6 +35,7 @@ def test_multiplier_schur_preserves_quadratic_stationary_cancellation():
     assert result.normalized_c4_correction_upper == pytest.approx(4.0)
     assert result.base_mass_residual_removed
     assert result.stationary_linear_term_cancelled
+    assert result.arb_outward_arithmetic_enclosed
     assert not result.continuum_source_enclosed
 
 
@@ -61,9 +62,15 @@ def test_base_multiplier_shift_bracket_closes_monotone_mass_residual():
     )
 
     assert result.closed
-    assert result.multiplier_shift_lower == 0.0
+    assert -2.0e-7 < result.multiplier_shift_lower < 0.0
     assert 0.0 < result.multiplier_shift_upper < 2.0e-7
-    assert result.endpoint_mass_decrease_lower >= 3.0e-6
+    assert result.multiplier_shift_lower == pytest.approx(
+        -result.multiplier_shift_upper
+    )
+    assert result.endpoint_mass_decrease_lower > 3.0e-6
+    assert result.endpoint_mass_increase_lower > 3.0e-6
     assert result.endpoint_susceptibility_lower > 0.0
+    assert result.two_sided_signed_residual_bracket_enclosed
     assert result.monotone_mass_bracket_enclosed
+    assert result.arb_outward_arithmetic_enclosed
     assert not result.continuum_source_enclosed
