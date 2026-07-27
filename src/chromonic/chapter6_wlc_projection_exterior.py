@@ -29,6 +29,9 @@ from chromonic.chapter6_wlc_high_resolvent import (
 from chromonic.chapter6_wlc_length_moment_jet import (
     evaluate_chapter6_arb_length_moment_jet,
 )
+from chromonic.chapter6_wlc_bivariate_length_moment_jet import (
+    evaluate_chapter6_arb_bivariate_length_moment_jet,
+)
 from chromonic.chapter6_wlc_source_tail import (
     chapter6_axisymmetric_source_tail_bound,
 )
@@ -271,6 +274,95 @@ class Chapter6ArbMarkedDepartureAggregateMassJet:
                 if self.marker_kind == "departure"
                 else "chapter6_arb_marked_tail_aggregate_mass_jet_closed"
             )
+        )
+
+
+@dataclass(frozen=True)
+class Chapter6ArbBivariateMarkedTailAggregateMassJet:
+    """P10-count resolved all-length bounds for paths visiting the tail."""
+
+    maximum_total_order: int
+    block_count: int
+    endpoint_block_index: int
+    marked_dimension: int
+    precision_bits: int
+    monomials: tuple[tuple[int, int], ...]
+    aggregate_coefficient_balls: tuple[Any, ...]
+    mass_coefficient_balls: tuple[Any, ...]
+    aggregate_coefficient_upper_bounds: tuple[float, ...]
+    mass_coefficient_upper_bounds: tuple[float, ...]
+    base_comparison_spectral_upper: float
+    marked_majorant_gap_lower: float
+    base_comparison_spectrum_enclosed: bool
+    every_marked_tail_path_enclosed: bool
+    infinite_length_sum_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    def _coefficient_upper(
+        self,
+        values: tuple[float, ...],
+        first_order: int,
+        second_order: int,
+    ) -> float:
+        monomial = (int(first_order), int(second_order))
+        try:
+            index = self.monomials.index(monomial)
+        except ValueError as error:
+            raise ValueError(
+                "the requested monomial is outside the retained triangle"
+            ) from error
+        return values[index]
+
+    def aggregate_coefficient_upper(
+        self,
+        first_order: int,
+        second_order: int,
+    ) -> float:
+        return self._coefficient_upper(
+            self.aggregate_coefficient_upper_bounds,
+            first_order,
+            second_order,
+        )
+
+    def mass_coefficient_upper(
+        self,
+        first_order: int,
+        second_order: int,
+    ) -> float:
+        return self._coefficient_upper(
+            self.mass_coefficient_upper_bounds,
+            first_order,
+            second_order,
+        )
+
+    @property
+    def closed(self) -> bool:
+        expected = (
+            (self.maximum_total_order + 1)
+            * (self.maximum_total_order + 2)
+            // 2
+        )
+        return bool(
+            1 <= self.maximum_total_order <= 4
+            and self.block_count >= 2
+            and 0 <= self.endpoint_block_index < self.block_count - 1
+            and self.marked_dimension == 2 * self.block_count - 1
+            and len(self.monomials) == expected
+            and len(self.aggregate_coefficient_balls) == expected
+            and len(self.mass_coefficient_balls) == expected
+            and len(self.aggregate_coefficient_upper_bounds) == expected
+            and len(self.mass_coefficient_upper_bounds) == expected
+            and self.base_comparison_spectral_upper < 0.0
+            and self.marked_majorant_gap_lower > 0.0
+            and self.base_comparison_spectrum_enclosed
+            and self.every_marked_tail_path_enclosed
+            and self.infinite_length_sum_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_arb_bivariate_marked_tail_aggregate_mass_jet_closed"
         )
 
 
