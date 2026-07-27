@@ -98,6 +98,62 @@ def test_common_block_family_hull_contains_every_direction():
                     )
 
 
+def test_common_block_hull_response_contains_each_exact_response():
+    arb, arb_mat, ctx = checker._load_flint()
+    previous = ctx.prec
+
+    def diagonal(first, second):
+        result = arb_mat(2, 2)
+        result[0, 0] = arb(first)
+        result[1, 1] = arb(second)
+        return result
+
+    try:
+        ctx.prec = 128
+        zero = diagonal("0", "0")
+        generator = diagonal("-0.7", "-1.4")
+        families = (
+            (generator, diagonal("0.1", "0"), zero, zero),
+            (generator, diagonal("-0.05", "0"), zero, zero),
+        )
+        hull, inputs_enclosed, hull_finite, _ = (
+            checker._arb_coefficient_block_family_hull(families)
+        )
+        high = diagonal("0.2", "0")
+        hull_jet = checker.evaluate_chapter6_arb_correlated_one_high_jet(
+            generator_coefficient_blocks=hull,
+            high_direction_ball=high,
+            activity_ball=arb("0.8"),
+            molecular_density_ball=arb("2.3"),
+            spectral_gap_lower=0.7,
+            precision_bits=128,
+        )
+        exact_jets = tuple(
+            checker.evaluate_chapter6_arb_correlated_one_high_jet(
+                generator_coefficient_blocks=family,
+                high_direction_ball=high,
+                activity_ball=arb("0.8"),
+                molecular_density_ball=arb("2.3"),
+                spectral_gap_lower=0.7,
+                precision_bits=128,
+            )
+            for family in families
+        )
+    finally:
+        ctx.prec = previous
+
+    assert inputs_enclosed
+    assert hull_finite
+    assert hull_jet.closed
+    assert all(jet.closed for jet in exact_jets)
+    assert all(
+        hull_jet.normalized_one_high_third_derivative_ball.contains(
+            jet.normalized_one_high_third_derivative_ball
+        )
+        for jet in exact_jets
+    )
+
+
 def test_cubic_direction_groups_partition_p8_free_and_active_paths():
     frame = chapter6_p2468_anchored_cubic_frame()
 
