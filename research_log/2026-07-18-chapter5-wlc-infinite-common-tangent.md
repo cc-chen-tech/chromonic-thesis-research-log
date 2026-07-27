@@ -124,7 +124,7 @@ PYTHONWARNINGS=error PYTHONPATH=src:. python3 \
   scripts/check_chapter5_wlc_infinite_common_tangent.py
 ```
 
-The checker independently reconstructs the constrained nematic state at the
+The checker independently reevaluates the constrained nematic state at the
 `beta=1,J=0,d=1,U=0,l_p=10` coexistence endpoint.  It requires closure of the
 stable residuals, a positive minimum stable-Jacobian singular value, a bounded
 condition number, nonzero constrained `P2` response, the leading field
@@ -133,6 +133,14 @@ identity, normalizable tails, and a centered finite-difference check that
 `Fbar` is stationary.  At the checked endpoint the stable-Jacobian minimum
 singular value is `0.50214`, its condition number is `16.4621`, and the
 constrained `P2` mode response is `-1.10558`.
+
+The high-persistence continuation uses an explicit seed provenance rather than
+silently identifying the seed with the first requested endpoint.  The seed is
+the finite-length (`1 <= n <= 40`), degree-18 coexistence solve at `l_p=10`;
+its two phase densities, nematic field coefficients, and effective multiplier
+are passed together with `initial_persistence_length=10`.  The continuation
+trace records both that persistence length and the seed maximum degree before
+any logarithmic-persistence subdivision or even-mode prolongation.
 
 ## Claim boundary
 

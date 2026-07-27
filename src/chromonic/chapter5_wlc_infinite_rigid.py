@@ -58,6 +58,8 @@ class Chapter5WLCContinuationAttempt:
 class Chapter5WLCContinuationTrace:
     """Fail-closed record of adaptive persistence/modal homotopy."""
 
+    initial_persistence_length: float
+    initial_maximum_degree: int
     attempts: tuple[Chapter5WLCContinuationAttempt, ...]
     inserted_persistence_lengths: tuple[float, ...]
     inserted_maximum_degrees: tuple[int, ...]
@@ -219,6 +221,7 @@ def _validate_rigid_schedule(
 
 def continue_chapter5_wlc_infinite_rigid_refinement(
     schedule: tuple[tuple[float, tuple[int, int]], ...],
+    initial_persistence_length: float,
     initial_isotropic_molecular_density: float,
     initial_nematic_molecular_density: float,
     initial_field_coefficients: np.ndarray,
@@ -241,23 +244,77 @@ def continue_chapter5_wlc_infinite_rigid_refinement(
     """Re-solve paired angular cutoffs along an exact-length rigid branch."""
 
     normalized_schedule = _validate_rigid_schedule(schedule)
+    initial_persistence = float(initial_persistence_length)
+    if not np.isfinite(initial_persistence) or initial_persistence <= 0.0:
+        raise ValueError(
+            "initial_persistence_length must be finite and positive"
+        )
+    for name, value in (
+        (
+            "initial_isotropic_molecular_density",
+            initial_isotropic_molecular_density,
+        ),
+        (
+            "initial_nematic_molecular_density",
+            initial_nematic_molecular_density,
+        ),
+    ):
+        if not np.isfinite(value) or value <= 0.0:
+            raise ValueError(f"{name} must be finite and positive")
+    field_seed = np.asarray(initial_field_coefficients, dtype=float).copy()
+    if (
+        field_seed.ndim != 1
+        or not len(field_seed)
+        or np.any(~np.isfinite(field_seed))
+    ):
+        raise ValueError(
+            "initial_field_coefficients must be a nonempty finite vector"
+        )
+    if not np.isfinite(initial_lambda_effective):
+        raise ValueError("initial_lambda_effective must be finite")
+    if not np.isfinite(beta) or beta <= 0.0:
+        raise ValueError("beta must be finite and positive")
+    if not np.isfinite(stacking_energy):
+        raise ValueError("stacking_energy must be finite")
+    if not np.isfinite(excluded_volume_scale) or excluded_volume_scale < 0.0:
+        raise ValueError(
+            "excluded_volume_scale must be finite and nonnegative"
+        )
     if not np.isfinite(maier_saupe_strength) or maier_saupe_strength != 0.0:
         raise ValueError("maier_saupe_strength must equal zero for this baseline")
+    for name, value in (
+        ("quadrature_points", quadrature_points),
+        ("phase_max_iterations", phase_max_iterations),
+        ("coexistence_max_iterations", coexistence_max_iterations),
+        ("maximum_homotopy_subdivisions", maximum_homotopy_subdivisions),
+    ):
+        if isinstance(value, (bool, np.bool_)) or not isinstance(
+            value,
+            (int, np.integer),
+        ):
+            raise TypeError(f"{name} must be an integer")
+        if value < 1:
+            raise ValueError(f"{name} must be positive")
     if quadrature_points < 2:
         raise ValueError("quadrature_points must be at least two")
-    if not np.isfinite(modal_tolerance) or modal_tolerance <= 0.0:
-        raise ValueError("modal_tolerance must be finite and positive")
-    if maximum_homotopy_subdivisions < 1:
-        raise ValueError("maximum_homotopy_subdivisions must be positive")
+    for name, value in (
+        ("modal_tolerance", modal_tolerance),
+        ("phase_tolerance", phase_tolerance),
+        ("coexistence_tolerance", coexistence_tolerance),
+        ("finite_difference_step", finite_difference_step),
+    ):
+        if not np.isfinite(value) or value <= 0.0:
+            raise ValueError(f"{name} must be finite and positive")
+    if not np.isfinite(density_step) or not 0.0 < density_step < 0.25:
+        raise ValueError("density_step must lie strictly between zero and 0.25")
     if (
         not np.isfinite(minimum_log_persistence_step)
         or minimum_log_persistence_step <= 0.0
     ):
         raise ValueError("minimum_log_persistence_step must be finite and positive")
 
-    field_seed = np.asarray(initial_field_coefficients, dtype=float).copy()
     seed = _Chapter5WLCContinuationSeed(
-        persistence_length=normalized_schedule[0][0],
+        persistence_length=initial_persistence,
         maximum_degree=2 * len(field_seed),
         isotropic_molecular_density=float(initial_isotropic_molecular_density),
         nematic_molecular_density=float(initial_nematic_molecular_density),
@@ -274,6 +331,8 @@ def continue_chapter5_wlc_infinite_rigid_refinement(
 
     def failed_trace() -> Chapter5WLCContinuationTrace:
         return Chapter5WLCContinuationTrace(
+            initial_persistence_length=initial_persistence,
+            initial_maximum_degree=2 * len(field_seed),
             attempts=tuple(attempts),
             inserted_persistence_lengths=tuple(inserted_persistence_lengths),
             inserted_maximum_degrees=tuple(inserted_maximum_degrees),
@@ -317,7 +376,7 @@ def continue_chapter5_wlc_infinite_rigid_refinement(
                 density_step=density_step,
                 maier_saupe_strength=0.0,
             )
-        except (RuntimeError, ValueError) as exc:
+        except RuntimeError as exc:
             attempts.append(
                 Chapter5WLCContinuationAttempt(
                     persistence_length=float(persistence_length),
@@ -501,6 +560,8 @@ def continue_chapter5_wlc_infinite_rigid_refinement(
     else:
         status = "wlc_infinite_rigid_refinement_converged"
     trace = Chapter5WLCContinuationTrace(
+        initial_persistence_length=initial_persistence,
+        initial_maximum_degree=2 * len(field_seed),
         attempts=tuple(attempts),
         inserted_persistence_lengths=tuple(inserted_persistence_lengths),
         inserted_maximum_degrees=tuple(inserted_maximum_degrees),

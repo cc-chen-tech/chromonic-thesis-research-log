@@ -140,6 +140,73 @@ def test_infinite_constrained_reduction_recovers_full_nematic_root():
     assert abs(profile_derivative) < 2e-5
 
 
+def test_infinite_constrained_free_energy_identity_holds_off_shell():
+    basis = even_legendre_wlc_basis(12, 96)
+    full = solve_chapter5_wlc_infinite_phase(
+        basis=basis,
+        molecular_density=2.75,
+        initial_field_coefficients=np.array(
+            [-1.2, 0.1, -0.02, 0.004, 0.0, 0.0]
+        ),
+        initial_lambda_effective=2.0,
+        beta=1.0,
+        stacking_energy=0.3,
+        excluded_volume_scale=0.7,
+        persistence_length=10.0,
+        tolerance=1e-11,
+        max_iterations=80,
+        maier_saupe_strength=0.4,
+    )
+    amplitude = float(full.result.state.field_coefficients[0] + 0.08)
+    constrained = solve_chapter5_wlc_infinite_constrained_amplitude(
+        basis=basis,
+        molecular_density=2.75,
+        amplitude=amplitude,
+        initial_stable_field_coefficients=full.result.state.field_coefficients[1:],
+        initial_lambda_effective=full.result.lambda_effective,
+        beta=1.0,
+        stacking_energy=0.3,
+        excluded_volume_scale=0.7,
+        persistence_length=10.0,
+        tolerance=1e-11,
+        max_iterations=80,
+        maier_saupe_strength=0.4,
+    )
+
+    assert full.converged and constrained.converged
+    assert abs(constrained.p2_residual) > 1e-3
+    step = 2e-5
+    profile_values = []
+    for shifted_amplitude in (amplitude - step, amplitude + step):
+        shifted = solve_chapter5_wlc_infinite_constrained_amplitude(
+            basis=basis,
+            molecular_density=2.75,
+            amplitude=shifted_amplitude,
+            initial_stable_field_coefficients=(
+                constrained.phase.state.field_coefficients[1:]
+            ),
+            initial_lambda_effective=constrained.phase.lambda_effective,
+            beta=1.0,
+            stacking_energy=0.3,
+            excluded_volume_scale=0.7,
+            persistence_length=10.0,
+            tolerance=1e-11,
+            max_iterations=80,
+            maier_saupe_strength=0.4,
+        )
+        assert shifted.converged
+        profile_values.append(shifted.reduced_free_energy.free_energy_density)
+    profile_derivative = (profile_values[1] - profile_values[0]) / (2.0 * step)
+    identity_rhs = (
+        -2.75
+        * constrained.constrained_p2_mode_response
+        * constrained.p2_residual
+    )
+
+    assert abs(profile_derivative) > 1e-3
+    assert profile_derivative == pytest.approx(identity_rhs, rel=3e-4, abs=2e-6)
+
+
 def _infinite_coexistence_root(basis):
     finite = solve_chapter5_wlc_coexistence(
         basis=basis,

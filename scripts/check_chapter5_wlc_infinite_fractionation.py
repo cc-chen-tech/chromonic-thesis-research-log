@@ -66,6 +66,7 @@ def main() -> None:
     nematic = finite.result.nematic.result
     refinement = continue_chapter5_wlc_infinite_rigid_refinement(
         schedule=SCHEDULE,
+        initial_persistence_length=10.0,
         initial_isotropic_molecular_density=(
             finite.result.isotropic_molecular_density
         ),
