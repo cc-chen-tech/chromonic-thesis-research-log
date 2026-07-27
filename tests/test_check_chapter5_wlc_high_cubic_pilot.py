@@ -1,0 +1,149 @@
+from dataclasses import replace
+import json
+from types import SimpleNamespace
+
+from scripts import check_chapter5_wlc_high_cubic_pilot as checker
+from scripts import run_chapter5_wlc_quartic_directions_l400 as quartic_runner
+
+
+def test_smoke_high_cubic_pilot_closes_continuum_source(capsys):
+    assert all(
+        lower < upper
+        for lower, upper in checker.CHAPTER5_HIGH_CUBIC_LOW_CUBE
+    )
+    row = checker._evaluate_smoke_row()
+
+    assert checker._failed_gate(row, expected_full=False) is None
+    assert row.source_maximum_degree == 400
+    assert row.source_root_residual < 1e-8
+    assert row.one_high_cubic_finite_projection_enclosed
+    assert row.high_base_ball_enclosed
+    assert row.high_base_radius >= 0.001665
+    assert row.one_high_quartic_finite_projection_enclosed
+    assert row.two_high_quartic_finite_projection_enclosed
+    assert row.one_high_cubic_projection_tail_enclosed
+    assert row.one_high_quartic_projection_tail_enclosed
+    assert row.two_high_quartic_projection_tail_enclosed
+    assert row.angular_projection_tail_enclosed
+    assert row.full_low_ball_enclosed
+    assert row.explicit_high_diagonal_trace_upper > 0.0
+    assert row.projection_tail_high_trace_upper > 0.0
+    assert (
+        row.complete_high_response_on_ball_upper
+        < row.allowable_high_response_on_ball_upper
+    )
+    assert row.high_response_projection_tail_enclosed
+    assert row.high_block_on_ball_enclosed
+    assert row.source_radii_closed
+    assert row.source_low_radius == 0.001195
+    assert row.source_high_radius == 0.001695
+    assert row.source_total_variation_upper < 0.08
+    assert row.source_low_invariance_slack_lower > 3.0e-4
+    assert row.source_high_invariance_slack_lower > 3.0e-4
+    assert row.source_weighted_contraction_upper < 0.73
+    assert row.continuum_source_enclosed
+
+    assert checker.main(["--mode", "smoke"]) == 0
+    output = capsys.readouterr().out
+    assert "angular_projection_tail_enclosed=1" in output
+    assert "high_block_on_ball_enclosed=1" in output
+    assert "source_radii_closed=1" in output
+    assert "continuum_source_enclosed=1" in output
+
+
+def test_high_cubic_pilot_fails_closed_if_source_radii_are_not_closed():
+    row = replace(
+        checker._evaluate_smoke_row(),
+        source_radii_closed=False,
+        continuum_source_enclosed=False,
+    )
+
+    assert checker._failed_gate(row, expected_full=False) == "source_completion"
+
+
+def test_high_cubic_pilot_rejects_source_claim_without_positive_slacks():
+    row = replace(
+        checker._evaluate_smoke_row(),
+        source_low_invariance_slack_lower=-1.0e-9,
+    )
+
+    assert checker._failed_gate(row, expected_full=False) == "source_completion"
+
+
+def test_high_cubic_pilot_fails_closed_if_two_high_tail_is_missing():
+    row = replace(
+        checker._evaluate_smoke_row(),
+        two_high_quartic_projection_tail_enclosed=False,
+        angular_projection_tail_enclosed=False,
+    )
+
+    assert checker._failed_gate(row, expected_full=False) == "finite_projection"
+
+
+def test_high_cubic_pilot_fails_closed_if_high_response_tail_is_missing():
+    row = replace(
+        checker._evaluate_smoke_row(),
+        high_response_projection_tail_enclosed=False,
+        high_block_on_ball_enclosed=False,
+    )
+
+    assert checker._failed_gate(row, expected_full=False) == "high_block"
+
+
+def test_center_low_replay_uses_composite_source_and_direction_signatures(
+    monkeypatch,
+    tmp_path,
+):
+    design = checker.low_hessian_runner.chapter5_wlc_symmetric_hessian_direction_design()
+    checkpoint = tmp_path / "low-hessian.json"
+    records = {}
+    for index, direction in enumerate(design.directions):
+        value = 0.2 if sum(direction) == 1 else 0.4
+        records[str(index)] = {
+            "direction": list(direction),
+            "lower": value,
+            "upper": value,
+            "jet_closed": True,
+            "elapsed_seconds": 0.0,
+        }
+    checkpoint.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "source_signature": "composite-low-hessian-source",
+                "design_signature": quartic_runner._direction_signature(
+                    design.directions
+                ),
+                "runtime_versions": {
+                    "python": "test",
+                    "numpy": "test",
+                    "python_flint": "test",
+                },
+                "total_directions": len(design.directions),
+                "results": records,
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        checker.low_hessian_runner,
+        "DEFAULT_CHECKPOINT",
+        checkpoint,
+    )
+    monkeypatch.setattr(
+        checker.low_hessian_runner,
+        "_low_hessian_source_signature",
+        lambda source: "composite-low-hessian-source",
+    )
+    monkeypatch.setattr(
+        checker.low_hessian_runner,
+        "_source_signature",
+        lambda source: "raw-source-only",
+    )
+
+    upper, closed = checker._certified_center_low_response(
+        SimpleNamespace()
+    )
+
+    assert 0.2 <= upper < 0.200000000000001
+    assert closed

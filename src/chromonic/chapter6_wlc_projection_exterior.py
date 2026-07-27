@@ -23,12 +23,20 @@ from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
     evaluate_chapter6_arb_infinite_length_mass_jet,
 )
 from chromonic.chapter6_wlc_correlated_response import (
+    Chapter6ArbCorrelatedTwoHighSecondJet,
     _arb_matrix_series_product,
     _arb_resolvent_series,
+    evaluate_chapter6_arb_correlated_one_high_second_jet,
     evaluate_chapter6_arb_correlated_one_high_jet,
+)
+from chromonic.chapter6_wlc_arb_sparse_ordered_exp import (
+    evaluate_chapter6_arb_sparse_ordered_two_insertion_aggregate_series,
 )
 from chromonic.chapter6_wlc_arb_symmetric_cubic import (
     Chapter6SymmetricCubicFrame,
+)
+from chromonic.chapter6_wlc_arb_symmetric_quadratic import (
+    Chapter6SymmetricQuadraticFrame,
 )
 from chromonic.chapter6_wlc_arb_symmetric_tensor import (
     Chapter6SymmetricFourthFrame,
@@ -82,7 +90,7 @@ class Chapter6ArbProjectionExteriorOneHighTensor:
 
     direction_count: int
     precision_bits: int
-    directional_jets: tuple[Chapter6ArbProjectionExteriorOneHighJet, ...]
+    directional_jets: tuple[Any, ...]
     fixed_slot_cubic_frobenius_upper: float
     embedded_fourth_frobenius_upper: float
     maximum_directional_exterior_upper: float
@@ -105,6 +113,133 @@ class Chapter6ArbProjectionExteriorOneHighTensor:
             and not self.continuum_coercivity
             and self.status
             == "chapter6_arb_projection_exterior_one_high_tensor_closed"
+        )
+
+
+@dataclass(frozen=True)
+class Chapter6ArbProjectionExteriorOneHighQuadraticTensor:
+    """Quadratic reconstruction of a one-high cubic projection error."""
+
+    direction_count: int
+    precision_bits: int
+    directional_jets: tuple[Chapter6ArbMarkedBlockProjectionExteriorJet, ...]
+    fixed_slot_quadratic_frobenius_upper: float
+    embedded_cubic_frobenius_upper: float
+    maximum_directional_exterior_upper: float
+    every_directional_majorant_enclosed: bool
+    finite_projection_error_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.direction_count == len(self.directional_jets)
+            and self.fixed_slot_quadratic_frobenius_upper >= 0.0
+            and self.embedded_cubic_frobenius_upper
+            >= math.sqrt(3.0) * self.fixed_slot_quadratic_frobenius_upper
+            and self.every_directional_majorant_enclosed
+            and self.finite_projection_error_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == (
+                "chapter6_arb_projection_exterior_one_high_"
+                "quadratic_tensor_closed"
+            )
+        )
+
+
+@dataclass(frozen=True)
+class Chapter6ArbProjectionExteriorTwoHighSecondJet:
+    """Fixed-mass two-high projection error with marked Schur algebra."""
+
+    block_count: int
+    finite_block_count: int
+    tail_block_index: int
+    endpoint_block_index: int
+    marked_dimension: int
+    precision_bits: int
+    base_comparison_spectral_upper: float
+    marked_majorant_gap_lower: float
+    direct_tail_series_uppers: tuple[float, float, float]
+    first_high_mass_tail_series_uppers: tuple[float, float, float]
+    second_high_mass_tail_series_uppers: tuple[float, float, float]
+    mass_susceptibility_tail_series_uppers: tuple[float, float, float]
+    schur_correction_base_response_upper: float
+    fixed_mass_base_response_upper: float
+    schur_correction_second_derivative_upper: float
+    fixed_mass_second_common_derivative_upper: float
+    projected_mass_susceptibility_lower: float
+    full_mass_susceptibility_lower: float
+    every_marked_ordered_path_enclosed: bool
+    schur_tail_algebra_enclosed: bool
+    finite_projection_error_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.block_count == self.finite_block_count + 1
+            and self.tail_block_index == self.block_count - 1
+            and self.marked_dimension == 2 * self.finite_block_count + 1
+            and self.marked_majorant_gap_lower > 0.0
+            and self.projected_mass_susceptibility_lower > 0.0
+            and self.full_mass_susceptibility_lower > 0.0
+            and self.schur_correction_base_response_upper >= 0.0
+            and self.fixed_mass_base_response_upper
+            >= self.schur_correction_base_response_upper
+            and self.schur_correction_second_derivative_upper >= 0.0
+            and self.fixed_mass_second_common_derivative_upper
+            >= self.schur_correction_second_derivative_upper
+            and self.every_marked_ordered_path_enclosed
+            and self.schur_tail_algebra_enclosed
+            and self.finite_projection_error_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_arb_projection_exterior_two_high_second_jet_closed"
+        )
+
+
+@dataclass(frozen=True)
+class Chapter6ArbProjectionExteriorTwoHighQuadraticTensor:
+    """Quadratic reconstruction of the fixed-mass two-high tail."""
+
+    direction_count: int
+    precision_bits: int
+    directional_jets: tuple[
+        Chapter6ArbProjectionExteriorTwoHighSecondJet,
+        ...,
+    ]
+    fixed_slot_quadratic_frobenius_upper: float
+    maximum_base_response_exterior_upper: float
+    maximum_directional_exterior_upper: float
+    every_directional_schur_tail_enclosed: bool
+    finite_projection_error_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.direction_count == len(self.directional_jets)
+            and self.fixed_slot_quadratic_frobenius_upper >= 0.0
+            and self.maximum_base_response_exterior_upper >= 0.0
+            and self.maximum_directional_exterior_upper >= 0.0
+            and self.every_directional_schur_tail_enclosed
+            and self.finite_projection_error_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == (
+                "chapter6_arb_projection_exterior_two_high_"
+                "quadratic_tensor_closed"
+            )
         )
 
 
@@ -1428,6 +1563,857 @@ def evaluate_chapter6_arb_marked_block_projection_exterior_one_high_jet(
             "chapter6_arb_marked_block_projection_exterior_jet_closed"
             if enclosed
             else "chapter6_arb_marked_block_projection_exterior_jet_not_closed"
+        ),
+    )
+
+
+def evaluate_chapter6_arb_marked_block_projection_exterior_one_high_second_jet(
+    *,
+    base_comparison_matrix: object,
+    common_taylor_block_norm_matrices: object,
+    high_block_norm_matrix: object,
+    endpoint_block_index: int,
+    activity_prefactor: float,
+    molecular_density: float,
+    precision_bits: int = 128,
+) -> Chapter6ArbMarkedBlockProjectionExteriorJet:
+    """Retain finite shells and bound ``D_hD_f^2F`` paths visiting the tail."""
+
+    base = _symmetric_comparison_matrix(
+        base_comparison_matrix,
+        "base_comparison_matrix",
+        diagonal_may_be_negative=True,
+    )
+    count = base.shape[0]
+    finite = count - 1
+    if (
+        isinstance(endpoint_block_index, bool)
+        or not isinstance(endpoint_block_index, int)
+        or not 0 <= endpoint_block_index < finite
+    ):
+        raise ValueError("endpoint_block_index must select a finite block")
+    try:
+        raw_common = tuple(common_taylor_block_norm_matrices)
+    except TypeError as error:
+        raise TypeError(
+            "common_taylor_block_norm_matrices must contain two matrices"
+        ) from error
+    if len(raw_common) != 2:
+        raise ValueError(
+            "common_taylor_block_norm_matrices must contain two matrices"
+        )
+    common = tuple(
+        _symmetric_comparison_matrix(
+            value,
+            f"common_taylor_block_norm_matrices[{index}]",
+            diagonal_may_be_negative=False,
+        )
+        for index, value in enumerate(raw_common)
+    )
+    high = _symmetric_comparison_matrix(
+        high_block_norm_matrix,
+        "high_block_norm_matrix",
+        diagonal_may_be_negative=False,
+    )
+    if any(matrix.shape != base.shape for matrix in (*common, high)):
+        raise ValueError("every block comparison matrix must have one shape")
+    activity = _nonnegative_real(activity_prefactor, "activity_prefactor")
+    density = _finite_real(molecular_density, "molecular_density")
+    if activity <= 0.0 or density <= 0.0:
+        raise ValueError("activity_prefactor and molecular_density must be positive")
+    if (
+        isinstance(precision_bits, bool)
+        or not isinstance(precision_bits, int)
+        or precision_bits < 64
+    ):
+        raise ValueError("precision_bits must be an integer of at least 64")
+
+    spectral = evaluate_chapter6_arb_symmetric_spectral_upper(
+        base,
+        precision_bits=precision_bits,
+    )
+    spectral_upper = spectral.maximum_eigenvalue_upper_bound
+    if spectral_upper >= 0.0:
+        raise ValueError("the marked block comparison semigroup must decay")
+    gap = math.nextafter(-spectral_upper, 0.0)
+
+    arb, arb_mat, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = int(precision_bits)
+        blocks = (
+            _marked_multiblock_matrix(base, arb_mat),
+            *(
+                _marked_multiblock_matrix(matrix, arb_mat)
+                for matrix in common
+            ),
+        )
+        high_direction = _marked_multiblock_matrix(high, arb_mat)
+        output_row = finite + 1 + endpoint_block_index
+        result = evaluate_chapter6_arb_correlated_one_high_second_jet(
+            generator_coefficient_blocks=blocks,
+            high_direction_ball=high_direction,
+            activity_ball=chapter6_enclose_binary64(activity),
+            molecular_density_ball=chapter6_enclose_binary64(density),
+            spectral_gap_lower=gap,
+            precision_bits=precision_bits,
+            output_row=output_row,
+            output_column=endpoint_block_index,
+        )
+        response = result.normalized_one_high_second_derivative_ball
+        upper = math.nextafter(float(abs(response).upper()), math.inf)
+    finally:
+        ctx.prec = previous
+
+    enclosed = bool(
+        spectral.closed
+        and result.closed
+        and response.is_finite()
+        and math.isfinite(upper)
+        and upper >= 0.0
+    )
+    return Chapter6ArbMarkedBlockProjectionExteriorJet(
+        block_count=count,
+        finite_block_count=finite,
+        tail_block_index=count - 1,
+        endpoint_block_index=endpoint_block_index,
+        marked_dimension=2 * finite + 1,
+        precision_bits=int(precision_bits),
+        base_comparison_spectral_upper=spectral_upper,
+        marked_majorant_gap_lower=gap,
+        exterior_response_ball=response,
+        exterior_response_upper=upper,
+        base_comparison_spectrum_enclosed=spectral.closed,
+        marked_path_majorant_enclosed=enclosed,
+        finite_projection_error_certified=enclosed,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_arb_marked_block_projection_exterior_jet_closed"
+            if enclosed
+            else "chapter6_arb_marked_block_projection_exterior_jet_not_closed"
+        ),
+    )
+
+
+def evaluate_chapter6_arb_marked_block_projection_exterior_two_high_second_jet(
+    *,
+    base_comparison_matrix: object,
+    common_taylor_block_norm_matrices: object,
+    first_high_block_norm_matrix: object,
+    second_high_block_norm_matrix: object,
+    endpoint_block_index: int,
+    activity_prefactor: float,
+    molecular_density: float,
+    projected_jet: Chapter6ArbCorrelatedTwoHighSecondJet,
+    precision_bits: int = 128,
+) -> Chapter6ArbProjectionExteriorTwoHighSecondJet:
+    """Bound the fixed-mass two-high response omitted by a finite projection.
+
+    The marked comparison system encloses the projection error separately for
+    all four scalar series in the fixed-mass Schur complement.  The nonlinear
+    quotient error is then propagated with positive Arb series algebra; it is
+    not approximated by applying a Schur complement to the marked functional.
+    """
+
+    base = _symmetric_comparison_matrix(
+        base_comparison_matrix,
+        "base_comparison_matrix",
+        diagonal_may_be_negative=True,
+    )
+    count = base.shape[0]
+    finite = count - 1
+    if (
+        isinstance(endpoint_block_index, bool)
+        or not isinstance(endpoint_block_index, int)
+        or not 0 <= endpoint_block_index < finite
+    ):
+        raise ValueError("endpoint_block_index must select a finite block")
+    try:
+        raw_common = tuple(common_taylor_block_norm_matrices)
+    except TypeError as error:
+        raise TypeError(
+            "common_taylor_block_norm_matrices must contain two matrices"
+        ) from error
+    if len(raw_common) != 2:
+        raise ValueError(
+            "common_taylor_block_norm_matrices must contain two matrices"
+        )
+    common = tuple(
+        _symmetric_comparison_matrix(
+            value,
+            f"common_taylor_block_norm_matrices[{index}]",
+            diagonal_may_be_negative=False,
+        )
+        for index, value in enumerate(raw_common)
+    )
+    first_high = _symmetric_comparison_matrix(
+        first_high_block_norm_matrix,
+        "first_high_block_norm_matrix",
+        diagonal_may_be_negative=False,
+    )
+    second_high = _symmetric_comparison_matrix(
+        second_high_block_norm_matrix,
+        "second_high_block_norm_matrix",
+        diagonal_may_be_negative=False,
+    )
+    if any(
+        matrix.shape != base.shape
+        for matrix in (*common, first_high, second_high)
+    ):
+        raise ValueError("every block comparison matrix must have one shape")
+    activity = _nonnegative_real(activity_prefactor, "activity_prefactor")
+    density = _finite_real(molecular_density, "molecular_density")
+    if activity <= 0.0 or density <= 0.0:
+        raise ValueError("activity_prefactor and molecular_density must be positive")
+    if not isinstance(projected_jet, Chapter6ArbCorrelatedTwoHighSecondJet):
+        raise TypeError(
+            "projected_jet must be a Chapter6ArbCorrelatedTwoHighSecondJet"
+        )
+    if not projected_jet.closed:
+        raise ValueError("projected_jet must be closed")
+    if (
+        isinstance(precision_bits, bool)
+        or not isinstance(precision_bits, int)
+        or precision_bits < 64
+    ):
+        raise ValueError("precision_bits must be an integer of at least 64")
+
+    spectral = evaluate_chapter6_arb_symmetric_spectral_upper(
+        base,
+        precision_bits=precision_bits,
+    )
+    spectral_upper = spectral.maximum_eigenvalue_upper_bound
+    if spectral_upper >= 0.0:
+        raise ValueError("the marked block comparison semigroup must decay")
+    gap = math.nextafter(-spectral_upper, 0.0)
+
+    arb, arb_mat, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = int(precision_bits)
+        blocks = (
+            _marked_multiblock_matrix(base, arb_mat),
+            *(
+                _marked_multiblock_matrix(matrix, arb_mat)
+                for matrix in common
+            ),
+        )
+        first_direction = _marked_multiblock_matrix(first_high, arb_mat)
+        second_direction = _marked_multiblock_matrix(second_high, arb_mat)
+        mass_values = np.eye(count, dtype=float)
+        mass_direction = _marked_multiblock_matrix(mass_values, arb_mat)
+        output_row = finite + 1 + endpoint_block_index
+        output_column = endpoint_block_index
+        scale = (
+            chapter6_enclose_binary64(activity)
+            / chapter6_enclose_binary64(density)
+        )
+
+        def ordered_series(first: Any, second: Any):
+            return (
+                evaluate_chapter6_arb_sparse_ordered_two_insertion_aggregate_series(
+                    common_generator_coefficient_blocks=blocks,
+                    first_direction_ball=first,
+                    second_direction_ball=second,
+                    precision_bits=precision_bits,
+                    output_row=output_row,
+                    output_column=output_column,
+                )
+            )
+
+        def symmetric_tail_series(
+            first: Any,
+            second: Any,
+            *,
+            identical_insertions: bool = False,
+        ) -> tuple[tuple[Any, Any, Any], bool]:
+            forward = ordered_series(first, second)
+            if identical_insertions:
+                return (
+                    tuple(2 * scale * value for value in forward.aggregate_series),
+                    forward.closed,
+                )
+            reverse = ordered_series(second, first)
+            return (
+                tuple(
+                    scale * (left + right)
+                    for left, right in zip(
+                        forward.aggregate_series,
+                        reverse.aggregate_series,
+                    )
+                ),
+                bool(forward.closed and reverse.closed),
+            )
+
+        direct_tail, direct_closed = symmetric_tail_series(
+            first_direction,
+            second_direction,
+        )
+        first_mass_tail, first_mass_closed = symmetric_tail_series(
+            first_direction,
+            mass_direction,
+        )
+        second_mass_tail, second_mass_closed = symmetric_tail_series(
+            second_direction,
+            mass_direction,
+        )
+        susceptibility_tail, susceptibility_closed = symmetric_tail_series(
+            mass_direction,
+            mass_direction,
+            identical_insertions=True,
+        )
+
+        def absolute_upper_series(values):
+            return tuple(arb(abs(value).upper()) for value in values)
+
+        def convolution(first, second):
+            return tuple(
+                sum(
+                    (
+                        first[index] * second[order - index]
+                        for index in range(order + 1)
+                    ),
+                    arb(0),
+                )
+                for order in range(3)
+            )
+
+        def triple_convolution(first, second, third):
+            return convolution(convolution(first, second), third)
+
+        def inverse_majorant(series_absolute, constant_lower):
+            inverse = [arb(1) / constant_lower]
+            for order in range(1, 3):
+                known = sum(
+                    (
+                        series_absolute[index] * inverse[order - index]
+                        for index in range(1, order + 1)
+                    ),
+                    arb(0),
+                )
+                inverse.append(known / constant_lower)
+            return tuple(inverse)
+
+        error_direct = absolute_upper_series(direct_tail)
+        error_first_mass = absolute_upper_series(first_mass_tail)
+        error_second_mass = absolute_upper_series(second_mass_tail)
+        error_susceptibility = absolute_upper_series(susceptibility_tail)
+        projected_first_mass = absolute_upper_series(
+            projected_jet.first_high_mass_series
+        )
+        projected_second_mass = absolute_upper_series(
+            projected_jet.second_high_mass_series
+        )
+        projected_susceptibility = absolute_upper_series(
+            projected_jet.mass_susceptibility_series
+        )
+        projected_lower = arb(
+            projected_jet.mass_susceptibility_series[0].lower()
+        )
+        full_lower = projected_lower - error_susceptibility[0]
+        if float(full_lower.lower()) <= 0.0:
+            raise RuntimeError(
+                "marked susceptibility tail exhausts the projected lower bound"
+            )
+        projected_inverse = inverse_majorant(
+            projected_susceptibility,
+            projected_lower,
+        )
+        full_inverse = inverse_majorant(
+            tuple(
+                left + right
+                for left, right in zip(
+                    projected_susceptibility,
+                    error_susceptibility,
+                )
+            ),
+            full_lower,
+        )
+        inverse_difference = triple_convolution(
+            projected_inverse,
+            error_susceptibility,
+            full_inverse,
+        )
+        correction_tail = tuple(
+            first + second + third + fourth
+            for first, second, third, fourth in zip(
+                triple_convolution(
+                    error_first_mass,
+                    projected_second_mass,
+                    full_inverse,
+                ),
+                triple_convolution(
+                    projected_first_mass,
+                    error_second_mass,
+                    full_inverse,
+                ),
+                triple_convolution(
+                    error_first_mass,
+                    error_second_mass,
+                    full_inverse,
+                ),
+                triple_convolution(
+                    projected_first_mass,
+                    projected_second_mass,
+                    inverse_difference,
+                ),
+            )
+        )
+        correction_second = 2 * correction_tail[2]
+        total_second = 2 * error_direct[2] + correction_second
+        correction_base = correction_tail[0]
+        total_base = error_direct[0] + correction_base
+        direct_uppers = tuple(
+            math.nextafter(float(value.upper()), math.inf)
+            for value in error_direct
+        )
+        first_mass_uppers = tuple(
+            math.nextafter(float(value.upper()), math.inf)
+            for value in error_first_mass
+        )
+        second_mass_uppers = tuple(
+            math.nextafter(float(value.upper()), math.inf)
+            for value in error_second_mass
+        )
+        susceptibility_uppers = tuple(
+            math.nextafter(float(value.upper()), math.inf)
+            for value in error_susceptibility
+        )
+        correction_upper = math.nextafter(
+            float(correction_second.upper()),
+            math.inf,
+        )
+        total_upper = math.nextafter(
+            float(total_second.upper()),
+            math.inf,
+        )
+        correction_base_upper = math.nextafter(
+            float(correction_base.upper()),
+            math.inf,
+        )
+        total_base_upper = math.nextafter(
+            float(total_base.upper()),
+            math.inf,
+        )
+        projected_lower_float = math.nextafter(
+            float(projected_lower.lower()),
+            0.0,
+        )
+        full_lower_float = math.nextafter(
+            float(full_lower.lower()),
+            0.0,
+        )
+    finally:
+        ctx.prec = previous
+
+    every_path = bool(
+        direct_closed
+        and first_mass_closed
+        and second_mass_closed
+        and susceptibility_closed
+    )
+    schur_closed = bool(
+        projected_jet.closed
+        and every_path
+        and projected_lower_float > 0.0
+        and full_lower_float > 0.0
+        and math.isfinite(correction_base_upper)
+        and correction_base_upper >= 0.0
+        and math.isfinite(total_base_upper)
+        and total_base_upper >= correction_base_upper
+        and math.isfinite(correction_upper)
+        and correction_upper >= 0.0
+        and math.isfinite(total_upper)
+        and total_upper >= correction_upper
+    )
+    enclosed = bool(spectral.closed and schur_closed)
+    return Chapter6ArbProjectionExteriorTwoHighSecondJet(
+        block_count=count,
+        finite_block_count=finite,
+        tail_block_index=count - 1,
+        endpoint_block_index=endpoint_block_index,
+        marked_dimension=2 * finite + 1,
+        precision_bits=int(precision_bits),
+        base_comparison_spectral_upper=spectral_upper,
+        marked_majorant_gap_lower=gap,
+        direct_tail_series_uppers=direct_uppers,
+        first_high_mass_tail_series_uppers=first_mass_uppers,
+        second_high_mass_tail_series_uppers=second_mass_uppers,
+        mass_susceptibility_tail_series_uppers=susceptibility_uppers,
+        schur_correction_base_response_upper=correction_base_upper,
+        fixed_mass_base_response_upper=total_base_upper,
+        schur_correction_second_derivative_upper=correction_upper,
+        fixed_mass_second_common_derivative_upper=total_upper,
+        projected_mass_susceptibility_lower=projected_lower_float,
+        full_mass_susceptibility_lower=full_lower_float,
+        every_marked_ordered_path_enclosed=every_path,
+        schur_tail_algebra_enclosed=schur_closed,
+        finite_projection_error_certified=enclosed,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_arb_projection_exterior_two_high_second_jet_closed"
+            if enclosed
+            else "chapter6_arb_projection_exterior_two_high_second_jet_open"
+        ),
+    )
+
+
+def evaluate_chapter6_arb_marked_block_projection_exterior_two_high_quadratic_tensor(
+    *,
+    base_comparison_matrix: object,
+    common_taylor_block_norm_families: object,
+    first_high_block_norm_matrix: object,
+    second_high_block_norm_matrix: object,
+    endpoint_block_index: int,
+    activity_prefactor: float,
+    molecular_density: float,
+    projected_jets: object,
+    frame: Chapter6SymmetricQuadraticFrame,
+    precision_bits: int = 128,
+) -> Chapter6ArbProjectionExteriorTwoHighQuadraticTensor:
+    """Reconstruct the marked fixed-mass two-high quadratic tail."""
+
+    if not isinstance(frame, Chapter6SymmetricQuadraticFrame):
+        raise TypeError("frame must be a Chapter6SymmetricQuadraticFrame")
+    if not frame.exact_frame_certified:
+        raise ValueError("frame must be exact")
+    try:
+        common_families = tuple(common_taylor_block_norm_families)
+        projected = tuple(projected_jets)
+    except TypeError as error:
+        raise TypeError(
+            "common families and projected jets must be sequences"
+        ) from error
+    if (
+        len(common_families) != frame.component_count
+        or len(projected) != frame.component_count
+    ):
+        raise ValueError(
+            "common families and projected jets must match the quadratic frame"
+        )
+    jets = tuple(
+        evaluate_chapter6_arb_marked_block_projection_exterior_two_high_second_jet(
+            base_comparison_matrix=base_comparison_matrix,
+            common_taylor_block_norm_matrices=common,
+            first_high_block_norm_matrix=first_high_block_norm_matrix,
+            second_high_block_norm_matrix=second_high_block_norm_matrix,
+            endpoint_block_index=endpoint_block_index,
+            activity_prefactor=activity_prefactor,
+            molecular_density=molecular_density,
+            projected_jet=projected_jet,
+            precision_bits=precision_bits,
+        )
+        for common, projected_jet in zip(common_families, projected)
+    )
+    every_jet = bool(
+        len(jets) == frame.component_count and all(jet.closed for jet in jets)
+    )
+
+    arb, _, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = int(precision_bits)
+        homogeneous_uppers = tuple(
+            chapter6_enclose_binary64(
+                jet.fixed_mass_second_common_derivative_upper
+            )
+            * arb(sum(entry * entry for entry in direction))
+            for jet, direction in zip(jets, frame.directions)
+        )
+        component_uppers = []
+        for inverse_row in frame.reconstruction_inverse:
+            upper = arb(0)
+            for coefficient, directional in zip(
+                inverse_row,
+                homogeneous_uppers,
+            ):
+                if coefficient.numerator:
+                    upper += (
+                        arb(abs(coefficient.numerator))
+                        / arb(coefficient.denominator)
+                        * directional
+                    )
+            component_uppers.append(upper)
+        frobenius_squared = arb(0)
+        for alpha, component in zip(
+            frame.multi_indices,
+            component_uppers,
+        ):
+            multiplicity = math.factorial(2) // math.prod(
+                math.factorial(entry) for entry in alpha
+            )
+            frobenius_squared += multiplicity * component**2
+        frobenius = math.nextafter(
+            float(frobenius_squared.sqrt().upper()),
+            math.inf,
+        )
+    finally:
+        ctx.prec = previous
+
+    maximum = math.nextafter(
+        max(jet.fixed_mass_second_common_derivative_upper for jet in jets),
+        math.inf,
+    )
+    maximum_base = math.nextafter(
+        max(jet.fixed_mass_base_response_upper for jet in jets),
+        math.inf,
+    )
+    enclosed = bool(
+        every_jet
+        and math.isfinite(frobenius)
+        and frobenius >= 0.0
+        and math.isfinite(maximum_base)
+        and maximum_base >= 0.0
+        and math.isfinite(maximum)
+        and maximum >= 0.0
+    )
+    return Chapter6ArbProjectionExteriorTwoHighQuadraticTensor(
+        direction_count=frame.component_count,
+        precision_bits=int(precision_bits),
+        directional_jets=jets,
+        fixed_slot_quadratic_frobenius_upper=frobenius,
+        maximum_base_response_exterior_upper=maximum_base,
+        maximum_directional_exterior_upper=maximum,
+        every_directional_schur_tail_enclosed=every_jet,
+        finite_projection_error_certified=enclosed,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_arb_projection_exterior_two_high_quadratic_tensor_closed"
+            if enclosed
+            else "chapter6_arb_projection_exterior_two_high_quadratic_tensor_open"
+        ),
+    )
+
+
+def evaluate_chapter6_arb_marked_block_projection_exterior_one_high_quadratic_tensor(
+    *,
+    base_comparison_matrix: object,
+    common_taylor_block_norm_families: object,
+    high_block_norm_matrix: object,
+    endpoint_block_index: int,
+    activity_prefactor: float,
+    molecular_density: float,
+    frame: Chapter6SymmetricQuadraticFrame,
+    precision_bits: int = 128,
+) -> Chapter6ArbProjectionExteriorOneHighQuadraticTensor:
+    """Reconstruct the marked one-high quadratic tensor from magnitude jets."""
+
+    if not isinstance(frame, Chapter6SymmetricQuadraticFrame):
+        raise TypeError("frame must be a Chapter6SymmetricQuadraticFrame")
+    if not frame.exact_frame_certified:
+        raise ValueError("frame must be exact")
+    try:
+        common_families = tuple(common_taylor_block_norm_families)
+    except TypeError as error:
+        raise TypeError(
+            "common_taylor_block_norm_families must be a sequence"
+        ) from error
+    if len(common_families) != frame.component_count:
+        raise ValueError(
+            "common_taylor_block_norm_families must match the quadratic frame"
+        )
+    jets = tuple(
+        evaluate_chapter6_arb_marked_block_projection_exterior_one_high_second_jet(
+            base_comparison_matrix=base_comparison_matrix,
+            common_taylor_block_norm_matrices=common,
+            high_block_norm_matrix=high_block_norm_matrix,
+            endpoint_block_index=endpoint_block_index,
+            activity_prefactor=activity_prefactor,
+            molecular_density=molecular_density,
+            precision_bits=precision_bits,
+        )
+        for common in common_families
+    )
+    every_jet = bool(
+        len(jets) == frame.component_count and all(jet.closed for jet in jets)
+    )
+
+    arb, _, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = int(precision_bits)
+        homogeneous_uppers = tuple(
+            chapter6_enclose_binary64(jet.exterior_response_upper)
+            * arb(sum(entry * entry for entry in direction))
+            for jet, direction in zip(jets, frame.directions)
+        )
+        component_uppers = []
+        for inverse_row in frame.reconstruction_inverse:
+            upper = arb(0)
+            for coefficient, directional in zip(
+                inverse_row,
+                homogeneous_uppers,
+            ):
+                if coefficient.numerator:
+                    upper += (
+                        arb(abs(coefficient.numerator))
+                        / arb(coefficient.denominator)
+                        * directional
+                    )
+            component_uppers.append(upper)
+        frobenius_squared = arb(0)
+        for alpha, component in zip(
+            frame.multi_indices,
+            component_uppers,
+        ):
+            multiplicity = math.factorial(2) // math.prod(
+                math.factorial(entry) for entry in alpha
+            )
+            frobenius_squared += multiplicity * component**2
+        frobenius = math.nextafter(
+            float(frobenius_squared.sqrt().upper()),
+            math.inf,
+        )
+    finally:
+        ctx.prec = previous
+
+    embedded = math.nextafter(math.sqrt(3.0) * frobenius, math.inf)
+    maximum = math.nextafter(
+        max(jet.exterior_response_upper for jet in jets),
+        math.inf,
+    )
+    enclosed = bool(
+        every_jet
+        and math.isfinite(frobenius)
+        and frobenius >= 0.0
+        and math.isfinite(embedded)
+        and embedded >= math.sqrt(3.0) * frobenius
+        and math.isfinite(maximum)
+        and maximum >= 0.0
+    )
+    return Chapter6ArbProjectionExteriorOneHighQuadraticTensor(
+        direction_count=frame.component_count,
+        precision_bits=int(precision_bits),
+        directional_jets=jets,
+        fixed_slot_quadratic_frobenius_upper=frobenius,
+        embedded_cubic_frobenius_upper=embedded,
+        maximum_directional_exterior_upper=maximum,
+        every_directional_majorant_enclosed=every_jet,
+        finite_projection_error_certified=enclosed,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_arb_projection_exterior_one_high_quadratic_tensor_closed"
+            if enclosed
+            else "chapter6_arb_projection_exterior_one_high_quadratic_tensor_open"
+        ),
+    )
+
+
+def evaluate_chapter6_arb_marked_block_projection_exterior_one_high_tensor(
+    *,
+    base_comparison_matrix: object,
+    common_taylor_block_norm_families: object,
+    high_block_norm_matrix: object,
+    endpoint_block_index: int,
+    activity_prefactor: float,
+    molecular_density: float,
+    frame: Chapter6SymmetricCubicFrame,
+    precision_bits: int = 128,
+) -> Chapter6ArbProjectionExteriorOneHighTensor:
+    """Reconstruct the marked one-high cubic tensor from magnitude jets."""
+
+    if not isinstance(frame, Chapter6SymmetricCubicFrame):
+        raise TypeError("frame must be a Chapter6SymmetricCubicFrame")
+    if not frame.exact_frame_certified:
+        raise ValueError("frame must be exact")
+    try:
+        common_families = tuple(common_taylor_block_norm_families)
+    except TypeError as error:
+        raise TypeError(
+            "common_taylor_block_norm_families must be a sequence"
+        ) from error
+    if len(common_families) != frame.component_count:
+        raise ValueError(
+            "common_taylor_block_norm_families must match the cubic frame"
+        )
+    jets = tuple(
+        evaluate_chapter6_arb_marked_block_projection_exterior_one_high_jet(
+            base_comparison_matrix=base_comparison_matrix,
+            common_taylor_block_norm_matrices=common,
+            high_block_norm_matrix=high_block_norm_matrix,
+            endpoint_block_index=endpoint_block_index,
+            activity_prefactor=activity_prefactor,
+            molecular_density=molecular_density,
+            precision_bits=precision_bits,
+        )
+        for common in common_families
+    )
+    every_jet = bool(
+        len(jets) == frame.component_count and all(jet.closed for jet in jets)
+    )
+
+    arb, _, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = int(precision_bits)
+        homogeneous_uppers = tuple(
+            chapter6_enclose_binary64(jet.exterior_response_upper)
+            * arb(sum(entry * entry for entry in direction)).sqrt() ** 3
+            for jet, direction in zip(jets, frame.directions)
+        )
+        component_uppers = []
+        for inverse_row in frame.reconstruction_inverse:
+            upper = arb(0)
+            for coefficient, directional in zip(
+                inverse_row,
+                homogeneous_uppers,
+            ):
+                if coefficient.numerator:
+                    upper += (
+                        arb(abs(coefficient.numerator))
+                        / arb(coefficient.denominator)
+                        * directional
+                    )
+            component_uppers.append(upper)
+        frobenius_squared = arb(0)
+        for alpha, component in zip(
+            frame.multi_indices,
+            component_uppers,
+        ):
+            multiplicity = math.factorial(3) // math.prod(
+                math.factorial(entry) for entry in alpha
+            )
+            frobenius_squared += multiplicity * component**2
+        frobenius = math.nextafter(
+            float(frobenius_squared.sqrt().upper()),
+            math.inf,
+        )
+    finally:
+        ctx.prec = previous
+
+    embedded = math.nextafter(2.0 * frobenius, math.inf)
+    maximum = math.nextafter(
+        max(jet.exterior_response_upper for jet in jets),
+        math.inf,
+    )
+    enclosed = bool(
+        every_jet
+        and math.isfinite(frobenius)
+        and frobenius >= 0.0
+        and math.isfinite(embedded)
+        and embedded >= 2.0 * frobenius
+        and math.isfinite(maximum)
+        and maximum >= 0.0
+    )
+    return Chapter6ArbProjectionExteriorOneHighTensor(
+        direction_count=frame.component_count,
+        precision_bits=int(precision_bits),
+        directional_jets=jets,
+        fixed_slot_cubic_frobenius_upper=frobenius,
+        embedded_fourth_frobenius_upper=embedded,
+        maximum_directional_exterior_upper=maximum,
+        every_directional_majorant_enclosed=every_jet,
+        finite_projection_error_certified=enclosed,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_arb_projection_exterior_one_high_tensor_closed"
+            if enclosed
+            else "chapter6_arb_projection_exterior_one_high_tensor_not_closed"
         ),
     )
 

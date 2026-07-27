@@ -124,6 +124,23 @@ def _box_bounds(radius: float) -> tuple[tuple[float, float], ...]:
 
 def _authoritative_context_from_root(
     root: Any,
+    *,
+    beta_stacking_energy: float = (
+        center_checker.CHAPTER6_ARB_P246_BETA_STACKING_ENERGY
+    ),
+    angular_excluded_scale: float = (
+        center_checker.CHAPTER6_ARB_P246_ANGULAR_EXCLUDED_SCALE
+    ),
+    maier_saupe_strength: float = (
+        center_checker.CHAPTER6_ARB_P246_MAIER_SAUPE_STRENGTH
+    ),
+    working_energy_radius: float = (
+        center_checker.CHAPTER6_ARB_P246_WORKING_ENERGY_RADIUS
+    ),
+    outward_tensor_variation_allowance: float = (
+        center_checker.CHAPTER6_ARB_P246_OUTWARD_ALLOWANCE
+    ),
+    pure_low_fourth_tensor_upper: float = 754.80607229,
 ) -> Chapter6WLCArbP2468AuthoritativeContext:
     if not chapter6_arb_backend_available():
         raise RuntimeError("python-flint is required for the authoritative checker")
@@ -132,22 +149,14 @@ def _authoritative_context_from_root(
     occupation = evaluate_chapter6_continuum_occupation_bound(
         root,
         field_error_bound=0.0,
-        angular_excluded_scale=(
-            center_checker.CHAPTER6_ARB_P246_ANGULAR_EXCLUDED_SCALE
-        ),
+        angular_excluded_scale=angular_excluded_scale,
         barta_grid_points=center_checker.CHAPTER6_ARB_P246_BARTA_GRID_POINTS,
     )
     block = evaluate_chapter6_fixed_density_susceptibility_block(
         root,
-        beta_stacking_energy=(
-            center_checker.CHAPTER6_ARB_P246_BETA_STACKING_ENERGY
-        ),
-        angular_excluded_scale=(
-            center_checker.CHAPTER6_ARB_P246_ANGULAR_EXCLUDED_SCALE
-        ),
-        maier_saupe_strength=(
-            center_checker.CHAPTER6_ARB_P246_MAIER_SAUPE_STRENGTH
-        ),
+        beta_stacking_energy=beta_stacking_energy,
+        angular_excluded_scale=angular_excluded_scale,
+        maier_saupe_strength=maier_saupe_strength,
     )
     state = root.result.state
     indices = tuple(degree // 2 for degree in CHAPTER6_P2468_BOX_DEGREES)
@@ -161,9 +170,7 @@ def _authoritative_context_from_root(
             interaction_weights=weights,
             direction_coordinates=direction,
             lambda_effective=root.result.lambda_effective,
-            activity_prefactor=math.exp(
-                -center_checker.CHAPTER6_ARB_P246_BETA_STACKING_ENERGY
-            ),
+            activity_prefactor=math.exp(-beta_stacking_energy),
             target_molecular_density=state.target_molecular_density,
             spectral_gap_lower=occupation.spectral_decay_rate,
             length_cutoff=1,
@@ -181,21 +188,19 @@ def _authoritative_context_from_root(
         )].mid())
         for axis in range(4)
     )
-    radius = center_checker.CHAPTER6_ARB_P246_WORKING_ENERGY_RADIUS
+    radius = working_energy_radius
     target = evaluate_chapter6_wlc_mixed_fourth_response_target(
         working_energy_radius=radius,
         outward_tensor_variation_allowance=(
-            center_checker.CHAPTER6_ARB_P246_OUTWARD_ALLOWANCE
+            outward_tensor_variation_allowance
         ),
-        pure_low_fourth_tensor_upper=754.80607229,
+        pure_low_fourth_tensor_upper=pure_low_fourth_tensor_upper,
     )
     return Chapter6WLCArbP2468AuthoritativeContext(
         generator=state.propagator.generator,
         gaunt_matrices=gaunts,
         interaction_weights=weights,
-        activity_prefactor=math.exp(
-            -center_checker.CHAPTER6_ARB_P246_BETA_STACKING_ENERGY
-        ),
+        activity_prefactor=math.exp(-beta_stacking_energy),
         target_molecular_density=state.target_molecular_density,
         physical_energy_radius=radius,
         reference_spectral_gap=occupation.spectral_decay_rate,

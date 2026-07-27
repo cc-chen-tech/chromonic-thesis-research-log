@@ -152,6 +152,65 @@ def test_sparse_ordered_exp_matches_dense_noncommuting_matrices():
     _compare_sparse_with_dense(blocks, first, second)
 
 
+def test_sparse_ordered_exp_can_read_a_nonzero_endpoint():
+    arb, arb_mat, _ = _load_flint()
+    blocks = (
+        _symmetric(
+            (
+                (arb("-0.8"), arb("0.05")),
+                (arb("0.05"), arb("-1.2")),
+            ),
+            arb_mat,
+        ),
+        _symmetric(
+            (
+                (arb("0.1"), arb("0.02")),
+                (arb("0.02"), arb("-0.04")),
+            ),
+            arb_mat,
+        ),
+        _symmetric(
+            (
+                (arb("-0.01"), arb("0.003")),
+                (arb("0.003"), arb("0.02")),
+            ),
+            arb_mat,
+        ),
+    )
+    first = _symmetric(
+        ((arb("0.2"), arb("0.03")), (arb("0.03"), arb("0.1"))),
+        arb_mat,
+    )
+    second = _symmetric(
+        ((arb("0.1"), arb("0.04")), (arb("0.04"), arb("0.15"))),
+        arb_mat,
+    )
+    sparse = evaluate_chapter6_arb_sparse_ordered_two_insertion_aggregate_series(
+        common_generator_coefficient_blocks=blocks,
+        first_direction_ball=first,
+        second_direction_ball=second,
+        precision_bits=128,
+        output_row=1,
+        output_column=0,
+    )
+    dense, dense_closed = _arb_dense_ordered_two_insertion_aggregate_series(
+        blocks=blocks,
+        first_direction=first,
+        second_direction=second,
+        precision_bits=128,
+        arb_mat=arb_mat,
+        output_row=1,
+        output_column=0,
+    )
+
+    assert sparse.closed
+    assert dense_closed
+    assert all(
+        sparse_value.overlaps(dense_value)
+        for sparse_value, dense_value in zip(sparse.aggregate_series, dense)
+    )
+
+
 def test_sparse_interval_encloses_dense_point_samples():
     arb, arb_mat, _ = _load_flint()
     interval_blocks = (

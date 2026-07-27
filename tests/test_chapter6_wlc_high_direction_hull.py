@@ -25,6 +25,7 @@ def test_normalized_high_direction_hull_contains_every_explicit_degree():
 
     assert result.closed
     assert result.high_degrees == (16, 18)
+    assert len(result.normalized_direction_balls) == 2
     assert result.minimum_high_degree == 16
     assert result.maximum_explicit_degree == 18
     assert result.gaunt_selection_limit == 18
@@ -35,8 +36,14 @@ def test_normalized_high_direction_hull_contains_every_explicit_degree():
     assert not result.continuum_coercivity
     for degree, gaunt in zip((16, 18), (gaunt16, gaunt18)):
         normalized = -gaunt / math.sqrt(2 * degree + 1)
+        direction_ball = result.normalized_direction_balls[
+            (degree - 16) // 2
+        ]
         for row in range(2):
             for column in range(2):
+                assert direction_ball[row, column].contains(
+                    float(normalized[row, column])
+                )
                 assert result.normalized_direction_ball[
                     row,
                     column,

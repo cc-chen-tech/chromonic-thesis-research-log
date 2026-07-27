@@ -426,6 +426,8 @@ def _evaluate_chapter6_arb_p2468_box_cell(
     precision_bits: int = 128,
     correlated_only: bool = False,
     correlated_common_derivative_order: int = 3,
+    generator_entrywise_radius: object | None = None,
+    additional_generator_norm_uncertainty: float = 0.0,
 ) -> Chapter6ArbP2468BoxCell | Chapter6ArbP2468CorrelatedBoxCell:
     """Enclose one all-length P2468 full or correlated response box."""
 
@@ -522,6 +524,42 @@ def _evaluate_chapter6_arb_p2468_box_cell(
         generator_values,
         "generator",
     )
+    if generator_entrywise_radius is None:
+        generator_radii = np.zeros_like(generator_values)
+    else:
+        generator_radii = np.asarray(generator_entrywise_radius, dtype=float)
+        if (
+            generator_radii.shape != generator_values.shape
+            or np.any(~np.isfinite(generator_radii))
+            or np.any(generator_radii < 0.0)
+        ):
+            raise ValueError(
+                "generator_entrywise_radius must be a finite nonnegative "
+                "matrix matching the generator"
+            )
+        generator_radii = _lower_triangle_symmetric_projection(
+            generator_radii,
+            "generator_entrywise_radius",
+        )
+    if (
+        isinstance(additional_generator_norm_uncertainty, bool)
+        or not isinstance(additional_generator_norm_uncertainty, Real)
+    ):
+        raise TypeError(
+            "additional_generator_norm_uncertainty must be a finite "
+            "nonnegative real scalar"
+        )
+    additional_generator_uncertainty = float(
+        additional_generator_norm_uncertainty
+    )
+    if (
+        not math.isfinite(additional_generator_uncertainty)
+        or additional_generator_uncertainty < 0.0
+    ):
+        raise ValueError(
+            "additional_generator_norm_uncertainty must be a finite "
+            "nonnegative real scalar"
+        )
     projected_gaunts = []
     for index, gaunt in enumerate(gaunts):
         values = np.asarray(gaunt, dtype=float)
@@ -543,6 +581,12 @@ def _evaluate_chapter6_arb_p2468_box_cell(
             for lower, upper in bounds
         )
         generator_ball = _arb_matrix_from_binary64(generator_values, arb_mat)
+        for row in range(generator_values.shape[0]):
+            for column in range(generator_values.shape[1]):
+                generator_ball[row, column] += arb(
+                    0,
+                    repr(float(generator_radii[row, column])),
+                )
         direction_matrices = tuple(
             _arb_matrix_from_binary64(values, arb_mat)
             * (-chapter6_enclose_binary64(weight).sqrt())
@@ -580,8 +624,13 @@ def _evaluate_chapter6_arb_p2468_box_cell(
         for row in range(generator_values.shape[0]):
             parameter_shift[row, row] -= predictor_base
         parameter_generator = generator_ball + parameter_shift
-        generator_shift_upper = _outward_float_upper(
-            _arb_row_sum_norm_bound(parameter_shift, arb)
+        generator_shift_upper = math.nextafter(
+            _outward_float_upper(
+                _arb_row_sum_norm_bound(parameter_shift, arb)
+            )
+            + float(np.max(np.sum(generator_radii, axis=1)))
+            + additional_generator_uncertainty,
+            math.inf,
         )
 
         source_lambda_ball = chapter6_enclose_binary64(source_multiplier)
@@ -1035,6 +1084,8 @@ def evaluate_chapter6_arb_p2468_box_cell(
     infinite_geometric_split_length: int = 0,
     precision_bits: int = 128,
     maximum_lambda_recentering_steps: int = 0,
+    generator_entrywise_radius: object | None = None,
+    additional_generator_norm_uncertainty: float = 0.0,
 ) -> Chapter6ArbP2468BoxCell:
     """Enclose all 35 fourth-response directions on one P2468 box."""
 
@@ -1058,6 +1109,10 @@ def evaluate_chapter6_arb_p2468_box_cell(
         infinite_geometric_split_length=infinite_geometric_split_length,
         precision_bits=precision_bits,
         correlated_only=False,
+        generator_entrywise_radius=generator_entrywise_radius,
+        additional_generator_norm_uncertainty=(
+            additional_generator_norm_uncertainty
+        ),
     )
     if not isinstance(result, Chapter6ArbP2468BoxCell):
         raise RuntimeError("full P2468 box evaluation returned the wrong type")
@@ -1084,6 +1139,8 @@ def evaluate_chapter6_arb_p2468_correlated_box_cell(
     precision_bits: int = 128,
     maximum_lambda_recentering_steps: int = 0,
     common_derivative_order: int = 3,
+    generator_entrywise_radius: object | None = None,
+    additional_generator_norm_uncertainty: float = 0.0,
 ) -> Chapter6ArbP2468CorrelatedBoxCell:
     """Enclose the common paths needed by a correlated response tensor."""
 
@@ -1108,6 +1165,10 @@ def evaluate_chapter6_arb_p2468_correlated_box_cell(
         precision_bits=precision_bits,
         correlated_only=True,
         correlated_common_derivative_order=common_derivative_order,
+        generator_entrywise_radius=generator_entrywise_radius,
+        additional_generator_norm_uncertainty=(
+            additional_generator_norm_uncertainty
+        ),
     )
     if not isinstance(result, Chapter6ArbP2468CorrelatedBoxCell):
         raise RuntimeError(

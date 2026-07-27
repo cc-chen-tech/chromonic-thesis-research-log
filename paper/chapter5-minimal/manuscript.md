@@ -306,8 +306,9 @@ Sobolev refinement opens the finite contraction target at `L=200`: the
 candidate field correction is `0.02853` inside a fixed radius `0.04`, the
 occupation radius is `0.12586`, and the remaining low-response variation
 budget is `0.05657`.  The last number is a budget for a future outward
-low-block derivative enclosure, not an existing enclosure; the continuum
-stationary source therefore remains open.
+low-block derivative enclosure, not by itself an enclosure.  This earlier
+Sobolev calculation therefore did not yet close the continuum stationary
+source.
 An Arb fixed-mass jet sharpens this boundary.  Along the whitened `P2`
 direction the fourth response lies in `[1.57574,1.72902]`, so its direct
 variation charge `0.03588` fits the `0.05657` budget.  The generic
@@ -322,9 +323,9 @@ by the geometric mean of the two diagonal bounds, reducing source existence to
 two directed-rounding radii inequalities.  At the real `L=400` scale these
 inequalities close for the observed low-variation diagnostic, but that
 diagnostic currently contains only four retained directions and is not an
-interval enclosure.  We therefore record the
+interval enclosure.  We therefore originally recorded the
 [preconditioned-source reduction](../../research_log/2026-07-19-chapter5-wlc-preconditioned-source.md)
-while keeping the continuum stationary-source and coercivity claims open.
+as a conditional theorem rather than a source certificate.
 On that same real `L=400` source, the complete physical
 `P2,P4,P6,P8` energy ball has now been covered by 81 source-bound Arb cells.
 Each cell sums all aggregate lengths exactly in a degree-100 projection and
@@ -356,8 +357,42 @@ nonnegative product-rule terms—still gives the lower bound
 `43171.07887`, above the complete available fourth-response budget
 `42744.49248`.  Thus analytic-radius tuning of the current
 embedding-plus-Cauchy route is rigorously excluded.  Sharper WLC
-degree-dependent smoothing or correlated mode estimates are required; the
-high sector, continuum source, and continuum coercivity remain open.
+degree-dependent smoothing or correlated mode estimates are required.
+
+The correlated route does close the missing source gate.  On the rectangle
+with retained-low radius `0.00135` and complete `P10+` radius `0.0017`,
+all-length Arb jets and marked projection-exterior estimates give
+
+```text
+one-high cubic upper        = 24.57150584
+one-high quartic upper      = 2610.61112227
+two-high quartic upper      = 1075.51151745
+complete P10+ response      = 0.03978051684.
+```
+
+The last number uses positivity of the fixed-mass covariance Schur
+complement: its high-block operator norm is at most its trace.  Explicit
+diagonal responses from `P10` through `P120` contribute `0.00872829844`;
+the rigorous projection exterior, multiplied by the complete infinite
+Onsager weight sum, contributes `0.03105221840`.  Combining this high block
+with the ten-ray retained-low Hessian bound `0.575391903397`, the 81-cell
+low-ball tensor, the finite-root defect, and the recomputed `L>400` Sobolev
+residual closes the two-block radii inequalities at
+
+```text
+r_low  = 0.001195
+r_high = 0.001695
+weighted contraction upper = 0.726638001831
+low invariance slack       = 0.000326667573
+high invariance slack      = 0.000327836934.
+```
+
+Thus, for the baseline `l_p=10` axisymmetric model, a continuum-angular
+stationary source exists and is locally unique in the declared rectangle
+around the authoritative `L=400` approximation.  This is a source theorem,
+not a full-sphere coercivity theorem: biaxial perturbations, the rotational
+Goldstone quotient, finite wavevectors, and disconnected competing phases
+remain outside this result.
 
 Harmonic localization does, however, recover a constructive part of the high
 sector.  An Arb top-two enclosure of the `L=400` source block, followed by a

@@ -16,6 +16,7 @@ from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
 from chromonic.chapter6_wlc_correlated_response import (
     _arb_resolvent_series,
     evaluate_chapter6_arb_correlated_one_high_jet,
+    evaluate_chapter6_arb_correlated_two_high_second_jet,
 )
 from chromonic.chapter6_wlc_projection_exterior import (
     evaluate_chapter6_arb_cubic_magnitude_frobenius_upper,
@@ -24,7 +25,12 @@ from chromonic.chapter6_wlc_projection_exterior import (
     evaluate_chapter6_arb_marked_departure_aggregate_mass_jet,
     evaluate_chapter6_arb_marked_block_departure_one_high_jet,
     evaluate_chapter6_arb_marked_block_projection_exterior_common_jet,
+    evaluate_chapter6_arb_marked_block_projection_exterior_one_high_tensor,
+    evaluate_chapter6_arb_marked_block_projection_exterior_one_high_quadratic_tensor,
+    evaluate_chapter6_arb_marked_block_projection_exterior_one_high_second_jet,
     evaluate_chapter6_arb_marked_block_projection_exterior_one_high_jet,
+    evaluate_chapter6_arb_marked_block_projection_exterior_two_high_second_jet,
+    evaluate_chapter6_arb_marked_block_projection_exterior_two_high_quadratic_tensor,
     evaluate_chapter6_arb_marked_tail_aggregate_mass_jet,
     evaluate_chapter6_arb_projection_exterior_one_high_jet,
     evaluate_chapter6_arb_projection_exterior_one_high_tensor,
@@ -34,6 +40,9 @@ from chromonic.chapter6_wlc_projection_exterior import (
 )
 from chromonic.chapter6_wlc_arb_symmetric_cubic import (
     chapter6_p2468_anchored_cubic_frame,
+)
+from chromonic.chapter6_wlc_arb_symmetric_quadratic import (
+    chapter6_p2468_anchored_quadratic_frame,
 )
 from chromonic.chapter6_wlc_arb_symmetric_tensor import (
     chapter6_symmetric_fourth_frame,
@@ -278,6 +287,274 @@ def test_marked_multiblock_majorant_retains_finite_buffer():
     assert result.base_comparison_spectral_upper < 0.0
     assert result.exterior_response_upper > 0.0
     assert result.finite_projection_error_certified
+
+
+def test_marked_multiblock_directional_bounds_reconstruct_cubic_tensor():
+    frame = chapter6_p2468_anchored_cubic_frame()
+    common = (
+        (
+            (0.08, 0.03, 0.0),
+            (0.03, 0.04, 0.01),
+            (0.0, 0.01, 0.02),
+        ),
+        (
+            (0.01, 0.0, 0.0),
+            (0.0, 0.005, 0.0),
+            (0.0, 0.0, 0.003),
+        ),
+        (
+            (0.001, 0.0, 0.0),
+            (0.0, 0.0005, 0.0),
+            (0.0, 0.0, 0.0002),
+        ),
+    )
+    result = (
+        evaluate_chapter6_arb_marked_block_projection_exterior_one_high_tensor(
+            base_comparison_matrix=(
+                (-0.8, 0.1, 0.0),
+                (0.1, -2.0, 0.2),
+                (0.0, 0.2, -4.0),
+            ),
+            common_taylor_block_norm_families=(
+                (common,) * frame.component_count
+            ),
+            high_block_norm_matrix=(
+                (0.2, 0.05, 0.0),
+                (0.05, 0.1, 0.03),
+                (0.0, 0.03, 0.08),
+            ),
+            endpoint_block_index=0,
+            activity_prefactor=math.nextafter(0.8, math.inf),
+            molecular_density=2.0,
+            frame=frame,
+        )
+    )
+
+    assert result.closed
+    assert result.direction_count == frame.component_count
+    assert result.fixed_slot_cubic_frobenius_upper > 0.0
+    assert result.embedded_fourth_frobenius_upper >= (
+        2.0 * result.fixed_slot_cubic_frobenius_upper
+    )
+    assert result.finite_projection_error_certified
+    assert not result.continuum_source_enclosed
+
+
+def test_marked_two_high_schur_tail_bounds_full_minus_projection():
+    arb, arb_mat, ctx = _load_flint()
+    previous = ctx.prec
+
+    def matrix(values):
+        return _matrix(
+            tuple(tuple(arb(str(value)) for value in row) for row in values),
+            arb_mat,
+        )
+
+    try:
+        ctx.prec = 128
+        full_blocks = (
+            matrix(((-0.8, 0.04), (0.04, -1.4))),
+            matrix(((0.12, 0.02), (0.02, -0.05))),
+            matrix(((-0.01, 0.003), (0.003, 0.02))),
+        )
+        full_high = matrix(((0.2, 0.03), (0.03, -0.08)))
+        projected_blocks = tuple(
+            _matrix(((block[0, 0],),), arb_mat) for block in full_blocks
+        )
+        projected_high = _matrix(((full_high[0, 0],),), arb_mat)
+        projected = evaluate_chapter6_arb_correlated_two_high_second_jet(
+            common_generator_coefficient_blocks=projected_blocks,
+            first_high_direction_ball=projected_high,
+            second_high_direction_ball=projected_high,
+            activity_ball=arb("0.8"),
+            molecular_density_ball=arb("2.3"),
+            spectral_gap_lower=0.7,
+        )
+        full = evaluate_chapter6_arb_correlated_two_high_second_jet(
+            common_generator_coefficient_blocks=full_blocks,
+            first_high_direction_ball=full_high,
+            second_high_direction_ball=full_high,
+            activity_ball=arb("0.8"),
+            molecular_density_ball=arb("2.3"),
+            spectral_gap_lower=0.7,
+        )
+        tail = (
+            evaluate_chapter6_arb_marked_block_projection_exterior_two_high_second_jet(
+                base_comparison_matrix=(
+                    (-0.8, 0.04),
+                    (0.04, -1.4),
+                ),
+                common_taylor_block_norm_matrices=(
+                    ((0.12, 0.02), (0.02, 0.05)),
+                    ((0.01, 0.003), (0.003, 0.02)),
+                ),
+                first_high_block_norm_matrix=(
+                    (0.2, 0.03),
+                    (0.03, 0.08),
+                ),
+                second_high_block_norm_matrix=(
+                    (0.2, 0.03),
+                    (0.03, 0.08),
+                ),
+                endpoint_block_index=0,
+                activity_prefactor=0.8,
+                molecular_density=2.3,
+                projected_jet=projected,
+            )
+        )
+    finally:
+        ctx.prec = previous
+
+    actual_difference = (
+        full.fixed_mass_second_common_derivative_ball
+        - projected.fixed_mass_second_common_derivative_ball
+    )
+    actual_base_difference = (
+        full.fixed_mass_two_high_series[0]
+        - projected.fixed_mass_two_high_series[0]
+    )
+    assert tail.closed
+    assert tail.fixed_mass_second_common_derivative_upper >= float(
+        abs(actual_difference).upper()
+    )
+    assert tail.fixed_mass_base_response_upper >= float(
+        abs(actual_base_difference).upper()
+    )
+    assert tail.schur_tail_algebra_enclosed
+    assert not tail.continuum_source_enclosed
+
+
+def test_marked_two_high_schur_tails_reconstruct_quadratic_tensor():
+    arb, arb_mat, ctx = _load_flint()
+    previous = ctx.prec
+    frame = chapter6_p2468_anchored_quadratic_frame()
+    try:
+        ctx.prec = 128
+        projected_jets = []
+        for direction in frame.directions:
+            scale = arb(sum(entry * entry for entry in direction)).sqrt()
+            projected_jets.append(
+                evaluate_chapter6_arb_correlated_two_high_second_jet(
+                    common_generator_coefficient_blocks=(
+                        _matrix(((arb("-0.8"),),), arb_mat),
+                        _matrix(((arb("0.1") * scale,),), arb_mat),
+                        _matrix(((arb("-0.01") * scale * scale,),), arb_mat),
+                    ),
+                    first_high_direction_ball=_matrix(
+                        ((arb("0.2"),),),
+                        arb_mat,
+                    ),
+                    second_high_direction_ball=_matrix(
+                        ((arb("0.2"),),),
+                        arb_mat,
+                    ),
+                    activity_ball=arb("0.8"),
+                    molecular_density_ball=arb("2.3"),
+                    spectral_gap_lower=0.7,
+                )
+            )
+        result = (
+            evaluate_chapter6_arb_marked_block_projection_exterior_two_high_quadratic_tensor(
+                base_comparison_matrix=(
+                    (-0.8, 0.04),
+                    (0.04, -1.4),
+                ),
+                common_taylor_block_norm_families=tuple(
+                    (
+                        ((0.1, 0.02), (0.02, 0.05)),
+                        ((0.01, 0.003), (0.003, 0.02)),
+                    )
+                    for _ in frame.directions
+                ),
+                first_high_block_norm_matrix=(
+                    (0.2, 0.03),
+                    (0.03, 0.08),
+                ),
+                second_high_block_norm_matrix=(
+                    (0.2, 0.03),
+                    (0.03, 0.08),
+                ),
+                endpoint_block_index=0,
+                activity_prefactor=0.8,
+                molecular_density=2.3,
+                projected_jets=tuple(projected_jets),
+                frame=frame,
+            )
+        )
+    finally:
+        ctx.prec = previous
+
+    assert result.closed
+    assert result.direction_count == frame.component_count
+    assert result.fixed_slot_quadratic_frobenius_upper > 0.0
+    assert result.maximum_base_response_exterior_upper > 0.0
+    assert result.every_directional_schur_tail_enclosed
+    assert result.finite_projection_error_certified
+    assert not result.continuum_source_enclosed
+
+
+def test_marked_multiblock_one_high_second_jet_retains_finite_buffer():
+    result = (
+        evaluate_chapter6_arb_marked_block_projection_exterior_one_high_second_jet(
+            base_comparison_matrix=(
+                (-0.8, 0.08, 0.0),
+                (0.08, -2.0, 0.05),
+                (0.0, 0.05, -6.0),
+            ),
+            common_taylor_block_norm_matrices=(
+                ((0.2, 0.1, 0.0), (0.1, 0.2, 0.1), (0.0, 0.1, 0.2)),
+                ((0.02, 0.0, 0.0), (0.0, 0.02, 0.0), (0.0, 0.0, 0.02)),
+            ),
+            high_block_norm_matrix=(
+                (0.2, 0.1, 0.0),
+                (0.1, 0.2, 0.1),
+                (0.0, 0.1, 0.2),
+            ),
+            endpoint_block_index=0,
+            activity_prefactor=0.8,
+            molecular_density=2.3,
+            precision_bits=128,
+        )
+    )
+
+    assert result.closed
+    assert result.marked_dimension == 5
+    assert result.exterior_response_upper > 0.0
+
+
+def test_marked_multiblock_one_high_quadratic_tensor_closes():
+    frame = chapter6_p2468_anchored_quadratic_frame()
+    common_family = (
+        ((0.2, 0.1, 0.0), (0.1, 0.2, 0.1), (0.0, 0.1, 0.2)),
+        ((0.02, 0.0, 0.0), (0.0, 0.02, 0.0), (0.0, 0.0, 0.02)),
+    )
+    result = (
+        evaluate_chapter6_arb_marked_block_projection_exterior_one_high_quadratic_tensor(
+            base_comparison_matrix=(
+                (-0.8, 0.08, 0.0),
+                (0.08, -2.0, 0.05),
+                (0.0, 0.05, -6.0),
+            ),
+            common_taylor_block_norm_families=(
+                common_family,
+            )
+            * frame.component_count,
+            high_block_norm_matrix=(
+                (0.2, 0.1, 0.0),
+                (0.1, 0.2, 0.1),
+                (0.0, 0.1, 0.2),
+            ),
+            endpoint_block_index=0,
+            activity_prefactor=0.8,
+            molecular_density=2.3,
+            frame=frame,
+            precision_bits=128,
+        )
+    )
+
+    assert result.closed
+    assert result.fixed_slot_quadratic_frobenius_upper > 0.0
+    assert result.embedded_cubic_frobenius_upper > 0.0
 
 
 def test_marked_common_fourth_majorant_contains_exact_projection_error():

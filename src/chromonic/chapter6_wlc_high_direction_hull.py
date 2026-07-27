@@ -30,6 +30,7 @@ class Chapter6ArbNormalizedHighDirectionHull:
     gaunt_selection_limit: int
     angular_dimension: int
     precision_bits: int
+    normalized_direction_balls: tuple[Any, ...]
     normalized_direction_ball: Any
     maximum_entry_radius: float
     binary64_gaunt_inputs_enclosed: bool
@@ -56,6 +57,8 @@ class Chapter6ArbNormalizedHighDirectionHull:
             and self.gaunt_selection_limit == 2 * self.basis_maximum_degree
             and self.angular_dimension > 0
             and self.precision_bits >= 64
+            and len(self.normalized_direction_balls)
+            == len(self.high_degrees)
             and self.maximum_entry_radius >= 0.0
             and self.binary64_gaunt_inputs_enclosed
             and self.every_normalized_direction_enclosed
@@ -346,6 +349,7 @@ def evaluate_chapter6_arb_normalized_high_direction_hull(
         gaunt_selection_limit=selection_limit,
         angular_dimension=dimension,
         precision_bits=precision_bits,
+        normalized_direction_balls=tuple(normalized),
         normalized_direction_ball=hull,
         maximum_entry_radius=maximum_radius,
         binary64_gaunt_inputs_enclosed=inputs_enclosed,
