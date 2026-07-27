@@ -469,6 +469,49 @@ def _p2468_cubic_direction_groups(
     return groups
 
 
+def _p2468_cubic_support_direction_groups(
+    frame: object,
+) -> tuple[tuple[int, ...], ...]:
+    """Partition cubic paths by P8 activity and coordinate support size."""
+
+    try:
+        directions = tuple(frame.directions)
+        component_count = int(frame.component_count)
+    except (AttributeError, TypeError, ValueError) as error:
+        raise TypeError("frame must provide cubic directions") from error
+    signatures = (
+        (False, 1),
+        (False, 2),
+        (False, 3),
+        (True, 1),
+        (True, 2),
+        (True, 3),
+    )
+    groups = tuple(
+        tuple(
+            index
+            for index, direction in enumerate(directions)
+            if (
+                bool(direction[-1] != 0),
+                sum(value != 0 for value in direction),
+            )
+            == signature
+        )
+        for signature in signatures
+    )
+    flattened = tuple(index for group in groups for index in group)
+    if (
+        len(directions) != component_count
+        or any(not group for group in groups)
+        or sorted(flattened) != list(range(component_count))
+        or len(flattened) != len(set(flattened))
+    ):
+        raise ValueError(
+            "the P8/support groups must partition the cubic frame"
+        )
+    return groups
+
+
 def _evaluate_context_hull_batch(
     root: object,
     context: object,

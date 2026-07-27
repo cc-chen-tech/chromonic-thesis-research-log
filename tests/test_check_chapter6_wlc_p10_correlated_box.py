@@ -167,6 +167,38 @@ def test_cubic_direction_groups_partition_p8_free_and_active_paths():
     assert all(frame.directions[index][-1] != 0 for index in groups[1])
 
 
+def test_cubic_support_groups_partition_activity_and_support_count():
+    frame = chapter6_p2468_anchored_cubic_frame()
+
+    groups = checker._p2468_cubic_support_direction_groups(frame)
+
+    assert tuple(len(group) for group in groups) == (3, 6, 1, 1, 6, 3)
+    assert sorted(index for group in groups for index in group) == list(
+        range(frame.component_count)
+    )
+    expected_signatures = (
+        (False, 1),
+        (False, 2),
+        (False, 3),
+        (True, 1),
+        (True, 2),
+        (True, 3),
+    )
+    for group, signature in zip(groups, expected_signatures):
+        assert all(
+            (
+                bool(frame.directions[index][-1] != 0),
+                sum(value != 0 for value in frame.directions[index]),
+            )
+            == signature
+            for index in group
+        )
+    assert tuple(
+        len(group)
+        for group in checker._p2468_cubic_direction_groups(frame)
+    ) == (10, 10)
+
+
 def test_smoke_row_closes_source_adjacent_p10_without_ball_promotion(capsys):
     row = checker._evaluate_smoke_row()
 
