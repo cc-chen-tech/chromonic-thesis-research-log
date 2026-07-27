@@ -217,7 +217,7 @@ def _evaluate_full_row(
     pending = [
         record
         for record in source_records
-        if record["bounds_key"] not in checkpoint
+        if not checkpoint.get(record["bounds_key"], {}).get("ok")
     ]
     output = Path(checkpoint_path)
     output.parent.mkdir(parents=True, exist_ok=True)
