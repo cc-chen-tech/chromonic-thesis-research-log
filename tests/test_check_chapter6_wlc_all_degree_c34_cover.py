@@ -1,8 +1,118 @@
 from __future__ import annotations
 
 from dataclasses import replace
+import gzip
+import json
+
+import pytest
 
 from scripts import check_chapter6_wlc_all_degree_c34_cover as checker
+
+
+def test_all_degree_c34_checkpoint_rejects_stale_run_fingerprint(tmp_path):
+    checkpoint = tmp_path / "all-degree-c34-stale.jsonl"
+    bounds = ((-1.0, 0.0),) * 4
+    checkpoint.write_text(
+        json.dumps(
+            {
+                "certificate_id": (
+                    checker.CHAPTER6_ALL_DEGREE_C34_COVER_CERTIFICATE_ID
+                ),
+                "run_fingerprint": "old-run",
+                "leaf_id": "leaf",
+                "bounds": bounds,
+                "bounds_key": checker._bounds_key(bounds),
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    assert checker._load_checkpoint(
+        checkpoint,
+        run_fingerprint="current-run",
+    ) == {}
+
+
+def test_all_degree_c34_checkpoint_record_must_match_current_task():
+    bounds = ((-1.0, 0.0),) * 4
+    task = ("leaf", 0, bounds)
+    record = {
+        "certificate_id": checker.CHAPTER6_ALL_DEGREE_C34_COVER_CERTIFICATE_ID,
+        "run_fingerprint": "current-run",
+        "leaf_id": "leaf",
+        "depth": 0,
+        "bounds": bounds,
+        "bounds_key": checker._bounds_key(bounds),
+        "precision_bits": 64,
+        "checkpoint_schema_version": (
+            checker.CHAPTER6_ALL_DEGREE_C34_COVER_CHECKPOINT_SCHEMA_VERSION
+        ),
+        "high_degrees": (16, 18),
+        "normalized_c3_target": 10.0,
+        "normalized_c4_target": 20.0,
+    }
+
+    assert not checker._checkpoint_outcome_matches_task(
+        record,
+        task,
+        run_fingerprint="current-run",
+        high_degrees=(16, 18),
+        c3_target=10.0,
+        c4_target=20.0,
+    )
+
+
+def test_all_degree_c34_artifact_loader_rejects_substituted_payload(tmp_path):
+    substituted = tmp_path / "substituted.jsonl.gz"
+    record = {
+        "certificate_id": "chapter6-p2468-cell-v2-prefix120-multiplier",
+        "leaf_id": "same-leaf",
+        "bounds_key": "same-bounds",
+        "bounds": ((0.0, 0.0),) * 4,
+    }
+    substituted.write_bytes(
+        gzip.compress(
+            ("\n".join(json.dumps(record) for _ in range(478)) + "\n").encode()
+        )
+    )
+
+    with pytest.raises(RuntimeError, match="artifact.*SHA-256"):
+        checker._load_verified_depth5_leaf_tasks(
+            substituted,
+            quadratic_tensor_ceiling=1.0,
+        )
+
+
+def test_all_degree_c34_run_fingerprint_binds_source_and_hull():
+    provenance = (
+        checker.artifact_checker.Chapter6WLCP2468Depth5ArtifactProvenance(
+            compressed_sha256="compressed",
+            uncompressed_sha256="uncompressed",
+            retained_set_sha256="retained",
+            compressed_sha256_verified=True,
+            uncompressed_sha256_verified=True,
+            exact_retained_set_verified=True,
+        )
+    )
+    common = {
+        "provenance": provenance,
+        "high_degrees": (16, 18),
+        "c3_target": 10.0,
+        "c4_target": 20.0,
+        "source_signature": "source-a",
+    }
+
+    first = checker._run_fingerprint(
+        **common,
+        hull_signature="hull-a",
+    )
+    second = checker._run_fingerprint(
+        **common,
+        hull_signature="hull-b",
+    )
+
+    assert first != second
 
 
 def test_all_degree_c34_cover_smoke_closes_ball_only(capsys):

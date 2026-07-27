@@ -101,6 +101,68 @@ def _arb_abs_upper(value: object) -> float:
     return math.nextafter(upper, math.inf)
 
 
+def _arb_field_linf_upper(
+    coefficients: Sequence[float],
+    degrees: Sequence[int],
+    *,
+    precision_bits: int,
+) -> tuple[float, bool]:
+    if len(coefficients) != len(degrees):
+        raise ValueError("coefficients and degrees must have equal length")
+    arb, _, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = precision_bits
+        total = arb(0)
+        for coefficient, degree in zip(coefficients, degrees):
+            if degree < 0:
+                raise ValueError("degrees must be nonnegative")
+            coefficient_ball = chapter6_enclose_binary64(float(coefficient))
+            weight = arb(2 * int(degree) + 1).sqrt()
+            total += abs(coefficient_ball) * weight
+        upper = _arb_abs_upper(total)
+    finally:
+        ctx.prec = previous
+    return upper, math.isfinite(upper)
+
+
+def _arb_exterior_upper(
+    *,
+    next_degree: int,
+    persistence_length: float,
+    field_linf_upper: float,
+    lambda_effective: float,
+    generator_displacement_upper: float,
+    lambda_displacement_upper: float,
+    precision_bits: int,
+) -> tuple[float, bool]:
+    arb, _, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = precision_bits
+        degree = arb(int(next_degree))
+        persistence = chapter6_enclose_binary64(persistence_length)
+        field = chapter6_enclose_binary64(field_linf_upper)
+        multiplier = chapter6_enclose_binary64(lambda_effective)
+        generator_shift = chapter6_enclose_binary64(
+            generator_displacement_upper
+        )
+        multiplier_shift = chapter6_enclose_binary64(
+            lambda_displacement_upper
+        )
+        exterior = (
+            -degree * (degree + 1) / (arb(2) * persistence)
+            + field
+            - multiplier
+            + generator_shift
+            + multiplier_shift
+        )
+        upper = math.nextafter(float(exterior.upper()), math.inf)
+    finally:
+        ctx.prec = previous
+    return upper, math.isfinite(upper)
+
+
 def _source_cross_data(
     root: object,
     *,
@@ -147,23 +209,20 @@ def _source_cross_data(
         middle_tail + generator_displacement_upper,
         math.inf,
     )
-    field_linf = math.fsum(
-        abs(float(coefficient)) * math.sqrt(2.0 * degree + 1.0)
-        for coefficient, degree in zip(
-            state.field_coefficients,
-            state.basis.degrees[1:],
-        )
+    field_linf, field_linf_enclosed = _arb_field_linf_upper(
+        state.field_coefficients,
+        state.basis.degrees[1:],
+        precision_bits=center_checker.CHAPTER6_ARB_P246_PRECISION_BITS,
     )
     next_degree = CHAPTER6_MATCHED_EXTERIOR_MINIMUM_DEGREE
-    exterior_upper = math.nextafter(
-        -next_degree
-        * (next_degree + 1.0)
-        / (2.0 * state.propagator.persistence_length)
-        + field_linf
-        - root.result.lambda_effective
-        + generator_displacement_upper
-        + lambda_displacement_upper,
-        math.inf,
+    exterior_upper, exterior_enclosed = _arb_exterior_upper(
+        next_degree=next_degree,
+        persistence_length=state.propagator.persistence_length,
+        field_linf_upper=field_linf,
+        lambda_effective=root.result.lambda_effective,
+        generator_displacement_upper=generator_displacement_upper,
+        lambda_displacement_upper=lambda_displacement_upper,
+        precision_bits=center_checker.CHAPTER6_ARB_P246_PRECISION_BITS,
     )
     projected_upper = math.nextafter(
         -float(projected_spectral_gap_lower),
@@ -199,6 +258,8 @@ def _source_cross_data(
             middle_spectral.closed
             and low_middle_closed
             and middle_tail_closed
+            and field_linf_enclosed
+            and exterior_enclosed
         ),
         support_exhausted,
     )

@@ -22,12 +22,14 @@ def test_smoke_row_closes_only_projected_multiplier_tail(capsys):
     assert not row.matched_l120_fixed_mass_c4_enclosed
     assert not row.full_fixed_mass_multiplier_matched
     assert not row.full_p2468_ball_enclosed
+    assert not row.full_p16_plus_multihigh_sector_enclosed
     assert not row.continuum_source_enclosed
     assert not row.continuum_coercivity
     assert checker.main(["--mode", "smoke"]) == 0
     output = capsys.readouterr().out
     assert "projected_multiplier_path_tail_enclosed=1" in output
     assert "full_fixed_mass_multiplier_matched=0" in output
+    assert "full_p16_plus_multihigh_sector_enclosed=0" in output
     assert "continuum_source_enclosed=0" in output
 
 
@@ -53,3 +55,15 @@ def test_checker_rejects_tail_over_budget():
         row,
         expected_full=False,
     ) == "tail_budget"
+
+
+def test_checker_rejects_multihigh_sector_claim_promotion():
+    row = replace(
+        checker._evaluate_smoke_row(),
+        full_p16_plus_multihigh_sector_enclosed=True,
+    )
+
+    assert checker._failed_gate(
+        row,
+        expected_full=False,
+    ) == "claim_boundary"

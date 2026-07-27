@@ -1,10 +1,66 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from decimal import Decimal, localcontext
+import math
 
 from scripts import (
     check_chapter6_wlc_p10_p14_matched_l120_p122 as checker,
 )
+
+
+def test_field_linf_arb_upper_encloses_each_weighted_term():
+    coefficients = (0.1, -0.2, 0.3)
+    degrees = (2, 4, 6)
+    upper, enclosed = checker._arb_field_linf_upper(
+        coefficients,
+        degrees,
+        precision_bits=128,
+    )
+    with localcontext() as context:
+        context.prec = 80
+        reference = sum(
+            abs(Decimal.from_float(coefficient))
+            * Decimal(2 * degree + 1).sqrt()
+            for coefficient, degree in zip(coefficients, degrees)
+        )
+
+    assert enclosed
+    assert math.isfinite(upper)
+    assert Decimal.from_float(upper) >= reference
+
+
+def test_exterior_arb_upper_encloses_complete_expression():
+    values = {
+        "next_degree": 122,
+        "persistence_length": 9.999999999999998,
+        "field_linf_upper": 0.12345678901234566,
+        "lambda_effective": 0.3333333333333333,
+        "generator_displacement_upper": 0.0000000000000003,
+        "lambda_displacement_upper": 0.0000000000000002,
+    }
+    upper, enclosed = checker._arb_exterior_upper(
+        **values,
+        precision_bits=256,
+    )
+    with localcontext() as context:
+        context.prec = 100
+        degree = Decimal(values["next_degree"])
+        reference = (
+            -degree
+            * (degree + 1)
+            / (
+                Decimal(2)
+                * Decimal.from_float(values["persistence_length"])
+            )
+            + Decimal.from_float(values["field_linf_upper"])
+            - Decimal.from_float(values["lambda_effective"])
+            + Decimal.from_float(values["generator_displacement_upper"])
+            + Decimal.from_float(values["lambda_displacement_upper"])
+        )
+
+    assert enclosed
+    assert Decimal.from_float(upper) >= reference
 
 
 def test_smoke_result_closes_matched_p10_p14_only(capsys):

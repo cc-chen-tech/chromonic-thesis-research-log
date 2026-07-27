@@ -146,14 +146,23 @@ PYTHONPATH=src:. pytest -q \
 Recorded authoritative run:
 
 ```text
-p122_tail_normalized_c4_upper=3082.84275749775
+p122_tail_normalized_c4_upper=3082.84275716128
 normalized_c4_target=43782.2095960076
-p122_tail_margin_factor=14.2018951467847
+p122_tail_margin_factor=14.2018951483347
 projected_multiplier_path_tail_enclosed=1
 full_fixed_mass_multiplier_matched=0
+full_p2468_ball_enclosed=0
+full_p16_plus_multihigh_sector_enclosed=0
 continuum_source_enclosed=0
-elapsed_seconds=146.17
+continuum_coercivity=0
+elapsed_seconds=116.03
 ```
+
+The exterior field `L-infinity` bound used in the source comparison is now
+formed with Arb enclosures for every binary64 coefficient, square root,
+product, and sum.  This enclosure is included in the
+`source_cross_block_enclosed` gate; a final binary64 `nextafter` is not used as
+a substitute for termwise outward rounding.
 
 Focused regression: `20 passed`.
 

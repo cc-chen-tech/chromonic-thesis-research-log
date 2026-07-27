@@ -102,19 +102,26 @@ The checkpoint contains 478 unique `bounds_key` records, 478 closed cells, and
 zero error records.  Re-running the command loads those records and executes
 the final global gate without recomputing closed leaves.
 
+The replay now additionally requires checkpoint schema version 2.  Its run
+fingerprint binds the verified depth-5 artifact hashes and exact retained
+leaf set, the authoritative source, the normalized high-direction Arb hull,
+precision, degrees, and C3/C4 targets.  Every cached record is checked against
+the current leaf ID, bounds, depth, and configuration before it can contribute
+to the global gate.
+
 ## Claim boundary
 
 Established:
 
+- complete finite L60/P120 all-degree C2 over the same physical P2468 ball;
 - complete finite L60/P120 all-degree C3 over the physical P2468 ball;
 - complete finite L60/P120 all-degree C4 over the physical P2468 ball;
 - exact finite-modal infinite-aggregate-length sums;
-- a resumable, fail-closed 478-leaf certificate.
+- provenance-bound, resumable, fail-closed 478-leaf certificates.
 
 Not yet established:
 
 ```text
-complete finite all-degree C2 replay  = 0
 combined finite C2/C3/C4 ledger       = 0
 full P16+ multihigh sector            = 0
 angular cutoff L -> infinity          = 0
@@ -123,5 +130,5 @@ continuum source enclosed             = 0
 continuum coercivity                   = 0
 ```
 
-The remote C2 replay remains the tight finite-ball computation.  Only after it
-closes can C2, C3, and C4 be combined into one finite multihigh theorem ledger.
+The separate C2, C3, and C4 finite-ball gates now close.  A single combined
+theorem ledger and the infinite-angular tail remain separate open steps.

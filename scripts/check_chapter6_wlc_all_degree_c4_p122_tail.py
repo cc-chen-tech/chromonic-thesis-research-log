@@ -82,6 +82,7 @@ class Chapter6WLCAllDegreeC4P122TailRow:
     matched_l120_fixed_mass_c4_enclosed: bool
     full_fixed_mass_multiplier_matched: bool
     full_p2468_ball_enclosed: bool
+    full_p16_plus_multihigh_sector_enclosed: bool
     continuum_source_enclosed: bool
     continuum_coercivity: bool
     status: str
@@ -236,6 +237,7 @@ def _evaluate_full_row() -> Chapter6WLCAllDegreeC4P122TailRow:
         matched_l120_fixed_mass_c4_enclosed=False,
         full_fixed_mass_multiplier_matched=False,
         full_p2468_ball_enclosed=False,
+        full_p16_plus_multihigh_sector_enclosed=False,
         continuum_source_enclosed=False,
         continuum_coercivity=False,
         status="projected_multiplier_path_tail_closed",
@@ -289,6 +291,7 @@ def _evaluate_smoke_row() -> Chapter6WLCAllDegreeC4P122TailRow:
         matched_l120_fixed_mass_c4_enclosed=False,
         full_fixed_mass_multiplier_matched=False,
         full_p2468_ball_enclosed=False,
+        full_p16_plus_multihigh_sector_enclosed=False,
         continuum_source_enclosed=False,
         continuum_coercivity=False,
         status="projected_multiplier_path_tail_closed",
@@ -342,6 +345,7 @@ def _failed_gate(
         not row.matched_l120_fixed_mass_c4_enclosed
         and not row.full_fixed_mass_multiplier_matched
         and not row.full_p2468_ball_enclosed
+        and not row.full_p16_plus_multihigh_sector_enclosed
         and not row.continuum_source_enclosed
         and not row.continuum_coercivity
     ):
@@ -384,6 +388,10 @@ def main(
         f"{int(row.full_fixed_mass_multiplier_matched)}"
     )
     print(f"full_p2468_ball_enclosed={int(row.full_p2468_ball_enclosed)}")
+    print(
+        "full_p16_plus_multihigh_sector_enclosed="
+        f"{int(row.full_p16_plus_multihigh_sector_enclosed)}"
+    )
     print(f"continuum_source_enclosed={int(row.continuum_source_enclosed)}")
     print(f"continuum_coercivity={int(row.continuum_coercivity)}")
     print(f"elapsed_seconds={row.elapsed_seconds:.2f}")

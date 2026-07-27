@@ -7,6 +7,7 @@ import argparse
 from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -14,6 +15,9 @@ import time
 from typing import Any
 
 try:
+    from scripts.chapter6_checkpoint_provenance import (
+        arb_matrix_exact_sha256,
+    )
     from scripts import check_chapter6_wlc_all_degree_c34_cell as cell_checker
     from scripts import check_chapter6_wlc_arb_p2468_box as box_checker
     from scripts import check_chapter6_wlc_p10_correlated_box as mode_checker
@@ -24,6 +28,7 @@ try:
     )
     from scripts import check_chapter6_wlc_source_contraction as source_checker
 except ModuleNotFoundError:
+    from chapter6_checkpoint_provenance import arb_matrix_exact_sha256
     import check_chapter6_wlc_all_degree_c34_cell as cell_checker
     import check_chapter6_wlc_arb_p2468_box as box_checker
     import check_chapter6_wlc_p10_correlated_box as mode_checker
@@ -47,6 +52,7 @@ CHAPTER6_ALL_DEGREE_C34_COVER_DEFAULT_WORKERS = 4
 CHAPTER6_ALL_DEGREE_C34_COVER_CERTIFICATE_ID = (
     "chapter6-all-degree-c34-cover-v1-prefix200-shared4"
 )
+CHAPTER6_ALL_DEGREE_C34_COVER_CHECKPOINT_SCHEMA_VERSION = 2
 CHAPTER6_ALL_DEGREE_C34_COVER_DEFAULT_CHECKPOINT = (
     "tmp/chapter6_all_degree_c34_cover_checkpoint.jsonl"
 )
@@ -112,7 +118,25 @@ def _bounds_key(bounds: tuple[tuple[float, float], ...]) -> str:
     return base_cover._bounds_key(bounds)
 
 
-def _load_checkpoint(path: Path) -> dict[str, dict[str, Any]]:
+def _load_verified_depth5_leaf_tasks(
+    path: Path,
+    *,
+    quadratic_tensor_ceiling: float,
+) -> tuple[
+    tuple[tuple[str, int, tuple[tuple[float, float], ...]], ...],
+    artifact_checker.Chapter6WLCP2468Depth5ArtifactProvenance,
+]:
+    return artifact_checker.load_verified_depth5_leaf_tasks(
+        path,
+        quadratic_tensor_ceiling=quadratic_tensor_ceiling,
+    )
+
+
+def _load_checkpoint(
+    path: Path,
+    *,
+    run_fingerprint: str,
+) -> dict[str, dict[str, Any]]:
     outcomes: dict[str, dict[str, Any]] = {}
     if not path.exists():
         return outcomes
@@ -124,9 +148,131 @@ def _load_checkpoint(path: Path) -> dict[str, dict[str, Any]]:
             if (
                 record.get("certificate_id")
                 == CHAPTER6_ALL_DEGREE_C34_COVER_CERTIFICATE_ID
+                and record.get("run_fingerprint") == run_fingerprint
             ):
                 outcomes[str(record["bounds_key"])] = record
     return outcomes
+
+
+def _checkpoint_outcome_matches_task(
+    outcome: dict[str, Any],
+    task: tuple[str, int, tuple[tuple[float, float], ...]],
+    *,
+    run_fingerprint: str,
+    high_degrees: Sequence[int],
+    c3_target: float,
+    c4_target: float,
+) -> bool:
+    leaf_id, depth, bounds = task
+    normalized_bounds = tuple(
+        (float(lower), float(upper))
+        for lower, upper in outcome.get("bounds", ())
+    )
+    return bool(
+        outcome.get("certificate_id")
+        == CHAPTER6_ALL_DEGREE_C34_COVER_CERTIFICATE_ID
+        and outcome.get("run_fingerprint") == run_fingerprint
+        and outcome.get("leaf_id") == leaf_id
+        and outcome.get("depth") == depth
+        and normalized_bounds == bounds
+        and outcome.get("bounds_key") == _bounds_key(bounds)
+        and outcome.get("precision_bits")
+        == cell_checker.CHAPTER6_ALL_DEGREE_C34_CELL_PRECISION_BITS
+        and outcome.get("checkpoint_schema_version")
+        == CHAPTER6_ALL_DEGREE_C34_COVER_CHECKPOINT_SCHEMA_VERSION
+        and tuple(int(degree) for degree in outcome.get("high_degrees", ()))
+        == tuple(int(degree) for degree in high_degrees)
+        and float(outcome.get("normalized_c3_target", math.nan))
+        == float(c3_target)
+        and float(outcome.get("normalized_c4_target", math.nan))
+        == float(c4_target)
+    )
+
+
+def _source_signature(root: Any, context: Any) -> str:
+    state = root.result.state
+    source = {
+        "lambda_effective_hex": float(root.result.lambda_effective).hex(),
+        "target_density_hex": float(
+            context.target_molecular_density
+        ).hex(),
+        "activity_prefactor_hex": float(context.activity_prefactor).hex(),
+        "reference_spectral_gap_hex": float(
+            context.reference_spectral_gap
+        ).hex(),
+        "persistence_length_hex": float(
+            state.propagator.persistence_length
+        ).hex(),
+        "field_coefficients_hex": tuple(
+            float(value).hex() for value in state.field_coefficients
+        ),
+        "basis_degrees": tuple(int(value) for value in state.basis.degrees),
+        "interaction_weights_hex": tuple(
+            float(value).hex() for value in context.interaction_weights
+        ),
+    }
+    payload = json.dumps(
+        source,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _hull_signature(hull: Any) -> str:
+    hull_data = {
+        "high_degrees": tuple(int(value) for value in hull.high_degrees),
+        "minimum_high_degree": int(hull.minimum_high_degree),
+        "maximum_explicit_degree": int(hull.maximum_explicit_degree),
+        "basis_maximum_degree": int(hull.basis_maximum_degree),
+        "gaunt_selection_limit": int(hull.gaunt_selection_limit),
+        "angular_dimension": int(hull.angular_dimension),
+        "precision_bits": int(hull.precision_bits),
+        "maximum_entry_radius_hex": float(hull.maximum_entry_radius).hex(),
+        "normalized_direction_ball_sha256": arb_matrix_exact_sha256(
+            hull.normalized_direction_ball
+        ),
+    }
+    payload = json.dumps(
+        hull_data,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _run_fingerprint(
+    *,
+    provenance: artifact_checker.Chapter6WLCP2468Depth5ArtifactProvenance,
+    high_degrees: Sequence[int],
+    c3_target: float,
+    c4_target: float,
+    source_signature: str,
+    hull_signature: str,
+) -> str:
+    configuration = {
+        "certificate_id": CHAPTER6_ALL_DEGREE_C34_COVER_CERTIFICATE_ID,
+        "checkpoint_schema_version": (
+            CHAPTER6_ALL_DEGREE_C34_COVER_CHECKPOINT_SCHEMA_VERSION
+        ),
+        "artifact_compressed_sha256": provenance.compressed_sha256,
+        "artifact_uncompressed_sha256": provenance.uncompressed_sha256,
+        "retained_set_sha256": provenance.retained_set_sha256,
+        "precision_bits": (
+            cell_checker.CHAPTER6_ALL_DEGREE_C34_CELL_PRECISION_BITS
+        ),
+        "high_degrees": tuple(int(degree) for degree in high_degrees),
+        "c3_target_hex": float(c3_target).hex(),
+        "c4_target_hex": float(c4_target).hex(),
+        "source_signature": source_signature,
+        "hull_signature": hull_signature,
+    }
+    payload = json.dumps(
+        configuration,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
 
 
 def _append_checkpoint(path: Path, outcome: dict[str, Any]) -> None:
@@ -280,7 +426,7 @@ def _evaluate_full_row(
     artifact = artifact_checker._evaluate_artifact_row()
     root = source_checker._authoritative_l60_root()
     context = box_checker._authoritative_context_from_root(root)
-    source_tasks = base_cover._load_depth5_leaf_tasks(
+    source_tasks, provenance = _load_verified_depth5_leaf_tasks(
         Path(depth5_artifact_path),
         quadratic_tensor_ceiling=context.quadratic_tensor_ceiling,
     )
@@ -291,10 +437,30 @@ def _evaluate_full_row(
     ):
         raise RuntimeError("the depth-5 P2468 cover artifact is not closed")
     hull, c3_target, c4_target = _hull_targets(root, context)
+    run_fingerprint = _run_fingerprint(
+        provenance=provenance,
+        high_degrees=hull.high_degrees,
+        c3_target=c3_target,
+        c4_target=c4_target,
+        source_signature=_source_signature(root, context),
+        hull_signature=_hull_signature(hull),
+    )
     checkpoint = Path(checkpoint_path)
-    outcomes = _load_checkpoint(checkpoint)
+    outcomes = _load_checkpoint(
+        checkpoint,
+        run_fingerprint=run_fingerprint,
+    )
     pending = [
-        task for task in source_tasks if _bounds_key(task[2]) not in outcomes
+        task
+        for task in source_tasks
+        if not _checkpoint_outcome_matches_task(
+            outcomes.get(_bounds_key(task[2]), {}),
+            task,
+            run_fingerprint=run_fingerprint,
+            high_degrees=hull.high_degrees,
+            c3_target=c3_target,
+            c4_target=c4_target,
+        )
     ]
     completed_new = 0
 
@@ -307,7 +473,15 @@ def _evaluate_full_row(
             for task in pending
         }
         for future in as_completed(futures):
+            task = futures[future]
             outcome = future.result()
+            outcome["run_fingerprint"] = run_fingerprint
+            outcome["checkpoint_schema_version"] = (
+                CHAPTER6_ALL_DEGREE_C34_COVER_CHECKPOINT_SCHEMA_VERSION
+            )
+            outcome["precision_bits"] = (
+                cell_checker.CHAPTER6_ALL_DEGREE_C34_CELL_PRECISION_BITS
+            )
             outcomes[str(outcome["bounds_key"])] = outcome
             _append_checkpoint(checkpoint, outcome)
             completed_new += 1
@@ -326,7 +500,15 @@ def _evaluate_full_row(
     failures = []
     for leaf_id, _, bounds in source_tasks:
         outcome = outcomes.get(_bounds_key(bounds))
-        if outcome is None:
+        task = (leaf_id, 0, bounds)
+        if outcome is None or not _checkpoint_outcome_matches_task(
+            outcome,
+            task,
+            run_fingerprint=run_fingerprint,
+            high_degrees=hull.high_degrees,
+            c3_target=c3_target,
+            c4_target=c4_target,
+        ):
             failures.append(f"{leaf_id}:missing")
         elif _outcome_passes(outcome):
             retained.append(outcome)
