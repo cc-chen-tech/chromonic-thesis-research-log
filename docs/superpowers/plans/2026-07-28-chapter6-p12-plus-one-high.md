@@ -28,12 +28,12 @@
 - Consumes: `check_chapter6_wlc_p10_correlated_box.CHAPTER6_DIRECT_HIGH_DEGREES`
 - Produces: `_validated_matched_high_degrees(values) -> tuple[int, ...]`
 
-- [ ] **Step 1: Write a failing test**
+- [x] **Step 1: Write a failing test**
 
 Add a test requiring `(12, 16, 120)` to validate and requiring odd,
 duplicated, unsorted, or out-of-domain degrees to fail.
 
-- [ ] **Step 2: Run the test and verify RED**
+- [x] **Step 2: Run the test and verify RED**
 
 Run:
 
@@ -45,12 +45,12 @@ python -m pytest -q \
 Expected: the new P120 validation assertion fails because the helper accepts
 only P10/P12/P14.
 
-- [ ] **Step 3: Implement the minimal validator change**
+- [x] **Step 3: Implement the minimal validator change**
 
 Validate against `correlated_checker.CHAPTER6_DIRECT_HIGH_DEGREES`. Do not
 change the public default tuple `(10,12,14)` or its checker output.
 
-- [ ] **Step 4: Run the focused test and verify GREEN**
+- [x] **Step 4: Run the focused test and verify GREEN**
 
 Expected: all tests in the file pass.
 
@@ -65,22 +65,22 @@ Expected: all tests in the file pass.
 - Returns: a frozen result carrying finite-band norm, degree-tail norm,
   complete norm, target margin, closure flags, and false broader claims.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 Cover exact P12--P120 degree validation, outward
 `sqrt(sum B_l^2 + B_tail^2)`, rejection of missing P120, rejection of a false
 tail certificate, and rejection when the complete norm exceeds the target.
 
-- [ ] **Step 2: Run the tests and verify RED**
+- [x] **Step 2: Run the tests and verify RED**
 
 Expected: import failure for the missing module.
 
-- [ ] **Step 3: Implement the minimal ledger**
+- [x] **Step 3: Implement the minimal ledger**
 
 Use `math.fsum`, `math.nextafter`, and `math.sqrt`. Do not use a triangle sum
 between disjoint degree sectors.
 
-- [ ] **Step 4: Run the tests and verify GREEN**
+- [x] **Step 4: Run the tests and verify GREEN**
 
 Expected: the new ledger tests pass.
 
@@ -96,26 +96,26 @@ Expected: the new ledger tests pass.
 - Reuses: `_evaluate_context_hull_batch`, `_evaluate_matched_cell_result`,
   normalized high block matrix, and `evaluate_chapter6_high_degree_exterior_envelope`
 
-- [ ] **Step 1: Write a failing smoke test**
+- [x] **Step 1: Write a failing smoke test**
 
 Require exact finite degree endpoints 12 and 120, tail minimum 122, complete
 sector closure, and false broader claims.
 
-- [ ] **Step 2: Run the test and verify RED**
+- [x] **Step 2: Run the test and verify RED**
 
 Expected: import failure for the missing checker.
 
-- [ ] **Step 3: Extract a context-level normalized marker helper**
+- [x] **Step 3: Extract a context-level normalized marker helper**
 
 Refactor the existing P16+ exterior checker so the source-adjacent CLI calls
 the same helper used by the new leaf checker. Preserve existing outputs.
 
-- [ ] **Step 4: Implement the leaf evaluator and smoke row**
+- [x] **Step 4: Implement the leaf evaluator and smoke row**
 
 Evaluate the Arb cell once and pass the exact matched finite-band and analytic
 tail values into the ledger.
 
-- [ ] **Step 5: Run the new and existing tests**
+- [x] **Step 5: Run the new and existing tests**
 
 Expected: the new cell tests and all P16+ exterior regressions pass.
 
@@ -130,21 +130,21 @@ Expected: the new cell tests and all P16+ exterior regressions pass.
   and CLI.
 - Certificate ID: `chapter6-p12-plus-one-high-cover-l120-p122-v1`
 
-- [ ] **Step 1: Write failing cover tests**
+- [x] **Step 1: Write failing cover tests**
 
 Require a 478-leaf smoke row, closed P12+ sector, deterministic shard
 partition, checkpoint certificate filtering, and broad-claim rejection.
 
-- [ ] **Step 2: Run the tests and verify RED**
+- [x] **Step 2: Run the tests and verify RED**
 
 Expected: import failure for the missing cover.
 
-- [ ] **Step 3: Implement the cover**
+- [x] **Step 3: Implement the cover**
 
 Follow the P10 leafwise checkpoint pattern. Store one record per bounds key
 and never treat a stale certificate as a valid leaf.
 
-- [ ] **Step 4: Run focused regressions**
+- [x] **Step 4: Run focused regressions**
 
 Run the new tests plus the P10 leafwise, matched, exterior-envelope, and
 high-degree-envelope tests.
@@ -159,12 +159,12 @@ high-degree-envelope tests.
 - Consumes: one exact depth-5 leaf and Python 3.12 with python-flint 0.9.0.
 - Produces: a quantitative decision on whether the 478-leaf cover is viable.
 
-- [ ] **Step 1: Run one authoritative leaf**
+- [x] **Step 1: Run one authoritative leaf**
 
 Use leaf `4.0.0.0` first because it maximizes several existing finite
 response constants.
 
-- [ ] **Step 2: Audit the degree-resolved budget**
+- [x] **Step 2: Audit the degree-resolved budget**
 
 Record the largest matched finite-band degree, finite-band orthogonal norm,
 analytic P122+ insertion-degree tail, complete norm, and target margin.
@@ -180,4 +180,3 @@ structured refinement. Do not shrink the physical domain.
 Run focused tests, `git diff --check`, and fixed-SHA smoke checkers. Commit
 only the coherent pilot package; do not open a PR until the authoritative
 claim has a complete reproducible unit.
-
