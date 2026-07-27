@@ -157,8 +157,9 @@ Established:
   endpoints;
 - synthetic fail-closed coverage for folds, repeated roots, disconnected
   simple branches, unresolved boxes, and incomplete convex hulls;
-- the tracked physical neighborhood recovered by bounded multistart at the
-  baseline point, without interpreting candidate count as branch count.
+- the numerical candidates recovered by bounded multistart in the declared
+  solver-coordinate box and then retained by the observable post-filter,
+  without interpreting candidate count as branch count.
 
 Not established:
 
