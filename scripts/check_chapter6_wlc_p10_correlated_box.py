@@ -512,6 +512,43 @@ def _p2468_cubic_support_direction_groups(
     return groups
 
 
+def _validated_cubic_direction_groups(
+    values: object,
+    component_count: int,
+) -> tuple[tuple[int, ...], ...]:
+    try:
+        raw_groups = tuple(values)  # type: ignore[arg-type]
+    except TypeError as error:
+        raise TypeError("direction groups must be a sequence") from error
+    groups = []
+    for raw_group in raw_groups:
+        try:
+            raw_indices = tuple(raw_group)
+        except TypeError as error:
+            raise TypeError(
+                "each direction group must be a sequence"
+            ) from error
+        if any(
+            isinstance(index, bool) or not isinstance(index, Integral)
+            for index in raw_indices
+        ):
+            raise TypeError(
+                "direction groups must contain integer frame indices"
+            )
+        groups.append(tuple(int(index) for index in raw_indices))
+    result = tuple(groups)
+    flattened = tuple(index for group in result for index in group)
+    if (
+        any(not group for group in result)
+        or sorted(flattened) != list(range(component_count))
+        or len(flattened) != len(set(flattened))
+    ):
+        raise ValueError(
+            "direction groups must partition the cubic frame exactly"
+        )
+    return result
+
+
 def _evaluate_context_hull_batch(
     root: object,
     context: object,
@@ -519,6 +556,44 @@ def _evaluate_context_hull_batch(
     coordinate_bounds: tuple[tuple[float, float], ...],
 ) -> tuple[object, object, tuple[Chapter6WLCP10CorrelatedBoxRow, ...]]:
     """Enclose cubic common paths through P8-free and P8-active hulls."""
+
+    frame = chapter6_p2468_anchored_cubic_frame()
+    return _evaluate_context_grouped_hull_batch(
+        root,
+        context,
+        high_degrees,
+        coordinate_bounds,
+        direction_groups=_p2468_cubic_direction_groups(frame),
+    )
+
+
+def _evaluate_context_support_hull_batch(
+    root: object,
+    context: object,
+    high_degrees: object,
+    coordinate_bounds: tuple[tuple[float, float], ...],
+) -> tuple[object, object, tuple[Chapter6WLCP10CorrelatedBoxRow, ...]]:
+    """Enclose cubic paths through P8-activity and support-size hulls."""
+
+    frame = chapter6_p2468_anchored_cubic_frame()
+    return _evaluate_context_grouped_hull_batch(
+        root,
+        context,
+        high_degrees,
+        coordinate_bounds,
+        direction_groups=_p2468_cubic_support_direction_groups(frame),
+    )
+
+
+def _evaluate_context_grouped_hull_batch(
+    root: object,
+    context: object,
+    high_degrees: object,
+    coordinate_bounds: tuple[tuple[float, float], ...],
+    *,
+    direction_groups: object,
+) -> tuple[object, object, tuple[Chapter6WLCP10CorrelatedBoxRow, ...]]:
+    """Enclose cubic paths through an exact partition of frame directions."""
 
     degrees = _validated_high_degrees(high_degrees)
     if not chapter6_arb_backend_available():
@@ -531,7 +606,10 @@ def _evaluate_context_hull_batch(
     families = cell.correlated_common_generator_block_families
     if len(families) != frame.component_count:
         raise RuntimeError("the correlated common paths must match the cubic frame")
-    direction_groups = _p2468_cubic_direction_groups(frame)
+    groups = _validated_cubic_direction_groups(
+        direction_groups,
+        frame.component_count,
+    )
     grouped_hulls = tuple(
         (
             group,
@@ -539,7 +617,7 @@ def _evaluate_context_hull_batch(
                 tuple(families[index] for index in group)
             ),
         )
-        for group in direction_groups
+        for group in groups
     )
     high_directions = _evaluate_high_direction_balls(root, degrees)
     rows = []

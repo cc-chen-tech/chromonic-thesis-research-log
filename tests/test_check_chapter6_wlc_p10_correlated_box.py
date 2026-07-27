@@ -199,6 +199,40 @@ def test_cubic_support_groups_partition_activity_and_support_count():
     ) == (10, 10)
 
 
+def test_hull_wrappers_forward_their_exact_partitions(monkeypatch):
+    captured = []
+    sentinel = (object(), object(), (object(),))
+
+    def evaluate(*args, direction_groups, **kwargs):
+        captured.append(tuple(len(group) for group in direction_groups))
+        return sentinel
+
+    monkeypatch.setattr(
+        checker,
+        "_evaluate_context_grouped_hull_batch",
+        evaluate,
+        raising=False,
+    )
+    bounds = ((-0.1, 0.1),) * 4
+
+    legacy = checker._evaluate_context_hull_batch(
+        object(),
+        object(),
+        (10,),
+        bounds,
+    )
+    support = checker._evaluate_context_support_hull_batch(
+        object(),
+        object(),
+        (10,),
+        bounds,
+    )
+
+    assert legacy is sentinel
+    assert support is sentinel
+    assert captured == [(10, 10), (3, 6, 1, 1, 6, 3)]
+
+
 def test_smoke_row_closes_source_adjacent_p10_without_ball_promotion(capsys):
     row = checker._evaluate_smoke_row()
 
