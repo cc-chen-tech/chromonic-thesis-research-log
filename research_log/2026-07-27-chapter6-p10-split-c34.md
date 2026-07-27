@@ -113,17 +113,40 @@ C4 absolute margin                   =   98.8407478395166
 Thus the exact P10-count split closes this cell even though the unsplit P10+
 hull fails it.
 
+## Authoritative 478-leaf finite cover
+
+The same P10-count decomposition has now been transported over every leaf of
+the physical `P2468` cover:
+
+```text
+source leaves                              = 478
+enclosed leaves                            = 478
+failed leaves                              =   0
+maximum finite C3 combined upper           =  516.440630515539
+maximum finite C3 leaf                     = 4.0.0.0
+maximum finite C4 combined upper           = 2602.89533387464
+maximum finite C4 leaf                     = 4.0.0.0
+mixed fourth-tensor target                 = 2701.73608171408
+finite C4 absolute margin                  =   98.8407478394413
+```
+
+The committed deterministic artifact is
+
+```text
+data/processed/chapter6-p10-split-c34/
+  chapter6_p10_split_c34_cover_v1.jsonl.gz
+```
+
+Its gzip SHA256 is
+`1d78b0a02331906c6239183a991535b3c2f02e1d946a72d3287d99b6b796fb43`.
+
 ## Current boundary
 
 Established:
 
 - the exact orthogonal P10-count budget formula;
-- finite-angular P10-containing C3/C4 blocks on leaf `4.0.0.0`;
+- finite-angular P10-containing C3/C4 blocks on all 478 P2468 leaves;
 - complete P12+ fixed-mass C3/C4 contribution in the same budget.
-
-In progress:
-
-- transport of the same P10-count blocks over all 478 P2468 leaves.
 
 Still open:
 
@@ -135,5 +158,6 @@ continuum coercivity                = 0
 full-sphere arbitrary orientation   = 0
 ```
 
-The finite cover must be completed before this split can be promoted from a
-single-cell obstruction removal to a full P2468-ball certificate.
+The finite P10-count cover is therefore closed. It is not yet the complete
+P10-containing all-degree result because mixed `P122+` paths must be
+transported with the same P10-count resolution.

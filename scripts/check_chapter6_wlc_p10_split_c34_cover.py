@@ -45,7 +45,8 @@ CHAPTER6_P10_SPLIT_C34_CERTIFICATE_ID = (
     "chapter6-p10-split-c34-cover-v1-prefix200-depth5"
 )
 CHAPTER6_P10_SPLIT_C34_DEFAULT_CHECKPOINT = (
-    "tmp/chapter6_p10_split_c34_cover_v1.jsonl"
+    "data/processed/chapter6-p10-split-c34/"
+    "chapter6_p10_split_c34_cover_v1.jsonl.gz"
 )
 CHAPTER6_P10_SPLIT_C34_DEFAULT_DEPTH5_ARTIFACT = str(
     artifact_checker.CHAPTER6_DEPTH5_CHECKPOINT
