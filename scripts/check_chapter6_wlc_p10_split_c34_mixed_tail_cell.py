@@ -97,6 +97,16 @@ class Chapter6WLCP10SplitC34MixedTailCellRow:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter6WLCP10SplitC34MixedTailContext:
+    root: Any
+    context: Any
+    high_hull: Any
+    quadruple_hull: Any
+    p10_block_norms: np.ndarray
+    p10_block_norms_enclosed: bool
+
+
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=("smoke", "full"), default="smoke")
@@ -125,8 +135,7 @@ def _abs_upper(value: Any) -> float:
     return math.nextafter(_outward_float_upper(abs(value)), math.inf)
 
 
-def _evaluate_record(record: dict[str, Any]) -> Chapter6WLCP10SplitC34MixedTailCellRow:
-    started = time.perf_counter()
+def _setup_context() -> Chapter6WLCP10SplitC34MixedTailContext:
     root = source_checker._authoritative_l60_root()
     context = box_checker._authoritative_context_from_root(root)
     high_degrees = tuple(
@@ -152,6 +161,39 @@ def _evaluate_record(record: dict[str, Any]) -> Chapter6WLCP10SplitC34MixedTailC
         high_hull,
         multiplicity=4,
     )
+    extended_basis, *_ = matched_checker._source_cross_data(
+        root,
+        projected_spectral_gap_lower=context.reference_spectral_gap,
+        generator_displacement_upper=0.0,
+        lambda_displacement_upper=0.0,
+    )
+    p10_blocks, p10_blocks_closed = matched_checker._high_block_norms(
+        high_degree=10,
+        high_weight=1.0 / 21.0,
+        basis=extended_basis,
+    )
+    return Chapter6WLCP10SplitC34MixedTailContext(
+        root=root,
+        context=context,
+        high_hull=high_hull,
+        quadruple_hull=quadruple_hull,
+        p10_block_norms=p10_blocks,
+        p10_block_norms_enclosed=p10_blocks_closed,
+    )
+
+
+def _evaluate_record(
+    record: dict[str, Any],
+    setup: Chapter6WLCP10SplitC34MixedTailContext | None = None,
+) -> Chapter6WLCP10SplitC34MixedTailCellRow:
+    started = time.perf_counter()
+    shared = setup if setup is not None else _setup_context()
+    root = shared.root
+    context = shared.context
+    high_hull = shared.high_hull
+    quadruple_hull = shared.quadruple_hull
+    p10_blocks = shared.p10_block_norms
+    p10_blocks_closed = shared.p10_block_norms_enclosed
     bounds = tuple(
         (float(lower), float(upper))
         for lower, upper in record["bounds"]
@@ -193,7 +235,7 @@ def _evaluate_record(record: dict[str, Any]) -> Chapter6WLCP10SplitC34MixedTailC
         for value in multiplier_path.multiplier_coefficient_balls[1:5]
     )
     (
-        extended_basis,
+        _,
         base_comparison,
         _,
         _,
@@ -208,11 +250,6 @@ def _evaluate_record(record: dict[str, Any]) -> Chapter6WLCP10SplitC34MixedTailC
             cell.generator_displacement_upper_bound
         ),
         lambda_displacement_upper=cell.lambda_displacement_upper_bound,
-    )
-    p10_blocks, p10_blocks_closed = matched_checker._high_block_norms(
-        high_degree=10,
-        high_weight=1.0 / 21.0,
-        basis=extended_basis,
     )
     density_lower = math.nextafter(
         float(cell.target_molecular_density_ball.lower()),
