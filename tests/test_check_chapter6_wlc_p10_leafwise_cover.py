@@ -49,3 +49,41 @@ def test_shard_selection_is_disjoint_and_exhaustive():
     assert len(flattened) == len(tasks)
     assert len({task[0] for task in flattened}) == len(tasks)
     assert {task[0] for task in flattened} == {task[0] for task in tasks}
+
+
+def test_shard_only_cli_reports_closed_checkpoint(monkeypatch, capsys):
+    monkeypatch.setattr(
+        checker,
+        "_evaluate_shard_checkpoint",
+        lambda **_: {
+            "certificate_id": (
+                checker.CHAPTER6_P10_LEAFWISE_COVER_CERTIFICATE_ID
+            ),
+            "shard_count": 8,
+            "shard_index": 3,
+            "shard_leaf_count": 60,
+            "enclosed_leaf_count": 60,
+            "failed_leaf_count": 0,
+            "failed_leaf_reasons": (),
+            "elapsed_seconds": 1.25,
+            "status": "closed",
+        },
+    )
+
+    result = checker.main(
+        [
+            "--mode",
+            "full",
+            "--shard-only",
+            "--shard-count",
+            "8",
+            "--shard-index",
+            "3",
+        ]
+    )
+
+    assert result == 0
+    output = capsys.readouterr().out
+    assert "shard_leaf_count=60" in output
+    assert "failed_leaf_count=0" in output
+    assert "check=passed: P10 leafwise checkpoint shard enclosed" in output
