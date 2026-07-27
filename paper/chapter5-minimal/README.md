@@ -15,9 +15,11 @@ PYTHONPATH=src:. python3 scripts/build_chapter5_minimal_paper.py \
   --output-root paper/chapter5-minimal
 ```
 
-The builder freshly runs the seven authoritative Chapter 5 checkers. On the
-reference workstation the full build takes several minutes, dominated by the
-high-rigidity continuation. Expected terminal summary:
+The builder freshly runs five authoritative Chapter 5 checkers.  The parent
+tie-line and Arb local-root checkers below are additional standalone gates and
+must be reported separately. On the reference workstation the full build takes
+several minutes, dominated by the high-rigidity continuation. Expected
+terminal summary:
 
 ```text
 built=8 spinodal_rows=8 fractionation_rows=9 parent_branch_rows=9 rigid_rows=9 branch_certificate_rows=9
@@ -111,8 +113,7 @@ The baseline retained-basis local root has a separate rigorous checker that
 requires the bundled python-flint runtime:
 
 ```bash
-PYTHONWARNINGS=error PYTHONPATH=src \
-  /Users/luicy/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python3 \
+PYTHONWARNINGS=error PYTHONPATH=src:. python3 \
   scripts/check_chapter5_wlc_arb_local_root.py
 ```
 

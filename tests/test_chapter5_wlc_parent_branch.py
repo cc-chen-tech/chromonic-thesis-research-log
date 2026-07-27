@@ -92,6 +92,8 @@ def _refinement() -> Chapter5WLCInfiniteRigidRefinement:
         physical_crossings=True,
         modal_cutoff_converged=True,
         continuation_trace=Chapter5WLCContinuationTrace(
+            initial_persistence_length=10.0,
+            initial_maximum_degree=18,
             attempts=(),
             inserted_persistence_lengths=(),
             inserted_maximum_degrees=(),
@@ -261,6 +263,8 @@ def test_fixed_parent_must_be_strictly_inside_every_tie_line(parent_density):
         (
             {
                 "continuation_trace": Chapter5WLCContinuationTrace(
+                    initial_persistence_length=10.0,
+                    initial_maximum_degree=18,
                     attempts=(),
                     inserted_persistence_lengths=(),
                     inserted_maximum_degrees=(),
