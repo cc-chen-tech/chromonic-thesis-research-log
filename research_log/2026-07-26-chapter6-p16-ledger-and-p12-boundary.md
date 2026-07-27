@@ -60,7 +60,7 @@ failed leaves                                = 0
 The worst response and all four multiplier-coefficient maxima occur on leaf
 `4.0.0.0`. This reproduces the earlier single-leaf diagnostic exactly.
 
-## Why the current P12+ tail remains open
+## Why the global P12+ tail fails
 
 After adding the `P122+` angular exterior block, the all-chain-length
 majorant, and the fixed-mass Schur correction, the global envelope gives
@@ -73,15 +73,42 @@ normalized C4 target                         = 24039.4615733048
 C4 margin factor                             =     0.866931994180394
 ```
 
-Thus the P12+ C4 budget is not closed. This is not a failure of the finite
-P12--P120 cover. The loss appears when one global tail calculation combines
-the worst response leaf with the minimum spectral gap and maximum generator
-displacement from other leaves.
+Thus the global P12+ C4 envelope is not closed. This is not a failure of the
+finite P12--P120 cover. The loss appears when one global tail calculation
+combines the worst response leaf with the minimum spectral gap and maximum
+generator displacement from other leaves.
 
-The next controlled refinement is a leafwise or clustered tail transport:
-evaluate the tail/Schur majorant with each leaf's correlated stability and
-multiplier data, then maximize the final total. The claim must remain open
-until that union calculation is complete.
+## Leafwise P12+ tail closure
+
+The controlled refinement has now been completed on all 478 leaves. For
+each leaf, the tail/Schur majorant uses that leaf's correlated stability,
+displacement, susceptibility, finite response, and multiplier data. Only
+the final complete bounds are maximized across the union:
+
+```text
+enclosed leaves                               = 478
+failed leaves                                 = 0
+maximum fixed-mass P122+ C2 tail upper        =     0.438334344202105
+worst fixed-mass P122+ C2 tail leaf           = 0.1.1.0/0/0/0
+maximum complete fixed-mass P12+ C3 upper     =  1316.63624752229
+worst complete C3 leaf                        = 4.0.0.0
+maximum complete fixed-mass P12+ C4 upper     = 23159.9846443977
+normalized C4 target                          = 24039.4615733048
+C4 margin factor                              =     1.03797398583854
+worst complete C4 leaf                        = 2.0.3.0
+```
+
+Therefore the `P122+` angular tail, exact infinite chain-length sums, and
+fixed-mass correction are enclosed leaf by leaf. The earlier excess was a
+dependency loss in the global componentwise envelope, not a divergent
+high-angular-mode or long-chain contribution.
+
+The three maxima occur on three different leaves. This directly demonstrates
+that the failed global envelope assembled mutually incompatible extrema.
+
+The complete P12+ multihigh ledger remains open only because the finite
+P12--P120 C2 cover is still running. This result does not promote the
+continuum source or continuum coercivity claims.
 
 ## Terminology
 
@@ -103,9 +130,11 @@ PYTHONPATH=src:. /tmp/chromonic-arb-venv312/bin/python \
   data/processed/chapter6-all-degree-c34/chapter6_all_degree_c34_cover_enriched_v3.jsonl.gz
 
 PYTHONPATH=src:. /tmp/chromonic-arb-venv312/bin/python \
-  scripts/check_chapter6_wlc_p12_plus_fixed_mass_tail.py \
+  scripts/check_chapter6_wlc_p12_plus_leafwise_tail.py \
   --mode full \
   --workers 1 \
+  --source \
+  data/processed/chapter6-p12-plus-c34/chapter6_p12_plus_c34_cover_v1.jsonl.gz \
   --checkpoint \
-  data/processed/chapter6-p12-plus-c34/chapter6_p12_plus_c34_cover_v1.jsonl.gz
+  data/processed/chapter6-p12-plus-leafwise-tail/chapter6_p12_plus_leafwise_tail_v1.jsonl.gz
 ```

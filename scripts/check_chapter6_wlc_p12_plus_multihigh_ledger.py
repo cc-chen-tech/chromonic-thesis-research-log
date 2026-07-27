@@ -12,11 +12,11 @@ import time
 try:
     from scripts import check_chapter6_wlc_p12_plus_c2_cover as c2_checker
     from scripts import (
-        check_chapter6_wlc_p12_plus_fixed_mass_tail as tail_checker,
+        check_chapter6_wlc_p12_plus_leafwise_tail as tail_checker,
     )
 except ModuleNotFoundError:
     import check_chapter6_wlc_p12_plus_c2_cover as c2_checker
-    import check_chapter6_wlc_p12_plus_fixed_mass_tail as tail_checker
+    import check_chapter6_wlc_p12_plus_leafwise_tail as tail_checker
 
 
 @dataclass(frozen=True)
@@ -64,16 +64,17 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         default=c2_checker.CHAPTER6_P12_PLUS_C2_DEFAULT_CHECKPOINT,
     )
     parser.add_argument(
-        "--c34-workers",
+        "--tail-workers",
         type=int,
-        default=1,
+        default=tail_checker.CHAPTER6_P12_LEAFWISE_TAIL_DEFAULT_WORKERS,
     )
     parser.add_argument(
-        "--c34-checkpoint",
-        default=(
-            tail_checker.cover_checker
-            .CHAPTER6_P12_PLUS_C34_DEFAULT_CHECKPOINT
-        ),
+        "--tail-source",
+        default=tail_checker.CHAPTER6_P12_LEAFWISE_TAIL_DEFAULT_SOURCE,
+    )
+    parser.add_argument(
+        "--tail-checkpoint",
+        default=tail_checker.CHAPTER6_P12_LEAFWISE_TAIL_DEFAULT_CHECKPOINT,
     )
     return parser.parse_args(argv)
 
@@ -87,23 +88,23 @@ def _combine_rows(
 ) -> Chapter6WLCP12PlusMultihighLedgerRow:
     fixed_mass_c2 = math.nextafter(
         c2.maximum_normalized_c2_upper
-        + tail.p122_tail_fixed_mass_c2_upper,
+        + tail.maximum_p122_tail_fixed_mass_c2_upper,
         math.inf,
     )
     target_c2 = min(c2.normalized_c2_target, tail.normalized_c2_target)
     c2_closed = bool(
         c2.p12_plus_full_c2_enclosed
-        and tail.p122_tail_fixed_mass_c2_enclosed
+        and tail.p12_plus_leafwise_fixed_mass_tail_enclosed
         and fixed_mass_c2 < target_c2
     )
     c3_closed = bool(
-        tail.p12_plus_fixed_mass_c3_enclosed
-        and tail.fixed_mass_total_normalized_c3_upper
+        tail.p12_plus_leafwise_fixed_mass_tail_enclosed
+        and tail.maximum_fixed_mass_total_normalized_c3_upper
         < tail.normalized_c3_target
     )
     c4_closed = bool(
-        tail.p12_plus_fixed_mass_c4_enclosed
-        and tail.fixed_mass_total_normalized_c4_upper
+        tail.p12_plus_leafwise_fixed_mass_tail_enclosed
+        and tail.maximum_fixed_mass_total_normalized_c4_upper
         < tail.normalized_c4_target
     )
     sector_closed = bool(c2_closed and c3_closed and c4_closed)
@@ -114,20 +115,20 @@ def _combine_rows(
         c2_failed_leaf_count=c2.failed_leaf_count,
         finite_normalized_c2_upper=c2.maximum_normalized_c2_upper,
         p122_tail_fixed_mass_c2_upper=(
-            tail.p122_tail_fixed_mass_c2_upper
+            tail.maximum_p122_tail_fixed_mass_c2_upper
         ),
         fixed_mass_total_normalized_c2_upper=fixed_mass_c2,
         normalized_c2_target=target_c2,
         fixed_mass_total_c2_margin_factor=target_c2 / fixed_mass_c2,
         fixed_mass_total_normalized_c3_upper=(
-            tail.fixed_mass_total_normalized_c3_upper
+            tail.maximum_fixed_mass_total_normalized_c3_upper
         ),
         normalized_c3_target=tail.normalized_c3_target,
         fixed_mass_total_c3_margin_factor=(
             tail.fixed_mass_total_c3_margin_factor
         ),
         fixed_mass_total_normalized_c4_upper=(
-            tail.fixed_mass_total_normalized_c4_upper
+            tail.maximum_fixed_mass_total_normalized_c4_upper
         ),
         normalized_c4_target=tail.normalized_c4_target,
         fixed_mass_total_c4_margin_factor=(
@@ -139,7 +140,7 @@ def _combine_rows(
             c2.p12_plus_full_c2_enclosed
         ),
         p122_tail_fixed_mass_c2_enclosed=(
-            tail.p122_tail_fixed_mass_c2_enclosed
+            tail.p12_plus_leafwise_fixed_mass_tail_enclosed
         ),
         p12_plus_fixed_mass_c3_enclosed=c3_closed,
         p12_plus_fixed_mass_c4_enclosed=c4_closed,
@@ -158,8 +159,9 @@ def _evaluate_full_row(
     *,
     c2_worker_count: int,
     c2_checkpoint_path: str,
-    c34_worker_count: int,
-    c34_checkpoint_path: str,
+    tail_worker_count: int,
+    tail_source_path: str,
+    tail_checkpoint_path: str,
 ) -> Chapter6WLCP12PlusMultihighLedgerRow:
     started = time.perf_counter()
     c2 = c2_checker._evaluate_full_row(
@@ -175,8 +177,9 @@ def _evaluate_full_row(
         ),
     )
     tail = tail_checker._evaluate_full_row(
-        worker_count=c34_worker_count,
-        checkpoint_path=c34_checkpoint_path,
+        worker_count=tail_worker_count,
+        source_path=tail_source_path,
+        checkpoint_path=tail_checkpoint_path,
     )
     return _combine_rows(
         c2,
@@ -259,8 +262,9 @@ def main(
         _evaluate_full_row(
             c2_worker_count=arguments.c2_workers,
             c2_checkpoint_path=arguments.c2_checkpoint,
-            c34_worker_count=arguments.c34_workers,
-            c34_checkpoint_path=arguments.c34_checkpoint,
+            tail_worker_count=arguments.tail_workers,
+            tail_source_path=arguments.tail_source,
+            tail_checkpoint_path=arguments.tail_checkpoint,
         )
         if full
         else _evaluate_smoke_row()

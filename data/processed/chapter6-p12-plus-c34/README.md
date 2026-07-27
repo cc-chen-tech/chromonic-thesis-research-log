@@ -27,5 +27,7 @@ PYTHONPATH=src:. /tmp/chromonic-arb-venv312/bin/python \
   data/processed/chapter6-p12-plus-c34/chapter6_p12_plus_c34_cover_v1.jsonl.gz
 ```
 
-This artifact closes only the finite C3/C4 cover. The global fixed-mass
-`P122+` angular tail currently exceeds the P12+ C4 target and remains open.
+This artifact closes only the finite C3/C4 cover. A global fixed-mass
+`P122+` tail envelope exceeds the P12+ C4 target because it combines extrema
+from different leaves. The correlated leafwise transport is closed in
+`../chapter6-p12-plus-leafwise-tail/`.

@@ -3,6 +3,12 @@ from dataclasses import replace
 from scripts import check_chapter6_wlc_p12_plus_multihigh_ledger as checker
 
 
+def test_p12_plus_ledger_uses_leafwise_tail_transport():
+    assert checker.tail_checker.__name__.endswith(
+        "check_chapter6_wlc_p12_plus_leafwise_tail"
+    )
+
+
 def test_p12_plus_smoke_ledger_closes_sector_not_continuum(capsys):
     row = checker._evaluate_smoke_row()
 
