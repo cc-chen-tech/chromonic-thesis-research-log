@@ -32,6 +32,22 @@ def test_smoke_result_closes_matched_p10_p14_only(capsys):
     assert "p16_and_higher_degree_tail_summed=0" in output
 
 
+def test_smoke_result_can_limit_transport_to_p10():
+    result = checker._evaluate_smoke_result((10,))
+
+    assert checker._failed_gate(
+        result,
+        expected_full=False,
+        expected_high_degrees=(10,),
+    ) is None
+    assert result.retained_shell_count == 1
+    assert result.high_degrees == (10,)
+    assert len(result.combined_frobenius_uppers) == 1
+    assert result.every_matched_sector_certified
+    assert not result.full_p2468_ball_enclosed
+    assert not result.continuum_source_enclosed
+
+
 def test_checker_rejects_continuum_claim_promotion():
     result = replace(
         checker._evaluate_smoke_result(),

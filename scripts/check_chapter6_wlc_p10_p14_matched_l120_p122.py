@@ -96,6 +96,13 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def _validated_matched_high_degrees(values: object) -> tuple[int, ...]:
+    degrees = correlated_checker._validated_high_degrees(values)
+    if any(degree not in CHAPTER6_MATCHED_HIGH_DEGREES for degree in degrees):
+        raise ValueError("matched high degrees must be selected from P10/P12/P14")
+    return degrees
+
+
 def _arb_abs_upper(value: object) -> float:
     upper = float(abs(value).upper())
     return math.nextafter(upper, math.inf)
@@ -294,15 +301,40 @@ def _high_block_norms(
     )
 
 
-def _evaluate_full_result() -> Chapter6WLCMatchedL120P122Result:
+def _evaluate_full_result(
+    high_degrees: object = CHAPTER6_MATCHED_HIGH_DEGREES,
+) -> Chapter6WLCMatchedL120P122Result:
     if not chapter6_arb_backend_available():
         raise RuntimeError("python-flint is required for the full checker")
-    started = time.perf_counter()
+    degrees = _validated_matched_high_degrees(high_degrees)
     root = refinement._refined_roots()[-1]
     context, cell, finite_rows = correlated_checker._evaluate_root_batch(
         root,
-        CHAPTER6_MATCHED_HIGH_DEGREES,
+        degrees,
     )
+    return _evaluate_matched_cell_result(
+        root=root,
+        context=context,
+        cell=cell,
+        finite_rows=finite_rows,
+        high_degrees=degrees,
+    )
+
+
+def _evaluate_matched_cell_result(
+    *,
+    root: object,
+    context: object,
+    cell: object,
+    finite_rows: Sequence[object],
+    high_degrees: object,
+) -> Chapter6WLCMatchedL120P122Result:
+    if not chapter6_arb_backend_available():
+        raise RuntimeError("python-flint is required for the full checker")
+    degrees = _validated_matched_high_degrees(high_degrees)
+    if len(finite_rows) != len(degrees):
+        raise ValueError("finite rows must match the requested high degrees")
+    started = time.perf_counter()
     generator_shift = float(cell.generator_displacement_upper_bound)
     lambda_shift = float(cell.lambda_displacement_upper_bound)
     (
@@ -348,7 +380,7 @@ def _evaluate_full_result() -> Chapter6WLCMatchedL120P122Result:
     every_high_block_closed = True
     every_marked_tail_path = True
     for high_degree, finite_row in zip(
-        CHAPTER6_MATCHED_HIGH_DEGREES,
+        degrees,
         finite_rows,
     ):
         high_weight = float(
@@ -423,8 +455,8 @@ def _evaluate_full_result() -> Chapter6WLCMatchedL120P122Result:
         finite_maximum_degree=CHAPTER6_MATCHED_FINITE_MAXIMUM_DEGREE,
         exterior_minimum_degree=CHAPTER6_MATCHED_EXTERIOR_MINIMUM_DEGREE,
         finite_audit_degree=CHAPTER6_MATCHED_FINITE_AUDIT_DEGREE,
-        retained_shell_count=3,
-        high_degrees=CHAPTER6_MATCHED_HIGH_DEGREES,
+        retained_shell_count=len(degrees),
+        high_degrees=degrees,
         precision_bits=center_checker.CHAPTER6_ARB_P246_PRECISION_BITS,
         root_max_abs_residual=float(root.result.max_abs_residual),
         projected_spectral_upper=projected_upper,
@@ -467,10 +499,15 @@ def _evaluate_full_result() -> Chapter6WLCMatchedL120P122Result:
     )
 
 
-def _evaluate_smoke_result() -> Chapter6WLCMatchedL120P122Result:
+def _evaluate_smoke_result(
+    high_degrees: object = CHAPTER6_MATCHED_HIGH_DEGREES,
+) -> Chapter6WLCMatchedL120P122Result:
+    degrees = _validated_matched_high_degrees(high_degrees)
     target = 2701.73608171408
-    finite = (9.0, 3.0, 1.0)
-    exterior = (500.0, 390.0, 315.0)
+    finite_by_degree = {10: 9.0, 12: 3.0, 14: 1.0}
+    exterior_by_degree = {10: 500.0, 12: 390.0, 14: 315.0}
+    finite = tuple(finite_by_degree[degree] for degree in degrees)
+    exterior = tuple(exterior_by_degree[degree] for degree in degrees)
     combined = tuple(
         math.nextafter(math.fsum((left, right)), math.inf)
         for left, right in zip(finite, exterior)
@@ -479,8 +516,8 @@ def _evaluate_smoke_result() -> Chapter6WLCMatchedL120P122Result:
         finite_maximum_degree=120,
         exterior_minimum_degree=122,
         finite_audit_degree=180,
-        retained_shell_count=3,
-        high_degrees=CHAPTER6_MATCHED_HIGH_DEGREES,
+        retained_shell_count=len(degrees),
+        high_degrees=degrees,
         precision_bits=128,
         root_max_abs_residual=3.1e-12,
         projected_spectral_upper=-0.19,
@@ -517,7 +554,9 @@ def _failed_gate(
     result: Chapter6WLCMatchedL120P122Result,
     *,
     expected_full: bool,
+    expected_high_degrees: object = CHAPTER6_MATCHED_HIGH_DEGREES,
 ) -> str | None:
+    degrees = _validated_matched_high_degrees(expected_high_degrees)
     finite = (
         result.root_max_abs_residual,
         result.projected_spectral_upper,
@@ -539,8 +578,8 @@ def _failed_gate(
         and result.finite_maximum_degree == 120
         and result.exterior_minimum_degree == 122
         and result.finite_audit_degree == 180
-        and result.retained_shell_count == 3
-        and result.high_degrees == CHAPTER6_MATCHED_HIGH_DEGREES
+        and result.retained_shell_count == len(degrees)
+        and result.high_degrees == degrees
         and result.precision_bits == 128
         and result.root_max_abs_residual < 1e-10
         and result.projected_spectral_upper < 0.0

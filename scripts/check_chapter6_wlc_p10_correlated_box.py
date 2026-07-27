@@ -33,6 +33,15 @@ from chromonic.chapter6_wlc_arb_p2468_box import (
     evaluate_chapter6_arb_p2468_correlated_box_cell,
     evaluate_chapter6_arb_p2468_correlated_high_cell,
 )
+from chromonic.chapter6_wlc_arb_symmetric_cubic import (
+    chapter6_p2468_anchored_cubic_frame,
+)
+from chromonic.chapter6_wlc_correlated_response import (
+    evaluate_chapter6_arb_correlated_one_high_jet,
+)
+from chromonic.chapter6_wlc_projection_exterior import (
+    evaluate_chapter6_arb_cubic_magnitude_frobenius_upper,
+)
 from chromonic.odf import axisymmetric_grid
 from chromonic.chapter6_terminal_theorem import (
     chapter6_onsager_even_eigenvalue_closed_form,
@@ -160,6 +169,87 @@ def _restricted_high_gaunt_matrices(
     return tuple(np.asarray(matrix, dtype=float) for matrix in matrices)
 
 
+def _arb_coefficient_block_family_hull(
+    block_families: object,
+) -> tuple[tuple[object, ...], bool, bool, float]:
+    """Enclose every coefficient block family in one entrywise Arb hull."""
+
+    try:
+        families = tuple(tuple(family) for family in block_families)
+    except TypeError as error:
+        raise TypeError("block_families must be a sequence of sequences") from error
+    if not families or not families[0]:
+        raise ValueError("block_families must not be empty")
+    block_count = len(families[0])
+    arb, arb_mat, ctx = _load_flint()
+    first = families[0][0]
+    if not isinstance(first, arb_mat):
+        raise TypeError("every coefficient block must be an Arb matrix")
+    row_count = first.nrows()
+    column_count = first.ncols()
+    if row_count <= 0 or column_count <= 0:
+        raise ValueError("coefficient blocks must not be empty")
+    if any(
+        len(family) != block_count
+        or any(
+            not isinstance(block, arb_mat)
+            or block.nrows() != row_count
+            or block.ncols() != column_count
+            for block in family
+        )
+        for family in families
+    ):
+        raise ValueError(
+            "every coefficient block family must have matching Arb matrices"
+        )
+
+    previous = ctx.prec
+    try:
+        ctx.prec = center_checker.CHAPTER6_ARB_P246_PRECISION_BITS
+        hull_blocks = []
+        for order in range(block_count):
+            hull = arb_mat(row_count, column_count)
+            for row in range(row_count):
+                for column in range(column_count):
+                    value = families[0][order][row, column]
+                    for family in families[1:]:
+                        value = value.union(family[order][row, column])
+                    hull[row, column] = value
+            hull_blocks.append(hull)
+        hull_tuple = tuple(hull_blocks)
+        inputs_enclosed = bool(
+            all(
+                hull_tuple[order][row, column].contains(
+                    family[order][row, column]
+                )
+                for family in families
+                for order in range(block_count)
+                for row in range(row_count)
+                for column in range(column_count)
+            )
+        )
+        hull_finite = bool(
+            all(
+                block[row, column].is_finite()
+                for block in hull_tuple
+                for row in range(row_count)
+                for column in range(column_count)
+            )
+        )
+        maximum_radius = math.nextafter(
+            max(
+                float(block[row, column].rad())
+                for block in hull_tuple
+                for row in range(row_count)
+                for column in range(column_count)
+            ),
+            math.inf,
+        )
+    finally:
+        ctx.prec = previous
+    return hull_tuple, inputs_enclosed, hull_finite, maximum_radius
+
+
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=("smoke", "full"), default="smoke")
@@ -192,6 +282,28 @@ def _evaluate_root_rows(
 def _evaluate_root_batch(
     root: object,
     high_degrees: object,
+    *,
+    coordinate_bounds: tuple[tuple[float, float], ...] | None = None,
+) -> tuple[object, object, tuple[Chapter6WLCP10CorrelatedBoxRow, ...]]:
+    degrees = _validated_high_degrees(high_degrees)
+    if not chapter6_arb_backend_available():
+        raise RuntimeError("python-flint is required for the full checker")
+    if not getattr(root, "converged", False):
+        raise ValueError("the source root must be converged")
+    context = box_checker._authoritative_context_from_root(root)
+    bounds = (
+        box_checker._box_bounds(context.physical_energy_radius)
+        if coordinate_bounds is None
+        else coordinate_bounds
+    )
+    return _evaluate_context_batch(root, context, degrees, bounds)
+
+
+def _evaluate_context_batch(
+    root: object,
+    context: object,
+    high_degrees: object,
+    coordinate_bounds: tuple[tuple[float, float], ...],
 ) -> tuple[object, object, tuple[Chapter6WLCP10CorrelatedBoxRow, ...]]:
     degrees = _validated_high_degrees(high_degrees)
     if not chapter6_arb_backend_available():
@@ -199,16 +311,70 @@ def _evaluate_root_batch(
     if not getattr(root, "converged", False):
         raise ValueError("the source root must be converged")
     started = time.perf_counter()
-    context = box_checker._authoritative_context_from_root(root)
+    cell = _evaluate_context_cell(context, coordinate_bounds)
+    high_directions = _evaluate_high_direction_balls(root, degrees)
+    rows = []
+    for high_degree, (high_direction, high_input) in zip(
+        degrees,
+        high_directions,
+    ):
+        correlated = evaluate_chapter6_arb_p2468_correlated_high_cell(
+            cell,
+            high_direction_ball=high_direction,
+        )
+        upper = correlated.embedded_fourth_frobenius_upper
+        target = context.mixed_fourth_tensor_target
+        budget = bool(upper < target)
+        rows.append(
+            Chapter6WLCP10CorrelatedBoxRow(
+                high_degree=high_degree,
+                precision_bits=(
+                    center_checker.CHAPTER6_ARB_P246_PRECISION_BITS
+                ),
+                base_direction_count=context.frame.component_count,
+                correlated_direction_count=correlated.direction_count,
+                spectral_gap_lower=cell.spectral_gap_lower,
+                p10_correlated_frobenius_upper=upper,
+                maximum_directional_response_upper=(
+                    correlated.maximum_directional_response_upper
+                ),
+                mixed_fourth_target=target,
+                target_margin_factor=float(target / upper),
+                elapsed_seconds=time.perf_counter() - started,
+                arb_backend_available=True,
+                authoritative_source_evaluated=True,
+                p2468_base_cell_enclosed=cell.closed,
+                correlated_common_paths_enclosed=(
+                    cell.correlated_common_paths_enclosed
+                ),
+                p10_direction_input_enclosed=high_input,
+                p10_correlated_one_high_tensor_enclosed=correlated.closed,
+                p10_source_adjacent_budget_positive=budget,
+                finite_angular_projection_only=True,
+                omitted_high_coupling_enclosed=False,
+                p10_full_p2468_ball_enclosed=False,
+                fixed_mass_tensor_certified=False,
+                continuum_source_enclosed=False,
+                continuum_coercivity=False,
+                status=(
+                    "closed" if correlated.closed and budget else "open"
+                ),
+            )
+        )
+    return context, cell, tuple(rows)
+
+
+def _evaluate_context_cell(
+    context: object,
+    coordinate_bounds: tuple[tuple[float, float], ...],
+) -> object:
     cell = evaluate_chapter6_arb_p2468_correlated_box_cell(
         generator=context.generator,
         gaunt_matrices=context.gaunt_matrices,
         interaction_weights=context.interaction_weights,
         activity_prefactor=context.activity_prefactor,
         target_molecular_density=context.target_molecular_density,
-        coordinate_bounds=box_checker._box_bounds(
-            context.physical_energy_radius
-        ),
+        coordinate_bounds=coordinate_bounds,
         lambda_predictor=context.source_lambda,
         lambda_domain_radius=(
             box_checker.CHAPTER6_P2468_BOX_LAMBDA_RADIUS
@@ -222,7 +388,14 @@ def _evaluate_root_batch(
         exact_infinite_length=False,
         precision_bits=center_checker.CHAPTER6_ARB_P246_PRECISION_BITS,
     )
+    return cell
 
+
+def _evaluate_high_direction_balls(
+    root: object,
+    high_degrees: object,
+) -> tuple[tuple[object, bool], ...]:
+    degrees = _validated_high_degrees(high_degrees)
     source_basis = root.result.state.basis
     high_gaunt_matrices = _restricted_high_gaunt_matrices(
         source_basis,
@@ -232,7 +405,7 @@ def _evaluate_root_batch(
     excluded = float(center_checker.CHAPTER6_ARB_P246_ANGULAR_EXCLUDED_SCALE)
     arb, arb_mat, ctx = _load_flint()
     previous = ctx.prec
-    rows = []
+    directions = []
     try:
         ctx.prec = center_checker.CHAPTER6_ARB_P246_PRECISION_BITS
         for high_degree, gaunt in zip(degrees, high_gaunt_matrices):
@@ -257,51 +430,168 @@ def _evaluate_root_batch(
                     for column in range(high_direction.ncols())
                 )
             )
-            correlated = evaluate_chapter6_arb_p2468_correlated_high_cell(
-                cell,
-                high_direction_ball=high_direction,
-            )
-            upper = correlated.embedded_fourth_frobenius_upper
-            target = context.mixed_fourth_tensor_target
-            budget = bool(upper < target)
-            rows.append(
-                Chapter6WLCP10CorrelatedBoxRow(
-                    high_degree=high_degree,
-                    precision_bits=(
-                        center_checker.CHAPTER6_ARB_P246_PRECISION_BITS
-                    ),
-                    base_direction_count=context.frame.component_count,
-                    correlated_direction_count=correlated.direction_count,
-                    spectral_gap_lower=cell.spectral_gap_lower,
-                    p10_correlated_frobenius_upper=upper,
-                    maximum_directional_response_upper=(
-                        correlated.maximum_directional_response_upper
-                    ),
-                    mixed_fourth_target=target,
-                    target_margin_factor=float(target / upper),
-                    elapsed_seconds=time.perf_counter() - started,
-                    arb_backend_available=True,
-                    authoritative_source_evaluated=True,
-                    p2468_base_cell_enclosed=cell.closed,
-                    correlated_common_paths_enclosed=(
-                        cell.correlated_common_paths_enclosed
-                    ),
-                    p10_direction_input_enclosed=high_input,
-                    p10_correlated_one_high_tensor_enclosed=correlated.closed,
-                    p10_source_adjacent_budget_positive=budget,
-                    finite_angular_projection_only=True,
-                    omitted_high_coupling_enclosed=False,
-                    p10_full_p2468_ball_enclosed=False,
-                    fixed_mass_tensor_certified=False,
-                    continuum_source_enclosed=False,
-                    continuum_coercivity=False,
-                    status=(
-                        "closed" if correlated.closed and budget else "open"
-                    ),
-                )
-            )
+            directions.append((high_direction, high_input))
     finally:
         ctx.prec = previous
+    return tuple(directions)
+
+
+def _p2468_cubic_direction_groups(
+    frame: object,
+) -> tuple[tuple[int, ...], tuple[int, ...]]:
+    """Partition the exact cubic frame by absence or presence of P8."""
+
+    try:
+        directions = tuple(frame.directions)
+        component_count = int(frame.component_count)
+    except (AttributeError, TypeError, ValueError) as error:
+        raise TypeError("frame must provide cubic directions") from error
+    groups = (
+        tuple(
+            index
+            for index, direction in enumerate(directions)
+            if direction[-1] == 0
+        ),
+        tuple(
+            index
+            for index, direction in enumerate(directions)
+            if direction[-1] != 0
+        ),
+    )
+    flattened = tuple(index for group in groups for index in group)
+    if (
+        len(directions) != component_count
+        or any(not group for group in groups)
+        or sorted(flattened) != list(range(component_count))
+        or len(flattened) != len(set(flattened))
+    ):
+        raise ValueError("the P8 direction groups must partition the cubic frame")
+    return groups
+
+
+def _evaluate_context_hull_batch(
+    root: object,
+    context: object,
+    high_degrees: object,
+    coordinate_bounds: tuple[tuple[float, float], ...],
+) -> tuple[object, object, tuple[Chapter6WLCP10CorrelatedBoxRow, ...]]:
+    """Enclose cubic common paths through P8-free and P8-active hulls."""
+
+    degrees = _validated_high_degrees(high_degrees)
+    if not chapter6_arb_backend_available():
+        raise RuntimeError("python-flint is required for the full checker")
+    if not getattr(root, "converged", False):
+        raise ValueError("the source root must be converged")
+    started = time.perf_counter()
+    cell = _evaluate_context_cell(context, coordinate_bounds)
+    frame = chapter6_p2468_anchored_cubic_frame()
+    families = cell.correlated_common_generator_block_families
+    if len(families) != frame.component_count:
+        raise RuntimeError("the correlated common paths must match the cubic frame")
+    direction_groups = _p2468_cubic_direction_groups(frame)
+    grouped_hulls = tuple(
+        (
+            group,
+            *_arb_coefficient_block_family_hull(
+                tuple(families[index] for index in group)
+            ),
+        )
+        for group in direction_groups
+    )
+    high_directions = _evaluate_high_direction_balls(root, degrees)
+    rows = []
+    for high_degree, (high_direction, high_input) in zip(
+        degrees,
+        high_directions,
+    ):
+        directional_uppers: list[float | None] = [
+            None
+        ] * frame.component_count
+        every_hull_enclosed = True
+        every_jet_enclosed = True
+        for group, hull, inputs_enclosed, hull_finite, _ in grouped_hulls:
+            jet = evaluate_chapter6_arb_correlated_one_high_jet(
+                generator_coefficient_blocks=hull,
+                high_direction_ball=high_direction,
+                activity_ball=cell.activity_ball,
+                molecular_density_ball=cell.target_molecular_density_ball,
+                spectral_gap_lower=cell.spectral_gap_lower,
+                precision_bits=(
+                    center_checker.CHAPTER6_ARB_P246_PRECISION_BITS
+                ),
+            )
+            directional_upper = math.nextafter(
+                float(
+                    abs(
+                        jet.normalized_one_high_third_derivative_ball
+                    ).upper()
+                ),
+                math.inf,
+            )
+            every_hull_enclosed = bool(
+                every_hull_enclosed and inputs_enclosed and hull_finite
+            )
+            every_jet_enclosed = bool(every_jet_enclosed and jet.closed)
+            for index in group:
+                directional_uppers[index] = directional_upper
+        if any(value is None for value in directional_uppers):
+            raise RuntimeError(
+                "every cubic direction must receive a grouped hull bound"
+            )
+        directional_bounds = tuple(
+            float(value) for value in directional_uppers
+        )
+        cubic = evaluate_chapter6_arb_cubic_magnitude_frobenius_upper(
+            directional_bounds,
+            frame=frame,
+            precision_bits=center_checker.CHAPTER6_ARB_P246_PRECISION_BITS,
+        )
+        upper = math.nextafter(2.0 * cubic, math.inf)
+        target = context.mixed_fourth_tensor_target
+        tensor_enclosed = bool(
+            cell.closed
+            and cell.correlated_common_paths_enclosed
+            and every_hull_enclosed
+            and high_input
+            and every_jet_enclosed
+            and math.isfinite(upper)
+        )
+        budget = bool(tensor_enclosed and upper < target)
+        rows.append(
+            Chapter6WLCP10CorrelatedBoxRow(
+                high_degree=high_degree,
+                precision_bits=(
+                    center_checker.CHAPTER6_ARB_P246_PRECISION_BITS
+                ),
+                base_direction_count=context.frame.component_count,
+                correlated_direction_count=frame.component_count,
+                spectral_gap_lower=cell.spectral_gap_lower,
+                p10_correlated_frobenius_upper=upper,
+                maximum_directional_response_upper=max(
+                    directional_bounds
+                ),
+                mixed_fourth_target=target,
+                target_margin_factor=float(target / upper),
+                elapsed_seconds=time.perf_counter() - started,
+                arb_backend_available=True,
+                authoritative_source_evaluated=True,
+                p2468_base_cell_enclosed=cell.closed,
+                correlated_common_paths_enclosed=bool(
+                    cell.correlated_common_paths_enclosed
+                    and every_hull_enclosed
+                ),
+                p10_direction_input_enclosed=high_input,
+                p10_correlated_one_high_tensor_enclosed=tensor_enclosed,
+                p10_source_adjacent_budget_positive=budget,
+                finite_angular_projection_only=True,
+                omitted_high_coupling_enclosed=False,
+                p10_full_p2468_ball_enclosed=False,
+                fixed_mass_tensor_certified=False,
+                continuum_source_enclosed=False,
+                continuum_coercivity=False,
+                status="closed" if budget else "open",
+            )
+        )
     return context, cell, tuple(rows)
 
 

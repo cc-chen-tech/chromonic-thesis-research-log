@@ -1,12 +1,114 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 from chromonic.chapter5_wlc import even_legendre_wlc_basis
+from chromonic.chapter6_wlc_arb_symmetric_cubic import (
+    chapter6_p2468_anchored_cubic_frame,
+)
 from scripts import check_chapter6_wlc_p10_correlated_box as checker
+
+
+def test_root_batch_forwards_custom_coordinate_bounds(monkeypatch):
+    root = SimpleNamespace(converged=True)
+    context = object()
+    cell = object()
+    rows = (object(),)
+    bounds = ((-0.1, 0.0), (-0.2, 0.0), (-0.3, 0.0), (-0.4, 0.4))
+    captured = {}
+
+    monkeypatch.setattr(
+        checker.box_checker,
+        "_authoritative_context_from_root",
+        lambda candidate: context if candidate is root else None,
+    )
+
+    def evaluate_context_batch(candidate_root, candidate_context, degrees, box):
+        captured["arguments"] = (
+            candidate_root,
+            candidate_context,
+            degrees,
+            box,
+        )
+        return candidate_context, cell, rows
+
+    monkeypatch.setattr(
+        checker,
+        "_evaluate_context_batch",
+        evaluate_context_batch,
+    )
+
+    result = checker._evaluate_root_batch(
+        root,
+        (10,),
+        coordinate_bounds=bounds,
+    )
+
+    assert result == (context, cell, rows)
+    assert captured["arguments"] == (root, context, (10,), bounds)
+
+
+def test_common_block_family_hull_contains_every_direction():
+    arb, arb_mat, ctx = checker._load_flint()
+    previous = ctx.prec
+
+    def matrix(entries):
+        result = arb_mat(2, 2)
+        for row in range(2):
+            for column in range(2):
+                result[row, column] = arb(entries[row][column])
+        return result
+
+    try:
+        ctx.prec = 128
+        families = (
+            (
+                matrix((("-1.0", "0.1"), ("0.1", "-2.0"))),
+                matrix((("0.2", "-0.3"), ("0.4", "0.5"))),
+                matrix((("0.01", "0.02"), ("0.03", "0.04"))),
+                matrix((("-0.01", "-0.02"), ("0.03", "0.04"))),
+            ),
+            (
+                matrix((("-0.9", "0.2"), ("0.0", "-2.1"))),
+                matrix((("-0.4", "0.6"), ("0.7", "-0.8"))),
+                matrix((("0.05", "-0.02"), ("0.01", "0.08"))),
+                matrix((("0.02", "-0.05"), ("0.06", "-0.03"))),
+            ),
+        )
+        hull, inputs_enclosed, hull_finite, maximum_radius = (
+            checker._arb_coefficient_block_family_hull(families)
+        )
+    finally:
+        ctx.prec = previous
+
+    assert inputs_enclosed
+    assert hull_finite
+    assert maximum_radius > 0.0
+    assert len(hull) == 4
+    for family in families:
+        for source, enclosure in zip(family, hull):
+            for row in range(2):
+                for column in range(2):
+                    assert enclosure[row, column].contains(
+                        source[row, column]
+                    )
+
+
+def test_cubic_direction_groups_partition_p8_free_and_active_paths():
+    frame = chapter6_p2468_anchored_cubic_frame()
+
+    groups = checker._p2468_cubic_direction_groups(frame)
+
+    assert tuple(len(group) for group in groups) == (10, 10)
+    assert sorted(index for group in groups for index in group) == list(
+        range(frame.component_count)
+    )
+    assert all(frame.directions[index][-1] == 0 for index in groups[0])
+    assert all(frame.directions[index][-1] != 0 for index in groups[1])
 
 
 def test_smoke_row_closes_source_adjacent_p10_without_ball_promotion(capsys):
