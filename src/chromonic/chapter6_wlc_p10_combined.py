@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
-from numbers import Real
+from numbers import Integral, Real
 
 
 @dataclass(frozen=True)
@@ -72,8 +72,13 @@ def evaluate_chapter6_wlc_p10_combined_budget(
 ) -> Chapter6WLCP10CombinedBudget:
     """Add two outward Frobenius bounds and retain the exact claim boundary."""
 
-    if isinstance(high_degree, bool) or high_degree not in (10, 12, 14):
-        raise ValueError("high_degree must be 10, 12, or 14")
+    if isinstance(high_degree, bool) or not isinstance(high_degree, Integral):
+        raise TypeError("high_degree must be an even integer")
+    degree = int(high_degree)
+    if degree < 10 or degree > 240 or degree % 2:
+        raise ValueError(
+            "high_degree must be even and lie between 10 and 240"
+        )
     finite = _positive_real(
         finite_projection_frobenius_upper,
         "finite_projection_frobenius_upper",
@@ -114,7 +119,7 @@ def evaluate_chapter6_wlc_p10_combined_budget(
         and combined < target
     )
     return Chapter6WLCP10CombinedBudget(
-        high_degree=high_degree,
+        high_degree=degree,
         finite_projection_frobenius_upper=finite,
         projection_exterior_frobenius_upper=exterior,
         combined_frobenius_upper=combined,
@@ -138,8 +143,8 @@ def evaluate_chapter6_wlc_p10_combined_budget(
         continuum_source_enclosed=False,
         continuum_coercivity=False,
         status=(
-            f"chapter6_wlc_p{high_degree}_combined_source_adjacent_budget_closed"
+            f"chapter6_wlc_p{degree}_combined_source_adjacent_budget_closed"
             if certified
-            else f"chapter6_wlc_p{high_degree}_combined_source_adjacent_budget_open"
+            else f"chapter6_wlc_p{degree}_combined_source_adjacent_budget_open"
         ),
     )
