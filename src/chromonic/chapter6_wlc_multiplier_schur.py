@@ -3,7 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from fractions import Fraction
 import math
+from typing import Any
+
+from chromonic.chapter6_wlc_arb_block_jet import (
+    _load_flint,
+    chapter6_enclose_binary64,
+)
+from chromonic.chapter6_wlc_arb_fixed_mass_p2 import _outward_float_upper
 
 
 @dataclass(frozen=True)
@@ -16,10 +24,13 @@ class Chapter6BaseMultiplierShiftBracket:
     multiplier_shift_lower: float
     multiplier_shift_upper: float
     endpoint_mass_decrease_lower: float
+    endpoint_mass_increase_lower: float
     endpoint_susceptibility_lower: float
     mass_monotone_in_multiplier: bool
     susceptibility_transport_enclosed: bool
+    two_sided_signed_residual_bracket_enclosed: bool
     monotone_mass_bracket_enclosed: bool
+    arb_outward_arithmetic_enclosed: bool
     continuum_source_enclosed: bool
     continuum_coercivity: bool
     status: str
@@ -30,14 +41,19 @@ class Chapter6BaseMultiplierShiftBracket:
             self.base_mass_residual_upper >= 0.0
             and self.mass_susceptibility_lower > 0.0
             and self.third_length_moment_upper > 0.0
-            and self.multiplier_shift_lower == 0.0
+            and self.multiplier_shift_lower
+            == -self.multiplier_shift_upper
             and self.multiplier_shift_upper >= 0.0
             and self.endpoint_mass_decrease_lower
+            >= self.base_mass_residual_upper
+            and self.endpoint_mass_increase_lower
             >= self.base_mass_residual_upper
             and self.endpoint_susceptibility_lower > 0.0
             and self.mass_monotone_in_multiplier
             and self.susceptibility_transport_enclosed
+            and self.two_sided_signed_residual_bracket_enclosed
             and self.monotone_mass_bracket_enclosed
+            and self.arb_outward_arithmetic_enclosed
             and not self.continuum_source_enclosed
             and not self.continuum_coercivity
             and self.status
@@ -63,6 +79,7 @@ class Chapter6FixedMassMultiplierSchurMajorant:
     base_mass_residual_removed: bool
     susceptibility_schur_recursion_enclosed: bool
     stationary_linear_term_cancelled: bool
+    arb_outward_arithmetic_enclosed: bool
     continuum_source_enclosed: bool
     continuum_coercivity: bool
     status: str
@@ -98,6 +115,7 @@ class Chapter6FixedMassMultiplierSchurMajorant:
             and self.base_mass_residual_removed
             and self.susceptibility_schur_recursion_enclosed
             and self.stationary_linear_term_cancelled
+            and self.arb_outward_arithmetic_enclosed
             and not self.continuum_source_enclosed
             and not self.continuum_coercivity
             and self.status
@@ -134,12 +152,30 @@ def _positive_real(value: object, name: str) -> float:
     return number
 
 
-def _outward_upper(value: float) -> float:
-    return 0.0 if value == 0.0 else math.nextafter(value, math.inf)
+def _outward_float_lower(value: Any) -> float:
+    midpoint, radius, exponent = value.mid_rad_10exp()
+    exponent = int(exponent)
+    decimal_lower = int(midpoint) - int(radius)
+    if exponent >= 0:
+        exact_lower = Fraction(decimal_lower * 10**exponent)
+    else:
+        exact_lower = Fraction(decimal_lower, 10 ** (-exponent))
+    lower = float(exact_lower)
+    if Fraction.from_float(lower) > exact_lower:
+        lower = math.nextafter(lower, -math.inf)
+    if not math.isfinite(lower):
+        raise ValueError("Arb lower bound must be finite")
+    return math.nextafter(lower, -math.inf)
 
 
-def _outward_positive_lower(value: float) -> float:
-    return math.nextafter(value, 0.0)
+def _arb_nonnegative_upper(value: float, arb: Any) -> Any:
+    if value == 0.0:
+        return arb(0)
+    return chapter6_enclose_binary64(value).upper()
+
+
+def _arb_positive_lower(value: float) -> Any:
+    return chapter6_enclose_binary64(value).lower()
 
 
 def evaluate_chapter6_base_multiplier_shift_bracket(
@@ -147,16 +183,18 @@ def evaluate_chapter6_base_multiplier_shift_bracket(
     base_mass_residual_upper: float,
     mass_susceptibility_lower: float,
     third_length_moment_upper: float,
+    precision_bits: int = 128,
 ) -> Chapter6BaseMultiplierShiftBracket:
-    """Bracket the positive base multiplier shift by monotonicity.
+    """Bracket either sign of the base multiplier shift by monotonicity.
 
-    Along a positive scalar multiplier shift ``s``, mass decreases with
-    susceptibility ``L2`` and ``dL2/ds=-L3``. Therefore
+    The supplied residual is an absolute bound, not a signed value. Along a
+    scalar multiplier shift ``s``, mass decreases with susceptibility ``L2``.
+    Since ``|dL2/ds| <= L3``, both endpoints obey
 
-    ``M(0)-M(d) >= chi*d-L3*d^2/2``.
+    ``M(-d)-M(0), M(0)-M(d) >= chi*d-L3*d^2/2``.
 
-    The smaller root of the right-hand side equal to the tail mass residual
-    supplies a certified interval containing the corrected base multiplier.
+    The symmetric interval ``[-d,d]`` therefore contains the corrected base
+    multiplier for every residual in the signed interval ``[-E,E]``.
     """
 
     residual = float(base_mass_residual_upper)
@@ -172,48 +210,94 @@ def evaluate_chapter6_base_multiplier_shift_bracket(
         third_length_moment_upper,
         "third_length_moment_upper",
     )
-    discriminant = susceptibility * susceptibility - 2.0 * third_moment * residual
-    if discriminant <= 0.0:
-        raise ValueError("the monotone mass bracket has no positive margin")
-    root = (
-        0.0
-        if residual == 0.0
-        else 2.0
-        * residual
-        / (susceptibility + math.sqrt(discriminant))
-    )
-    shift_upper = _outward_upper(root)
-    mass_decrease_lower = _outward_positive_lower(
-        susceptibility * shift_upper
-        - 0.5 * third_moment * shift_upper * shift_upper
-    )
-    for _ in range(16):
-        if mass_decrease_lower >= residual:
-            break
-        shift_upper = math.nextafter(shift_upper, math.inf)
-        mass_decrease_lower = _outward_positive_lower(
-            susceptibility * shift_upper
-            - 0.5 * third_moment * shift_upper * shift_upper
+    if (
+        isinstance(precision_bits, bool)
+        or not isinstance(precision_bits, int)
+        or precision_bits < 64
+    ):
+        raise ValueError("precision_bits must be an integer of at least 64")
+    arb, _, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = int(precision_bits)
+        residual_upper_ball = _arb_nonnegative_upper(residual, arb)
+        susceptibility_lower_ball = _arb_positive_lower(susceptibility)
+        third_moment_upper_ball = _arb_nonnegative_upper(third_moment, arb)
+        discriminant = (
+            susceptibility_lower_ball * susceptibility_lower_ball
+            - arb(2) * third_moment_upper_ball * residual_upper_ball
         )
-    endpoint_susceptibility = _outward_positive_lower(
-        susceptibility - third_moment * shift_upper
-    )
-    enclosed = bool(
-        shift_upper <= susceptibility / third_moment
-        and mass_decrease_lower >= residual
-        and endpoint_susceptibility > 0.0
-    )
+        if float(discriminant.lower()) <= 0.0:
+            raise ValueError("the monotone mass bracket has no positive margin")
+        root = (
+            arb(0)
+            if residual == 0.0
+            else (
+                arb(2)
+                * residual_upper_ball
+                / (
+                    susceptibility_lower_ball
+                    + discriminant.sqrt()
+                )
+            )
+        )
+        shift_upper = _outward_float_upper(root)
+        vertex_lower = _outward_float_lower(
+            susceptibility_lower_ball / third_moment_upper_ball
+        )
+        if residual > 0.0 and vertex_lower > shift_upper:
+            shift_upper = math.nextafter(
+                shift_upper
+                + (vertex_lower - shift_upper) / float(2**32),
+                math.inf,
+            )
+        for refinement in range(32):
+            if shift_upper == 0.0:
+                shift_ball = arb(0)
+            else:
+                shift_ball = chapter6_enclose_binary64(shift_upper)
+            mass_decrease = (
+                susceptibility_lower_ball * shift_ball
+                - third_moment_upper_ball * shift_ball * shift_ball / arb(2)
+            )
+            endpoint_susceptibility_ball = (
+                susceptibility_lower_ball
+                - third_moment_upper_ball * shift_ball
+            )
+            mass_decrease_lower = _outward_float_lower(mass_decrease)
+            endpoint_susceptibility = _outward_float_lower(
+                endpoint_susceptibility_ball
+            )
+            enclosed = bool(
+                float(
+                    (mass_decrease - residual_upper_ball).lower()
+                ) >= 0.0
+                and float(endpoint_susceptibility_ball.lower()) > 0.0
+            )
+            if enclosed:
+                break
+            divisor = float(2 ** max(1, 31 - refinement))
+            shift_upper = math.nextafter(
+                shift_upper
+                + max(0.0, vertex_lower - shift_upper) / divisor,
+                math.inf,
+            )
+    finally:
+        ctx.prec = previous
     return Chapter6BaseMultiplierShiftBracket(
         base_mass_residual_upper=residual,
         mass_susceptibility_lower=susceptibility,
         third_length_moment_upper=third_moment,
-        multiplier_shift_lower=0.0,
+        multiplier_shift_lower=-shift_upper,
         multiplier_shift_upper=shift_upper,
         endpoint_mass_decrease_lower=mass_decrease_lower,
+        endpoint_mass_increase_lower=mass_decrease_lower,
         endpoint_susceptibility_lower=endpoint_susceptibility,
         mass_monotone_in_multiplier=True,
         susceptibility_transport_enclosed=enclosed,
+        two_sided_signed_residual_bracket_enclosed=enclosed,
         monotone_mass_bracket_enclosed=enclosed,
+        arb_outward_arithmetic_enclosed=enclosed,
         continuum_source_enclosed=False,
         continuum_coercivity=False,
         status=(
@@ -224,29 +308,32 @@ def evaluate_chapter6_base_multiplier_shift_bracket(
     )
 
 
-def _convolution(
-    left: tuple[float, ...],
-    right: tuple[float, ...],
-) -> tuple[float, ...]:
+def _arb_convolution(
+    left: tuple[Any, ...],
+    right: tuple[Any, ...],
+    arb: Any,
+) -> tuple[Any, ...]:
     order = min(len(left), len(right)) - 1
     return tuple(
-        _outward_upper(
-            math.fsum(
+        sum(
+            (
                 left[index] * right[coefficient_order - index]
                 for index in range(coefficient_order + 1)
             ),
+            arb(0),
         )
         for coefficient_order in range(order + 1)
     )
 
 
-def _power(
-    coefficients: tuple[float, ...],
+def _arb_power(
+    coefficients: tuple[Any, ...],
     exponent: int,
-) -> tuple[float, ...]:
-    result = (1.0, 0.0, 0.0, 0.0, 0.0)
+    arb: Any,
+) -> tuple[Any, ...]:
+    result = (arb(1), arb(0), arb(0), arb(0), arb(0))
     for _ in range(exponent):
-        result = _convolution(result, coefficients)
+        result = _arb_convolution(result, coefficients, arb)
     return result
 
 
@@ -256,6 +343,7 @@ def evaluate_chapter6_fixed_mass_multiplier_schur_majorant(
     length_moment_coefficient_absolute_uppers: object,
     mass_susceptibility_lower: float,
     molecular_density: float,
+    precision_bits: int = 128,
 ) -> Chapter6FixedMassMultiplierSchurMajorant:
     """Close the fourth-order scalar mass constraint coefficient by coefficient.
 
@@ -312,51 +400,100 @@ def evaluate_chapter6_fixed_mass_multiplier_schur_majorant(
         "mass_susceptibility_lower",
     )
     density = _positive_real(molecular_density, "molecular_density")
-
-    displacement = [0.0] * 5
-    for coefficient_order in range(1, 5):
-        forcing = residual[coefficient_order]
-        for moment_order in range(1, coefficient_order + 1):
-            forcing += (
-                moments[0][moment_order]
-                * displacement[coefficient_order - moment_order]
-            )
-        displacement_tuple = tuple(displacement)
-        for exponent in range(2, coefficient_order + 1):
-            displacement_power = _power(displacement_tuple, exponent)
-            product = _convolution(
-                displacement_power,
-                moments[exponent - 1],
-            )
-            forcing += product[coefficient_order] / math.factorial(exponent)
-        displacement[coefficient_order] = _outward_upper(
-            forcing / susceptibility
+    if (
+        isinstance(precision_bits, bool)
+        or not isinstance(precision_bits, int)
+        or precision_bits < 64
+    ):
+        raise ValueError("precision_bits must be an integer of at least 64")
+    arb, _, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = int(precision_bits)
+        residual_balls = tuple(
+            _arb_nonnegative_upper(value, arb) for value in residual
         )
-    displacement_tuple = tuple(displacement)
-
-    square_l2 = _convolution(
-        _power(displacement_tuple, 2),
-        moments[0],
-    )
-    cube_l3 = _convolution(
-        _power(displacement_tuple, 3),
-        moments[1],
-    )
-    fourth_l4 = _convolution(
-        _power(displacement_tuple, 4),
-        moments[2],
-    )
-    correction = tuple(
-        _outward_upper(
-            0.5 * square_l2[order]
-            + cube_l3[order] / 3.0
-            + fourth_l4[order] / 8.0,
+        moment_balls = tuple(
+            tuple(_arb_nonnegative_upper(value, arb) for value in row)
+            for row in moments
         )
-        for order in range(5)
-    )
-    normalized = _outward_upper(
-        math.factorial(4) * correction[4] / density
-    )
+        susceptibility_ball = _arb_positive_lower(susceptibility)
+        density_ball = _arb_positive_lower(density)
+        displacement_balls = [arb(0) for _ in range(5)]
+        for coefficient_order in range(1, 5):
+            forcing = residual_balls[coefficient_order]
+            for moment_order in range(1, coefficient_order + 1):
+                forcing += (
+                    moment_balls[0][moment_order]
+                    * displacement_balls[
+                        coefficient_order - moment_order
+                    ]
+                )
+            displacement_tuple_balls = tuple(displacement_balls)
+            for exponent in range(2, coefficient_order + 1):
+                displacement_power = _arb_power(
+                    displacement_tuple_balls,
+                    exponent,
+                    arb,
+                )
+                product = _arb_convolution(
+                    displacement_power,
+                    moment_balls[exponent - 1],
+                    arb,
+                )
+                forcing += product[coefficient_order] / arb(
+                    math.factorial(exponent)
+                )
+            displacement_balls[coefficient_order] = (
+                forcing / susceptibility_ball
+            ).upper()
+        displacement_tuple_balls = tuple(displacement_balls)
+        square_l2 = _arb_convolution(
+            _arb_power(displacement_tuple_balls, 2, arb),
+            moment_balls[0],
+            arb,
+        )
+        cube_l3 = _arb_convolution(
+            _arb_power(displacement_tuple_balls, 3, arb),
+            moment_balls[1],
+            arb,
+        )
+        fourth_l4 = _arb_convolution(
+            _arb_power(displacement_tuple_balls, 4, arb),
+            moment_balls[2],
+            arb,
+        )
+        correction_balls = tuple(
+            (
+                square_l2[order] / arb(2)
+                + cube_l3[order] / arb(3)
+                + fourth_l4[order] / arb(8)
+            ).upper()
+            for order in range(5)
+        )
+        normalized_ball = (
+            arb(math.factorial(4))
+            * correction_balls[4]
+            / density_ball
+        )
+        displacement_tuple = tuple(
+            0.0 if value == 0 else _outward_float_upper(value)
+            for value in displacement_tuple_balls
+        )
+        correction = tuple(
+            0.0 if value == 0 else _outward_float_upper(value)
+            for value in correction_balls
+        )
+        normalized = _outward_float_upper(normalized_ball)
+        arb_enclosed = bool(
+            all(value.is_finite() for value in displacement_tuple_balls)
+            and all(value.is_finite() for value in correction_balls)
+            and normalized_ball.is_finite()
+            and float(susceptibility_ball.lower()) > 0.0
+            and float(density_ball.lower()) > 0.0
+        )
+    finally:
+        ctx.prec = previous
     return Chapter6FixedMassMultiplierSchurMajorant(
         taylor_order=4,
         mass_residual_coefficient_uppers=residual,
@@ -369,6 +506,7 @@ def evaluate_chapter6_fixed_mass_multiplier_schur_majorant(
         base_mass_residual_removed=True,
         susceptibility_schur_recursion_enclosed=True,
         stationary_linear_term_cancelled=True,
+        arb_outward_arithmetic_enclosed=arb_enclosed,
         continuum_source_enclosed=False,
         continuum_coercivity=False,
         status="chapter6_fixed_mass_multiplier_schur_majorant_closed",
