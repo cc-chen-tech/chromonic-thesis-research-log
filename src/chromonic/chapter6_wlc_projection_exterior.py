@@ -29,6 +29,9 @@ from chromonic.chapter6_wlc_high_resolvent import (
 from chromonic.chapter6_wlc_length_moment_jet import (
     evaluate_chapter6_arb_length_moment_jet,
 )
+from chromonic.chapter6_wlc_bivariate_length_moment_jet import (
+    evaluate_chapter6_arb_bivariate_length_moment_jet,
+)
 from chromonic.chapter6_wlc_source_tail import (
     chapter6_axisymmetric_source_tail_bound,
 )
@@ -271,6 +274,95 @@ class Chapter6ArbMarkedDepartureAggregateMassJet:
                 if self.marker_kind == "departure"
                 else "chapter6_arb_marked_tail_aggregate_mass_jet_closed"
             )
+        )
+
+
+@dataclass(frozen=True)
+class Chapter6ArbBivariateMarkedTailAggregateMassJet:
+    """P10-count resolved all-length bounds for paths visiting the tail."""
+
+    maximum_total_order: int
+    block_count: int
+    endpoint_block_index: int
+    marked_dimension: int
+    precision_bits: int
+    monomials: tuple[tuple[int, int], ...]
+    aggregate_coefficient_balls: tuple[Any, ...]
+    mass_coefficient_balls: tuple[Any, ...]
+    aggregate_coefficient_upper_bounds: tuple[float, ...]
+    mass_coefficient_upper_bounds: tuple[float, ...]
+    base_comparison_spectral_upper: float
+    marked_majorant_gap_lower: float
+    base_comparison_spectrum_enclosed: bool
+    every_marked_tail_path_enclosed: bool
+    infinite_length_sum_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    def _coefficient_upper(
+        self,
+        values: tuple[float, ...],
+        first_order: int,
+        second_order: int,
+    ) -> float:
+        monomial = (int(first_order), int(second_order))
+        try:
+            index = self.monomials.index(monomial)
+        except ValueError as error:
+            raise ValueError(
+                "the requested monomial is outside the retained triangle"
+            ) from error
+        return values[index]
+
+    def aggregate_coefficient_upper(
+        self,
+        first_order: int,
+        second_order: int,
+    ) -> float:
+        return self._coefficient_upper(
+            self.aggregate_coefficient_upper_bounds,
+            first_order,
+            second_order,
+        )
+
+    def mass_coefficient_upper(
+        self,
+        first_order: int,
+        second_order: int,
+    ) -> float:
+        return self._coefficient_upper(
+            self.mass_coefficient_upper_bounds,
+            first_order,
+            second_order,
+        )
+
+    @property
+    def closed(self) -> bool:
+        expected = (
+            (self.maximum_total_order + 1)
+            * (self.maximum_total_order + 2)
+            // 2
+        )
+        return bool(
+            1 <= self.maximum_total_order <= 4
+            and self.block_count >= 2
+            and 0 <= self.endpoint_block_index < self.block_count - 1
+            and self.marked_dimension == 2 * self.block_count - 1
+            and len(self.monomials) == expected
+            and len(self.aggregate_coefficient_balls) == expected
+            and len(self.mass_coefficient_balls) == expected
+            and len(self.aggregate_coefficient_upper_bounds) == expected
+            and len(self.mass_coefficient_upper_bounds) == expected
+            and self.base_comparison_spectral_upper < 0.0
+            and self.marked_majorant_gap_lower > 0.0
+            and self.base_comparison_spectrum_enclosed
+            and self.every_marked_tail_path_enclosed
+            and self.infinite_length_sum_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_arb_bivariate_marked_tail_aggregate_mass_jet_closed"
         )
 
 
@@ -721,6 +813,197 @@ def evaluate_chapter6_arb_marked_tail_aggregate_mass_jet(
         activity_prefactor=activity_prefactor,
         precision_bits=precision_bits,
         mark_final_block_only=True,
+    )
+
+
+def evaluate_chapter6_arb_bivariate_marked_tail_aggregate_mass_jet(
+    *,
+    base_comparison_matrix: object,
+    first_direction_block_norm_matrix: object,
+    second_direction_block_norm_matrix: object,
+    multiplier_coefficient_absolute_uppers: object,
+    endpoint_block_index: int,
+    activity_prefactor: float,
+    precision_bits: int = 128,
+) -> Chapter6ArbBivariateMarkedTailAggregateMassJet:
+    """Resolve marked-tail coefficients by two direction-slot counts.
+
+    The fixed-mass multiplier is majorized by
+    ``sum_j m_j (|t| + |u|)^j``. Its ``(a,b)`` coefficient is therefore
+    ``binomial(a+b,a) m_(a+b)``. The bivariate block lift preserves these
+    coefficients separately instead of combining P10 and P12+ before the
+    nonlinear all-length response is evaluated.
+    """
+
+    base = _symmetric_comparison_matrix(
+        base_comparison_matrix,
+        "base_comparison_matrix",
+        diagonal_may_be_negative=True,
+    )
+    first = _symmetric_comparison_matrix(
+        first_direction_block_norm_matrix,
+        "first_direction_block_norm_matrix",
+        diagonal_may_be_negative=False,
+    )
+    second = _symmetric_comparison_matrix(
+        second_direction_block_norm_matrix,
+        "second_direction_block_norm_matrix",
+        diagonal_may_be_negative=False,
+    )
+    if first.shape != base.shape or second.shape != base.shape:
+        raise ValueError("base and direction block matrices must have one shape")
+    base = np.nextafter(base, math.inf)
+    first = np.nextafter(first, math.inf)
+    second = np.nextafter(second, math.inf)
+    count = base.shape[0]
+    finite = count - 1
+    if (
+        isinstance(endpoint_block_index, bool)
+        or not isinstance(endpoint_block_index, int)
+        or not 0 <= endpoint_block_index < finite
+    ):
+        raise ValueError("endpoint_block_index must select a finite block")
+    if isinstance(multiplier_coefficient_absolute_uppers, (str, bytes)):
+        raise TypeError(
+            "multiplier_coefficient_absolute_uppers must be a sequence"
+        )
+    try:
+        raw_multiplier = tuple(multiplier_coefficient_absolute_uppers)
+    except TypeError as error:
+        raise TypeError(
+            "multiplier_coefficient_absolute_uppers must be a sequence"
+        ) from error
+    if not 1 <= len(raw_multiplier) <= 4:
+        raise ValueError(
+            "multiplier_coefficient_absolute_uppers must contain "
+            "orders one through four"
+        )
+    multiplier = tuple(
+        math.nextafter(
+            _nonnegative_real(
+                value,
+                f"multiplier_coefficient_absolute_uppers[{index}]",
+            ),
+            math.inf,
+        )
+        for index, value in enumerate(raw_multiplier)
+    )
+    activity = _nonnegative_real(activity_prefactor, "activity_prefactor")
+    if activity <= 0.0:
+        raise ValueError("activity_prefactor must be positive")
+    activity = math.nextafter(activity, math.inf)
+    if (
+        isinstance(precision_bits, bool)
+        or not isinstance(precision_bits, int)
+        or precision_bits < 64
+    ):
+        raise ValueError("precision_bits must be an integer of at least 64")
+
+    spectral = evaluate_chapter6_arb_symmetric_spectral_upper(
+        base,
+        precision_bits=precision_bits,
+    )
+    spectral_upper = max(
+        spectral.maximum_eigenvalue_upper_bound,
+        float(base[endpoint_block_index, endpoint_block_index]),
+    )
+    if spectral_upper >= 0.0:
+        raise ValueError("the bivariate marked-tail comparison must decay")
+    gap = math.nextafter(-spectral_upper, 0.0)
+
+    arb, arb_mat, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = int(precision_bits)
+        marked_size = 2 * count - 1
+        identity = _arb_identity_matrix(marked_size, arb, arb_mat)
+        coefficient_blocks = {
+            (0, 0): _marked_multiblock_matrix(base, arb_mat),
+            (1, 0): (
+                _marked_multiblock_matrix(first, arb_mat)
+                + identity * chapter6_enclose_binary64(multiplier[0])
+            ),
+            (0, 1): (
+                _marked_multiblock_matrix(second, arb_mat)
+                + identity * chapter6_enclose_binary64(multiplier[0])
+            ),
+        }
+        for total_order in range(2, len(multiplier) + 1):
+            scalar = multiplier[total_order - 1]
+            for first_order in range(total_order + 1):
+                coefficient_blocks[
+                    (first_order, total_order - first_order)
+                ] = identity * chapter6_enclose_binary64(
+                    math.comb(total_order, first_order) * scalar
+                )
+
+        moments = evaluate_chapter6_arb_bivariate_length_moment_jet(
+            generator_coefficient_blocks=coefficient_blocks,
+            activity_ball=chapter6_enclose_binary64(activity),
+            maximum_total_order=len(multiplier),
+            maximum_length_moment=5,
+            output_row=count + endpoint_block_index,
+            output_column=endpoint_block_index,
+            precision_bits=precision_bits,
+        )
+        aggregate_balls = moments.length_moment_coefficient_balls[0]
+        mass_balls = moments.length_moment_coefficient_balls[1]
+
+        def outward_upper(value: Any) -> float:
+            upper = float(abs(value).upper())
+            allowance = (
+                4096.0
+                * np.finfo(float).eps
+                * max(1.0, upper)
+                * moments.lifted_dimension
+            )
+            return math.nextafter(upper + allowance, math.inf)
+
+        aggregate_uppers = tuple(
+            outward_upper(value) for value in aggregate_balls
+        )
+        mass_uppers = tuple(outward_upper(value) for value in mass_balls)
+        entries_finite = bool(
+            moments.closed
+            and all(value.is_finite() for value in aggregate_balls)
+            and all(value.is_finite() for value in mass_balls)
+        )
+    finally:
+        ctx.prec = previous
+
+    infinite = bool(entries_finite and spectral_upper < 0.0)
+    enclosed = bool(
+        spectral.closed
+        and entries_finite
+        and infinite
+        and all(
+            math.isfinite(value) and value >= 0.0
+            for value in (*aggregate_uppers, *mass_uppers)
+        )
+    )
+    return Chapter6ArbBivariateMarkedTailAggregateMassJet(
+        maximum_total_order=len(multiplier),
+        block_count=count,
+        endpoint_block_index=endpoint_block_index,
+        marked_dimension=2 * count - 1,
+        precision_bits=int(precision_bits),
+        monomials=moments.monomials,
+        aggregate_coefficient_balls=aggregate_balls,
+        mass_coefficient_balls=mass_balls,
+        aggregate_coefficient_upper_bounds=aggregate_uppers,
+        mass_coefficient_upper_bounds=mass_uppers,
+        base_comparison_spectral_upper=spectral_upper,
+        marked_majorant_gap_lower=gap,
+        base_comparison_spectrum_enclosed=spectral.closed,
+        every_marked_tail_path_enclosed=enclosed,
+        infinite_length_sum_certified=infinite,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_arb_bivariate_marked_tail_aggregate_mass_jet_closed"
+            if enclosed
+            else "chapter6_arb_bivariate_marked_tail_aggregate_mass_jet_open"
+        ),
     )
 
 
