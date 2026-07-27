@@ -204,8 +204,9 @@ multistart at `l_p=10` recovers a candidate in the coordinate box
 ```
 
 The observable conditions `0.3<=S_N<0.999` and `tau>=0.02` are applied only
-as a post-solve filter.  The coordinate box is therefore not identical to a
-complete physical-domain parameterization.  Moreover, the subdivision code
+as a post-solve filter.  The coordinate box plus this filter is only the
+declared numerical search region, not a parameterization of all physically
+admissible states.  Moreover, the subdivision code
 uses binary64 NumPy arithmetic without directed outward rounding.  Its
 multistart and cell calculations are numerical diagnostics: they cannot set
 rigorous interval-enclosure or coverage flags.  Consequently the bounded

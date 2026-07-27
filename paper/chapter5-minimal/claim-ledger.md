@@ -48,5 +48,6 @@ material prediction**, or **solvent/salt/counterion/crowding physics**.
 The paper also does not claim elementary closed-form coexistence densities,
 identify the spinodal with the binodal, prove global
 phase selection, turn geometric sample overlap into a certified IFT radius,
-exclude disconnected branches in the bounded domain, prove uniform angular
+exclude disconnected branches in the declared coordinate box plus post-solve
+filter, prove uniform angular
 convergence as `l_p->infinity`, or fit any experimental chromonic data.

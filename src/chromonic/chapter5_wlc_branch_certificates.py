@@ -119,7 +119,7 @@ class Chapter5WLCBoundedSearchCell:
 
 @dataclass(frozen=True)
 class Chapter5WLCBoundedBranchEnumeration:
-    """Fail-closed numerical subdivision diagnostic on a compact domain."""
+    """Fail-closed subdivision diagnostic on a solver-coordinate box."""
 
     lower_bounds: np.ndarray
     upper_bounds: np.ndarray
@@ -144,7 +144,7 @@ class Chapter5WLCConvexHullCertificate:
 
 @dataclass(frozen=True)
 class Chapter5WLCBoundedPhysicalDomain:
-    """Declared compact observable domain for the Chapter 5 branch search."""
+    """Post-solve observable filter; not the solver-coordinate search box."""
 
     isotropic_density_bounds: tuple[float, float] = (1.0, 2.2)
     nematic_density_bounds: tuple[float, float] = (2.0, 3.5)

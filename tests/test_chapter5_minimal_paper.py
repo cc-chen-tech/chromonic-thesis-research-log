@@ -1,5 +1,6 @@
 from pathlib import Path
 import importlib
+import json
 import re
 from types import SimpleNamespace
 
@@ -154,7 +155,9 @@ def test_parse_authoritative_chapter5_outputs():
     fractionation = parse_fractionation_output(FRACTIONATION_OUTPUT)
     rigid = parse_rigid_output(RIGID_OUTPUT)
     validate_common_tangent_output(COMMON_TANGENT_OUTPUT)
-    validate_branch_certificate_output(BRANCH_CERTIFICATE_OUTPUT)
+    branch_evidence = validate_branch_certificate_output(
+        BRANCH_CERTIFICATE_OUTPUT
+    )
 
     assert [row.persistence_length for row in spinodal] == [3.0, 10.0]
     assert all(row.leading_degree == 2 for row in spinodal)
@@ -166,6 +169,62 @@ def test_parse_authoritative_chapter5_outputs():
         (30.0, 28),
     ]
     assert all(row.tail_gap > 0.0 for row in rigid)
+    assert branch_evidence.bounded_search_coordinate_box == (
+        "rho_I:[1,2.2],rho_N:[2,3.5],w2:[-3,-0.05],"
+        "higher_w:[-1,1],lambda:[0.05,5]"
+    )
+    assert branch_evidence.bounded_physical_filter == (
+        "S_N:[0.3,0.999),tail_gap:[0.02,inf)"
+    )
+
+
+@pytest.mark.parametrize(
+    "malicious",
+    (
+        BRANCH_CERTIFICATE_OUTPUT.replace(
+            "bounded_search_coordinate_box=",
+            "bounded_search_coordinate_box="
+            "rho_I:[0,99],rho_N:[0,99],w2:[-99,99],"
+            "higher_w:[-99,99],lambda:[0,99]\n"
+            "bounded_search_coordinate_box=",
+            1,
+        ),
+        BRANCH_CERTIFICATE_OUTPUT.replace(
+            "bounded_search_coordinate_box="
+            "rho_I:[1,2.2],rho_N:[2,3.5],w2:[-3,-0.05],"
+            "higher_w:[-1,1],lambda:[0.05,5]\n",
+            (
+                "bounded_search_coordinate_box="
+                "rho_I:[1,2.2],rho_N:[2,3.5],w2:[-3,-0.05],"
+                "higher_w:[-1,1],lambda:[0.05,5]\n"
+            )
+            * 2,
+        ),
+        BRANCH_CERTIFICATE_OUTPUT.replace(
+            "bounded_physical_filter=",
+            "bounded_physical_filter=S_N:[0,1),tail_gap:[0,inf)\n"
+            "bounded_physical_filter=",
+            1,
+        ),
+        BRANCH_CERTIFICATE_OUTPUT.replace(
+            "bounded_physical_filter="
+            "S_N:[0.3,0.999),tail_gap:[0.02,inf)\n",
+            (
+                "bounded_physical_filter="
+                "S_N:[0.3,0.999),tail_gap:[0.02,inf)\n"
+            )
+            * 2,
+        ),
+        BRANCH_CERTIFICATE_OUTPUT.replace(
+            "bounded_global_uniqueness=false\n",
+            "bounded_global_uniqueness=false\n"
+            "bounded_global_uniqueness=true\n",
+        ),
+    ),
+)
+def test_branch_certificate_rejects_duplicate_or_conflicting_markers(malicious):
+    with pytest.raises(ValueError, match="duplicate evidence marker"):
+        validate_branch_certificate_output(malicious)
 
 
 @pytest.mark.parametrize(
@@ -311,16 +370,32 @@ def test_rendered_paper_artifacts_are_deterministic(tmp_path):
     spinodal = parse_bifurcation_output(BIFURCATION_OUTPUT)
     fractionation = parse_fractionation_output(FRACTIONATION_OUTPUT)
     rigid = parse_rigid_output(RIGID_OUTPUT)
+    branch_evidence = validate_branch_certificate_output(
+        BRANCH_CERTIFICATE_OUTPUT
+    )
     first = tmp_path / "first"
     second = tmp_path / "second"
 
-    render_paper_artifacts(spinodal, fractionation, rigid, first)
-    render_paper_artifacts(spinodal, fractionation, rigid, second)
+    render_paper_artifacts(
+        spinodal,
+        fractionation,
+        rigid,
+        branch_evidence,
+        first,
+    )
+    render_paper_artifacts(
+        spinodal,
+        fractionation,
+        rigid,
+        branch_evidence,
+        second,
+    )
 
     expected = (
         Path("data/spinodal.csv"),
         Path("data/fractionation.csv"),
         Path("data/rigid-scaling.csv"),
+        Path("data/branch-certificate-metadata.json"),
         Path("figures/figure1-spinodal.svg"),
         Path("figures/figure2-fractionation.svg"),
         Path("figures/figure3-rigid-scaling.svg"),
@@ -330,10 +405,22 @@ def test_rendered_paper_artifacts_are_deterministic(tmp_path):
         right = (second / relative).read_bytes()
         assert left == right
         assert b"nan" not in left.lower()
-        assert b"inf" not in left.lower()
         if relative.suffix == ".svg":
+            assert b"inf" not in left.lower()
             assert left.startswith(b'<svg xmlns="http://www.w3.org/2000/svg"')
             assert b"Computed endpoints" in left
+
+    metadata = json.loads(
+        (first / "data/branch-certificate-metadata.json").read_text(
+            encoding="ascii"
+        )
+    )
+    assert metadata["bounded_search_coordinate_box"] == (
+        branch_evidence.bounded_search_coordinate_box
+    )
+    assert metadata["bounded_physical_filter"] == (
+        branch_evidence.bounded_physical_filter
+    )
     assert b"rigid limit" in (
         first / "figures/figure1-spinodal.svg"
     ).read_bytes()

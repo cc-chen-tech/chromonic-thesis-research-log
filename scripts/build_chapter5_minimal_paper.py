@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import math
 import os
 import subprocess
@@ -21,6 +22,7 @@ ARTIFACT_PATHS = (
     Path("data/spinodal.csv"),
     Path("data/fractionation.csv"),
     Path("data/rigid-scaling.csv"),
+    Path("data/branch-certificate-metadata.json"),
     Path("figures/figure1-spinodal.svg"),
     Path("figures/figure2-fractionation.svg"),
     Path("figures/figure3-rigid-scaling.svg"),
@@ -107,11 +109,36 @@ class BranchCertificateRow:
     certified: bool
 
 
+@dataclass(frozen=True)
+class BranchCertificateEvidence:
+    """Parsed pointwise rows and unique fail-closed checker metadata."""
+
+    rows: tuple[BranchCertificateRow, ...]
+    bounded_search_coordinate_box: str
+    bounded_physical_filter: str
+    markers: tuple[tuple[str, str], ...]
+
+
 def _require_markers(text: str, markers: Sequence[str]) -> None:
     lines = set(text.splitlines())
     missing = [marker for marker in markers if marker not in lines]
     if missing:
         raise ValueError("authoritative pass gate is missing: " + ", ".join(missing))
+
+
+def _parse_unique_evidence_markers(text: str) -> dict[str, str]:
+    markers: dict[str, str] = {}
+    for line in text.splitlines():
+        stripped = line.strip()
+        if "=" not in stripped:
+            continue
+        key, value = stripped.split("=", 1)
+        if not key or not key.replace("_", "").isalnum():
+            continue
+        if key in markers:
+            raise ValueError(f"duplicate evidence marker: {key}")
+        markers[key] = value
+    return markers
 
 
 def _table_lines(text: str, header: str, stop: Callable[[str], bool]) -> list[list[str]]:
@@ -407,9 +434,10 @@ def validate_common_tangent_output(text: str) -> None:
 
 def validate_branch_certificate_output(
     text: str,
-) -> tuple[BranchCertificateRow, ...]:
+) -> BranchCertificateEvidence:
     """Validate pointwise roots and the explicit fail-closed global result."""
 
+    markers = _parse_unique_evidence_markers(text)
     _require_markers(
         text,
         (
@@ -476,7 +504,14 @@ def validate_branch_certificate_output(
         ):
             raise ValueError("branch-certificate row violates local-root semantics")
         rows.append(row)
-    return tuple(rows)
+    return BranchCertificateEvidence(
+        rows=tuple(rows),
+        bounded_search_coordinate_box=markers[
+            "bounded_search_coordinate_box"
+        ],
+        bounded_physical_filter=markers["bounded_physical_filter"],
+        markers=tuple(sorted(markers.items())),
+    )
 
 
 def _format(value: object) -> str:
@@ -499,6 +534,25 @@ def _write_csv(path: Path, rows: Sequence[object]) -> None:
         writer.writeheader()
         for row in dictionaries:
             writer.writerow({key: _format(value) for key, value in row.items()})
+
+
+def _write_branch_certificate_metadata(
+    path: Path,
+    evidence: BranchCertificateEvidence,
+) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    metadata = {
+        "schema": "chapter5_branch_certificate_evidence_v1",
+        "bounded_search_coordinate_box": (
+            evidence.bounded_search_coordinate_box
+        ),
+        "bounded_physical_filter": evidence.bounded_physical_filter,
+        "evidence_markers": dict(evidence.markers),
+    }
+    path.write_text(
+        json.dumps(metadata, indent=2, sort_keys=True) + "\n",
+        encoding="ascii",
+    )
 
 
 def _scale(values: Sequence[float], lower: float, upper: float, log: bool = False):
@@ -593,12 +647,17 @@ def render_paper_artifacts(
     spinodal: Sequence[SpinodalRow],
     fractionation: Sequence[FractionationRow],
     rigid: Sequence[RigidScalingRow],
+    branch_evidence: BranchCertificateEvidence,
     output_root: Path,
 ) -> None:
     root = Path(output_root)
     _write_csv(root / "data/spinodal.csv", spinodal)
     _write_csv(root / "data/fractionation.csv", fractionation)
     _write_csv(root / "data/rigid-scaling.csv", rigid)
+    _write_branch_certificate_metadata(
+        root / "data/branch-certificate-metadata.json",
+        branch_evidence,
+    )
 
     spinodal_x = [row.persistence_length for row in spinodal]
     figure1 = _svg(
@@ -758,7 +817,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "check_chapter5_wlc_infinite_common_tangent.py",
         )
     )
-    branch_certificates = validate_branch_certificate_output(
+    branch_evidence = validate_branch_certificate_output(
         _read_or_run(
             arguments.branch_certificate_output,
             "check_chapter5_wlc_branch_certificates.py",
@@ -768,7 +827,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         len(spinodal) != 8
         or len(fractionation) != 9
         or len(rigid) != 9
-        or len(branch_certificates) != 9
+        or len(branch_evidence.rows) != 9
     ):
         raise ValueError(
             "production endpoint counts must be exactly 8, 9, 9, and 9"
@@ -779,13 +838,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     _require_production_persistence_grid(rigid, "rigid scaling")
     _require_production_persistence_grid(
-        branch_certificates,
+        branch_evidence.rows,
         "branch certificates",
     )
     if arguments.check:
         with tempfile.TemporaryDirectory(prefix="chapter5-paper-") as temporary:
             candidate = Path(temporary)
-            render_paper_artifacts(spinodal, fractionation, rigid, candidate)
+            render_paper_artifacts(
+                spinodal,
+                fractionation,
+                rigid,
+                branch_evidence,
+                candidate,
+            )
             mismatches = [
                 str(relative)
                 for relative in ARTIFACT_PATHS
@@ -797,11 +862,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise SystemExit("artifact mismatch: " + ", ".join(mismatches))
         print("check=passed: Chapter 5 paper artifacts are deterministic and current")
         return 0
-    render_paper_artifacts(spinodal, fractionation, rigid, arguments.output_root)
+    render_paper_artifacts(
+        spinodal,
+        fractionation,
+        rigid,
+        branch_evidence,
+        arguments.output_root,
+    )
     print(
         f"built={len(ARTIFACT_PATHS)} spinodal_rows={len(spinodal)} "
         f"fractionation_rows={len(fractionation)} rigid_rows={len(rigid)} "
-        f"branch_certificate_rows={len(branch_certificates)}"
+        f"branch_certificate_rows={len(branch_evidence.rows)}"
     )
     return 0
 

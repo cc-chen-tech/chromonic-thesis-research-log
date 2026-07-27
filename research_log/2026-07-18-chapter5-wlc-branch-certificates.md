@@ -11,8 +11,9 @@ separates three increasingly strong questions:
 
 1. Is each retained numerical coexistence point a simple root?
 2. Do certified local neighborhoods cover every `l_p` in `[10,300]`?
-3. Are all roots in the declared compact physical domain enumerated, so that a
-   bounded convex-hull comparison is complete?
+3. Are all roots in the declared solver-coordinate box enumerated, after
+   applying the stated post-solve order/tail filter, so that a bounded
+   convex-hull comparison is complete?
 
 The answer obtained here is: yes as numerical pointwise evidence for question
 1; not certified for questions 2 and 3.  The negative conclusions are
@@ -163,11 +164,11 @@ Not established:
 
 - quantitative local-neighborhood radii;
 - uniqueness for every `l_p` in `[10,300]`;
-- exhaustive enumeration in the compact WLC domain;
+- exhaustive enumeration in the solver-coordinate box;
 - exclusion of disconnected nematic branches;
 - a complete bounded convex-hull theorem;
-- any uniqueness claim outside the declared density, order, and tail-gap
-  domain.
+- any uniqueness claim outside the declared coordinate box and post-solve
+  observable filter.
 
 The missing step is not more random initial guesses.  It is a rigorous
 interval extension, or an equivalent analytic enclosure, for the WLC spectral

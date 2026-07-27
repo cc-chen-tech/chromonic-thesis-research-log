@@ -18,7 +18,7 @@ reference workstation the full build takes several minutes, dominated by the
 high-rigidity continuation. Expected terminal summary:
 
 ```text
-built=6 spinodal_rows=8 fractionation_rows=9 rigid_rows=9 branch_certificate_rows=9
+built=7 spinodal_rows=8 fractionation_rows=9 rigid_rows=9 branch_certificate_rows=9
 ```
 
 ## Deterministic Check
@@ -80,10 +80,14 @@ free-energy stationarity, the full nonlinear field residual, multiplier
 equality, pressure equality, and the common-tangent identity close at the same
 infinite-length coexistence endpoint.
 
-The branch-certificate checker also does not generate a data table. It reports
+The branch-certificate checker does not generate another numerical data table,
+but its parsed evidence markers generate
+[data/branch-certificate-metadata.json](data/branch-certificate-metadata.json).
+That metadata is derived from the same unique marker map used for validation;
+duplicate or conflicting marker keys make the builder fail. The checker reports
 two deliberately different outcomes: the complete coexistence Jacobian is
 numerically nondegenerate at all nine sampled endpoints, while uniform
-`l_p`-interval uniqueness and bounded-domain global uniqueness remain
+`l_p`-interval uniqueness and coordinate-box global uniqueness remain
 uncertified. The latter gates must print `false`, accompanied by the explicit
 fail-closed markers; converting those lines to optimistic success would make
 the builder reject the transcript.
@@ -98,6 +102,9 @@ Do not edit these files by hand:
   fractionation checker;
 - [data/rigid-scaling.csv](data/rigid-scaling.csv) is generated from the
   rigid-limit checker;
+- [data/branch-certificate-metadata.json](data/branch-certificate-metadata.json)
+  is generated from the branch-certificate checker's parsed unique evidence
+  markers;
 - [figures/figure1-spinodal.svg](figures/figure1-spinodal.svg),
   [figures/figure2-fractionation.svg](figures/figure2-fractionation.svg), and
   [figures/figure3-rigid-scaling.svg](figures/figure3-rigid-scaling.svg) are
