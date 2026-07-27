@@ -114,6 +114,7 @@ def test_infinite_rigid_refinement_closes_persistence_and_modal_pairs():
     )
     refinement = continue_chapter5_wlc_infinite_rigid_refinement(
         schedule=schedule,
+        initial_persistence_length=10.0,
         initial_isotropic_molecular_density=(
             finite.result.isotropic_molecular_density
         ),
@@ -188,6 +189,7 @@ def test_infinite_rigid_refinement_inserts_geometric_midpoint_after_branch_loss(
     )
     refinement = continue_chapter5_wlc_infinite_rigid_refinement(
         schedule=((10.0, (18, 20)), (20.0, (22, 24))),
+        initial_persistence_length=10.0,
         initial_isotropic_molecular_density=(
             finite.result.isotropic_molecular_density
         ),
@@ -214,13 +216,47 @@ def test_infinite_rigid_refinement_inserts_geometric_midpoint_after_branch_loss(
     assert any(attempt.internal for attempt in refinement.continuation_trace.attempts)
 
 
-@pytest.mark.parametrize("failure_type", [RuntimeError, ValueError])
-def test_infinite_rigid_refinement_exposes_fail_closed_trace(
+def test_infinite_rigid_refinement_uses_explicit_initial_persistence_provenance(
     monkeypatch,
-    failure_type,
 ):
+    failed_target = False
+
+    def fail_first_target(**kwargs):
+        nonlocal failed_target
+        persistence = float(kwargs["persistence_length"])
+        if persistence == 20.0 and not failed_target:
+            failed_target = True
+            raise RuntimeError("injected first-target loss")
+        return _fake_infinite_root(kwargs["basis"], persistence, True)
+
+    monkeypatch.setattr(
+        rigid_module,
+        "solve_chapter5_wlc_infinite_coexistence",
+        fail_first_target,
+    )
+    refinement = continue_chapter5_wlc_infinite_rigid_refinement(
+        schedule=((20.0, (18, 20)),),
+        initial_persistence_length=10.0,
+        initial_isotropic_molecular_density=1.5,
+        initial_nematic_molecular_density=2.5,
+        initial_field_coefficients=np.zeros(9),
+        initial_lambda_effective=2.0,
+        beta=1.0,
+        stacking_energy=0.0,
+        excluded_volume_scale=1.0,
+    )
+
+    trace = refinement.continuation_trace
+    assert failed_target
+    assert trace.closed
+    assert trace.initial_persistence_length == 10.0
+    assert trace.initial_maximum_degree == 18
+    assert trace.inserted_persistence_lengths == (pytest.approx(np.sqrt(200.0)),)
+
+
+def test_infinite_rigid_refinement_exposes_fail_closed_trace(monkeypatch):
     def always_lose_branch(**kwargs):
-        raise failure_type("injected permanent branch loss")
+        raise RuntimeError("injected permanent branch loss")
 
     monkeypatch.setattr(
         rigid_module,
@@ -230,6 +266,7 @@ def test_infinite_rigid_refinement_exposes_fail_closed_trace(
     with pytest.raises(Chapter5WLCContinuationFailure) as caught:
         continue_chapter5_wlc_infinite_rigid_refinement(
             schedule=((10.0, (18, 20)),),
+            initial_persistence_length=10.0,
             initial_isotropic_molecular_density=1.9,
             initial_nematic_molecular_density=2.4,
             initial_field_coefficients=np.zeros(9),
@@ -243,6 +280,29 @@ def test_infinite_rigid_refinement_exposes_fail_closed_trace(
     assert not trace.closed
     assert trace.attempts[-1].status == "injected permanent branch loss"
     assert not trace.attempts[-1].converged
+
+
+def test_infinite_rigid_refinement_does_not_swallow_value_error(monkeypatch):
+    def reject_invalid_configuration(**kwargs):
+        raise ValueError("injected invalid configuration")
+
+    monkeypatch.setattr(
+        rigid_module,
+        "solve_chapter5_wlc_infinite_coexistence",
+        reject_invalid_configuration,
+    )
+    with pytest.raises(ValueError, match="injected invalid configuration"):
+        continue_chapter5_wlc_infinite_rigid_refinement(
+            schedule=((10.0, (18, 20)),),
+            initial_persistence_length=10.0,
+            initial_isotropic_molecular_density=1.9,
+            initial_nematic_molecular_density=2.4,
+            initial_field_coefficients=np.zeros(9),
+            initial_lambda_effective=2.0,
+            beta=1.0,
+            stacking_energy=0.0,
+            excluded_volume_scale=1.0,
+        )
 
 
 def test_infinite_rigid_refinement_retries_nonconverged_root(monkeypatch):
@@ -264,6 +324,7 @@ def test_infinite_rigid_refinement_retries_nonconverged_root(monkeypatch):
     )
     refinement = continue_chapter5_wlc_infinite_rigid_refinement(
         schedule=((10.0, (18, 20)), (20.0, (22, 24))),
+        initial_persistence_length=10.0,
         initial_isotropic_molecular_density=1.5,
         initial_nematic_molecular_density=2.5,
         initial_field_coefficients=np.zeros(9),
@@ -306,6 +367,7 @@ def test_infinite_rigid_refinement_prolongs_modes_before_log_homotopy(
     )
     refinement = continue_chapter5_wlc_infinite_rigid_refinement(
         schedule=((10.0, (18, 20)), (20.0, (28, 30))),
+        initial_persistence_length=10.0,
         initial_isotropic_molecular_density=1.5,
         initial_nematic_molecular_density=2.5,
         initial_field_coefficients=np.zeros(9),
@@ -335,6 +397,7 @@ def test_infinite_rigid_refinement_rejects_invalid_schedule(schedule, message):
     with pytest.raises(ValueError, match=message):
         continue_chapter5_wlc_infinite_rigid_refinement(
             schedule=schedule,
+            initial_persistence_length=10.0,
             initial_isotropic_molecular_density=1.9,
             initial_nematic_molecular_density=2.4,
             initial_field_coefficients=np.zeros(9),
@@ -349,6 +412,7 @@ def test_infinite_rigid_refinement_rejects_meanfield_strength():
     with pytest.raises(ValueError, match="maier_saupe_strength"):
         continue_chapter5_wlc_infinite_rigid_refinement(
             schedule=((10.0, (18, 20)),),
+            initial_persistence_length=10.0,
             initial_isotropic_molecular_density=1.9,
             initial_nematic_molecular_density=2.4,
             initial_field_coefficients=np.zeros(9),
@@ -357,6 +421,22 @@ def test_infinite_rigid_refinement_rejects_meanfield_strength():
             stacking_energy=0.0,
             excluded_volume_scale=1.0,
             maier_saupe_strength=0.1,
+        )
+
+
+@pytest.mark.parametrize("value", [0.0, -1.0, np.nan, np.inf])
+def test_infinite_rigid_refinement_rejects_invalid_initial_persistence(value):
+    with pytest.raises(ValueError, match="initial_persistence_length"):
+        continue_chapter5_wlc_infinite_rigid_refinement(
+            schedule=((10.0, (18, 20)),),
+            initial_persistence_length=value,
+            initial_isotropic_molecular_density=1.9,
+            initial_nematic_molecular_density=2.4,
+            initial_field_coefficients=np.zeros(9),
+            initial_lambda_effective=2.0,
+            beta=1.0,
+            stacking_energy=0.0,
+            excluded_volume_scale=1.0,
         )
 
 
@@ -375,6 +455,7 @@ def _full_rigid_refinement():
             (200.0, (56, 58)),
             (300.0, (60, 62)),
         ),
+        initial_persistence_length=10.0,
         initial_isotropic_molecular_density=(
             finite.result.isotropic_molecular_density
         ),

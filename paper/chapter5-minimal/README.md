@@ -61,6 +61,12 @@ Each checker must print its complete set of Boolean success markers and its
 final `check=passed` line. The builder rejects partial or manually shortened
 output.
 
+The rigid-limit checker also prints the auditable continuation-seed
+provenance.  Its initial state is obtained from the finite-length
+`1 <= n <= 40`, degree-18 coexistence solve at `l_p=10`; the public
+continuation call receives `initial_persistence_length=10` explicitly, and
+the trace echoes the initial persistence length and angular degree.
+
 The finite-amplitude theorem checker can also be run independently:
 
 ```bash
