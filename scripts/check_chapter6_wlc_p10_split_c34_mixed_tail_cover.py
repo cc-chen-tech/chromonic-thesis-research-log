@@ -32,7 +32,8 @@ CHAPTER6_P10_MIXED_TAIL_COVER_DEFAULT_SOURCE = (
     cell_checker.CHAPTER6_P10_MIXED_TAIL_DEFAULT_SOURCE
 )
 CHAPTER6_P10_MIXED_TAIL_COVER_DEFAULT_CHECKPOINT = (
-    "tmp/chapter6_p10_split_c34_mixed_tail_cover_v1.jsonl"
+    "data/processed/chapter6-p10-split-c34-mixed-tail/"
+    "chapter6_p10_split_c34_mixed_tail_cover_v1.jsonl.gz"
 )
 CHAPTER6_P10_MIXED_TAIL_COVER_EXPECTED_LEAVES = 478
 
