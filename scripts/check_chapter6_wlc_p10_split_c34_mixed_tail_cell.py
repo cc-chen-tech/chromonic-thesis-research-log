@@ -65,6 +65,7 @@ CHAPTER6_P10_MIXED_TAIL_DEFAULT_SOURCE = (
     "chapter6_p10_split_c34_cover_v1.jsonl.gz"
 )
 CHAPTER6_P10_MIXED_TAIL_DEFAULT_LEAF_ID = "4.0.0.0"
+CHAPTER6_P12_EXTERIOR_C2_UPPER = 0.438334344202105
 CHAPTER6_P12_COMPLETE_C3_UPPER = 1316.63624752229
 CHAPTER6_P12_COMPLETE_C4_UPPER = 23159.9846443977
 
@@ -75,12 +76,14 @@ class Chapter6WLCP10SplitC34MixedTailCellRow:
     leaf_id: str
     coordinate_bounds: tuple[tuple[float, float], ...]
     multiplier_coefficient_absolute_uppers: tuple[float, ...]
+    exterior_c2_p10_block_uppers: tuple[float, ...]
     finite_c3_p10_block_uppers: tuple[float, ...]
     exterior_c3_p10_block_uppers: tuple[float, ...]
     complete_c3_p10_block_uppers: tuple[float, ...]
     finite_c4_p10_block_uppers: tuple[float, ...]
     exterior_c4_p10_block_uppers: tuple[float, ...]
     complete_c4_p10_block_uppers: tuple[float, ...]
+    c2_exterior_budget: Chapter6P10SplitMultiHighBudget
     c3_complete_budget: Chapter6P10SplitMultiHighBudget
     c4_complete_budget: Chapter6P10SplitMultiHighBudget
     elapsed_seconds: float
@@ -316,7 +319,7 @@ def _evaluate_record(
                 ),
             )
         )
-        for total_order in (3, 4):
+        for total_order in (2, 3, 4):
             first_count = total_order - second_count
             if first_count <= 0:
                 continue
@@ -340,6 +343,10 @@ def _evaluate_record(
     )
     finite_c4 = tuple(
         float(value) for value in record["c4_p10_block_normalized_uppers"]
+    )
+    exterior_c2 = tuple(
+        exterior_by_total[(2, first_count)]
+        for first_count in range(1, 3)
     )
     exterior_c3 = tuple(
         exterior_by_total[(3, first_count)]
@@ -370,6 +377,16 @@ def _evaluate_record(
         and tail_closed
     )
     every_schur = bool(schur_closed)
+    c2_exterior_budget = evaluate_chapter6_p10_split_multihigh_budget(
+        high_multiplicity=2,
+        p10_generator_square=p10_square,
+        tail_generator_square_sum_upper=tail_square,
+        tail_normalized_response_constant=CHAPTER6_P12_EXTERIOR_C2_UPPER,
+        p10_block_normalized_response_constants=exterior_c2,
+        mixed_fourth_target=target,
+        tail_sector_enclosed=True,
+        every_p10_block_enclosed=bool(every_tail and every_schur),
+    )
     c3_budget = evaluate_chapter6_p10_split_multihigh_budget(
         high_multiplicity=3,
         p10_generator_square=p10_square,
@@ -401,6 +418,7 @@ def _evaluate_record(
         and path_enclosed
         and every_tail
         and every_schur
+        and c2_exterior_budget.closed
         and c3_budget.closed
         and c4_budget.closed
     )
@@ -409,12 +427,14 @@ def _evaluate_record(
         leaf_id=str(record["leaf_id"]),
         coordinate_bounds=bounds,
         multiplier_coefficient_absolute_uppers=multipliers,
+        exterior_c2_p10_block_uppers=exterior_c2,
         finite_c3_p10_block_uppers=finite_c3,
         exterior_c3_p10_block_uppers=exterior_c3,
         complete_c3_p10_block_uppers=complete_c3,
         finite_c4_p10_block_uppers=finite_c4,
         exterior_c4_p10_block_uppers=exterior_c4,
         complete_c4_p10_block_uppers=complete_c4,
+        c2_exterior_budget=c2_exterior_budget,
         c3_complete_budget=c3_budget,
         c4_complete_budget=c4_budget,
         elapsed_seconds=time.perf_counter() - started,
@@ -445,6 +465,7 @@ def _evaluate_full_row(
 
 
 def _evaluate_smoke_row() -> Chapter6WLCP10SplitC34MixedTailCellRow:
+    exterior_c2 = (0.05, 0.01)
     finite_c3 = (224.69075520615183, 172.86068233178898, 50.09500846537814)
     exterior_c3 = (
         1.5864760682977412,
@@ -478,6 +499,12 @@ def _evaluate_smoke_row() -> Chapter6WLCP10SplitC34MixedTailCellRow:
         tail_sector_enclosed=True,
         every_p10_block_enclosed=True,
     )
+    c2 = evaluate_chapter6_p10_split_multihigh_budget(
+        high_multiplicity=2,
+        tail_normalized_response_constant=0.5,
+        p10_block_normalized_response_constants=exterior_c2,
+        **common,
+    )
     c3 = evaluate_chapter6_p10_split_multihigh_budget(
         high_multiplicity=3,
         tail_normalized_response_constant=CHAPTER6_P12_COMPLETE_C3_UPPER,
@@ -500,12 +527,14 @@ def _evaluate_smoke_row() -> Chapter6WLCP10SplitC34MixedTailCellRow:
             334.9920535087586,
             11647.474166870119,
         ),
+        exterior_c2_p10_block_uppers=exterior_c2,
         finite_c3_p10_block_uppers=finite_c3,
         exterior_c3_p10_block_uppers=exterior_c3,
         complete_c3_p10_block_uppers=complete_c3,
         finite_c4_p10_block_uppers=finite_c4,
         exterior_c4_p10_block_uppers=exterior_c4,
         complete_c4_p10_block_uppers=complete_c4,
+        c2_exterior_budget=c2,
         c3_complete_budget=c3,
         c4_complete_budget=c4,
         elapsed_seconds=0.0,
@@ -533,6 +562,7 @@ def _failed_gate(
         row.authoritative_source_evaluated == expected_full
         and row.precision_bits == CHAPTER6_P10_MIXED_TAIL_PRECISION_BITS
         and len(row.multiplier_coefficient_absolute_uppers) == 4
+        and len(row.exterior_c2_p10_block_uppers) == 2
         and len(row.finite_c3_p10_block_uppers) == 3
         and len(row.exterior_c3_p10_block_uppers) == 3
         and len(row.complete_c3_p10_block_uppers) == 3
@@ -543,12 +573,14 @@ def _failed_gate(
         return "configuration"
     diagnostics = (
         *row.multiplier_coefficient_absolute_uppers,
+        *row.exterior_c2_p10_block_uppers,
         *row.finite_c3_p10_block_uppers,
         *row.exterior_c3_p10_block_uppers,
         *row.complete_c3_p10_block_uppers,
         *row.finite_c4_p10_block_uppers,
         *row.exterior_c4_p10_block_uppers,
         *row.complete_c4_p10_block_uppers,
+        row.c2_exterior_budget.combined_sector_frobenius_upper,
         row.c3_complete_budget.combined_sector_frobenius_upper,
         row.c4_complete_budget.combined_sector_frobenius_upper,
         row.elapsed_seconds,
@@ -562,6 +594,7 @@ def _failed_gate(
         and row.every_bivariate_tail_enclosed
         and row.every_bivariate_schur_enclosed
         and row.p122_mixed_exterior_enclosed
+        and row.c2_exterior_budget.closed
         and row.c3_complete_budget.closed
         and row.c4_complete_budget.closed
         and row.status == "closed"
@@ -597,12 +630,20 @@ def main(
         f"{row.multiplier_coefficient_absolute_uppers}"
     )
     print(
+        "exterior_c2_p10_block_uppers="
+        f"{row.exterior_c2_p10_block_uppers}"
+    )
+    print(
         "exterior_c3_p10_block_uppers="
         f"{row.exterior_c3_p10_block_uppers}"
     )
     print(
         "exterior_c4_p10_block_uppers="
         f"{row.exterior_c4_p10_block_uppers}"
+    )
+    print(
+        "c2_exterior_combined_upper="
+        f"{row.c2_exterior_budget.combined_sector_frobenius_upper:.15g}"
     )
     print(
         "c3_complete_combined_upper="
