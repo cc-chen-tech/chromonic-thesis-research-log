@@ -10,14 +10,17 @@ from dataclasses import dataclass
 import gzip
 import json
 import math
+from numbers import Real
 from pathlib import Path
 import time
 from typing import Any
 
 try:
+    from scripts import check_chapter6_wlc_p2468_depth5_artifact as artifact_checker
     from scripts import check_chapter6_wlc_p10_leafwise_cover as source_checker
     from scripts import check_chapter6_wlc_p10_support_hull_cell as cell_checker
 except ModuleNotFoundError:
+    import check_chapter6_wlc_p2468_depth5_artifact as artifact_checker
     import check_chapter6_wlc_p10_leafwise_cover as source_checker
     import check_chapter6_wlc_p10_support_hull_cell as cell_checker
 
@@ -36,6 +39,8 @@ CHAPTER6_P10_SUPPORT_HULL_COVER_DEFAULT_CHECKPOINT = (
 CHAPTER6_P10_SUPPORT_HULL_COVER_DEFAULT_ARTIFACT = (
     source_checker.CHAPTER6_P10_LEAFWISE_COVER_DEFAULT_ARTIFACT
 )
+CHAPTER6_P10_SUPPORT_HULL_COVER_PRECISION_BITS = 128
+CHAPTER6_P10_SUPPORT_HULL_COVER_SUPPORT_GROUP_SIZES = (3, 6, 1, 1, 6, 3)
 
 
 @dataclass(frozen=True)
@@ -100,6 +105,60 @@ def _bounds_key(bounds: tuple[tuple[float, float], ...]) -> str:
     return source_checker._bounds_key(bounds)
 
 
+def _strict_integer(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _normalized_bounds(
+    value: object,
+) -> tuple[tuple[float, float], ...] | None:
+    if not isinstance(value, (tuple, list)) or len(value) != 4:
+        return None
+    normalized = []
+    for interval in value:
+        if not isinstance(interval, (tuple, list)) or len(interval) != 2:
+            return None
+        lower, upper = interval
+        if (
+            isinstance(lower, bool)
+            or isinstance(upper, bool)
+            or not isinstance(lower, Real)
+            or not isinstance(upper, Real)
+        ):
+            return None
+        lower_float = float(lower)
+        upper_float = float(upper)
+        if (
+            not math.isfinite(lower_float)
+            or not math.isfinite(upper_float)
+            or lower_float > upper_float
+        ):
+            return None
+        normalized.append((lower_float, upper_float))
+    return tuple(normalized)
+
+
+def _source_tasks_are_exact(
+    tasks: Sequence[tuple[str, int, tuple[tuple[float, float], ...]]],
+) -> bool:
+    if len(tasks) != 478:
+        return False
+    keys = set()
+    for task in tasks:
+        if len(task) != 3:
+            return False
+        leaf_id, depth, bounds = task
+        normalized = _normalized_bounds(bounds)
+        if (
+            not isinstance(leaf_id, str)
+            or not _strict_integer(depth)
+            or normalized is None
+        ):
+            return False
+        keys.add(_bounds_key(normalized))
+    return len(keys) == 478
+
+
 def _select_shard_tasks(
     tasks: Sequence[tuple[str, int, tuple[tuple[float, float], ...]]],
     *,
@@ -117,44 +176,93 @@ def _select_shard_tasks(
     )
 
 
-def _load_checkpoint(path: Path) -> dict[str, dict[str, Any]]:
+def record_matches_task(
+    record: dict[str, Any],
+    task: tuple[str, int, tuple[tuple[float, float], ...]],
+) -> bool:
+    """Accept a checkpoint row only when it is exact for its source leaf."""
+    leaf_id, depth, bounds = task
+    normalized = _normalized_bounds(record.get("bounds"))
+    expected_bounds = _normalized_bounds(bounds)
+    if normalized is None or expected_bounds is None:
+        return False
+    expected_key = _bounds_key(expected_bounds)
+    return bool(
+        record.get("certificate_id")
+        == CHAPTER6_P10_SUPPORT_HULL_COVER_CERTIFICATE_ID
+        and record.get("leaf_id") == leaf_id
+        and _strict_integer(record.get("depth"))
+        and record["depth"] == depth
+        and normalized == expected_bounds
+        and record.get("bounds_key") == expected_key
+        and _strict_integer(record.get("precision_bits"))
+        and record["precision_bits"]
+        == CHAPTER6_P10_SUPPORT_HULL_COVER_PRECISION_BITS
+        and _strict_integer(record.get("support_group_count"))
+        and record["support_group_count"] == 6
+        and tuple(record.get("support_group_sizes", ()))
+        == CHAPTER6_P10_SUPPORT_HULL_COVER_SUPPORT_GROUP_SIZES
+        and _outcome_passes(record)
+    )
+
+
+def _load_checkpoint(
+    path: Path,
+    tasks: Sequence[tuple[str, int, tuple[tuple[float, float], ...]]],
+) -> dict[str, dict[str, Any]]:
     if not path.exists():
         return {}
     opener = gzip.open if path.suffix == ".gz" else Path.open
     outcomes: dict[str, dict[str, Any]] = {}
+    expected = {
+        _bounds_key(task[2]): task
+        for task in tasks
+    }
     with opener(path, mode="rt", encoding="utf-8") as stream:
         for raw_line in stream:
             if not raw_line.strip():
                 continue
             record = json.loads(raw_line)
-            if (
-                record.get("certificate_id")
-                == CHAPTER6_P10_SUPPORT_HULL_COVER_CERTIFICATE_ID
-                and isinstance(record.get("bounds_key"), str)
-            ):
-                outcomes[str(record["bounds_key"])] = record
+            key = record.get("bounds_key")
+            task = expected.get(key) if isinstance(key, str) else None
+            if task is not None and record_matches_task(record, task):
+                outcomes[str(key)] = record
     return outcomes
 
 
-def _checkpoint_key_counts(path: Path) -> dict[str, int]:
-    """Count raw certificate records so aggregation cannot hide duplicates."""
+def _checkpoint_record_audit(
+    path: Path,
+    tasks: Sequence[tuple[str, int, tuple[tuple[float, float], ...]]],
+) -> tuple[dict[str, int], int, int]:
+    """Count matching raw records and retain invalid or foreign-row evidence."""
     if not path.exists():
-        return {}
+        return {}, 0, 0
     opener = gzip.open if path.suffix == ".gz" else Path.open
     counts: dict[str, int] = {}
+    invalid = 0
+    extra = 0
+    expected = {
+        _bounds_key(task[2]): task
+        for task in tasks
+    }
     with opener(path, mode="rt", encoding="utf-8") as stream:
         for raw_line in stream:
             if not raw_line.strip():
                 continue
             record = json.loads(raw_line)
-            if (
-                record.get("certificate_id")
-                == CHAPTER6_P10_SUPPORT_HULL_COVER_CERTIFICATE_ID
-                and isinstance(record.get("bounds_key"), str)
+            if record.get("certificate_id") == (
+                CHAPTER6_P10_SUPPORT_HULL_COVER_CERTIFICATE_ID
             ):
-                key = str(record["bounds_key"])
-                counts[key] = counts.get(key, 0) + 1
-    return counts
+                key = record.get("bounds_key")
+                task = expected.get(key) if isinstance(key, str) else None
+                if task is None:
+                    extra += 1
+                elif not record_matches_task(record, task):
+                    invalid += 1
+                else:
+                    key = str(key)
+                    counts[key] = counts.get(key, 0) + 1
+    return counts, invalid, extra
 
 
 def _checkpoint_has_exact_keys(
@@ -163,11 +271,11 @@ def _checkpoint_has_exact_keys(
     *,
     reject_extra: bool,
 ) -> bool:
-    counts = _checkpoint_key_counts(path)
+    counts, invalid, extra = _checkpoint_record_audit(path, tasks)
     expected = {_bounds_key(bounds) for _, _, bounds in tasks}
-    if any(counts.get(key) != 1 for key in expected):
+    if invalid or any(counts.get(key) != 1 for key in expected):
         return False
-    return not reject_extra or set(counts) == expected
+    return not reject_extra or not extra
 
 
 def _append_checkpoint(path: Path, outcome: dict[str, Any]) -> None:
@@ -209,6 +317,9 @@ def _evaluate_worker_task(
             "depth": depth,
             "bounds": bounds,
             "bounds_key": _bounds_key(bounds),
+            "precision_bits": CHAPTER6_P10_SUPPORT_HULL_COVER_PRECISION_BITS,
+            "support_group_count": row.support_group_count,
+            "support_group_sizes": row.support_group_sizes,
             "ok": True,
             "error": "",
             "finite_p10_frobenius_upper": row.finite_p10_frobenius_upper,
@@ -259,13 +370,13 @@ def _outcome_passes(outcome: dict[str, Any]) -> bool:
     expected_complete = _complete_p10_upper(outcome)
     expected_margin = target / expected_complete
     return bool(
-        outcome.get("ok", False)
+        outcome.get("ok") is True
         and outcome.get("certificate_id")
         == CHAPTER6_P10_SUPPORT_HULL_COVER_CERTIFICATE_ID
-        and outcome.get("p2468_leaf_enclosed", False)
-        and outcome.get("support_hulls_enclosed", False)
-        and outcome.get("matched_exterior_enclosed", False)
-        and outcome.get("p10_support_hull_primitive_enclosed", False)
+        and outcome.get("p2468_leaf_enclosed") is True
+        and outcome.get("support_hulls_enclosed") is True
+        and outcome.get("matched_exterior_enclosed") is True
+        and outcome.get("p10_support_hull_primitive_enclosed") is True
         and all(
             math.isfinite(value) and value >= 0.0
             for value in (finite, exterior, complete, target, margin, gap)
@@ -288,7 +399,12 @@ def _populate_checkpoint_tasks(
     worker_count: int,
 ) -> dict[str, dict[str, Any]]:
     pending = [
-        task for task in tasks if _bounds_key(task[2]) not in outcomes
+        task
+        for task in tasks
+        if not record_matches_task(
+            outcomes.get(_bounds_key(task[2]), {}),
+            task,
+        )
     ]
     if not pending:
         return outcomes
@@ -325,7 +441,19 @@ def _verified_source_tasks(
     tuple[tuple[str, int, tuple[tuple[float, float], ...]], ...],
     bool,
 ]:
-    return source_checker._verified_source_tasks(depth5_artifact_path)
+    expected_path = artifact_checker.CHAPTER6_DEPTH5_CHECKPOINT.resolve()
+    received_path = Path(depth5_artifact_path).expanduser().resolve()
+    if received_path != expected_path:
+        return (), False
+    artifact = artifact_checker._evaluate_artifact_row()
+    if artifact_checker._failed_gate(artifact) is not None:
+        return (), False
+    source_tasks, source_closed = source_checker._verified_source_tasks(
+        str(expected_path)
+    )
+    if not source_closed or not _source_tasks_are_exact(source_tasks):
+        return (), False
+    return source_tasks, True
 
 
 def _evaluate_shard_checkpoint(
@@ -354,14 +482,15 @@ def _evaluate_shard_checkpoint(
     outcomes = _populate_checkpoint_tasks(
         shard_tasks,
         checkpoint=checkpoint,
-        outcomes=_load_checkpoint(checkpoint),
+        outcomes=_load_checkpoint(checkpoint, shard_tasks),
         worker_count=worker_count,
     )
     failures = []
     enclosed = 0
-    for leaf_id, _, bounds in shard_tasks:
+    for task in shard_tasks:
+        leaf_id, _, bounds = task
         outcome = outcomes.get(_bounds_key(bounds))
-        if outcome is not None and _outcome_passes(outcome):
+        if outcome is not None and record_matches_task(outcome, task):
             enclosed += 1
         else:
             reason = (
@@ -407,14 +536,15 @@ def _evaluate_full_row(
     outcomes = _populate_checkpoint_tasks(
         source_tasks,
         checkpoint=checkpoint,
-        outcomes=_load_checkpoint(checkpoint),
+        outcomes=_load_checkpoint(checkpoint, source_tasks),
         worker_count=worker_count,
     )
     retained = []
     failures = []
-    for leaf_id, _, bounds in source_tasks:
+    for task in source_tasks:
+        leaf_id, _, bounds = task
         outcome = outcomes.get(_bounds_key(bounds))
-        if outcome is not None and _outcome_passes(outcome):
+        if outcome is not None and record_matches_task(outcome, task):
             retained.append(outcome)
         else:
             reason = "missing" if outcome is None else (
