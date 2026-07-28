@@ -187,4 +187,8 @@ python3 -m pytest -q tests/test_chapter5_wlc_branch_certificates.py
 The source interfaces are in
 `src/chromonic/chapter5_wlc_branch_certificates.py`.  The paper builder parses
 the complete pointwise table and requires both the positive pointwise markers
-and the negative fail-closed global markers.
+and the negative fail-closed global markers.  The checker derives the emitted
+coordinate-box and observable-filter marker values from the arrays and filter
+object used by the search.  The builder then parses those markers once,
+rejects duplicate keys, validates their expected production values, and writes
+the generated metadata from that same parsed map.

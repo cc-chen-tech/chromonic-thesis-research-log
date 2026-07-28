@@ -84,7 +84,10 @@ The branch-certificate checker does not generate another numerical data table,
 but its parsed evidence markers generate
 [data/branch-certificate-metadata.json](data/branch-certificate-metadata.json).
 That metadata is derived from the same unique marker map used for validation;
-duplicate or conflicting marker keys make the builder fail. The checker reports
+duplicate or conflicting marker keys make the builder fail.  The checker
+itself formats the reported coordinate box and observable filter from the
+arrays and filter object actually used in the numerical search, rather than
+from a second handwritten description. The checker reports
 two deliberately different outcomes: the complete coexistence Jacobian is
 numerically nondegenerate at all nine sampled endpoints, while uniform
 `l_p`-interval uniqueness and coordinate-box global uniqueness remain
