@@ -744,6 +744,23 @@ the displayed nonstationary center to the enclosed exact source or bound the
 response of degrees 14 and above. See the
 [exact retained-Gaunt record](../../research_log/2026-07-28-chapter5-wlc-exact-retained-gaunt.md).
 
+The enclosed continuum stationary source can nevertheless be moved one exact
+step further.  For retained degrees at most 12, the Gaunt triangle rule makes
+every axisymmetric source degree above 24 vanish from the projected
+generator.  Applying Cauchy--Schwarz separately to the certified
+`P2,...,P8` and `P10+` source energy balls gives a maximum generator-entry
+uncertainty `8.56491e-4` and row-sum uncertainty `0.00313578`; the retained
+spectral-gap lower bound remains positive at `0.363179`.  This rigorously
+transfers the exact stationary-source rectangle to a retained generator
+tube.  It does not yet transfer the response curvature.  A direct Arb replay
+that treats the matrix-entry intervals independently loses their common
+source-coefficient correlations, inflates the largest response-entry radius
+to `1.69828`, and fails the `m=0,+/-1,+/-2` curvature gates at trial
+separation `0.2`.  No negative mode is produced by this calculation.  A
+correlation-preserving response perturbation argument is still required.
+See the
+[exact source-generator transfer record](../../research_log/2026-07-28-chapter5-wlc-exact-source-generator-transfer.md).
+
 ## 6. Claim Boundary and Open Problems
 
 Within the fixed model, we claim the exact isotropic susceptibility and

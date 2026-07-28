@@ -136,10 +136,21 @@ than one of the builder's eight table/claim gates. It replaces degree-12
 sphere quadrature by analytic real-harmonic triple products, recenters the
 contracted axial generator and Onsager weights in Arb, and reruns the finite
 signed-order response atlas. It closes coefficient provenance for the
-retained projection only; exact-source transfer, the degree-14-and-above
-response tail, and continuum coercivity remain open. The derivation and
-numeric ledger are in the
-[exact retained-Gaunt record](../../research_log/2026-07-28-chapter5-wlc-exact-retained-gaunt.md).
+retained projection only.  The follow-up source-transfer checker maps the
+complete certified continuum stationary-source rectangle into a retained
+degree-12 generator tube.  Exact Gaunt selection reduces the source input to
+degrees at most 24, and the resulting generator row-sum uncertainty
+`0.00313578` leaves a positive retained spectral gap `0.363179`.
+
+Direct entrywise interval propagation of this tube does not certify the
+retained response: it discards the common source-coefficient correlations and
+inflates the maximum response-entry radius to `1.69828`.  This is a
+proof-route no-go, not a negative physical mode.  Exact-source-to-response
+transfer, the degree-14-and-above response tail, and continuum coercivity
+remain open. The derivations and numeric ledgers are in the
+[exact retained-Gaunt record](../../research_log/2026-07-28-chapter5-wlc-exact-retained-gaunt.md)
+and the
+[exact source-generator transfer record](../../research_log/2026-07-28-chapter5-wlc-exact-source-generator-transfer.md).
 
 ## Artifact Ownership
 

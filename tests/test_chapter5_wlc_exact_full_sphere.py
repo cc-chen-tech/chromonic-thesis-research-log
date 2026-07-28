@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from chromonic.chapter5_wlc_exact_full_sphere import (
+    evaluate_chapter5_wlc_exact_source_generator_tube,
     evaluate_chapter5_wlc_exact_retained_axial_operator,
     evaluate_chapter5_wlc_exact_real_gaunt_atlas,
 )
@@ -96,6 +97,65 @@ def test_exact_retained_axial_operator_encloses_generator_and_weights():
         len(basis.mode_degrees) - 1,
     )
     assert np.all(operator.interaction_weight_midpoints > 0.0)
+
+
+def test_exact_source_generator_tube_maps_low_and_high_energy_balls():
+    sphere = chapter6_full_sphere_quadrature(20, 48)
+    basis = chapter6_real_apolar_wlc_basis(4, sphere)
+
+    tube = evaluate_chapter5_wlc_exact_source_generator_tube(
+        mode_degrees=basis.mode_degrees,
+        mode_orders=basis.mode_orders,
+        molecular_density=2.365,
+        low_energy_radius=0.001195,
+        high_energy_radius=0.001695,
+        low_maximum_degree=2,
+        high_minimum_degree=4,
+        continuum_source_rectangle_certified=True,
+        precision_bits=128,
+    )
+    doubled = evaluate_chapter5_wlc_exact_source_generator_tube(
+        mode_degrees=basis.mode_degrees,
+        mode_orders=basis.mode_orders,
+        molecular_density=2.365,
+        low_energy_radius=2 * 0.001195,
+        high_energy_radius=2 * 0.001695,
+        low_maximum_degree=2,
+        high_minimum_degree=4,
+        continuum_source_rectangle_certified=True,
+        precision_bits=128,
+    )
+
+    assert tube.closed
+    assert tube.maximum_source_degree == 8
+    assert tube.low_source_degrees == (2,)
+    assert tube.high_source_degrees == (4, 6, 8)
+    assert tube.every_exact_source_coefficient_enclosed
+    assert tube.exact_stationary_source_to_retained_generator_transferred
+    assert not tube.continuum_high_response_tail_enclosed
+    assert not tube.continuum_coercivity
+    assert tube.generator_absolute_error_bounds.shape == (
+        len(basis.mode_degrees),
+        len(basis.mode_degrees),
+    )
+    assert np.array_equal(
+        tube.generator_absolute_error_bounds,
+        tube.generator_absolute_error_bounds.T,
+    )
+    cross_order = (
+        basis.mode_orders[:, None] != basis.mode_orders[None, :]
+    )
+    assert np.all(tube.generator_absolute_error_bounds[cross_order] == 0.0)
+    assert tube.maximum_generator_absolute_error > 0.0
+    assert tube.generator_error_row_sum_upper > 0.0
+    assert np.all(
+        doubled.generator_absolute_error_bounds
+        >= 2 * tube.generator_absolute_error_bounds
+    )
+    assert doubled.maximum_generator_absolute_error == pytest.approx(
+        2 * tube.maximum_generator_absolute_error,
+        rel=2e-14,
+    )
 
 
 @pytest.mark.parametrize(

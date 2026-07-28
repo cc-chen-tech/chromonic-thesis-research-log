@@ -62,6 +62,9 @@ def _source(*, exact_gaunt: bool = True, source_transferred: bool = False):
         atlas=atlas,
         exact_gaunt_atlas=gaunt,
         exact_operator=operator,
+        field_coefficients=(0.0,) * 90,
+        lambda_effective=2.1,
+        activity_prefactor=1.0,
         source_cache_signature="a" * 64,
         source_maximum_degree=400,
         activity_closed=True,
@@ -84,6 +87,8 @@ def test_checker_certifies_exact_retained_gaunt_without_promoting_source(
     assert "exact_stationary_source_transferred=false" in output
     assert "continuum_high_tail_enclosed=false" in output
     assert "continuum_coercivity=false" in output
+    assert "lambda_effective=2.1" in output
+    assert "activity_prefactor=1" in output
     assert "check=passed: exact retained full-sphere Gaunt transfer" in output
 
 
