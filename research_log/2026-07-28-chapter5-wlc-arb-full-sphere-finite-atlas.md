@@ -9,7 +9,8 @@ beta = 1, J = 0, d = 1, U = 0, l_p = 10,
 ```
 
 the symmetry-canonicalized full-sphere degree-12 WLC response has a rigorous
-interval certificate at the displayed finite center.  Every nonrotational
+interval certificate at the low-mode projection of the authoritative
+degree-400 center.  Every nonrotational
 block, and every eigenvalue below the leading eigenvalue in the two rotational
 blocks, has normalized `I-B_m` separation at least
 
@@ -17,8 +18,13 @@ blocks, has normalized `I-B_m` separation at least
 gamma = 0.4.
 ```
 
-This is a finite-center, binary-Gaunt arithmetic theorem.  Because the
-displayed center has a small but nonzero residual, the leading rotational
+This is a finite-center, binary-Gaunt arithmetic theorem.  The degree-400
+cache is bound to the calculation by source signature
+`29117930dca121996003f70c1820aaafe7d4459eca138b32889936290c6e1ff5`.
+After projection, the scalar fixed-mass activity residual is
+`4.76e-14`, while the omitted angular modes leave maximum field residual
+`1.47e-7`.  Because this displayed center is not an exact stationary root,
+the leading rotational
 eigenvalue is not yet identified with an exact zero mode by this certificate
 alone.  The result does not yet transfer the operator to the enclosed
 continuum stationary source, replace the binary64 Gaunt data by exact
@@ -122,8 +128,9 @@ Closed:
 - exact-in-aggregate-length Arb response rays for every degree-12 signed-order
   block;
 - interval reconstruction of every finite response block;
-- retained rotation-reduced spectral separation `0.4` at the displayed,
-  symmetry-canonicalized finite center;
+- retained rotation-reduced spectral separation `0.4` at the
+  symmetry-canonicalized degree-12 projection of the authoritative degree-400
+  center;
 - trace-Rayleigh handling of the two rotational blocks without pretending
   that the displayed nonzero-residual center already has an exact Goldstone
   projector.

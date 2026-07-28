@@ -37,8 +37,11 @@ def _source(*, source_transferred: bool = False):
     )
     return checker.Chapter5WLCArbFiniteSource(
         atlas=atlas,
-        root_converged=True,
-        source_residual=1e-12,
+        source_cache_signature="a" * 64,
+        source_maximum_degree=400,
+        activity_closed=True,
+        activity_residual=1e-12,
+        projected_field_residual=1e-7,
         molecular_density=2.36,
         spectral_gap_lower=0.36,
     )

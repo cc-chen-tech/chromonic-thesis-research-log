@@ -716,7 +716,8 @@ phase-selection theorem. See the [Chapter 6 stability record](../../research_log
 
 The retained response statement has also been upgraded from a floating-point
 trend to an interval certificate at the displayed, symmetry-canonicalized
-degree-12 center.  Across 25 signed-order blocks reconstructed from 245
+degree-12 projection of the authoritative degree-400 center.  Across 25
+signed-order blocks reconstructed from 245
 exact-in-length Arb directional jets, every nonrotational block and every
 eigenvalue below the leading eigenvalue in `m=+/-1` has normalized
 `I-B_m` separation at least `0.4`.  The rotational sectors are treated by

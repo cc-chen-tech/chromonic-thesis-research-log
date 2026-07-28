@@ -7,17 +7,14 @@ import argparse
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 import math
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from chromonic.chapter5_wlc import even_legendre_wlc_basis
 from chromonic.chapter5_wlc_arb_full_sphere_response import (
     Chapter5WLCArbFullSphereFiniteAtlas,
     evaluate_chapter5_wlc_arb_full_sphere_finite_atlas,
-)
-from chromonic.chapter5_wlc_infinite import (
-    solve_chapter5_wlc_infinite_coexistence,
 )
 from chromonic.chapter6_spherical_entropy import (
     chapter6_full_sphere_quadrature,
@@ -25,8 +22,20 @@ from chromonic.chapter6_spherical_entropy import (
 from chromonic.chapter6_spherical_wlc import (
     Chapter6SphericalWLCGeometry,
     chapter6_real_apolar_wlc_basis,
-    evaluate_chapter6_spherical_wlc_phase_residual,
+    evaluate_chapter6_spherical_wlc_reduced_state,
 )
+try:
+    from scripts.run_chapter5_wlc_quartic_directions_l400 import (
+        DEFAULT_SOURCE_CACHE,
+        _load_source_cache,
+        _source_signature,
+    )
+except ModuleNotFoundError:
+    from run_chapter5_wlc_quartic_directions_l400 import (
+        DEFAULT_SOURCE_CACHE,
+        _load_source_cache,
+        _source_signature,
+    )
 
 
 CHAPTER5_ARB_FULL_SPHERE_MAXIMUM_DEGREE = 12
@@ -37,52 +46,39 @@ CHAPTER5_ARB_FULL_SPHERE_PRECISION_BITS = 128
 @dataclass(frozen=True)
 class Chapter5WLCArbFiniteSource:
     atlas: Chapter5WLCArbFullSphereFiniteAtlas | Any
-    root_converged: bool
-    source_residual: float
+    source_cache_signature: str
+    source_maximum_degree: int
+    activity_closed: bool
+    activity_residual: float
+    projected_field_residual: float
     molecular_density: float
     spectral_gap_lower: float
 
 
 def _evaluate_authoritative_source() -> Chapter5WLCArbFiniteSource:
     maximum_degree = CHAPTER5_ARB_FULL_SPHERE_MAXIMUM_DEGREE
-    axial_basis = even_legendre_wlc_basis(maximum_degree, 32)
-    root = solve_chapter5_wlc_infinite_coexistence(
-        basis=axial_basis,
-        initial_isotropic_molecular_density=1.97,
-        initial_nematic_molecular_density=2.37,
-        initial_field_coefficients=np.array(
-            [-1.2, 0.1, -0.02, 0.004, -0.001, 0.0002]
-        ),
-        initial_lambda_effective=2.0,
-        beta=1.0,
-        stacking_energy=0.0,
-        excluded_volume_scale=1.0,
-        persistence_length=10.0,
-        phase_tolerance=1e-11,
-        coexistence_tolerance=2e-9,
-        phase_max_iterations=100,
-        coexistence_max_iterations=60,
-        density_step=0.02,
-        maier_saupe_strength=0.0,
-    )
-    phase = root.result.nematic.result
+    cached = _load_source_cache(Path(DEFAULT_SOURCE_CACHE))
+    source_maximum_degree = 2 * (cached.generator.shape[0] - 1)
+    if source_maximum_degree != 400:
+        raise ValueError("authoritative source cache must resolve degree 400")
     sphere = chapter6_full_sphere_quadrature(32, 96)
     basis = chapter6_real_apolar_wlc_basis(maximum_degree, sphere)
     field = np.zeros(len(basis.mode_degrees) - 1)
     field[basis.axisymmetric_indices[1:] - 1] = (
-        phase.state.field_coefficients
+        -cached.generator[0, 1 : maximum_degree // 2 + 1]
     )
-    residual = evaluate_chapter6_spherical_wlc_phase_residual(
+    reduced = evaluate_chapter6_spherical_wlc_reduced_state(
         basis=basis,
-        molecular_density=root.result.nematic_molecular_density,
+        molecular_density=cached.molecular_density,
         field_coefficients=field,
-        lambda_effective=phase.lambda_effective,
         beta=1.0,
         stacking_energy=0.0,
         geometry=Chapter6SphericalWLCGeometry(0.0, 0.0, 1.0),
         persistence_length=10.0,
         maier_saupe_strength=0.0,
+        activity_tolerance=1e-13,
     )
+    residual = reduced.result
     density = float(residual.state.target_molecular_density)
     weights = -2.0 * density * basis.onsager_eigenvalues[1:]
     exact_gap = float(
@@ -108,8 +104,13 @@ def _evaluate_authoritative_source() -> Chapter5WLCArbFiniteSource:
     )
     return Chapter5WLCArbFiniteSource(
         atlas=atlas,
-        root_converged=bool(root.converged),
-        source_residual=float(residual.max_abs_residual),
+        source_cache_signature=_source_signature(cached),
+        source_maximum_degree=source_maximum_degree,
+        activity_closed=bool(reduced.activity_closed),
+        activity_residual=float(abs(residual.activity_residual)),
+        projected_field_residual=float(
+            np.max(np.abs(residual.field_residuals))
+        ),
         molecular_density=density,
         spectral_gap_lower=spectral_gap_lower,
     )
@@ -157,9 +158,14 @@ def main(
             f"closed={str(curvature.closed).lower()}"
         )
     finite_source_closed = bool(
-        source.root_converged
-        and math.isfinite(source.source_residual)
-        and 0.0 <= source.source_residual < 1e-8
+        isinstance(source.source_cache_signature, str)
+        and len(source.source_cache_signature) == 64
+        and source.source_maximum_degree == 400
+        and source.activity_closed
+        and math.isfinite(source.activity_residual)
+        and 0.0 <= source.activity_residual < 1e-10
+        and math.isfinite(source.projected_field_residual)
+        and 0.0 <= source.projected_field_residual < 1e-5
         and math.isfinite(source.molecular_density)
         and source.molecular_density > 0.0
         and math.isfinite(source.spectral_gap_lower)
@@ -180,7 +186,12 @@ def main(
     print(f"maximum_degree={atlas.maximum_degree:d}")
     print(f"signed_order_count={atlas.signed_order_count:d}")
     print(f"total_direction_count={atlas.total_direction_count:d}")
-    print(f"source_residual={source.source_residual:.12g}")
+    print(f"source_cache_signature={source.source_cache_signature}")
+    print(f"source_maximum_degree={source.source_maximum_degree:d}")
+    print(f"activity_residual={source.activity_residual:.12g}")
+    print(
+        f"projected_field_residual={source.projected_field_residual:.12g}"
+    )
     print(f"molecular_density={source.molecular_density:.12g}")
     print(f"spectral_gap_lower={source.spectral_gap_lower:.12g}")
     print(f"trial_rotation_reduced_lower={atlas.trial_lower_ratio:.12g}")
