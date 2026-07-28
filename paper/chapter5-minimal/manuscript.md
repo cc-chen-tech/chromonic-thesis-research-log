@@ -729,6 +729,21 @@ The calculation likewise does not control the unresolved full-sphere angular
 tail.  See the
 [finite-atlas record](../../research_log/2026-07-28-chapter5-wlc-arb-full-sphere-finite-atlas.md).
 
+The retained-coefficient provenance has now been closed separately. The
+real-harmonic azimuthal selection is evaluated exactly, the associated
+Legendre polar product is integrated as a rational polynomial, and Arb
+encloses the remaining algebraic normalization. All `129766` independent
+triple products through degree 12 are contained in the one-ULP input balls.
+The axial generator is recentered only after the exact coefficients are
+contracted with the source field, and the Onsager weights are formed from
+their exact factorial formula. Repeating all 245 response rays with these
+inputs leaves the same `0.4` separation in every signed-order block and makes
+the angular selection defects exactly zero. This proves the analytic Gaunt
+and operator coefficients of the retained projection; it still does not move
+the displayed nonstationary center to the enclosed exact source or bound the
+response of degrees 14 and above. See the
+[exact retained-Gaunt record](../../research_log/2026-07-28-chapter5-wlc-exact-retained-gaunt.md).
+
 ## 6. Claim Boundary and Open Problems
 
 Within the fixed model, we claim the exact isotropic susceptibility and

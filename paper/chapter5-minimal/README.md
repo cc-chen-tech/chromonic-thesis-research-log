@@ -61,6 +61,8 @@ PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_branch_
 PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_p14_p16_distinct_center.py --mode full
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTHONWARNINGS=error PYTHONPATH=src \
   .venv/bin/python scripts/check_chapter5_wlc_arb_full_sphere_finite.py
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTHONWARNINGS=error PYTHONPATH=src:. \
+  .venv/bin/python scripts/check_chapter5_wlc_arb_full_sphere_exact_gaunt.py
 ```
 
 Each checker must print its complete set of Boolean success markers and its
@@ -128,6 +130,16 @@ Jacobian and proves one unique root in a componentwise radius-`1e-6` box at
 branch for `|log(l_p/10)|<=1e-5`.  This strengthens the baseline finite-modal
 local statement; it does not close the continuum-angular error or an
 overlapping persistence-interval atlas through `l_p=300`.
+
+The exact retained-Gaunt checker is another supporting certificate rather
+than one of the builder's eight table/claim gates. It replaces degree-12
+sphere quadrature by analytic real-harmonic triple products, recenters the
+contracted axial generator and Onsager weights in Arb, and reruns the finite
+signed-order response atlas. It closes coefficient provenance for the
+retained projection only; exact-source transfer, the degree-14-and-above
+response tail, and continuum coercivity remain open. The derivation and
+numeric ledger are in the
+[exact retained-Gaunt record](../../research_log/2026-07-28-chapter5-wlc-exact-retained-gaunt.md).
 
 ## Artifact Ownership
 
