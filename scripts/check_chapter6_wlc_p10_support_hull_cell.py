@@ -37,6 +37,29 @@ CHAPTER6_P10_SUPPORT_HULL_P12_COMPANION_UPPER = 1650.34941556587
 
 
 @dataclass(frozen=True)
+class Chapter6WLCP10SupportHullPrimitiveRow:
+    """Leaf-local P10 data that is independent of the P12 pilot companion."""
+
+    leaf_id: str
+    precision_bits: int
+    support_group_count: int
+    support_group_sizes: tuple[int, ...]
+    finite_p10_frobenius_upper: float
+    exterior_p10_frobenius_upper: float
+    complete_p10_frobenius_upper: float
+    mixed_fourth_target: float
+    target_margin_factor: float
+    minimum_projected_spectral_gap_lower: float
+    elapsed_seconds: float
+    arb_backend_available: bool
+    authoritative_source_evaluated: bool
+    p2468_leaf_enclosed: bool
+    support_hulls_enclosed: bool
+    matched_exterior_enclosed: bool
+    p10_support_hull_primitive_enclosed: bool
+
+
+@dataclass(frozen=True)
 class Chapter6WLCP10SupportHullCellRow:
     leaf_id: str
     precision_bits: int
@@ -99,14 +122,14 @@ def _p10_acceptance_ceiling(target: float, companion: float) -> float:
     return math.nextafter(math.sqrt(remainder), 0.0)
 
 
-def _evaluate_leaf(
+def _evaluate_p10_only_leaf(
     *,
     root: object,
     context: object,
     leaf_id: str,
     coordinate_bounds: tuple[tuple[float, float], ...],
-    p12_plus_companion_upper: float,
-) -> Chapter6WLCP10SupportHullCellRow:
+) -> Chapter6WLCP10SupportHullPrimitiveRow:
+    """Evaluate the P10 support-hull and matched exterior on one P2468 leaf."""
     if not chapter6_arb_backend_available():
         raise RuntimeError("python-flint is required for the full checker")
     started = time.perf_counter()
@@ -131,9 +154,6 @@ def _evaluate_leaf(
     exterior = matched.exterior_frobenius_uppers[0]
     complete_p10 = matched.combined_frobenius_uppers[0]
     target = matched.mixed_fourth_target
-    companion = float(p12_plus_companion_upper)
-    acceptance = _p10_acceptance_ceiling(target, companion)
-    complete_c1 = _outward_l2(complete_p10, companion)
     support_hulls_enclosed = bool(
         finite_rows[0].p10_correlated_one_high_tensor_enclosed
         and finite_rows[0].correlated_common_paths_enclosed
@@ -149,16 +169,12 @@ def _evaluate_leaf(
         and matched.projection_boundaries_match
         and matched.every_matched_sector_certified
     )
-    acceptance_met = bool(
-        complete_p10 < acceptance and complete_c1 < target
-    )
-    enclosed = bool(
+    primitive_enclosed = bool(
         cell.closed
         and support_hulls_enclosed
         and matched_exterior_enclosed
-        and acceptance_met
     )
-    return Chapter6WLCP10SupportHullCellRow(
+    return Chapter6WLCP10SupportHullPrimitiveRow(
         leaf_id=leaf_id,
         precision_bits=(
             finite_checker.center_checker.CHAPTER6_ARB_P246_PRECISION_BITS
@@ -168,12 +184,8 @@ def _evaluate_leaf(
         finite_p10_frobenius_upper=finite,
         exterior_p10_frobenius_upper=exterior,
         complete_p10_frobenius_upper=complete_p10,
-        p12_plus_companion_frobenius_upper=companion,
-        p10_acceptance_ceiling=acceptance,
-        complete_p10_plus_p12_diagnostic_upper=complete_c1,
         mixed_fourth_target=target,
-        p10_ceiling_margin_factor=acceptance / complete_p10,
-        complete_c1_target_margin_factor=target / complete_c1,
+        target_margin_factor=target / complete_p10,
         minimum_projected_spectral_gap_lower=(
             -matched.projected_spectral_upper
         ),
@@ -183,6 +195,68 @@ def _evaluate_leaf(
         p2468_leaf_enclosed=cell.closed,
         support_hulls_enclosed=support_hulls_enclosed,
         matched_exterior_enclosed=matched_exterior_enclosed,
+        p10_support_hull_primitive_enclosed=primitive_enclosed,
+    )
+
+
+def _evaluate_leaf(
+    *,
+    root: object,
+    context: object,
+    leaf_id: str,
+    coordinate_bounds: tuple[tuple[float, float], ...],
+    p12_plus_companion_upper: float,
+) -> Chapter6WLCP10SupportHullCellRow:
+    """Evaluate the leaf-local P10 pilot diagnostic with its fixed P12 companion."""
+    primitive = _evaluate_p10_only_leaf(
+        root=root,
+        context=context,
+        leaf_id=leaf_id,
+        coordinate_bounds=coordinate_bounds,
+    )
+    companion = float(p12_plus_companion_upper)
+    acceptance = _p10_acceptance_ceiling(
+        primitive.mixed_fourth_target,
+        companion,
+    )
+    complete_c1 = _outward_l2(
+        primitive.complete_p10_frobenius_upper,
+        companion,
+    )
+    acceptance_met = bool(
+        primitive.complete_p10_frobenius_upper < acceptance
+        and complete_c1 < primitive.mixed_fourth_target
+    )
+    enclosed = bool(
+        primitive.p10_support_hull_primitive_enclosed and acceptance_met
+    )
+    return Chapter6WLCP10SupportHullCellRow(
+        leaf_id=primitive.leaf_id,
+        precision_bits=primitive.precision_bits,
+        support_group_count=primitive.support_group_count,
+        support_group_sizes=primitive.support_group_sizes,
+        finite_p10_frobenius_upper=primitive.finite_p10_frobenius_upper,
+        exterior_p10_frobenius_upper=primitive.exterior_p10_frobenius_upper,
+        complete_p10_frobenius_upper=primitive.complete_p10_frobenius_upper,
+        p12_plus_companion_frobenius_upper=companion,
+        p10_acceptance_ceiling=acceptance,
+        complete_p10_plus_p12_diagnostic_upper=complete_c1,
+        mixed_fourth_target=primitive.mixed_fourth_target,
+        p10_ceiling_margin_factor=(
+            acceptance / primitive.complete_p10_frobenius_upper
+        ),
+        complete_c1_target_margin_factor=(
+            primitive.mixed_fourth_target / complete_c1
+        ),
+        minimum_projected_spectral_gap_lower=(
+            primitive.minimum_projected_spectral_gap_lower
+        ),
+        elapsed_seconds=primitive.elapsed_seconds,
+        arb_backend_available=primitive.arb_backend_available,
+        authoritative_source_evaluated=primitive.authoritative_source_evaluated,
+        p2468_leaf_enclosed=primitive.p2468_leaf_enclosed,
+        support_hulls_enclosed=primitive.support_hulls_enclosed,
+        matched_exterior_enclosed=primitive.matched_exterior_enclosed,
         p10_acceptance_ceiling_met=acceptance_met,
         p10_support_hull_leaf_enclosed=enclosed,
         complete_p10_plus_c1_enclosed=False,
