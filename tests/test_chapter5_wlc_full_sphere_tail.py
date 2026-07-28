@@ -30,6 +30,8 @@ def test_positive_tail_margin_closes_only_nonrotational_high_tail():
     result = _certificate()
 
     assert result.closed
+    assert result.arb_onsager_recurrence_enclosed
+    assert result.onsager_weighted_tail_upper > 0.07422664
     assert result.continuum_high_tail_enclosed
     assert result.high_response_trace_upper < (
         result.retained_separation_lower_bound

@@ -88,12 +88,13 @@ rho      = 2.365513476625477.
 Putting the unit block-norm insertion in every block gives
 
 ```text
-normalized_grand_response_upper = 317.90392375201867.
+normalized_grand_response_upper = 317.903923752019.
 ```
 
 ## Exact shell sum and failed target
 
-The exact Onsager recurrence plus analytic remainder gives
+An Arb enclosure of the exact Onsager recurrence, followed by its analytic
+remainder bound, gives
 
 \[
 \sum_{\substack{l\ge14\\l\ {\rm even}}}
@@ -103,20 +104,20 @@ The exact Onsager recurrence plus analytic remainder gives
 and, after restoring the physical factor \(2\rho\),
 
 ```text
-physical_shell_tail_upper = 0.35116827358382974.
+physical_shell_tail_upper = 0.35116827358382824.
 ```
 
 The candidate high-response trace bound is therefore
 
 ```text
-high_response_trace_upper = 111.63777206952183,
+high_response_trace_upper = 111.63777206952147,
 ```
 
 so the resulting separation target is
 
 ```text
-0.377207476411 - 111.63777206952183
-  = -111.26056459311084  (directed lower bound).
+0.377207476410873 - 111.63777206952147
+  = -111.26056459311062  (directed lower bound).
 ```
 
 The comparison misses the required target by almost three orders of

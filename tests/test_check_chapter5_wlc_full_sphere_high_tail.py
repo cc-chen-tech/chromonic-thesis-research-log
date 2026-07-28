@@ -17,6 +17,7 @@ def _result(
     majorant_closed=True,
     retained_replayed=True,
     signatures_match=True,
+    rectangles_match=True,
     promote=False,
     inflate_lower=False,
 ):
@@ -76,6 +77,7 @@ def _result(
         tail_certificate=certificate,
         retained_response_replayed=retained_replayed,
         source_signatures_match=signatures_match,
+        source_rectangles_match=rectangles_match,
     )
 
 
@@ -95,11 +97,13 @@ def test_checker_fails_closed_if_source_or_retained_replay_is_open(capsys):
         _result(source_closed=False),
         _result(retained_replayed=False),
         _result(signatures_match=False),
+        _result(rectangles_match=False),
     ):
         code = checker.main([], result_evaluator=lambda result=result: result)
         assert code == 1
     output = capsys.readouterr().out
     assert "check=failed" in output
+    assert "comparison_route_no_go=true" not in output
 
 
 def test_checker_fails_closed_if_response_majorant_is_open(capsys):
@@ -110,6 +114,7 @@ def test_checker_fails_closed_if_response_majorant_is_open(capsys):
     output = capsys.readouterr().out
     assert code == 1
     assert "first_failed_gate=grand_response_majorant" in output
+    assert "comparison_route_no_go=true" not in output
 
 
 def test_checker_rejects_inflated_derived_lower_bound(capsys):
@@ -120,6 +125,7 @@ def test_checker_rejects_inflated_derived_lower_bound(capsys):
     output = capsys.readouterr().out
     assert code == 1
     assert "first_failed_gate=directed_tail_certificate" in output
+    assert "comparison_route_no_go=true" not in output
 
 
 def test_checker_rejects_goldstone_or_coercivity_promotion(capsys):
@@ -130,3 +136,4 @@ def test_checker_rejects_goldstone_or_coercivity_promotion(capsys):
     output = capsys.readouterr().out
     assert code == 1
     assert "first_failed_gate=claim_boundary" in output
+    assert "comparison_route_no_go=true" not in output

@@ -12,6 +12,7 @@ import numpy as np
 from chromonic.chapter6_interaction_tail import (
     chapter6_onsager_weighted_tail_bound,
 )
+from chromonic.chapter6_wlc_arb_block_jet import _load_flint
 
 
 @dataclass(frozen=True)
@@ -22,6 +23,7 @@ class Chapter5WLCFullSphereHighTailCertificate:
     minimum_high_degree: int
     retained_separation_lower_bound: float
     normalized_grand_response_upper: float
+    binary64_onsager_weighted_tail_upper: float
     onsager_weighted_tail_upper: float
     physical_shell_tail_upper: float
     high_response_trace_upper: float
@@ -32,6 +34,7 @@ class Chapter5WLCFullSphereHighTailCertificate:
     full_sphere_generator_comparison_enclosed: bool
     fixed_mass_positivity_enclosed: bool
     onsager_tail_enclosed: bool
+    arb_onsager_recurrence_enclosed: bool
     directed_arithmetic_enclosed: bool
     continuum_high_tail_enclosed: bool
     continuum_goldstone_quotient: bool
@@ -46,6 +49,7 @@ class Chapter5WLCFullSphereHighTailCertificate:
             and self.minimum_high_degree % 2 == 0
             and self.retained_separation_lower_bound > 0.0
             and self.normalized_grand_response_upper >= 0.0
+            and self.binary64_onsager_weighted_tail_upper > 0.0
             and self.onsager_weighted_tail_upper > 0.0
             and self.physical_shell_tail_upper > 0.0
             and self.high_response_trace_upper >= 0.0
@@ -56,6 +60,7 @@ class Chapter5WLCFullSphereHighTailCertificate:
             and self.full_sphere_generator_comparison_enclosed
             and self.fixed_mass_positivity_enclosed
             and self.onsager_tail_enclosed
+            and self.arb_onsager_recurrence_enclosed
             and self.directed_arithmetic_enclosed
             and self.continuum_high_tail_enclosed
             and not self.continuum_goldstone_quotient
@@ -87,6 +92,49 @@ def _proof_flag(value: object, name: str) -> bool:
     if not isinstance(value, bool):
         raise TypeError(f"{name} must be boolean")
     return value
+
+
+def _arb_onsager_weighted_tail_upper(
+    *,
+    maximum_degree: int,
+    terminal_degree: int,
+    precision_bits: int = 192,
+) -> tuple[float, bool]:
+    """Enclose the exact even-degree recurrence plus analytic remainder."""
+
+    arb, _, context = _load_flint()
+    previous = context.prec
+    try:
+        context.prec = precision_bits
+        magnitude = arb.pi() / 32  # -kappa_2
+        partial = arb(0)
+        terminal_index = terminal_degree // 2
+        for index in range(1, terminal_index + 1):
+            degree = 2 * index
+            if degree > maximum_degree:
+                partial += arb(2 * degree + 1) * magnitude
+            ratio = (
+                arb((2 * index - 1) * (2 * index + 1))
+                / arb(4 * (index + 1) * (index + 2))
+            )
+            magnitude *= ratio
+        terminal = arb(terminal_degree)
+        analytic_remainder = (
+            arb(1) / terminal
+            + arb(1) / (4 * terminal * terminal)
+        )
+        total = partial + analytic_remainder
+        upper = math.nextafter(float(total.upper()), math.inf)
+        closed = bool(
+            total.is_finite()
+            and partial.is_finite()
+            and analytic_remainder.is_finite()
+            and float(total.lower()) > 0.0
+            and math.isfinite(upper)
+        )
+    finally:
+        context.prec = previous
+    return upper, closed
 
 
 def certify_chapter5_wlc_full_sphere_high_tail(
@@ -146,7 +194,10 @@ def certify_chapter5_wlc_full_sphere_high_tail(
         minimum - 2,
         terminal_degree=terminal_degree,
     )
-    tail_upper = tail.recurrence_tail_upper_bound
+    tail_upper, arb_tail_closed = _arb_onsager_weighted_tail_upper(
+        maximum_degree=minimum - 2,
+        terminal_degree=terminal_degree,
+    )
     with localcontext() as context:
         context.prec = 50
         context.rounding = ROUND_CEILING
@@ -178,6 +229,7 @@ def certify_chapter5_wlc_full_sphere_high_tail(
         and generator_closed
         and positivity_closed
         and tail.closed
+        and arb_tail_closed
         and directed
         and separation_lower > 0.0
     )
@@ -186,6 +238,9 @@ def certify_chapter5_wlc_full_sphere_high_tail(
         minimum_high_degree=minimum,
         retained_separation_lower_bound=separation,
         normalized_grand_response_upper=response,
+        binary64_onsager_weighted_tail_upper=(
+            tail.recurrence_tail_upper_bound
+        ),
         onsager_weighted_tail_upper=tail_upper,
         physical_shell_tail_upper=physical_upper,
         high_response_trace_upper=trace_upper,
@@ -195,7 +250,8 @@ def certify_chapter5_wlc_full_sphere_high_tail(
         full_sphere_insertion_enclosed=insertion_closed,
         full_sphere_generator_comparison_enclosed=generator_closed,
         fixed_mass_positivity_enclosed=positivity_closed,
-        onsager_tail_enclosed=tail.closed,
+        onsager_tail_enclosed=bool(tail.closed and arb_tail_closed),
+        arb_onsager_recurrence_enclosed=arb_tail_closed,
         directed_arithmetic_enclosed=directed,
         continuum_high_tail_enclosed=high_tail,
         continuum_goldstone_quotient=False,

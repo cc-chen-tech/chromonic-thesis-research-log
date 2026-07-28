@@ -43,6 +43,7 @@ class Chapter5WLCFullSphereHighTailResult:
     tail_certificate: Any
     retained_response_replayed: bool
     source_signatures_match: bool
+    source_rectangles_match: bool
 
 
 def _evaluate_authoritative_result() -> Chapter5WLCFullSphereHighTailResult:
@@ -58,6 +59,16 @@ def _evaluate_authoritative_result() -> Chapter5WLCFullSphereHighTailResult:
     signatures_match = bool(
         isinstance(retained_signature, str)
         and retained_signature == evidence.source_signature
+    )
+    retained_source_proof = retained_response.source_transfer.source_proof
+    rectangles_match = bool(
+        retained_source_proof.continuum_source_enclosed
+        and retained_source_proof.source_low_radius
+        == source_row.source_low_radius
+        == evidence.source_low_radius
+        and retained_source_proof.source_high_radius
+        == source_row.source_high_radius
+        == evidence.source_high_radius
     )
     envelope = evaluate_chapter6_normalized_high_block_operator_envelope(
         high_multiplicity=1,
@@ -98,6 +109,7 @@ def _evaluate_authoritative_result() -> Chapter5WLCFullSphereHighTailResult:
         tail_certificate=certificate,
         retained_response_replayed=retained_replayed,
         source_signatures_match=signatures_match,
+        source_rectangles_match=rectangles_match,
     )
 
 
@@ -120,6 +132,7 @@ def _first_failed_gate(
     if not (
         result.retained_response_replayed
         and result.source_signatures_match
+        and result.source_rectangles_match
         and math.isfinite(
             retained_response.retained_separation_lower_bound
         )
@@ -219,11 +232,12 @@ def main(
         "nonrotational_continuum_separation_lower_bound="
         f"{certificate.nonrotational_continuum_separation_lower_bound:.15g}"
     )
-    no_go = bool(
+    candidate_no_go = bool(
         not certificate.closed
         and certificate.high_response_trace_upper
         >= certificate.retained_separation_lower_bound
     )
+    no_go = bool(failure is None and candidate_no_go)
     print(f"comparison_route_no_go={str(no_go).lower()}")
     print(
         "full_sphere_generator_comparison_enclosed="
