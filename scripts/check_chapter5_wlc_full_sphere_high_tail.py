@@ -84,6 +84,7 @@ def _evaluate_authoritative_result() -> Chapter5WLCFullSphereHighTailResult:
         continuum_source_enclosed=source_row.continuum_source_enclosed,
         response_majorant_enclosed=majorant.closed,
         full_sphere_insertion_enclosed=envelope.closed,
+        full_sphere_generator_comparison_enclosed=False,
         fixed_mass_positivity_enclosed=(
             majorant.fixed_mass_dominated_by_grand_response
         ),
@@ -152,6 +153,7 @@ def _first_failed_gate(
         continuum_source_enclosed=row.continuum_source_enclosed,
         response_majorant_enclosed=majorant.closed,
         full_sphere_insertion_enclosed=result.insertion_envelope.closed,
+        full_sphere_generator_comparison_enclosed=False,
         fixed_mass_positivity_enclosed=(
             majorant.fixed_mass_dominated_by_grand_response
         ),
@@ -223,6 +225,10 @@ def main(
         >= certificate.retained_separation_lower_bound
     )
     print(f"comparison_route_no_go={str(no_go).lower()}")
+    print(
+        "full_sphere_generator_comparison_enclosed="
+        f"{str(certificate.full_sphere_generator_comparison_enclosed).lower()}"
+    )
     print(
         "continuum_high_tail_enclosed="
         f"{str(certificate.continuum_high_tail_enclosed).lower()}"

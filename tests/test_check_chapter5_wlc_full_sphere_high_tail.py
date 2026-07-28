@@ -46,6 +46,7 @@ def _result(
         continuum_source_enclosed=source_closed,
         response_majorant_enclosed=majorant_closed,
         full_sphere_insertion_enclosed=True,
+        full_sphere_generator_comparison_enclosed=False,
         fixed_mass_positivity_enclosed=True,
     )
     if inflate_lower:

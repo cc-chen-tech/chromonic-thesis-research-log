@@ -19,6 +19,7 @@ def _certificate(**overrides):
         "continuum_source_enclosed": True,
         "response_majorant_enclosed": True,
         "full_sphere_insertion_enclosed": True,
+        "full_sphere_generator_comparison_enclosed": True,
         "fixed_mass_positivity_enclosed": True,
     }
     arguments.update(overrides)
@@ -68,6 +69,7 @@ def test_nonpositive_margin_fails_closed():
         "continuum_source_enclosed",
         "response_majorant_enclosed",
         "full_sphere_insertion_enclosed",
+        "full_sphere_generator_comparison_enclosed",
         "fixed_mass_positivity_enclosed",
     ),
 )

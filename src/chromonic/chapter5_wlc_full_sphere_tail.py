@@ -29,6 +29,7 @@ class Chapter5WLCFullSphereHighTailCertificate:
     continuum_source_enclosed: bool
     response_majorant_enclosed: bool
     full_sphere_insertion_enclosed: bool
+    full_sphere_generator_comparison_enclosed: bool
     fixed_mass_positivity_enclosed: bool
     onsager_tail_enclosed: bool
     directed_arithmetic_enclosed: bool
@@ -52,6 +53,7 @@ class Chapter5WLCFullSphereHighTailCertificate:
             and self.continuum_source_enclosed
             and self.response_majorant_enclosed
             and self.full_sphere_insertion_enclosed
+            and self.full_sphere_generator_comparison_enclosed
             and self.fixed_mass_positivity_enclosed
             and self.onsager_tail_enclosed
             and self.directed_arithmetic_enclosed
@@ -96,6 +98,7 @@ def certify_chapter5_wlc_full_sphere_high_tail(
     continuum_source_enclosed: bool,
     response_majorant_enclosed: bool,
     full_sphere_insertion_enclosed: bool,
+    full_sphere_generator_comparison_enclosed: bool,
     fixed_mass_positivity_enclosed: bool,
     terminal_degree: int = 4096,
 ) -> Chapter5WLCFullSphereHighTailCertificate:
@@ -129,6 +132,10 @@ def certify_chapter5_wlc_full_sphere_high_tail(
     insertion_closed = _proof_flag(
         full_sphere_insertion_enclosed,
         "full_sphere_insertion_enclosed",
+    )
+    generator_closed = _proof_flag(
+        full_sphere_generator_comparison_enclosed,
+        "full_sphere_generator_comparison_enclosed",
     )
     positivity_closed = _proof_flag(
         fixed_mass_positivity_enclosed,
@@ -168,6 +175,7 @@ def certify_chapter5_wlc_full_sphere_high_tail(
         source_closed
         and response_closed
         and insertion_closed
+        and generator_closed
         and positivity_closed
         and tail.closed
         and directed
@@ -185,6 +193,7 @@ def certify_chapter5_wlc_full_sphere_high_tail(
         continuum_source_enclosed=source_closed,
         response_majorant_enclosed=response_closed,
         full_sphere_insertion_enclosed=insertion_closed,
+        full_sphere_generator_comparison_enclosed=generator_closed,
         fixed_mass_positivity_enclosed=positivity_closed,
         onsager_tail_enclosed=tail.closed,
         directed_arithmetic_enclosed=directed,
