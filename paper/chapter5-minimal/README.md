@@ -59,6 +59,8 @@ PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_infinit
 PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_infinite_rigid_limit.py
 PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_branch_certificates.py
 PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_p14_p16_distinct_center.py --mode full
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTHONWARNINGS=error PYTHONPATH=src \
+  .venv/bin/python scripts/check_chapter5_wlc_arb_full_sphere_finite.py
 ```
 
 Each checker must print its complete set of Boolean success markers and its

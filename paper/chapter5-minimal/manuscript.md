@@ -714,6 +714,20 @@ supporting finite-modal local-stability check only. It is not part of the five
 central propositions and does not establish a continuum or global Chapter 6
 phase-selection theorem. See the [Chapter 6 stability record](../../research_log/2026-07-14-chapter6-wlc-axisymmetric-stability.md).
 
+The retained response statement has also been upgraded from a floating-point
+trend to an interval certificate at the displayed, symmetry-canonicalized
+degree-12 center.  Across 25 signed-order blocks reconstructed from 245
+exact-in-length Arb directional jets, every nonrotational block and every
+eigenvalue below the leading eigenvalue in `m=+/-1` has normalized
+`I-B_m` separation at least `0.4`.  The rotational sectors are treated by
+covariance positivity and a trace-minus-Rayleigh bound, not by declaring a
+floating quotient projector exact.  Because the displayed center still has a
+small nonzero residual, identifying its leading rotational eigenvalue with
+the exact Goldstone value one requires the still-open source-transfer gate.
+The calculation likewise does not control the unresolved full-sphere angular
+tail.  See the
+[finite-atlas record](../../research_log/2026-07-28-chapter5-wlc-arb-full-sphere-finite-atlas.md).
+
 ## 6. Claim Boundary and Open Problems
 
 Within the fixed model, we claim the exact isotropic susceptibility and
