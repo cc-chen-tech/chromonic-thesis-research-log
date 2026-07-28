@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from functools import lru_cache
 import math
+from numbers import Integral
 from types import MappingProxyType
 from typing import Any, Mapping, Sequence
 
@@ -91,6 +92,59 @@ def _quadratic_evaluation_row(
             for coordinate, power in zip(direction, alpha)
         )
         for alpha in multi_indices
+    )
+
+
+@lru_cache(maxsize=None)
+def chapter6_axis_pair_quadratic_frame(
+    dimension: int,
+) -> Chapter6SymmetricQuadraticFrame:
+    """Return the exact axes-and-pair-sums frame in any dimension."""
+
+    if isinstance(dimension, bool) or not isinstance(dimension, Integral):
+        raise TypeError("dimension must be a positive integer")
+    width = int(dimension)
+    if width <= 0:
+        raise ValueError("dimension must be a positive integer")
+    multi_indices = _quadratic_multi_indices(width)
+    directions = []
+    for axis in range(width):
+        direction = [0] * width
+        direction[axis] = 1
+        directions.append(tuple(direction))
+    for first in range(width):
+        for second in range(first + 1, width):
+            direction = [0] * width
+            direction[first] = 1
+            direction[second] = 1
+            directions.append(tuple(direction))
+    direction_tuple = tuple(directions)
+    component_count = math.comb(width + 1, 2)
+    evaluation = tuple(
+        _quadratic_evaluation_row(direction, multi_indices)
+        for direction in direction_tuple
+    )
+    inverse = _fraction_inverse(evaluation)
+    exact = bool(
+        len(direction_tuple) == component_count
+        and all(
+            sum(
+                inverse[row][inner] * evaluation[inner][column]
+                for inner in range(component_count)
+            )
+            == Fraction(int(row == column))
+            for row in range(component_count)
+            for column in range(component_count)
+        )
+    )
+    return Chapter6SymmetricQuadraticFrame(
+        dimension=width,
+        component_count=component_count,
+        multi_indices=multi_indices,
+        directions=direction_tuple,
+        evaluation_matrix=evaluation,
+        reconstruction_inverse=inverse,
+        exact_frame_certified=exact,
     )
 
 

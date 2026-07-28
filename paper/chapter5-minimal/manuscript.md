@@ -761,6 +761,23 @@ correlation-preserving response perturbation argument is still required.
 See the
 [exact source-generator transfer record](../../research_log/2026-07-28-chapter5-wlc-exact-source-generator-transfer.md).
 
+That correlation-preserving retained response step can be closed directly.
+For every signed-order block and every exact axisymmetric source degree
+`l=2,4,...,24`, we enclose the mixed tensor `D_(u_l)B_m` uniformly over the
+complete retained-generator tube.  The common test-path multipliers are
+enclosed by the fixed-mass response jets; the source leg needs no additional
+source-multiplier derivative by the fixed-mass envelope identity.  Exact axes
+and pair sums reconstruct each symmetric mixed tensor, so no finite
+difference cancellation is used.  Integrating these tensors against the
+original correlated low/high source balls gives maximum retained response
+variation `0.0227925235891`, in `m=0`, and therefore leaves separation
+`0.377207476411`.  For `m=+/-1`, the statement applies to all eigenvalues
+below the leading rotational one.  The finite leading mode has not been
+identified with the exact continuum Goldstone tangent, and no degree-14-and-
+above response tail is included.  This is consequently an exact-source
+retained-space result, not continuum coercivity. See the
+[correlated source-response record](../../research_log/2026-07-28-chapter5-wlc-correlated-source-response.md).
+
 ## 6. Claim Boundary and Open Problems
 
 Within the fixed model, we claim the exact isotropic susceptibility and
