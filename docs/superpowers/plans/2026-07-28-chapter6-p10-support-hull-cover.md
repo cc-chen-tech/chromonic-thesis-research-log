@@ -8,11 +8,13 @@
 cover without promoting any continuum or nonzero-high-base claim.
 
 **Architecture:** Reuse the verified depth-5 P2468 source artifact and the
-single-leaf support-hull evaluator. Write one append-only JSONL record per
-leaf under a new certificate ID, support deterministic modulo shards, and
-make replay validate the exact 478 source keys before aggregating maxima.
-After both independent artifacts are complete, combine P10 and P12+ by an
-outward-rounded orthogonal norm leaf by leaf.
+P10-only finite plus matched-exterior evaluation used by the single-leaf
+support-hull pilot. Write one append-only JSONL record per leaf under a new
+certificate ID, support deterministic modulo shards, and make replay validate
+the exact 478 source keys before aggregating maxima. The pilot's P12+
+companion is certified only on leaf `4.0.0.0` and must not be transported to
+other leaves. After both independent artifacts are complete, combine their
+actual per-leaf P10 and P12+ bounds by an outward-rounded orthogonal norm.
 
 **Tech stack:** Python 3.12, NumPy, python-flint/Arb at 128 bits, pytest.
 
@@ -36,22 +38,27 @@ outward-rounded orthogonal norm leaf by leaf.
 **Files:**
 - Create: `scripts/check_chapter6_wlc_p10_support_hull_cover.py`
 - Create: `tests/test_check_chapter6_wlc_p10_support_hull_cover.py`
+- Optionally modify:
+  `scripts/check_chapter6_wlc_p10_support_hull_cell.py`
+  and its focused test to expose a P10-only primitive result.
 
 **Required behavior:**
 
 1. Load exactly the 478 tasks from the verified depth-5 P2468 artifact.
-2. Evaluate each task through
-   `check_chapter6_wlc_p10_support_hull_cell._evaluate_leaf`.
+2. Evaluate each task through the same six-group finite P10 and unchanged
+   matched P122+ exterior calculation used by the pilot, but without passing
+   or inventing a P12+ companion.
 3. Store primitive and derived diagnostics under certificate ID
    `chapter6-p10-support-hull-cover-l120-p122-v1`.
 4. Implement append-only checkpoints, deterministic modulo shards,
    multiprocessing, and `--shard-only` using the established P10/P12 cover
    interfaces.
-5. Recompute the complete P10 sum, P10 acceptance ceiling, and orthogonal
-   P10+P12 diagnostic before accepting each checkpoint record.
+5. Recompute the complete P10 sum from finite and exterior values before
+   accepting each checkpoint record. Do not store or infer a P12 companion
+   or combined-C1 bound in this P10-only artifact.
 6. A full aggregate closes only when all 478 exact source keys occur once,
-   all leaf gates pass, and the maximum complete P10 lies below the sharp
-   per-leaf ceiling.
+   all leaf gates pass, and every complete P10 upper lies below its ordinary
+   mixed fourth-response target.
 7. Smoke rows and tests must reject every broadened claim promotion.
 8. Tests must cover foreign certificate rows, tampered derived values,
    shard partitioning, resume behavior, incomplete coverage, and exact claim
