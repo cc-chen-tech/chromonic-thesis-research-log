@@ -22,6 +22,68 @@ from chromonic.chapter5_wlc_infinite_rigid import (
 )
 
 
+def _format_marker_number(value: float) -> str:
+    number = float(value)
+    if not np.isfinite(number):
+        raise ValueError("evidence marker bounds must be finite")
+    return f"{number:.12g}"
+
+
+def _bounded_search_coordinate_box_marker(
+    lower_bounds: np.ndarray,
+    upper_bounds: np.ndarray,
+) -> str:
+    lower = np.asarray(lower_bounds, dtype=float)
+    upper = np.asarray(upper_bounds, dtype=float)
+    if lower.ndim != 1 or lower.shape != upper.shape or lower.size < 5:
+        raise ValueError("bounded search coordinates have an invalid shape")
+    if np.any(~np.isfinite(lower)) or np.any(~np.isfinite(upper)):
+        raise ValueError("bounded search coordinates must be finite")
+    if np.any(lower >= upper):
+        raise ValueError("bounded search coordinate intervals must be nonempty")
+    higher_lower = lower[3:-1]
+    higher_upper = upper[3:-1]
+    if (
+        higher_lower.size == 0
+        or not np.all(higher_lower == higher_lower[0])
+        or not np.all(higher_upper == higher_upper[0])
+    ):
+        raise ValueError(
+            "higher-mode coordinate bounds must share one reported interval"
+        )
+    return (
+        f"rho_I:[{_format_marker_number(lower[0])},"
+        f"{_format_marker_number(upper[0])}],"
+        f"rho_N:[{_format_marker_number(lower[1])},"
+        f"{_format_marker_number(upper[1])}],"
+        f"w2:[{_format_marker_number(lower[2])},"
+        f"{_format_marker_number(upper[2])}],"
+        f"higher_w:[{_format_marker_number(higher_lower[0])},"
+        f"{_format_marker_number(higher_upper[0])}],"
+        f"lambda:[{_format_marker_number(lower[-1])},"
+        f"{_format_marker_number(upper[-1])}]"
+    )
+
+
+def _bounded_physical_filter_marker(
+    physical_filter: Chapter5WLCBoundedPhysicalDomain,
+) -> str:
+    order_lower, order_upper = physical_filter.nematic_order_bounds
+    tail_gap = physical_filter.minimum_tail_gap
+    values = np.asarray([order_lower, order_upper, tail_gap], dtype=float)
+    if np.any(~np.isfinite(values)):
+        raise ValueError("bounded physical filter values must be finite")
+    if not 0.0 <= order_lower < order_upper <= 1.0:
+        raise ValueError("nematic-order filter bounds are invalid")
+    if tail_gap <= 0.0:
+        raise ValueError("tail-gap filter must be positive")
+    return (
+        f"S_N:[{_format_marker_number(order_lower)},"
+        f"{_format_marker_number(order_upper)}),"
+        f"tail_gap:[{_format_marker_number(tail_gap)},inf)"
+    )
+
+
 def main() -> None:
     schedule = CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE
     seed_basis = even_legendre_wlc_basis(18, 192)
@@ -184,12 +246,11 @@ def main() -> None:
     print("bounded_arithmetic=float64_diagnostic")
     print(
         "bounded_search_coordinate_box="
-        "rho_I:[1,2.2],rho_N:[2,3.5],w2:[-3,-0.05],"
-        "higher_w:[-1,1],lambda:[0.05,5]"
+        + _bounded_search_coordinate_box_marker(lower, upper)
     )
     print(
         "bounded_physical_filter="
-        "S_N:[0.3,0.999),tail_gap:[0.02,inf)"
+        + _bounded_physical_filter_marker(physical_domain)
     )
     print(f"bounded_unresolved_cells={len(bounded.unresolved_cells)}")
     print("bounded_distinct_branch_count_available=false")

@@ -4,8 +4,10 @@ import json
 import re
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
+from scripts import check_chapter5_wlc_branch_certificates as branch_checker
 from scripts import build_chapter5_minimal_paper as builder
 from scripts.build_chapter5_minimal_paper import (
     parse_bifurcation_output,
@@ -235,6 +237,28 @@ def test_parse_authoritative_chapter5_outputs():
 def test_branch_certificate_rejects_duplicate_or_conflicting_markers(malicious):
     with pytest.raises(ValueError, match="duplicate evidence marker"):
         validate_branch_certificate_output(malicious)
+
+
+def test_branch_checker_evidence_markers_follow_the_actual_configuration():
+    lower = np.array([1.1, 2.1, -2.5, -0.8, -0.8, 0.1])
+    upper = np.array([2.3, 3.7, -0.1, 0.9, 0.9, 4.5])
+    physical_filter = branch_checker.Chapter5WLCBoundedPhysicalDomain(
+        isotropic_density_bounds=(1.1, 2.3),
+        nematic_density_bounds=(2.1, 3.7),
+        nematic_order_bounds=(0.25, 0.995),
+        minimum_tail_gap=0.03,
+    )
+
+    assert branch_checker._bounded_search_coordinate_box_marker(
+        lower,
+        upper,
+    ) == (
+        "rho_I:[1.1,2.3],rho_N:[2.1,3.7],w2:[-2.5,-0.1],"
+        "higher_w:[-0.8,0.9],lambda:[0.1,4.5]"
+    )
+    assert branch_checker._bounded_physical_filter_marker(
+        physical_filter
+    ) == "S_N:[0.25,0.995),tail_gap:[0.03,inf)"
 
 
 @pytest.mark.parametrize(
