@@ -248,6 +248,7 @@ class Chapter5WLCFullSphereHighTailCertificate:
     nonrotational_continuum_separation_lower_bound: float
     exact_onsager_tail_enclosed: bool
     uniform_full_sphere_response_enclosed: bool
+    full_sphere_generator_comparison_enclosed: bool
     positive_fixed_mass_response_certified: bool
     continuum_high_tail_enclosed: bool
     continuum_goldstone_quotient: bool
@@ -264,6 +265,7 @@ def certify_chapter5_wlc_full_sphere_high_tail(
     normalized_grand_response_upper: float,
     exact_onsager_tail_enclosed: bool,
     uniform_full_sphere_response_enclosed: bool,
+    full_sphere_generator_comparison_enclosed: bool,
     positive_fixed_mass_response_certified: bool,
     terminal_degree: int = 4096,
 ) -> Chapter5WLCFullSphereHighTailCertificate
@@ -418,6 +420,7 @@ tail = certify_chapter5_wlc_full_sphere_high_tail(
     ),
     exact_onsager_tail_enclosed=True,
     uniform_full_sphere_response_enclosed=majorant.closed,
+    full_sphere_generator_comparison_enclosed=False,
     positive_fixed_mass_response_certified=True,
 )
 ```
@@ -443,6 +446,12 @@ continuum_high_tail_enclosed=true
 with exit 0 and positive printed separation, or a documented comparison-route
 no-go with `continuum_high_tail_enclosed=false`. Do not reinterpret a no-go as
 a negative physical mode.
+
+The implemented route produced the no-go outcome.  The S24 comparison is
+axisymmetric and its uniform signed-order extension remains open, so the
+full-sphere generator premise is false.  Even the optimistic direct reuse
+gives response upper bound `317.9039` and candidate high trace `111.6378`,
+far above the retained separation `0.3772075`.
 
 - [ ] **Step 6: Commit**
 

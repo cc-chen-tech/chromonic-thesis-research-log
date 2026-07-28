@@ -48,11 +48,15 @@ has `L2` operator norm at most one, and every orthogonal block of that
 multiplication operator has norm at most one. This holds for every real
 signed order, not only for the axisymmetric Legendre mode.
 
-The S24 source proof already supplies a finite Metzler block comparison for
-the WLC generator throughout its complete low/high source rectangle. Insert
-the dimension-free unit block-norm matrix twice into this comparison
-semigroup and sum all aggregate lengths with Arb. The resulting scalar
-constant `C_fs` must satisfy, uniformly in `l,m`,
+S24 supplies a finite Metzler block comparison in the axisymmetric
+representation. Insert the dimension-free unit block-norm matrix twice into
+this comparison semigroup and sum all aggregate lengths with Arb. This first
+tests whether direct reuse can meet the required target. Promoting the result
+to a scalar `C_fs` uniform in `l,m` additionally requires an enclosed
+signed-order generator comparison; that premise must be recorded separately
+and fail closed until proved.
+
+If that additional premise closes, the scalar constant must satisfy
 
 ```text
 <e_lm, B e_lm> <= C_fs W_l (2l+1),
@@ -110,9 +114,10 @@ comparison constant is too large.
 
 ### Recommended: positive trace plus block comparison
 
-This route uses the already certified source rectangle, requires no new
-large angular atlas, and has an explicit fail-closed scalar target. It is the
-implementation selected here.
+This route uses the already certified source rectangle and has an explicit
+fail-closed scalar target. It is the implementation selected here as a route
+audit. The axisymmetric S24 generator comparison is not silently promoted to
+all signed orders.
 
 ## Components
 
@@ -158,7 +163,8 @@ The checker must:
 1. reconstruct S24 from its authoritative source and verify its source
    signature and `continuum_source_enclosed` marker;
 2. reconstruct the same three-shell base comparison from parsed S24
-   evidence, not from hard-coded production constants;
+   evidence, not from hard-coded production constants, while recording its
+   full-sphere signed-order extension as a separate open premise;
 3. evaluate the Arb grand-response comparison;
 4. evaluate the exact shell tail from degree 14 to infinity;
 5. apply the pure certificate;
@@ -192,8 +198,9 @@ Tests are written before implementation.
 
 There are two acceptable scientific outcomes.
 
-1. `delta_tail<0.377207476411`: certify the complete degree-14-and-above
-   response tail and positive nonrotational continuum separation.
+1. `delta_tail<0.377207476411` and the full-sphere generator comparison
+   premise closes: certify the complete degree-14-and-above response tail and
+   positive nonrotational continuum separation.
 2. `delta_tail>=0.377207476411`: publish a reproducible no-go for this
    comparison architecture and leave the high-tail gate open.
 

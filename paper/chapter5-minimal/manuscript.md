@@ -778,6 +778,27 @@ above response tail is included.  This is consequently an exact-source
 retained-space result, not continuum coercivity. See the
 [correlated source-response record](../../research_log/2026-07-28-chapter5-wlc-correlated-source-response.md).
 
+A direct attempt to sum the omitted full-sphere response is decisively too
+coarse.  The real-harmonic addition theorem does give a dimension-free unit
+operator bound for multiplication by
+\(Y_{lm}/\sqrt{2l+1}\), and an Arb lifted resolvent sums the corresponding
+two-insertion grand response over every aggregate length.  When this unit
+insertion is combined with the existing S24 three-shell positive comparison,
+however, its normalized response upper bound is \(317.9039\).  The exact
+Onsager sum over even \(l\ge14\), including the physical factor \(2\rho\), is
+at most \(0.3511683\), giving the candidate trace bound \(111.6378\), not the
+less-than-\(0.3772075\) bound required to preserve the retained separation.
+
+This calculation is a proof-route no-go, not a negative response mode.  In
+addition, the reused S24 generator comparison is currently enclosed in the
+axisymmetric representation only; a uniform signed-order generator
+comparison has not been proved.  The production checker consequently keeps
+the full-sphere high-tail, continuum Goldstone quotient, and continuum
+coercivity flags false.  Any successful continuation must retain
+degree-dependent diffusion smoothing or construct sharper signed-order
+comparisons. See the
+[full-sphere high-tail audit](../../research_log/2026-07-28-chapter5-wlc-full-sphere-high-tail-no-go.md).
+
 ## 6. Claim Boundary and Open Problems
 
 Within the fixed model, we claim the exact isotropic susceptibility and
