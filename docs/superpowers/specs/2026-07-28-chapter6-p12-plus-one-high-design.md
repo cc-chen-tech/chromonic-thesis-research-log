@@ -136,4 +136,3 @@ Required before any authoritative computation:
 
 The first authoritative milestone is a single worst-candidate leaf pilot.
 Only after it closes should the 478-leaf run be sharded locally and remotely.
-

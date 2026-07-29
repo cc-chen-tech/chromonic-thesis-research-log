@@ -83,4 +83,3 @@ def test_p12_plus_one_high_sector_fails_closed_above_target():
 
     assert result.complete_frobenius_upper > result.mixed_fourth_target
     assert not result.p12_plus_one_high_sector_enclosed
-

@@ -127,4 +127,3 @@ def evaluate_chapter6_p12_plus_one_high_sector(
             else "chapter6_p12_plus_one_high_sector_open"
         ),
     )
-
