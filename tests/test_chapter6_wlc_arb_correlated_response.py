@@ -27,6 +27,7 @@ from chromonic.chapter6_wlc_arb_symmetric_cubic import (
     evaluate_chapter6_arb_symmetric_cubic_tensor_nd,
 )
 from chromonic.chapter6_wlc_arb_symmetric_quadratic import (
+    chapter6_axis_pair_quadratic_frame,
     chapter6_p2468_anchored_quadratic_frame,
 )
 
@@ -168,6 +169,28 @@ def test_arb_correlated_one_high_quadratic_tensor_reconstructs_low_pairs():
     assert result.embedded_cubic_frobenius_upper == pytest.approx(
         math.sqrt(3.0) * result.tensor.frobenius_norm_upper_bound
     )
+
+
+def test_axis_pair_quadratic_frame_is_exact_in_arbitrary_dimension():
+    frame = chapter6_axis_pair_quadratic_frame(3)
+
+    assert frame.dimension == 3
+    assert frame.component_count == 6
+    assert frame.directions == (
+        (1, 0, 0),
+        (0, 1, 0),
+        (0, 0, 1),
+        (1, 1, 0),
+        (1, 0, 1),
+        (0, 1, 1),
+    )
+    assert frame.exact_frame_certified
+
+
+@pytest.mark.parametrize(("dimension", "error"), [(0, ValueError), (True, TypeError)])
+def test_axis_pair_quadratic_frame_rejects_invalid_dimension(dimension, error):
+    with pytest.raises(error):
+        chapter6_axis_pair_quadratic_frame(dimension)
 
 
 def test_arb_correlated_one_high_jet_rejects_nonpositive_gap():
