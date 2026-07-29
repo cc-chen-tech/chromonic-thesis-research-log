@@ -39,12 +39,21 @@ from chromonic.chapter6_wlc_one_high_envelope import (
 
 CHAPTER6_P12_PLUS_ONE_HIGH_TAIL_MINIMUM_DEGREE = 122
 CHAPTER6_P12_PLUS_ONE_HIGH_DEFAULT_LEAF_ID = "4.0.0.0"
+CHAPTER6_P12_PLUS_ONE_HIGH_LEGACY_STRATEGY = "legacy-2"
+CHAPTER6_P12_PLUS_ONE_HIGH_SUPPORT_STRATEGY = "support-6"
+CHAPTER6_P12_PLUS_ONE_HIGH_STRATEGY_GROUP_SIZES = {
+    CHAPTER6_P12_PLUS_ONE_HIGH_LEGACY_STRATEGY: (10, 10),
+    CHAPTER6_P12_PLUS_ONE_HIGH_SUPPORT_STRATEGY: (3, 6, 1, 1, 6, 3),
+}
 
 
 @dataclass(frozen=True)
 class Chapter6WLCP12PlusOneHighCellRow:
     leaf_id: str
     precision_bits: int
+    finite_hull_strategy: str
+    finite_hull_group_count: int
+    finite_hull_group_sizes: tuple[int, ...]
     finite_minimum_degree: int
     finite_maximum_degree: int
     finite_degree_count: int
@@ -78,6 +87,11 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         "--leaf-id",
         default=CHAPTER6_P12_PLUS_ONE_HIGH_DEFAULT_LEAF_ID,
     )
+    parser.add_argument(
+        "--finite-hull-strategy",
+        choices=tuple(CHAPTER6_P12_PLUS_ONE_HIGH_STRATEGY_GROUP_SIZES),
+        default=CHAPTER6_P12_PLUS_ONE_HIGH_LEGACY_STRATEGY,
+    )
     return parser.parse_args(argv)
 
 
@@ -87,11 +101,24 @@ def _evaluate_leaf(
     context: object,
     leaf_id: str,
     coordinate_bounds: tuple[tuple[float, float], ...],
+    finite_hull_strategy: str = CHAPTER6_P12_PLUS_ONE_HIGH_LEGACY_STRATEGY,
 ) -> Chapter6WLCP12PlusOneHighCellRow:
     if not chapter6_arb_backend_available():
         raise RuntimeError("python-flint is required for the full checker")
+    if finite_hull_strategy not in (
+        CHAPTER6_P12_PLUS_ONE_HIGH_STRATEGY_GROUP_SIZES
+    ):
+        raise ValueError("finite_hull_strategy must be legacy-2 or support-6")
+    group_sizes = CHAPTER6_P12_PLUS_ONE_HIGH_STRATEGY_GROUP_SIZES[
+        finite_hull_strategy
+    ]
+    evaluator = (
+        finite_checker._evaluate_context_support_hull_batch
+        if finite_hull_strategy == CHAPTER6_P12_PLUS_ONE_HIGH_SUPPORT_STRATEGY
+        else finite_checker._evaluate_context_hull_batch
+    )
     started = time.perf_counter()
-    _, cell, finite_rows = finite_checker._evaluate_context_hull_batch(
+    _, cell, finite_rows = evaluator(
         root,
         context,
         CHAPTER6_P12_PLUS_FINITE_DEGREES,
@@ -151,6 +178,9 @@ def _evaluate_leaf(
     return Chapter6WLCP12PlusOneHighCellRow(
         leaf_id=leaf_id,
         precision_bits=128,
+        finite_hull_strategy=finite_hull_strategy,
+        finite_hull_group_count=len(group_sizes),
+        finite_hull_group_sizes=group_sizes,
         finite_minimum_degree=matched.high_degrees[0],
         finite_maximum_degree=matched.high_degrees[-1],
         finite_degree_count=len(matched.high_degrees),
@@ -194,6 +224,7 @@ def _evaluate_leaf(
 
 def _evaluate_full_row(
     leaf_id: str = CHAPTER6_P12_PLUS_ONE_HIGH_DEFAULT_LEAF_ID,
+    finite_hull_strategy: str = CHAPTER6_P12_PLUS_ONE_HIGH_LEGACY_STRATEGY,
 ) -> Chapter6WLCP12PlusOneHighCellRow:
     root = refinement_checker._refined_roots()[-1]
     context = finite_checker.box_checker._authoritative_context_from_root(root)
@@ -214,10 +245,20 @@ def _evaluate_full_row(
         context=context,
         leaf_id=leaf_id,
         coordinate_bounds=matches[0],
+        finite_hull_strategy=finite_hull_strategy,
     )
 
 
-def _evaluate_smoke_row() -> Chapter6WLCP12PlusOneHighCellRow:
+def _evaluate_smoke_row(
+    finite_hull_strategy: str = CHAPTER6_P12_PLUS_ONE_HIGH_LEGACY_STRATEGY,
+) -> Chapter6WLCP12PlusOneHighCellRow:
+    if finite_hull_strategy not in (
+        CHAPTER6_P12_PLUS_ONE_HIGH_STRATEGY_GROUP_SIZES
+    ):
+        raise ValueError("finite_hull_strategy must be legacy-2 or support-6")
+    group_sizes = CHAPTER6_P12_PLUS_ONE_HIGH_STRATEGY_GROUP_SIZES[
+        finite_hull_strategy
+    ]
     finite = 100.0
     tail = 50.0
     complete = math.nextafter(math.hypot(finite, tail), math.inf)
@@ -225,6 +266,9 @@ def _evaluate_smoke_row() -> Chapter6WLCP12PlusOneHighCellRow:
     return Chapter6WLCP12PlusOneHighCellRow(
         leaf_id=CHAPTER6_P12_PLUS_ONE_HIGH_DEFAULT_LEAF_ID,
         precision_bits=128,
+        finite_hull_strategy=finite_hull_strategy,
+        finite_hull_group_count=len(group_sizes),
+        finite_hull_group_sizes=group_sizes,
         finite_minimum_degree=12,
         finite_maximum_degree=120,
         finite_degree_count=55,
@@ -271,6 +315,13 @@ def _failed_gate(
         row.authoritative_source_evaluated == expected_full
         and (row.arb_backend_available or not expected_full)
         and row.precision_bits == 128
+        and row.finite_hull_strategy
+        in CHAPTER6_P12_PLUS_ONE_HIGH_STRATEGY_GROUP_SIZES
+        and row.finite_hull_group_sizes
+        == CHAPTER6_P12_PLUS_ONE_HIGH_STRATEGY_GROUP_SIZES[
+            row.finite_hull_strategy
+        ]
+        and row.finite_hull_group_count == len(row.finite_hull_group_sizes)
         and row.finite_minimum_degree == 12
         and row.finite_maximum_degree == 120
         and row.finite_degree_count == 55
@@ -306,13 +357,18 @@ def main(
     arguments = _arguments(argv)
     full = arguments.mode == "full"
     row = evaluator() if evaluator is not None else (
-        _evaluate_full_row(arguments.leaf_id)
+        _evaluate_full_row(
+            arguments.leaf_id,
+            arguments.finite_hull_strategy,
+        )
         if full
-        else _evaluate_smoke_row()
+        else _evaluate_smoke_row(arguments.finite_hull_strategy)
     )
     failure = _failed_gate(row, expected_full=full)
     print(f"mode={arguments.mode}")
     print(f"leaf_id={row.leaf_id}")
+    print(f"finite_hull_strategy={row.finite_hull_strategy}")
+    print(f"finite_hull_group_count={row.finite_hull_group_count}")
     print(f"finite_degree_count={row.finite_degree_count}")
     print(
         "maximum_matched_degree_upper="
@@ -348,4 +404,3 @@ def main(
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

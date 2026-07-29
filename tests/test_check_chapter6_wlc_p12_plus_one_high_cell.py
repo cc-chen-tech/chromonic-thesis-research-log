@@ -40,3 +40,31 @@ def test_cell_rejects_broad_claim_promotion():
         expected_full=False,
     ) == "claim_boundary"
 
+
+def test_support_hull_strategy_is_explicit_in_cell_evidence(capsys):
+    row = checker._evaluate_smoke_row(finite_hull_strategy="support-6")
+
+    assert row.finite_hull_strategy == "support-6"
+    assert row.finite_hull_group_count == 6
+    assert row.finite_hull_group_sizes == (3, 6, 1, 1, 6, 3)
+    assert checker._failed_gate(row, expected_full=False) is None
+    assert checker.main(
+        [
+            "--mode",
+            "smoke",
+            "--finite-hull-strategy",
+            "support-6",
+        ]
+    ) == 0
+    output = capsys.readouterr().out
+    assert "finite_hull_strategy=support-6" in output
+    assert "finite_hull_group_count=6" in output
+
+
+def test_cell_rejects_inconsistent_hull_metadata():
+    row = replace(
+        checker._evaluate_smoke_row(finite_hull_strategy="support-6"),
+        finite_hull_group_sizes=(10, 10),
+    )
+
+    assert checker._failed_gate(row, expected_full=False) == "source"
