@@ -38,6 +38,21 @@ CHAPTER6_EXTERIOR_ENVELOPE_TERMINAL_DEGREE = 4096
 
 
 @dataclass(frozen=True)
+class Chapter6WLCNormalizedExteriorMarker:
+    minimum_high_degree: int
+    normalized_high_block_matrix: tuple[tuple[float, ...], ...]
+    normalized_exterior_frobenius_constant: float
+    high_generator_square_sum_upper: float
+    exterior_sector_frobenius_upper: float
+    mixed_fourth_target: float
+    every_common_block_norm_enclosed: bool
+    normalized_high_block_dominates_every_degree: bool
+    normalized_marker_enclosed: bool
+    onsager_degree_tail_summed: bool
+    exterior_sector_certified: bool
+
+
+@dataclass(frozen=True)
 class Chapter6WLCP16PlusExteriorEnvelopeResult:
     minimum_high_degree: int
     precision_bits: int
@@ -94,15 +109,13 @@ def _normalized_high_block_matrix() -> tuple[tuple[float, ...], ...]:
     )
 
 
-def _evaluate_full_result() -> Chapter6WLCP16PlusExteriorEnvelopeResult:
-    if not chapter6_arb_backend_available():
-        raise RuntimeError("python-flint is required for the full checker")
-    started = time.perf_counter()
-    root = refinement._refined_roots()[-1]
-    context, cell, finite_rows = correlated._evaluate_root_batch(
-        root,
-        (CHAPTER6_EXTERIOR_ENVELOPE_MINIMUM_HIGH_DEGREE,),
-    )
+def _evaluate_context_normalized_exterior_marker(
+    *,
+    root: object,
+    context: object,
+    cell: object,
+    minimum_high_degree: int,
+) -> Chapter6WLCNormalizedExteriorMarker:
     (
         basis,
         base_comparison,
@@ -159,16 +172,14 @@ def _evaluate_full_result() -> Chapter6WLCP16PlusExteriorEnvelopeResult:
         precision_bits=center_checker.CHAPTER6_ARB_P246_PRECISION_BITS,
     )
     normalized_constant = math.nextafter(2.0 * cubic, math.inf)
-    target = finite_rows[0].mixed_fourth_target
+    target = float(context.mixed_fourth_tensor_target)
     envelope = evaluate_chapter6_high_degree_exterior_envelope(
         normalized_exterior_frobenius_constant=normalized_constant,
         molecular_density=float(root.result.state.target_molecular_density),
         angular_excluded_scale=(
             center_checker.CHAPTER6_ARB_P246_ANGULAR_EXCLUDED_SCALE
         ),
-        minimum_high_degree=(
-            CHAPTER6_EXTERIOR_ENVELOPE_MINIMUM_HIGH_DEGREE
-        ),
+        minimum_high_degree=minimum_high_degree,
         mixed_fourth_target=target,
         normalized_marker_enclosed=marker_enclosed,
         terminal_degree=CHAPTER6_EXTERIOR_ENVELOPE_TERMINAL_DEGREE,
@@ -182,38 +193,83 @@ def _evaluate_full_result() -> Chapter6WLCP16PlusExteriorEnvelopeResult:
         and high_matrix[2][2] == 1.0
     )
     certified = bool(envelope.closed and dominance)
-    return Chapter6WLCP16PlusExteriorEnvelopeResult(
-        minimum_high_degree=(
-            CHAPTER6_EXTERIOR_ENVELOPE_MINIMUM_HIGH_DEGREE
-        ),
-        precision_bits=center_checker.CHAPTER6_ARB_P246_PRECISION_BITS,
+    return Chapter6WLCNormalizedExteriorMarker(
+        minimum_high_degree=minimum_high_degree,
         normalized_high_block_matrix=high_matrix,
         normalized_exterior_frobenius_constant=normalized_constant,
         high_generator_square_sum_upper=(
             envelope.high_generator_square_sum_upper
         ),
-        exterior_p16_plus_frobenius_upper=(
+        exterior_sector_frobenius_upper=(
             envelope.exterior_sector_frobenius_upper
         ),
         mixed_fourth_target=target,
-        target_margin_factor=envelope.target_margin_factor,
+        every_common_block_norm_enclosed=common_blocks_closed,
+        normalized_high_block_dominates_every_degree=dominance,
+        normalized_marker_enclosed=marker_enclosed,
+        onsager_degree_tail_summed=envelope.onsager_square_tail_enclosed,
+        exterior_sector_certified=certified,
+    )
+
+
+def _evaluate_full_result() -> Chapter6WLCP16PlusExteriorEnvelopeResult:
+    if not chapter6_arb_backend_available():
+        raise RuntimeError("python-flint is required for the full checker")
+    started = time.perf_counter()
+    root = refinement._refined_roots()[-1]
+    context, cell, _ = correlated._evaluate_root_batch(
+        root,
+        (CHAPTER6_EXTERIOR_ENVELOPE_MINIMUM_HIGH_DEGREE,),
+    )
+    marker = _evaluate_context_normalized_exterior_marker(
+        root=root,
+        context=context,
+        cell=cell,
+        minimum_high_degree=(
+            CHAPTER6_EXTERIOR_ENVELOPE_MINIMUM_HIGH_DEGREE
+        ),
+    )
+    return Chapter6WLCP16PlusExteriorEnvelopeResult(
+        minimum_high_degree=(
+            CHAPTER6_EXTERIOR_ENVELOPE_MINIMUM_HIGH_DEGREE
+        ),
+        precision_bits=center_checker.CHAPTER6_ARB_P246_PRECISION_BITS,
+        normalized_high_block_matrix=marker.normalized_high_block_matrix,
+        normalized_exterior_frobenius_constant=(
+            marker.normalized_exterior_frobenius_constant
+        ),
+        high_generator_square_sum_upper=(
+            marker.high_generator_square_sum_upper
+        ),
+        exterior_p16_plus_frobenius_upper=(
+            marker.exterior_sector_frobenius_upper
+        ),
+        mixed_fourth_target=marker.mixed_fourth_target,
+        target_margin_factor=(
+            marker.mixed_fourth_target
+            / marker.exterior_sector_frobenius_upper
+        ),
         root_max_abs_residual=float(root.result.max_abs_residual),
         elapsed_seconds=time.perf_counter() - started,
         arb_backend_available=True,
         authoritative_source_evaluated=True,
         l120_source_adjacent_cell_enclosed=cell.closed,
-        every_common_block_norm_enclosed=common_blocks_closed,
-        normalized_high_block_dominates_every_degree=dominance,
-        normalized_marker_enclosed=marker_enclosed,
-        onsager_degree_tail_summed=envelope.onsager_square_tail_enclosed,
-        exterior_p16_plus_sector_certified=certified,
+        every_common_block_norm_enclosed=(
+            marker.every_common_block_norm_enclosed
+        ),
+        normalized_high_block_dominates_every_degree=(
+            marker.normalized_high_block_dominates_every_degree
+        ),
+        normalized_marker_enclosed=marker.normalized_marker_enclosed,
+        onsager_degree_tail_summed=marker.onsager_degree_tail_summed,
+        exterior_p16_plus_sector_certified=marker.exterior_sector_certified,
         finite_l120_p16_p240_sector_enclosed=False,
         finite_l120_tail_vanishes_above_p240=True,
         complete_p16_plus_sector_enclosed=False,
         full_p2468_ball_enclosed=False,
         continuum_source_enclosed=False,
         continuum_coercivity=False,
-        status="closed" if certified else "open",
+        status="closed" if marker.exterior_sector_certified else "open",
     )
 
 

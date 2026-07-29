@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+import pytest
+
 from scripts import (
     check_chapter6_wlc_p10_p14_matched_l120_p122 as checker,
 )
@@ -58,3 +60,13 @@ def test_checker_rejects_continuum_claim_promotion():
         result,
         expected_full=False,
     ) == "claim_boundary"
+
+
+def test_matched_degree_domain_accepts_the_complete_direct_band():
+    assert checker._validated_matched_high_degrees(
+        (12, 16, 120),
+    ) == (12, 16, 120)
+
+    for invalid in ((11,), (12, 12), (16, 12), (8,), (242,)):
+        with pytest.raises((TypeError, ValueError)):
+            checker._validated_matched_high_degrees(invalid)
