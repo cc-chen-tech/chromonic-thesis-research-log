@@ -1,3 +1,5 @@
+import numpy as np
+
 from types import SimpleNamespace
 
 from scripts import check_chapter5_wlc_arb_full_sphere_finite as checker
@@ -49,6 +51,7 @@ def _source(*, source_transferred: bool = False):
     return checker.Chapter5WLCArbFiniteSource(
         atlas=atlas,
         provenance=provenance,
+        mode_degrees=np.arange(13, dtype=int),
         source_cache_signature="a" * 64,
         source_maximum_degree=400,
         activity_closed=True,

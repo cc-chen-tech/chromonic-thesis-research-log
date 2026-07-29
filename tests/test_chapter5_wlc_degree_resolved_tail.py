@@ -261,3 +261,17 @@ def test_shell_evidence_is_immutable():
         _shell(
             responses=(changed, *shell.signed_order_responses[1:]),
         )
+
+
+def test_shell_closed_property_revalidates_the_transfer_signature():
+    shell = _shell(
+        source_rectangle_transferred=True,
+        source_transfer_upper=0.003,
+        source_transfer_evidence_signature="c" * 64,
+    )
+
+    assert shell.closed
+    assert not replace(
+        shell,
+        source_transfer_evidence_signature="not-a-sha",
+    ).closed

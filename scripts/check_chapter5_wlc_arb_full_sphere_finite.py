@@ -98,6 +98,7 @@ class Chapter5WLCArbFiniteEvaluationProvenance:
 class Chapter5WLCArbFiniteSource:
     atlas: Chapter5WLCArbFullSphereFiniteAtlas | Any
     provenance: Chapter5WLCArbFiniteEvaluationProvenance
+    mode_degrees: np.ndarray | Any
     source_cache_signature: str
     source_maximum_degree: int
     activity_closed: bool
@@ -105,6 +106,36 @@ class Chapter5WLCArbFiniteSource:
     projected_field_residual: float
     molecular_density: float
     spectral_gap_lower: float
+
+    @property
+    def closed(self) -> bool:
+        degrees = np.asarray(self.mode_degrees, dtype=int)
+        return bool(
+            self.provenance.closed
+            and self.provenance.source_cache_signature
+            == self.source_cache_signature
+            and self.provenance.source_maximum_degree
+            == self.source_maximum_degree
+            and self.provenance.represented_maximum_degree
+            == self.atlas.maximum_degree
+            and self.provenance.signed_orders == self.atlas.signed_orders
+            and degrees.ndim == 1
+            and len(degrees) >= 2
+            and int(np.max(degrees)) == self.atlas.maximum_degree
+            and isinstance(self.source_cache_signature, str)
+            and len(self.source_cache_signature) == 64
+            and self.source_maximum_degree == 400
+            and self.activity_closed
+            and math.isfinite(self.activity_residual)
+            and 0.0 <= self.activity_residual < 1e-10
+            and math.isfinite(self.projected_field_residual)
+            and 0.0 <= self.projected_field_residual < 1e-5
+            and math.isfinite(self.molecular_density)
+            and self.molecular_density > 0.0
+            and math.isfinite(self.spectral_gap_lower)
+            and self.spectral_gap_lower > 0.0
+            and self.atlas.closed
+        )
 
 
 def _positive_integer(value: object, name: str) -> int:
@@ -225,20 +256,41 @@ def evaluate_chapter5_wlc_arb_finite_provenance(
     )
 
 
-def _evaluate_authoritative_source() -> Chapter5WLCArbFiniteSource:
-    maximum_degree = CHAPTER5_ARB_FULL_SPHERE_MAXIMUM_DEGREE
+def evaluate_chapter5_wlc_arb_finite_source_configuration(
+    *,
+    maximum_degree: int,
+    polar_quadrature_order: int,
+    azimuthal_quadrature_order: int,
+    precision_bits: int,
+) -> Chapter5WLCArbFiniteSource:
+    """Evaluate one explicitly requested full-sphere finite configuration."""
+
+    maximum = _positive_integer(maximum_degree, "maximum_degree")
+    polar = _positive_integer(
+        polar_quadrature_order,
+        "polar_quadrature_order",
+    )
+    azimuthal = _positive_integer(
+        azimuthal_quadrature_order,
+        "azimuthal_quadrature_order",
+    )
+    precision = _positive_integer(precision_bits, "precision_bits")
+    if maximum % 2:
+        raise ValueError("maximum_degree must be even")
+    if precision < 64:
+        raise ValueError("precision_bits must be at least 64")
     cached = _load_source_cache(Path(DEFAULT_SOURCE_CACHE))
     source_maximum_degree = 2 * (cached.generator.shape[0] - 1)
     if source_maximum_degree != 400:
         raise ValueError("authoritative source cache must resolve degree 400")
     sphere = chapter6_full_sphere_quadrature(
-        CHAPTER5_ARB_FULL_SPHERE_POLAR_QUADRATURE_ORDER,
-        CHAPTER5_ARB_FULL_SPHERE_AZIMUTHAL_QUADRATURE_ORDER,
+        polar,
+        azimuthal,
     )
-    basis = chapter6_real_apolar_wlc_basis(maximum_degree, sphere)
+    basis = chapter6_real_apolar_wlc_basis(maximum, sphere)
     field = np.zeros(len(basis.mode_degrees) - 1)
     field[basis.axisymmetric_indices[1:] - 1] = (
-        -cached.generator[0, 1 : maximum_degree // 2 + 1]
+        -cached.generator[0, 1 : maximum // 2 + 1]
     )
     reduced = evaluate_chapter6_spherical_wlc_reduced_state(
         basis=basis,
@@ -272,27 +324,26 @@ def _evaluate_authoritative_source() -> Chapter5WLCArbFiniteSource:
         spectral_gap_lower=spectral_gap_lower,
         trial_lower_ratio=CHAPTER5_ARB_FULL_SPHERE_TRIAL_LOWER_RATIO,
         length_cutoff=1,
-        precision_bits=CHAPTER5_ARB_FULL_SPHERE_PRECISION_BITS,
+        precision_bits=precision,
         exact_infinite_length=True,
     )
     source_signature = _source_signature(cached)
     provenance = evaluate_chapter5_wlc_arb_finite_provenance(
         source_cache_signature=source_signature,
         source_maximum_degree=source_maximum_degree,
-        requested_maximum_degree=maximum_degree,
+        requested_maximum_degree=maximum,
         represented_maximum_degree=atlas.maximum_degree,
-        polar_quadrature_order=(
-            CHAPTER5_ARB_FULL_SPHERE_POLAR_QUADRATURE_ORDER
-        ),
-        azimuthal_quadrature_order=(
-            CHAPTER5_ARB_FULL_SPHERE_AZIMUTHAL_QUADRATURE_ORDER
-        ),
-        precision_bits=CHAPTER5_ARB_FULL_SPHERE_PRECISION_BITS,
+        polar_quadrature_order=polar,
+        azimuthal_quadrature_order=azimuthal,
+        precision_bits=precision,
         signed_orders=atlas.signed_orders,
     )
+    mode_degrees = np.asarray(basis.mode_degrees, dtype=int).copy()
+    mode_degrees.setflags(write=False)
     return Chapter5WLCArbFiniteSource(
         atlas=atlas,
         provenance=provenance,
+        mode_degrees=mode_degrees,
         source_cache_signature=source_signature,
         source_maximum_degree=source_maximum_degree,
         activity_closed=bool(reduced.activity_closed),
@@ -302,6 +353,19 @@ def _evaluate_authoritative_source() -> Chapter5WLCArbFiniteSource:
         ),
         molecular_density=density,
         spectral_gap_lower=spectral_gap_lower,
+    )
+
+
+def _evaluate_authoritative_source() -> Chapter5WLCArbFiniteSource:
+    return evaluate_chapter5_wlc_arb_finite_source_configuration(
+        maximum_degree=CHAPTER5_ARB_FULL_SPHERE_MAXIMUM_DEGREE,
+        polar_quadrature_order=(
+            CHAPTER5_ARB_FULL_SPHERE_POLAR_QUADRATURE_ORDER
+        ),
+        azimuthal_quadrature_order=(
+            CHAPTER5_ARB_FULL_SPHERE_AZIMUTHAL_QUADRATURE_ORDER
+        ),
+        precision_bits=CHAPTER5_ARB_FULL_SPHERE_PRECISION_BITS,
     )
 
 
@@ -346,28 +410,7 @@ def main(
             f"proof={proof} "
             f"closed={str(curvature.closed).lower()}"
         )
-    finite_source_closed = bool(
-        source.provenance.closed
-        and source.provenance.source_cache_signature
-        == source.source_cache_signature
-        and source.provenance.source_maximum_degree
-        == source.source_maximum_degree
-        and source.provenance.represented_maximum_degree
-        == atlas.maximum_degree
-        and source.provenance.signed_orders == atlas.signed_orders
-        and isinstance(source.source_cache_signature, str)
-        and len(source.source_cache_signature) == 64
-        and source.source_maximum_degree == 400
-        and source.activity_closed
-        and math.isfinite(source.activity_residual)
-        and 0.0 <= source.activity_residual < 1e-10
-        and math.isfinite(source.projected_field_residual)
-        and 0.0 <= source.projected_field_residual < 1e-5
-        and math.isfinite(source.molecular_density)
-        and source.molecular_density > 0.0
-        and math.isfinite(source.spectral_gap_lower)
-        and source.spectral_gap_lower > 0.0
-    )
+    finite_source_closed = source.closed
     finite_atlas_closed = bool(
         atlas.closed
         and atlas.finite_center_rotation_reduced_atlas_certified

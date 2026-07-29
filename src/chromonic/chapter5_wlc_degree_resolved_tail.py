@@ -10,7 +10,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 from numbers import Integral, Real
-from typing import Sequence
+from typing import Any, Sequence
+
+import numpy as np
+
+
+def _looks_like_sha256(value: object) -> bool:
+    return bool(
+        isinstance(value, str)
+        and len(value) == 64
+        and all(character in "0123456789abcdef" for character in value)
+    )
 
 
 @dataclass(frozen=True)
@@ -61,6 +71,47 @@ class Chapter5WLCDegreeShellResponse:
         expected_orders = tuple(
             range(-self.shell_degree, self.shell_degree + 1)
         )
+        responses_valid = bool(
+            tuple(
+                response.signed_order
+                for response in self.signed_order_responses
+            )
+            == expected_orders
+            and all(
+                response.response_ball_closed
+                and math.isfinite(response.diagonal_response_lower)
+                and math.isfinite(response.diagonal_response_upper)
+                and 0.0 <= response.diagonal_response_lower
+                <= response.diagonal_response_upper
+                and math.isfinite(response.interval_radius)
+                and response.interval_radius >= 0.0
+                and response.source_signature == self.source_signature
+                and response.evaluator_signature == self.evaluator_signature
+                for response in self.signed_order_responses
+            )
+        )
+        expected_center_trace = math.nextafter(
+            math.fsum(
+                response.diagonal_response_upper
+                for response in self.signed_order_responses
+            ),
+            math.inf,
+        )
+        expected_rectangle_trace = (
+            math.nextafter(
+                expected_center_trace + self.source_transfer_upper,
+                math.inf,
+            )
+            if self.source_rectangle_transferred
+            else expected_center_trace
+        )
+        expected_maximum_radius = max(
+            (
+                response.interval_radius
+                for response in self.signed_order_responses
+            ),
+            default=math.nan,
+        )
         expected_status = (
             "chapter5_wlc_degree_shell_source_rectangle_enclosed"
             if self.source_rectangle_transferred
@@ -77,18 +128,34 @@ class Chapter5WLCDegreeShellResponse:
             and self.azimuthal_quadrature_order
             >= self.minimum_azimuthal_quadrature_order
             and self.precision_bits >= 64
+            and _looks_like_sha256(self.source_signature)
+            and _looks_like_sha256(self.evaluator_signature)
             and self.signed_orders == expected_orders
             and len(self.signed_order_responses) == len(expected_orders)
+            and responses_valid
             and self.quadrature_sufficient
             and self.finite_center_enclosed
             and math.isfinite(self.center_trace_upper)
-            and self.center_trace_upper >= 0.0
+            and self.center_trace_upper == expected_center_trace
             and math.isfinite(self.source_transfer_upper)
             and self.source_transfer_upper >= 0.0
             and math.isfinite(self.rectangle_trace_upper)
-            and self.rectangle_trace_upper >= self.center_trace_upper
+            and self.rectangle_trace_upper == expected_rectangle_trace
             and math.isfinite(self.maximum_interval_radius)
-            and self.maximum_interval_radius >= 0.0
+            and self.maximum_interval_radius == expected_maximum_radius
+            and (
+                (
+                    self.source_rectangle_transferred
+                    and _looks_like_sha256(
+                        self.source_transfer_evidence_signature
+                    )
+                )
+                or (
+                    not self.source_rectangle_transferred
+                    and self.source_transfer_upper == 0.0
+                    and self.source_transfer_evidence_signature is None
+                )
+            )
             and self.status == expected_status
         )
 
@@ -333,4 +400,101 @@ def assemble_chapter5_wlc_degree_shell_response(
         finite_center_enclosed=True,
         source_rectangle_transferred=source_rectangle_transferred,
         status=status,
+    )
+
+
+def assemble_chapter5_wlc_degree_shell_from_atlas(
+    *,
+    atlas: Any,
+    mode_degrees: object,
+    shell_degree: int,
+    requested_maximum_degree: int,
+    represented_maximum_degree: int,
+    polar_quadrature_order: int,
+    azimuthal_quadrature_order: int,
+    precision_bits: int,
+    source_signature: str,
+    evaluator_signature: str,
+) -> Chapter5WLCDegreeShellResponse:
+    """Extract one complete shell from an enclosed full-sphere Arb atlas."""
+
+    if not bool(getattr(atlas, "closed", False)):
+        raise ValueError("atlas must be closed")
+    degrees = np.asarray(mode_degrees, dtype=int)
+    if degrees.ndim != 1 or len(degrees) < 2:
+        raise ValueError("mode_degrees must contain the atlas basis")
+    represented = _positive_integer(
+        represented_maximum_degree,
+        "represented_maximum_degree",
+    )
+    if int(np.max(degrees)) != represented:
+        raise ValueError(
+            "mode_degrees must reach the represented maximum degree"
+        )
+    degree = _positive_integer(shell_degree, "shell_degree")
+    block_by_order = {
+        int(block.signed_order): block
+        for block in tuple(atlas.response_blocks)
+    }
+    expected_atlas_orders = tuple(
+        int(value) for value in tuple(atlas.signed_orders)
+    )
+    if (
+        len(block_by_order) != len(tuple(atlas.response_blocks))
+        or tuple(sorted(block_by_order)) != expected_atlas_orders
+    ):
+        raise ValueError(
+            "atlas must contain each signed-order block exactly once"
+        )
+
+    responses = []
+    for order in range(-degree, degree + 1):
+        block = block_by_order.get(order)
+        if block is None or not bool(getattr(block, "closed", False)):
+            raise ValueError(
+                "atlas is missing a closed block for one shell signed order"
+            )
+        field_indices = np.asarray(block.field_indices, dtype=int)
+        if (
+            field_indices.ndim != 1
+            or np.any(field_indices < 0)
+            or np.any(field_indices + 1 >= len(degrees))
+        ):
+            raise ValueError("atlas field indices are incompatible with degrees")
+        locations = np.flatnonzero(degrees[field_indices + 1] == degree)
+        if len(locations) != 1:
+            raise ValueError(
+                "each shell signed order must have one diagonal response"
+            )
+        location = int(locations[0])
+        try:
+            ball = block.matrix_balls[location][location]
+            lower = float(ball.lower())
+            upper = float(ball.upper())
+            radius = float(ball.rad())
+            ball_closed = bool(ball.is_finite())
+        except (AttributeError, IndexError, TypeError, ValueError) as error:
+            raise ValueError(
+                "shell diagonal response must be one finite Arb ball"
+            ) from error
+        responses.append(
+            Chapter5WLCSignedOrderResponse(
+                signed_order=order,
+                diagonal_response_lower=lower,
+                diagonal_response_upper=upper,
+                interval_radius=radius,
+                response_ball_closed=ball_closed,
+                source_signature=source_signature,
+                evaluator_signature=evaluator_signature,
+            )
+        )
+
+    return assemble_chapter5_wlc_degree_shell_response(
+        shell_degree=degree,
+        requested_maximum_degree=requested_maximum_degree,
+        represented_maximum_degree=represented,
+        polar_quadrature_order=polar_quadrature_order,
+        azimuthal_quadrature_order=azimuthal_quadrature_order,
+        precision_bits=precision_bits,
+        signed_order_responses=tuple(responses),
     )
