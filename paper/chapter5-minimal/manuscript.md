@@ -160,6 +160,59 @@ existence or uniqueness theorem.  The derivation and independent numerical
 identity check are recorded in the
 [finite-amplitude common-tangent record](../../research_log/2026-07-18-chapter5-wlc-infinite-common-tangent.md).
 
+### Parent composition on a solved tie line
+
+The parent molecular density is not an additional endpoint condition in this
+one-conserved-density annealed model.  Once a normalizable pair
+`rho_I<rho_N` has solved (D), any parent `rho_0` inside the tie line has
+
+```text
+phi_N=(rho_0-rho_I)/(rho_N-rho_I),  phi_I=1-phi_N,
+rho_0=phi_I rho_I+phi_N rho_N.                         (D1)
+```
+
+Equivalently, append the lever equation to the complete endpoint system:
+
+```text
+R_parent=(R_N, R_mu, R_Pi,
+          (1-phi_N)rho_I+phi_N rho_N-rho_0)=0.         (D2)
+```
+
+The endpoint blocks do not depend on `phi_N`, while the derivative of the
+last equation with respect to `phi_N` is `rho_N-rho_I>0`. The Jacobian is
+therefore block triangular in the endpoint and phase-fraction variables.
+Solving the endpoint system first and then applying (D1) is exactly the
+Schur reduction of the monolithic parent-controlled system; it is not an
+after-the-fact fit. The baseline checker assembles every nematic internal,
+chemical, mechanical, and lever residual and obtains a maximum absolute
+residual of `7.22e-9`.
+
+Thus changing the parent inside a fixed tie line changes the phase amounts,
+not the binodal endpoints.  Aggregate lengths are not separately conserved
+components: internal annealed aggregation equilibrium and equality of the
+physical monomer multiplier already transmit chemical equilibrium to every
+length.  The exact-in-length parent-state checker reconstructs the two
+endpoints and the midpoint with zero displayed lever residual.  This algebraic
+phase-fraction uniqueness does not imply global uniqueness of the endpoint
+pair.  Details and fail-closed input gates are in the
+[parent tie-line record](../../research_log/2026-07-25-chapter5-wlc-infinite-parent-tie-line.md).
+
+For a parent-controlled section of the continued binodal, we fixed
+`rho_0=2.0` before evaluating the results and applied the same exact Schur
+reduction to the final angular cutoff at every `l_p=10,...,300`.  The parent
+lies strictly inside all nine tie lines.  The resulting nematic fraction is
+`0.07215` at `l_p=10`, rises to `0.61568` at `l_p=30`, and is `0.41894` at
+`l_p=300`; no monotonicity claim is made between or beyond the sampled points.
+Across the table the largest complete parent residual is `1.33e-5`, the
+displayed lever residual is zero, both spectral tail gaps remain positive,
+the pressure crossing is physical, and the paired-modal error is below
+`5e-4`.  These phase fractions are derived from the already solved endpoints,
+not obtained by a second continuation or a parent-dependent fit.  The
+deterministic source table is
+[data/parent-branch.csv](data/parent-branch.csv), with derivation and claim
+limits in the
+[fixed-parent branch record](../../research_log/2026-07-25-chapter5-fixed-parent-branch.md).
+
 ## Proposition E: Pointwise Nondegeneracy and Global-Certificate No-Go
 
 Write the complete finite-modal coexistence variables as

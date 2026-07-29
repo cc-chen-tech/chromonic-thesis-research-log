@@ -1,6 +1,9 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
+import chromonic.chapter5_wlc_infinite as infinite_module
 from chromonic.chapter5_wlc import (
     evaluate_chapter5_wlc_propagator,
     even_legendre_wlc_basis,
@@ -375,6 +378,150 @@ def _finite_coexistence_seed(basis, length_cutoff, strength):
         azimuth_points=96,
         maier_saupe_strength=strength,
     )
+
+
+@pytest.fixture(scope="module")
+def infinite_parent_root():
+    basis = even_legendre_wlc_basis(12, 96)
+    finite = _finite_coexistence_seed(basis, 40, 0.4)
+    finite_nematic = finite.result.nematic.result
+    root = solve_chapter5_wlc_infinite_coexistence(
+        basis=basis,
+        initial_isotropic_molecular_density=(
+            finite.result.isotropic_molecular_density
+        ),
+        initial_nematic_molecular_density=finite.result.nematic_molecular_density,
+        initial_field_coefficients=finite_nematic.state.field_coefficients,
+        initial_lambda_effective=finite_nematic.lambda_effective,
+        beta=1.0,
+        stacking_energy=0.3,
+        excluded_volume_scale=0.7,
+        persistence_length=10.0,
+        phase_tolerance=1e-10,
+        coexistence_tolerance=2e-8,
+        phase_max_iterations=80,
+        coexistence_max_iterations=80,
+        maier_saupe_strength=0.4,
+    )
+    assert root.converged
+    return root
+
+
+@pytest.mark.parametrize(
+    ("parent_position", "expected_nematic_fraction"),
+    [(0.0, 0.0), (0.5, 0.5), (1.0, 1.0)],
+)
+def test_infinite_parent_state_closes_exact_molecular_lever_rule(
+    infinite_parent_root,
+    parent_position,
+    expected_nematic_fraction,
+):
+    evaluator = getattr(
+        infinite_module,
+        "evaluate_chapter5_wlc_infinite_parent_state",
+        None,
+    )
+    assert callable(evaluator), "exact-in-length parent-state evaluator is missing"
+    result = infinite_parent_root.result
+    rho_i = result.isotropic_molecular_density
+    rho_n = result.nematic_molecular_density
+    parent_density = rho_i + parent_position * (rho_n - rho_i)
+
+    parent = evaluator(infinite_parent_root, parent_density)
+
+    assert parent.parent_molecular_density == pytest.approx(parent_density)
+    assert parent.nematic_fraction == pytest.approx(expected_nematic_fraction)
+    assert parent.isotropic_fraction + parent.nematic_fraction == pytest.approx(1.0)
+    assert parent.reconstructed_parent_molecular_density == pytest.approx(
+        parent_density
+    )
+    assert parent.lever_residual == pytest.approx(0.0, abs=2e-15)
+    assert parent.inside_coexistence_tie_line
+    assert parent.closed
+
+
+def test_infinite_parent_state_rejects_unphysical_parent_or_open_root(
+    infinite_parent_root,
+):
+    evaluator = getattr(
+        infinite_module,
+        "evaluate_chapter5_wlc_infinite_parent_state",
+        None,
+    )
+    assert callable(evaluator), "exact-in-length parent-state evaluator is missing"
+    rho_i = infinite_parent_root.result.isotropic_molecular_density
+    rho_n = infinite_parent_root.result.nematic_molecular_density
+
+    with pytest.raises(ValueError, match="outside"):
+        evaluator(infinite_parent_root, rho_i - 0.1 * (rho_n - rho_i))
+    with pytest.raises(ValueError, match="converged"):
+        evaluator(
+            replace(infinite_parent_root, converged=False),
+            0.5 * (rho_i + rho_n),
+        )
+
+
+def test_infinite_parent_residual_is_the_monolithic_block_system(
+    infinite_parent_root,
+):
+    evaluator = getattr(
+        infinite_module,
+        "evaluate_chapter5_wlc_infinite_parent_residual",
+        None,
+    )
+    assert callable(evaluator), "unified parent residual evaluator is missing"
+    coexistence = infinite_parent_root.result
+    rho_i = coexistence.isotropic_molecular_density
+    rho_n = coexistence.nematic_molecular_density
+    parent_density = 0.25 * rho_i + 0.75 * rho_n
+
+    residual = evaluator(
+        infinite_parent_root,
+        parent_molecular_density=parent_density,
+        nematic_fraction=0.75,
+    )
+    expected_prefix = np.concatenate(
+        [
+            coexistence.nematic.result.residual_vector,
+            coexistence.residual_vector,
+        ]
+    )
+
+    assert residual.closed
+    assert residual.block_triangular_reduction_closed
+    assert residual.phase_fraction_jacobian == pytest.approx(rho_n - rho_i)
+    assert residual.phase_fraction_jacobian > 0.0
+    assert residual.residual_vector[:-1] == pytest.approx(expected_prefix)
+    assert residual.residual_vector[-1] == pytest.approx(0.0, abs=2e-15)
+    assert residual.parent_state.nematic_fraction == pytest.approx(0.75)
+
+
+def test_infinite_parent_residual_fails_closed_for_wrong_phase_fraction(
+    infinite_parent_root,
+):
+    evaluator = getattr(
+        infinite_module,
+        "evaluate_chapter5_wlc_infinite_parent_residual",
+        None,
+    )
+    assert callable(evaluator), "unified parent residual evaluator is missing"
+    coexistence = infinite_parent_root.result
+    rho_i = coexistence.isotropic_molecular_density
+    rho_n = coexistence.nematic_molecular_density
+    parent_density = 0.25 * rho_i + 0.75 * rho_n
+
+    residual = evaluator(
+        infinite_parent_root,
+        parent_molecular_density=parent_density,
+        nematic_fraction=0.5,
+    )
+
+    assert not residual.closed
+    assert residual.block_triangular_reduction_closed
+    assert residual.lever_residual == pytest.approx(
+        -0.25 * (rho_n - rho_i)
+    )
+    assert residual.max_abs_residual >= abs(residual.lever_residual)
 
 
 @pytest.mark.parametrize("strength", [0.0, 0.1, 0.2, 0.4])

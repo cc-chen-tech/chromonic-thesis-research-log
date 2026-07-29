@@ -12,6 +12,7 @@ from scripts import build_chapter5_minimal_paper as builder
 from scripts.build_chapter5_minimal_paper import (
     parse_bifurcation_output,
     parse_fractionation_output,
+    parse_parent_branch_output,
     parse_rigid_output,
     render_paper_artifacts,
     validate_branch_certificate_output,
@@ -34,6 +35,9 @@ check=passed
 
 
 FRACTIONATION_OUTPUT = """\
+parent_lp parent_degree parent_rho0 parent_rho_I parent_rho_N phi_I phi_N reconstructed_parent parent_S_N parent_mean_I parent_mean_N parent_tail_I parent_tail_N parent_phase_residual parent_multiplier_residual parent_pressure_residual parent_lever_residual parent_unified_residual parent_modal_error parent_crossing parent_status
+10 20 2 1.9 2.4 0.8 0.2 2 0.61 2.0 2.8 0.5 0.3 1e-9 1e-12 1e-6 0 1e-6 1e-5 isotropic_to_nematic chapter5_wlc_infinite_parent_branch_point_closed
+30 28 2 1.8 2.5 0.714285714286 0.285714285714 2 0.73 2.1 4.0 0.4 0.2 2e-9 2e-12 2e-6 0 2e-6 2e-5 isotropic_to_nematic chapter5_wlc_infinite_parent_branch_point_closed
 lp degree rho_I rho_N mean_I mean_N mean_ratio tail_I tail_N relative_tail sampled_crossover spectral_crossover predicted_crossover sampled_over_mean spectral_over_mean modal_error fractionation_modal_error crossing reconstruction
 10 20 1.9 2.4 2.0 2.8 1.4 -0.5 -0.3 0.2 4 3.8 4.1 1.4 1.35 1e-5 2e-5 isotropic_to_nematic 1e-12
 30 28 1.8 2.5 2.1 4.0 1.9 -0.4 -0.2 0.2 5 4.5 4.8 1.25 1.125 2e-5 3e-5 isotropic_to_nematic 2e-12
@@ -49,6 +53,7 @@ crossover_scale_separation=true
 mean_ratio_exponent=true
 exponent_improvement=true
 relative_tail_approach=true
+parent_branch_closed=true
 prefactors_converged=false
 check=passed: mean-ratio exponent converged; crossover scale separation verified
 """
@@ -155,6 +160,7 @@ def test_default_production_target_rejects_short_injected_transcripts(tmp_path):
 def test_parse_authoritative_chapter5_outputs():
     spinodal = parse_bifurcation_output(BIFURCATION_OUTPUT)
     fractionation = parse_fractionation_output(FRACTIONATION_OUTPUT)
+    parent_branch = parse_parent_branch_output(FRACTIONATION_OUTPUT)
     rigid = parse_rigid_output(RIGID_OUTPUT)
     validate_common_tangent_output(COMMON_TANGENT_OUTPUT)
     branch_evidence = validate_branch_certificate_output(
@@ -166,6 +172,10 @@ def test_parse_authoritative_chapter5_outputs():
     assert all(row.rigid_limit_density == pytest.approx(1.78505624826) for row in spinodal)
     assert [row.mean_length_ratio for row in fractionation] == [1.4, 1.9]
     assert all(row.relative_tail_exponent > 0.0 for row in fractionation)
+    assert [row.nematic_fraction for row in parent_branch] == pytest.approx(
+        [0.2, 2.0 / 7.0]
+    )
+    assert all(row.reconstructed_parent_density == pytest.approx(2.0) for row in parent_branch)
     assert [(row.persistence_length, row.maximum_degree) for row in rigid] == [
         (10.0, 20),
         (30.0, 28),
@@ -324,6 +334,32 @@ def test_parse_authoritative_outputs_fails_closed(parser, text, message):
 
 
 @pytest.mark.parametrize(
+    ("broken", "message"),
+    (
+        (
+            FRACTIONATION_OUTPUT.replace("parent_branch_closed=true\n", ""),
+            "pass gate",
+        ),
+        (
+            FRACTIONATION_OUTPUT.replace("10 20 2 1.9 2.4", "10 20 2 2.1 2.4"),
+            "lever contract",
+        ),
+        (
+            FRACTIONATION_OUTPUT.replace(" 0 1e-6 1e-5 isotropic", " 1e-4 1e-6 1e-5 isotropic", 1),
+            "lever contract",
+        ),
+        (
+            FRACTIONATION_OUTPUT.replace(" 1e-6 1e-5 isotropic", " 3e-5 1e-5 isotropic", 1),
+            "lever contract",
+        ),
+    ),
+)
+def test_parent_branch_parser_fails_closed(broken, message):
+    with pytest.raises(ValueError, match=message):
+        parse_parent_branch_output(broken)
+
+
+@pytest.mark.parametrize(
     ("parser", "text", "marker"),
     [
         (
@@ -383,6 +419,7 @@ def test_parse_authoritative_outputs_reject_nonphysical_crossing(parser, text):
         "scripts.check_chapter5_wlc_infinite_fractionation",
         "scripts.check_chapter5_wlc_infinite_rigid_limit",
         "scripts.check_chapter5_wlc_infinite_common_tangent",
+        "scripts.check_chapter5_wlc_infinite_parent",
         "scripts.check_chapter5_wlc_branch_certificates",
     ),
 )
@@ -393,6 +430,7 @@ def test_authoritative_checker_dependencies_import_from_tracked_package(module):
 def test_rendered_paper_artifacts_are_deterministic(tmp_path):
     spinodal = parse_bifurcation_output(BIFURCATION_OUTPUT)
     fractionation = parse_fractionation_output(FRACTIONATION_OUTPUT)
+    parent_branch = parse_parent_branch_output(FRACTIONATION_OUTPUT)
     rigid = parse_rigid_output(RIGID_OUTPUT)
     branch_evidence = validate_branch_certificate_output(
         BRANCH_CERTIFICATE_OUTPUT
@@ -403,6 +441,7 @@ def test_rendered_paper_artifacts_are_deterministic(tmp_path):
     render_paper_artifacts(
         spinodal,
         fractionation,
+        parent_branch,
         rigid,
         branch_evidence,
         first,
@@ -410,6 +449,7 @@ def test_rendered_paper_artifacts_are_deterministic(tmp_path):
     render_paper_artifacts(
         spinodal,
         fractionation,
+        parent_branch,
         rigid,
         branch_evidence,
         second,
@@ -418,6 +458,7 @@ def test_rendered_paper_artifacts_are_deterministic(tmp_path):
     expected = (
         Path("data/spinodal.csv"),
         Path("data/fractionation.csv"),
+        Path("data/parent-branch.csv"),
         Path("data/rigid-scaling.csv"),
         Path("data/branch-certificate-metadata.json"),
         Path("figures/figure1-spinodal.svg"),
@@ -428,7 +469,11 @@ def test_rendered_paper_artifacts_are_deterministic(tmp_path):
         left = (first / relative).read_bytes()
         right = (second / relative).read_bytes()
         assert left == right
-        assert b"nan" not in left.lower()
+        assert not re.search(
+            rb"(^|,)(?:nan|[+-]?inf)(?:,|$)",
+            left.lower(),
+            re.MULTILINE,
+        )
         if relative.suffix == ".svg":
             assert b"inf" not in left.lower()
             assert left.startswith(b'<svg xmlns="http://www.w3.org/2000/svg"')
