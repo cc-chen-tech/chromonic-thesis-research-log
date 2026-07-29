@@ -28,6 +28,7 @@ try:
     from scripts.run_chapter5_wlc_quartic_directions_l400 import (
         DEFAULT_SOURCE_CACHE,
         _load_source_cache,
+        _source_signature,
         load_chapter5_wlc_quartic_runner_state,
     )
 except ModuleNotFoundError:
@@ -40,6 +41,7 @@ except ModuleNotFoundError:
     from run_chapter5_wlc_quartic_directions_l400 import (
         DEFAULT_SOURCE_CACHE,
         _load_source_cache,
+        _source_signature,
         load_chapter5_wlc_quartic_runner_state,
     )
 
@@ -179,6 +181,51 @@ class Chapter5WLCHighCubicPilotRow:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter5WLCSourceRectangleComparisonEvidence:
+    """Shared S24 source rectangle and its three-shell comparison."""
+
+    source_signature: str
+    source: object
+    source_basis: object
+    context: object
+    source_cross_root: object
+    source_tail_linf_upper: float
+    high_degrees: tuple[int, ...]
+    high_hull: object
+    high_tail_targets: object
+    high_base_entrywise_radius: np.ndarray
+    high_base_norm_uncertainty: float
+    correlated_cell: object
+    base_comparison_matrix: np.ndarray
+    activity_prefactor: float
+    molecular_density: float
+    source_low_radius: float
+    source_high_radius: float
+    source_cross_enclosed: bool
+    source_support_exhausted: bool
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            len(self.source_signature) == 64
+            and self.high_hull.closed
+            and self.high_tail_targets.closed
+            and self.correlated_cell.closed
+            and self.base_comparison_matrix.shape == (3, 3)
+            and np.array_equal(
+                self.base_comparison_matrix,
+                self.base_comparison_matrix.T,
+            )
+            and self.activity_prefactor > 0.0
+            and self.molecular_density > 0.0
+            and self.source_low_radius > 0.0
+            and self.source_high_radius > 0.0
+            and self.source_cross_enclosed
+            and self.source_support_exhausted
+        )
+
+
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=("smoke", "full"), default="smoke")
@@ -291,6 +338,133 @@ def _chapter5_l400_projected_context():
         )
     )
     return source, basis, context, fake_root, source_tail_linf
+
+
+@lru_cache(maxsize=1)
+def evaluate_chapter5_wlc_source_rectangle_comparison_evidence(
+) -> Chapter5WLCSourceRectangleComparisonEvidence:
+    """Reconstruct the one authoritative S24 source/comparison object."""
+
+    (
+        source,
+        source_basis,
+        context,
+        source_cross_root,
+        source_tail_linf,
+    ) = _chapter5_l400_projected_context()
+    maximum_degree = CHAPTER5_HIGH_CUBIC_MAXIMUM_ANGULAR_DEGREE
+    high_degrees = tuple(
+        range(
+            CHAPTER5_HIGH_CUBIC_MINIMUM_DEGREE,
+            2 * maximum_degree + 1,
+            2,
+        )
+    )
+    high_gaunts = mode_checker._restricted_high_gaunt_matrices(
+        source_basis,
+        high_degrees,
+    )
+    hull = evaluate_chapter6_arb_normalized_high_direction_hull(
+        high_gaunt_matrices=high_gaunts,
+        high_degrees=high_degrees,
+        basis_maximum_degree=maximum_degree,
+        precision_bits=CHAPTER5_HIGH_CUBIC_PRECISION_BITS,
+    )
+    tail = evaluate_chapter5_wlc_high_tail_targets(
+        molecular_density=context.target_molecular_density,
+        minimum_high_degree=CHAPTER5_HIGH_CUBIC_MINIMUM_DEGREE,
+        low_variation_coefficient_budget=1.0,
+    )
+    square_sum = tail.high_generator_square_sum_upper
+    high_base_entrywise_radius = np.asarray(
+        [
+            [
+                math.nextafter(
+                    CHAPTER5_HIGH_CUBIC_HIGH_BASE_RADIUS
+                    * float(
+                        abs(
+                            hull.normalized_direction_ball[row, column]
+                        ).upper()
+                    ),
+                    math.inf,
+                )
+                for column in range(
+                    hull.normalized_direction_ball.ncols()
+                )
+            ]
+            for row in range(hull.normalized_direction_ball.nrows())
+        ],
+        dtype=float,
+    )
+    high_base_norm_uncertainty = math.nextafter(
+        CHAPTER5_HIGH_CUBIC_HIGH_BASE_RADIUS * math.sqrt(square_sum),
+        math.inf,
+    )
+    cell = evaluate_chapter6_arb_p2468_correlated_box_cell(
+        generator=context.generator,
+        gaunt_matrices=context.gaunt_matrices,
+        interaction_weights=context.interaction_weights,
+        activity_prefactor=context.activity_prefactor,
+        target_molecular_density=context.target_molecular_density,
+        coordinate_bounds=CHAPTER5_HIGH_CUBIC_LOW_CUBE,
+        lambda_predictor=context.source_lambda,
+        lambda_domain_radius=0.006,
+        reference_spectral_gap=context.reference_spectral_gap,
+        source_lambda=context.source_lambda,
+        affine_multiplier_slopes=context.affine_multiplier_slopes,
+        multiplier_taylor=context.multiplier_taylor,
+        frame=context.frame,
+        length_cutoff=CHAPTER5_HIGH_CUBIC_LENGTH_PREFIX,
+        exact_infinite_length=False,
+        precision_bits=CHAPTER5_HIGH_CUBIC_PRECISION_BITS,
+        common_derivative_order=2,
+        generator_entrywise_radius=high_base_entrywise_radius,
+        additional_generator_norm_uncertainty=(
+            high_base_norm_uncertainty + source_tail_linf
+        ),
+    )
+    (
+        _,
+        base_comparison,
+        _,
+        _,
+        _,
+        _,
+        source_cross_closed,
+        source_support_exhausted,
+    ) = matched_checker._source_cross_data(
+        source_cross_root,
+        projected_spectral_gap_lower=cell.spectral_gap_lower,
+        generator_displacement_upper=(
+            cell.generator_displacement_upper_bound
+        ),
+        lambda_displacement_upper=cell.lambda_displacement_upper_bound,
+    )
+    base = np.asarray(base_comparison, dtype=float).copy()
+    base.setflags(write=False)
+    radii = np.asarray(high_base_entrywise_radius, dtype=float).copy()
+    radii.setflags(write=False)
+    return Chapter5WLCSourceRectangleComparisonEvidence(
+        source_signature=_source_signature(source),
+        source=source,
+        source_basis=source_basis,
+        context=context,
+        source_cross_root=source_cross_root,
+        source_tail_linf_upper=source_tail_linf,
+        high_degrees=high_degrees,
+        high_hull=hull,
+        high_tail_targets=tail,
+        high_base_entrywise_radius=radii,
+        high_base_norm_uncertainty=high_base_norm_uncertainty,
+        correlated_cell=cell,
+        base_comparison_matrix=base,
+        activity_prefactor=context.activity_prefactor,
+        molecular_density=context.target_molecular_density,
+        source_low_radius=CHAPTER5_SOURCE_LOW_RADIUS,
+        source_high_radius=CHAPTER5_SOURCE_HIGH_RADIUS,
+        source_cross_enclosed=source_cross_closed,
+        source_support_exhausted=source_support_exhausted,
+    )
 
 
 def _certified_center_low_response(source) -> tuple[float, bool]:
@@ -465,84 +639,21 @@ def _evaluate_full_row() -> Chapter5WLCHighCubicPilotRow:
     if not chapter6_arb_backend_available():
         raise RuntimeError("python-flint is required for the full checker")
     started = time.perf_counter()
-    (
-        source,
-        source_basis,
-        context,
-        source_cross_root,
-        source_tail_linf,
-    ) = _chapter5_l400_projected_context()
+    evidence = evaluate_chapter5_wlc_source_rectangle_comparison_evidence()
+    if not evidence.closed:
+        raise ValueError("shared S24 source/comparison evidence must close")
     maximum_degree = CHAPTER5_HIGH_CUBIC_MAXIMUM_ANGULAR_DEGREE
-    high_degrees = tuple(
-        range(
-            CHAPTER5_HIGH_CUBIC_MINIMUM_DEGREE,
-            2 * maximum_degree + 1,
-            2,
-        )
-    )
-    high_gaunts = mode_checker._restricted_high_gaunt_matrices(
-        source_basis,
-        high_degrees,
-    )
-    hull = evaluate_chapter6_arb_normalized_high_direction_hull(
-        high_gaunt_matrices=high_gaunts,
-        high_degrees=high_degrees,
-        basis_maximum_degree=maximum_degree,
-        precision_bits=CHAPTER5_HIGH_CUBIC_PRECISION_BITS,
-    )
-    tail = evaluate_chapter5_wlc_high_tail_targets(
-        molecular_density=context.target_molecular_density,
-        minimum_high_degree=CHAPTER5_HIGH_CUBIC_MINIMUM_DEGREE,
-        low_variation_coefficient_budget=1.0,
-    )
+    source = evidence.source
+    source_cross_root = evidence.source_cross_root
+    source_tail_linf = evidence.source_tail_linf_upper
+    context = evidence.context
+    high_degrees = evidence.high_degrees
+    hull = evidence.high_hull
+    tail = evidence.high_tail_targets
     square_sum = tail.high_generator_square_sum_upper
-    high_base_entrywise_radius = np.asarray(
-        [
-            [
-                math.nextafter(
-                    CHAPTER5_HIGH_CUBIC_HIGH_BASE_RADIUS
-                    * float(
-                        abs(
-                            hull.normalized_direction_ball[row, column]
-                        ).upper()
-                    ),
-                    math.inf,
-                )
-                for column in range(
-                    hull.normalized_direction_ball.ncols()
-                )
-            ]
-            for row in range(hull.normalized_direction_ball.nrows())
-        ],
-        dtype=float,
-    )
-    high_base_norm_uncertainty = math.nextafter(
-        CHAPTER5_HIGH_CUBIC_HIGH_BASE_RADIUS * math.sqrt(square_sum),
-        math.inf,
-    )
-    cell = evaluate_chapter6_arb_p2468_correlated_box_cell(
-        generator=context.generator,
-        gaunt_matrices=context.gaunt_matrices,
-        interaction_weights=context.interaction_weights,
-        activity_prefactor=context.activity_prefactor,
-        target_molecular_density=context.target_molecular_density,
-        coordinate_bounds=CHAPTER5_HIGH_CUBIC_LOW_CUBE,
-        lambda_predictor=context.source_lambda,
-        lambda_domain_radius=0.006,
-        reference_spectral_gap=context.reference_spectral_gap,
-        source_lambda=context.source_lambda,
-        affine_multiplier_slopes=context.affine_multiplier_slopes,
-        multiplier_taylor=context.multiplier_taylor,
-        frame=context.frame,
-        length_cutoff=CHAPTER5_HIGH_CUBIC_LENGTH_PREFIX,
-        exact_infinite_length=False,
-        precision_bits=CHAPTER5_HIGH_CUBIC_PRECISION_BITS,
-        common_derivative_order=2,
-        generator_entrywise_radius=high_base_entrywise_radius,
-        additional_generator_norm_uncertainty=(
-            high_base_norm_uncertainty + source_tail_linf
-        ),
-    )
+    high_base_entrywise_radius = evidence.high_base_entrywise_radius
+    high_base_norm_uncertainty = evidence.high_base_norm_uncertainty
+    cell = evidence.correlated_cell
     quartic_cell = evaluate_chapter6_arb_p2468_correlated_box_cell(
         generator=context.generator,
         gaunt_matrices=context.gaunt_matrices,
@@ -613,23 +724,9 @@ def _evaluate_full_row() -> Chapter5WLCHighCubicPilotRow:
     finally:
         ctx.prec = previous
 
-    (
-        _,
-        base_comparison,
-        _,
-        _,
-        _,
-        _,
-        source_cross_closed,
-        source_support_exhausted,
-    ) = matched_checker._source_cross_data(
-        source_cross_root,
-        projected_spectral_gap_lower=cell.spectral_gap_lower,
-        generator_displacement_upper=(
-            cell.generator_displacement_upper_bound
-        ),
-        lambda_displacement_upper=cell.lambda_displacement_upper_bound,
-    )
+    base_comparison = evidence.base_comparison_matrix
+    source_cross_closed = evidence.source_cross_enclosed
+    source_support_exhausted = evidence.source_support_exhausted
     common_families = []
     for path in cell.directional_jets:
         multiplier_one = math.nextafter(

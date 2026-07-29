@@ -145,12 +145,36 @@ degrees at most 24, and the resulting generator row-sum uncertainty
 Direct entrywise interval propagation of this tube does not certify the
 retained response: it discards the common source-coefficient correlations and
 inflates the maximum response-entry radius to `1.69828`.  This is a
-proof-route no-go, not a negative physical mode.  Exact-source-to-response
-transfer, the degree-14-and-above response tail, and continuum coercivity
-remain open. The derivations and numeric ledgers are in the
+proof-route no-go, not a negative physical mode.
+
+A correlation-preserving follow-up now transfers the retained response.
+Direct Arb enclosures of all mixed tensors `D_(u_l) B_m`, for every exact
+source degree `l=2,4,...,24`, are integrated against the two certified source
+energy balls.  The weakest response-variation bound is `0.0227925` in
+`m=0`, leaving retained separation at least `0.377207`.  In `m=+/-1` this
+controls the eigenvalues below the leading rotational one; it does not
+identify the retained leading vector with the continuum Goldstone direction.
+The degree-14-and-above response tail, the continuum Goldstone quotient, and
+continuum coercivity remain open.
+
+A subsequent high-tail audit closes the normalized real-harmonic insertion
+bound and the all-length Arb block-response calculation, but rules out the
+direct dimension-free comparison route.  Reusing the S24 three-shell matrix
+gives normalized response upper bound `317.904` and candidate high-tail trace
+`111.638`, far above the retained separation `0.377207`.  Moreover, that
+three-shell generator comparison is currently certified only in the
+axisymmetric representation, not uniformly over every signed order.  The
+checker therefore records a proof-route no-go while keeping
+`continuum_high_tail_enclosed=false`; this is not a physical negative mode.
+
+The derivations and numeric ledgers are in the
 [exact retained-Gaunt record](../../research_log/2026-07-28-chapter5-wlc-exact-retained-gaunt.md)
 and the
-[exact source-generator transfer record](../../research_log/2026-07-28-chapter5-wlc-exact-source-generator-transfer.md).
+[exact source-generator transfer record](../../research_log/2026-07-28-chapter5-wlc-exact-source-generator-transfer.md),
+with the response step in the
+[correlated source-response record](../../research_log/2026-07-28-chapter5-wlc-correlated-source-response.md)
+and the tail audit in the
+[full-sphere high-tail no-go record](../../research_log/2026-07-28-chapter5-wlc-full-sphere-high-tail-no-go.md).
 
 ## Artifact Ownership
 

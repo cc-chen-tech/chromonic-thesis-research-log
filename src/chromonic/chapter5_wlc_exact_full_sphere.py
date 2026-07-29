@@ -150,6 +150,51 @@ class Chapter5WLCExactSourceGeneratorTube:
         )
 
 
+@dataclass(frozen=True)
+class Chapter5WLCExactAxialSourceDirections:
+    """Exact retained multiplication matrices for axial source modes."""
+
+    target_maximum_degree: int
+    source_degrees: tuple[int, ...]
+    dimension: int
+    precision_bits: int
+    input_ulps: int
+    midpoint_matrices: np.ndarray
+    interaction_weight_midpoints: np.ndarray
+    maximum_exact_direction_radius: float
+    maximum_direction_input_radius: float
+    maximum_exact_weight_radius: float
+    maximum_weight_input_radius: float
+    every_exact_direction_coefficient_enclosed: bool
+    every_interaction_weight_enclosed: bool
+    exact_axial_source_directions_transferred: bool
+    continuum_high_response_tail_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.dimension >= 1
+            and len(self.source_degrees) >= 1
+            and self.midpoint_matrices.shape
+            == (
+                len(self.source_degrees),
+                self.dimension,
+                self.dimension,
+            )
+            and self.interaction_weight_midpoints.shape
+            == (len(self.source_degrees),)
+            and self.every_exact_direction_coefficient_enclosed
+            and self.every_interaction_weight_enclosed
+            and self.exact_axial_source_directions_transferred
+            and not self.continuum_high_response_tail_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter5_wlc_exact_axial_source_directions_transferred"
+        )
+
+
 def _integer_at_least(
     value: object,
     name: str,
@@ -436,6 +481,160 @@ def _exact_onsager_weight_ball(
 def _outward_upper(value: Any) -> float:
     upper = float(value.upper())
     return 0.0 if upper == 0.0 else math.nextafter(upper, math.inf)
+
+
+def evaluate_chapter5_wlc_exact_axial_source_directions(
+    *,
+    mode_degrees: object,
+    mode_orders: object,
+    source_degrees: object,
+    molecular_density: float,
+    precision_bits: int = 128,
+    input_ulps: int = 1,
+) -> Chapter5WLCExactAxialSourceDirections:
+    """Build exact axial-source insertions on one signed-order block."""
+
+    degrees, orders = _validated_mode_table(mode_degrees, mode_orders)
+    if isinstance(source_degrees, (str, bytes)):
+        raise TypeError("source_degrees must be an even integer sequence")
+    try:
+        source_values = tuple(source_degrees)  # type: ignore[arg-type]
+    except TypeError as error:
+        raise TypeError(
+            "source_degrees must be an even integer sequence"
+        ) from error
+    if not source_values:
+        raise ValueError("source_degrees must not be empty")
+    sources = tuple(
+        _even_degree_control(value, "source_degrees entry", 2)
+        for value in source_values
+    )
+    if tuple(sorted(set(sources))) != sources:
+        raise ValueError(
+            "source_degrees must be strictly increasing and unique"
+        )
+    density = _positive_finite_float(
+        molecular_density,
+        "molecular_density",
+    )
+    precision = _integer_at_least(precision_bits, "precision_bits", 64)
+    ulps = _integer_at_least(input_ulps, "input_ulps", 1)
+    dimension = len(degrees)
+    matrices = np.zeros(
+        (len(sources), dimension, dimension),
+        dtype=float,
+    )
+    weights = np.zeros(len(sources), dtype=float)
+    maximum_exact_direction_radius = 0.0
+    maximum_direction_input_radius = 0.0
+    maximum_exact_weight_radius = 0.0
+    maximum_weight_input_radius = 0.0
+    every_direction = True
+    every_weight = True
+    legendre = _legendre_polynomials(
+        max(int(np.max(degrees)), max(sources))
+    )
+
+    arb, _, ctx = _load_flint()
+    previous_precision = ctx.prec
+    try:
+        ctx.prec = precision
+        density_ball = _exact_binary64_ball(density, arb)
+        for source_index, source_degree in enumerate(sources):
+            for row in range(dimension):
+                for column in range(row + 1):
+                    if int(orders[row]) != int(orders[column]):
+                        continue
+                    if source_degree > int(
+                        degrees[row] + degrees[column]
+                    ):
+                        continue
+                    exact, imaginary = _exact_real_gaunt_ball(
+                        degrees=(
+                            source_degree,
+                            int(degrees[row]),
+                            int(degrees[column]),
+                        ),
+                        orders=(
+                            0,
+                            int(orders[row]),
+                            int(orders[column]),
+                        ),
+                        legendre=legendre,
+                        arb=arb,
+                    )
+                    center = float(exact.mid())
+                    input_ball = chapter6_enclose_binary64(center, ulps)
+                    matrices[source_index, row, column] = center
+                    matrices[source_index, column, row] = center
+                    maximum_exact_direction_radius = max(
+                        maximum_exact_direction_radius,
+                        float(exact.rad()),
+                    )
+                    maximum_direction_input_radius = max(
+                        maximum_direction_input_radius,
+                        float(input_ball.rad()),
+                    )
+                    every_direction = bool(
+                        every_direction
+                        and exact.is_finite()
+                        and imaginary.contains(0)
+                        and input_ball.contains(exact)
+                    )
+            exact_weight = _exact_onsager_weight_ball(
+                source_degree,
+                density_ball,
+                arb,
+            )
+            weight_center = float(exact_weight.mid())
+            weight_input = chapter6_enclose_binary64(
+                weight_center,
+                ulps,
+            )
+            weights[source_index] = weight_center
+            maximum_exact_weight_radius = max(
+                maximum_exact_weight_radius,
+                float(exact_weight.rad()),
+            )
+            maximum_weight_input_radius = max(
+                maximum_weight_input_radius,
+                float(weight_input.rad()),
+            )
+            every_weight = bool(
+                every_weight
+                and exact_weight.is_finite()
+                and float(exact_weight.lower()) > 0.0
+                and weight_input.contains(exact_weight)
+            )
+    finally:
+        ctx.prec = previous_precision
+
+    matrices.setflags(write=False)
+    weights.setflags(write=False)
+    transferred = bool(every_direction and every_weight)
+    return Chapter5WLCExactAxialSourceDirections(
+        target_maximum_degree=int(np.max(degrees)),
+        source_degrees=sources,
+        dimension=dimension,
+        precision_bits=precision,
+        input_ulps=ulps,
+        midpoint_matrices=matrices,
+        interaction_weight_midpoints=weights,
+        maximum_exact_direction_radius=maximum_exact_direction_radius,
+        maximum_direction_input_radius=maximum_direction_input_radius,
+        maximum_exact_weight_radius=maximum_exact_weight_radius,
+        maximum_weight_input_radius=maximum_weight_input_radius,
+        every_exact_direction_coefficient_enclosed=every_direction,
+        every_interaction_weight_enclosed=every_weight,
+        exact_axial_source_directions_transferred=transferred,
+        continuum_high_response_tail_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter5_wlc_exact_axial_source_directions_transferred"
+            if transferred
+            else "chapter5_wlc_exact_axial_source_directions_open"
+        ),
+    )
 
 
 def evaluate_chapter5_wlc_exact_source_generator_tube(
