@@ -35,8 +35,20 @@ def _source(*, source_transferred: bool = False):
         continuum_coercivity=False,
         closed=True,
     )
+    provenance = checker.evaluate_chapter5_wlc_arb_finite_provenance(
+        source_cache_signature="a" * 64,
+        source_maximum_degree=400,
+        requested_maximum_degree=12,
+        represented_maximum_degree=12,
+        polar_quadrature_order=32,
+        azimuthal_quadrature_order=96,
+        precision_bits=128,
+        signed_orders=tuple(range(-12, 13)),
+    )
+    atlas.signed_orders = provenance.signed_orders
     return checker.Chapter5WLCArbFiniteSource(
         atlas=atlas,
+        provenance=provenance,
         source_cache_signature="a" * 64,
         source_maximum_degree=400,
         activity_closed=True,

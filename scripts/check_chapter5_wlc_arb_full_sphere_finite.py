@@ -6,7 +6,10 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+import hashlib
+import json
 import math
+from numbers import Integral
 from pathlib import Path
 from typing import Any
 
@@ -39,13 +42,59 @@ except ModuleNotFoundError:
 
 
 CHAPTER5_ARB_FULL_SPHERE_MAXIMUM_DEGREE = 12
+CHAPTER5_ARB_FULL_SPHERE_POLAR_QUADRATURE_ORDER = 32
+CHAPTER5_ARB_FULL_SPHERE_AZIMUTHAL_QUADRATURE_ORDER = 96
 CHAPTER5_ARB_FULL_SPHERE_TRIAL_LOWER_RATIO = 0.4
 CHAPTER5_ARB_FULL_SPHERE_PRECISION_BITS = 128
 
 
 @dataclass(frozen=True)
+class Chapter5WLCArbFiniteEvaluationProvenance:
+    """Auditable finite-atlas evaluator configuration."""
+
+    source_cache_signature: str
+    source_maximum_degree: int
+    requested_maximum_degree: int
+    represented_maximum_degree: int
+    polar_quadrature_order: int
+    azimuthal_quadrature_order: int
+    precision_bits: int
+    signed_orders: tuple[int, ...]
+    minimum_polar_quadrature_order: int
+    minimum_azimuthal_quadrature_order: int
+    quadrature_schedule_sufficient: bool
+    evaluator_signature: str
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            len(self.source_cache_signature) == 64
+            and self.source_maximum_degree >= self.represented_maximum_degree
+            and self.requested_maximum_degree == self.represented_maximum_degree
+            and self.polar_quadrature_order
+            >= self.minimum_polar_quadrature_order
+            and self.azimuthal_quadrature_order
+            >= self.minimum_azimuthal_quadrature_order
+            and self.quadrature_schedule_sufficient
+            and self.signed_orders
+            == tuple(
+                range(
+                    -self.represented_maximum_degree,
+                    self.represented_maximum_degree + 1,
+                )
+            )
+            and self.precision_bits >= 64
+            and len(self.evaluator_signature) == 64
+            and self.status
+            == "chapter5_wlc_arb_finite_evaluation_provenance_closed"
+        )
+
+
+@dataclass(frozen=True)
 class Chapter5WLCArbFiniteSource:
     atlas: Chapter5WLCArbFullSphereFiniteAtlas | Any
+    provenance: Chapter5WLCArbFiniteEvaluationProvenance
     source_cache_signature: str
     source_maximum_degree: int
     activity_closed: bool
@@ -55,13 +104,137 @@ class Chapter5WLCArbFiniteSource:
     spectral_gap_lower: float
 
 
+def _positive_integer(value: object, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, Integral):
+        raise TypeError(f"{name} must be a positive integer")
+    integer = int(value)
+    if integer <= 0:
+        raise ValueError(f"{name} must be a positive integer")
+    return integer
+
+
+def evaluate_chapter5_wlc_arb_finite_provenance(
+    *,
+    source_cache_signature: str,
+    source_maximum_degree: int,
+    requested_maximum_degree: int,
+    represented_maximum_degree: int,
+    polar_quadrature_order: int,
+    azimuthal_quadrature_order: int,
+    precision_bits: int,
+    signed_orders: Sequence[int],
+) -> Chapter5WLCArbFiniteEvaluationProvenance:
+    """Bind the finite full-sphere evaluator to one exact configuration."""
+
+    if (
+        not isinstance(source_cache_signature, str)
+        or len(source_cache_signature) != 64
+        or any(character not in "0123456789abcdef" for character in source_cache_signature)
+    ):
+        raise ValueError("source_cache_signature must be a lowercase SHA-256")
+    source_degree = _positive_integer(
+        source_maximum_degree,
+        "source_maximum_degree",
+    )
+    requested = _positive_integer(
+        requested_maximum_degree,
+        "requested_maximum_degree",
+    )
+    represented = _positive_integer(
+        represented_maximum_degree,
+        "represented_maximum_degree",
+    )
+    if requested % 2 or represented % 2:
+        raise ValueError("requested and represented maximum degrees must be even")
+    if represented != requested:
+        raise ValueError(
+            "represented maximum degree must equal the requested maximum degree"
+        )
+    if source_degree < represented:
+        raise ValueError(
+            "source maximum degree must not be below the represented degree"
+        )
+    polar = _positive_integer(
+        polar_quadrature_order,
+        "polar_quadrature_order",
+    )
+    azimuthal = _positive_integer(
+        azimuthal_quadrature_order,
+        "azimuthal_quadrature_order",
+    )
+    precision = _positive_integer(precision_bits, "precision_bits")
+    if precision < 64:
+        raise ValueError("precision_bits must be at least 64")
+    try:
+        orders = tuple(int(value) for value in signed_orders)
+    except (TypeError, ValueError) as error:
+        raise TypeError("signed_orders must be an integer sequence") from error
+    expected_orders = tuple(range(-represented, represented + 1))
+    if orders != expected_orders:
+        raise ValueError(
+            "signed_orders must contain each represented order exactly once"
+        )
+
+    # This is the declared production schedule used by the exact-Gaunt
+    # cross-check.  It deliberately rejects extrapolating the L12 grid to
+    # higher cutoffs.  Task 3 will replace the schedule by a derived
+    # product-degree sufficiency proof before parameterized production use.
+    minimum_polar = 2 * represented + 8
+    minimum_azimuthal = 6 * represented + 24
+    quadrature_sufficient = bool(
+        polar >= minimum_polar and azimuthal >= minimum_azimuthal
+    )
+    if not quadrature_sufficient:
+        raise ValueError(
+            "quadrature schedule is insufficient for the represented degree"
+        )
+
+    payload = {
+        "source_cache_signature": source_cache_signature,
+        "source_maximum_degree": source_degree,
+        "requested_maximum_degree": requested,
+        "represented_maximum_degree": represented,
+        "polar_quadrature_order": polar,
+        "azimuthal_quadrature_order": azimuthal,
+        "precision_bits": precision,
+        "signed_orders": orders,
+        "minimum_polar_quadrature_order": minimum_polar,
+        "minimum_azimuthal_quadrature_order": minimum_azimuthal,
+    }
+    signature = hashlib.sha256(
+        json.dumps(
+            payload,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("ascii")
+    ).hexdigest()
+    return Chapter5WLCArbFiniteEvaluationProvenance(
+        source_cache_signature=source_cache_signature,
+        source_maximum_degree=source_degree,
+        requested_maximum_degree=requested,
+        represented_maximum_degree=represented,
+        polar_quadrature_order=polar,
+        azimuthal_quadrature_order=azimuthal,
+        precision_bits=precision,
+        signed_orders=orders,
+        minimum_polar_quadrature_order=minimum_polar,
+        minimum_azimuthal_quadrature_order=minimum_azimuthal,
+        quadrature_schedule_sufficient=quadrature_sufficient,
+        evaluator_signature=signature,
+        status="chapter5_wlc_arb_finite_evaluation_provenance_closed",
+    )
+
+
 def _evaluate_authoritative_source() -> Chapter5WLCArbFiniteSource:
     maximum_degree = CHAPTER5_ARB_FULL_SPHERE_MAXIMUM_DEGREE
     cached = _load_source_cache(Path(DEFAULT_SOURCE_CACHE))
     source_maximum_degree = 2 * (cached.generator.shape[0] - 1)
     if source_maximum_degree != 400:
         raise ValueError("authoritative source cache must resolve degree 400")
-    sphere = chapter6_full_sphere_quadrature(32, 96)
+    sphere = chapter6_full_sphere_quadrature(
+        CHAPTER5_ARB_FULL_SPHERE_POLAR_QUADRATURE_ORDER,
+        CHAPTER5_ARB_FULL_SPHERE_AZIMUTHAL_QUADRATURE_ORDER,
+    )
     basis = chapter6_real_apolar_wlc_basis(maximum_degree, sphere)
     field = np.zeros(len(basis.mode_degrees) - 1)
     field[basis.axisymmetric_indices[1:] - 1] = (
@@ -102,9 +275,25 @@ def _evaluate_authoritative_source() -> Chapter5WLCArbFiniteSource:
         precision_bits=CHAPTER5_ARB_FULL_SPHERE_PRECISION_BITS,
         exact_infinite_length=True,
     )
+    source_signature = _source_signature(cached)
+    provenance = evaluate_chapter5_wlc_arb_finite_provenance(
+        source_cache_signature=source_signature,
+        source_maximum_degree=source_maximum_degree,
+        requested_maximum_degree=maximum_degree,
+        represented_maximum_degree=atlas.maximum_degree,
+        polar_quadrature_order=(
+            CHAPTER5_ARB_FULL_SPHERE_POLAR_QUADRATURE_ORDER
+        ),
+        azimuthal_quadrature_order=(
+            CHAPTER5_ARB_FULL_SPHERE_AZIMUTHAL_QUADRATURE_ORDER
+        ),
+        precision_bits=CHAPTER5_ARB_FULL_SPHERE_PRECISION_BITS,
+        signed_orders=atlas.signed_orders,
+    )
     return Chapter5WLCArbFiniteSource(
         atlas=atlas,
-        source_cache_signature=_source_signature(cached),
+        provenance=provenance,
+        source_cache_signature=source_signature,
         source_maximum_degree=source_maximum_degree,
         activity_closed=bool(reduced.activity_closed),
         activity_residual=float(abs(residual.activity_residual)),
@@ -158,7 +347,15 @@ def main(
             f"closed={str(curvature.closed).lower()}"
         )
     finite_source_closed = bool(
-        isinstance(source.source_cache_signature, str)
+        source.provenance.closed
+        and source.provenance.source_cache_signature
+        == source.source_cache_signature
+        and source.provenance.source_maximum_degree
+        == source.source_maximum_degree
+        and source.provenance.represented_maximum_degree
+        == atlas.maximum_degree
+        and source.provenance.signed_orders == atlas.signed_orders
+        and isinstance(source.source_cache_signature, str)
         and len(source.source_cache_signature) == 64
         and source.source_maximum_degree == 400
         and source.activity_closed
@@ -184,6 +381,28 @@ def main(
         and not atlas.continuum_coercivity
     )
     print(f"maximum_degree={atlas.maximum_degree:d}")
+    print(
+        "requested_maximum_degree="
+        f"{source.provenance.requested_maximum_degree:d}"
+    )
+    print(
+        "represented_maximum_degree="
+        f"{source.provenance.represented_maximum_degree:d}"
+    )
+    print(
+        "polar_quadrature_order="
+        f"{source.provenance.polar_quadrature_order:d}"
+    )
+    print(
+        "azimuthal_quadrature_order="
+        f"{source.provenance.azimuthal_quadrature_order:d}"
+    )
+    print(f"precision_bits={source.provenance.precision_bits:d}")
+    print(
+        "signed_orders="
+        + ",".join(str(value) for value in source.provenance.signed_orders)
+    )
+    print(f"evaluator_signature={source.provenance.evaluator_signature}")
     print(f"signed_order_count={atlas.signed_order_count:d}")
     print(f"total_direction_count={atlas.total_direction_count:d}")
     print(f"source_cache_signature={source.source_cache_signature}")
