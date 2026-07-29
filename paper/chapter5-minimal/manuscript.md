@@ -306,8 +306,9 @@ Sobolev refinement opens the finite contraction target at `L=200`: the
 candidate field correction is `0.02853` inside a fixed radius `0.04`, the
 occupation radius is `0.12586`, and the remaining low-response variation
 budget is `0.05657`.  The last number is a budget for a future outward
-low-block derivative enclosure, not an existing enclosure; the continuum
-stationary source therefore remains open.
+low-block derivative enclosure, not by itself an enclosure.  This earlier
+Sobolev calculation therefore did not yet close the continuum stationary
+source.
 An Arb fixed-mass jet sharpens this boundary.  Along the whitened `P2`
 direction the fourth response lies in `[1.57574,1.72902]`, so its direct
 variation charge `0.03588` fits the `0.05657` budget.  The generic
@@ -322,9 +323,9 @@ by the geometric mean of the two diagonal bounds, reducing source existence to
 two directed-rounding radii inequalities.  At the real `L=400` scale these
 inequalities close for the observed low-variation diagnostic, but that
 diagnostic currently contains only four retained directions and is not an
-interval enclosure.  We therefore record the
+interval enclosure.  We therefore originally recorded the
 [preconditioned-source reduction](../../research_log/2026-07-19-chapter5-wlc-preconditioned-source.md)
-while keeping the continuum stationary-source and coercivity claims open.
+as a conditional theorem rather than a source certificate.
 On that same real `L=400` source, the complete physical
 `P2,P4,P6,P8` energy ball has now been covered by 81 source-bound Arb cells.
 Each cell sums all aggregate lengths exactly in a degree-100 projection and
@@ -356,8 +357,42 @@ nonnegative product-rule terms—still gives the lower bound
 `43171.07887`, above the complete available fourth-response budget
 `42744.49248`.  Thus analytic-radius tuning of the current
 embedding-plus-Cauchy route is rigorously excluded.  Sharper WLC
-degree-dependent smoothing or correlated mode estimates are required; the
-high sector, continuum source, and continuum coercivity remain open.
+degree-dependent smoothing or correlated mode estimates are required.
+
+The correlated route does close the missing source gate.  On the rectangle
+with retained-low radius `0.00135` and complete `P10+` radius `0.0017`,
+all-length Arb jets and marked projection-exterior estimates give
+
+```text
+one-high cubic upper        = 24.57150584
+one-high quartic upper      = 2610.61112227
+two-high quartic upper      = 1075.51151745
+complete P10+ response      = 0.03978051684.
+```
+
+The last number uses positivity of the fixed-mass covariance Schur
+complement: its high-block operator norm is at most its trace.  Explicit
+diagonal responses from `P10` through `P120` contribute `0.00872829844`;
+the rigorous projection exterior, multiplied by the complete infinite
+Onsager weight sum, contributes `0.03105221840`.  Combining this high block
+with the ten-ray retained-low Hessian bound `0.575391903397`, the 81-cell
+low-ball tensor, the finite-root defect, and the recomputed `L>400` Sobolev
+residual closes the two-block radii inequalities at
+
+```text
+r_low  = 0.001195
+r_high = 0.001695
+weighted contraction upper = 0.726638001831
+low invariance slack       = 0.000326667573
+high invariance slack      = 0.000327836934.
+```
+
+Thus, for the baseline `l_p=10` axisymmetric model, a continuum-angular
+stationary source exists and is locally unique in the declared rectangle
+around the authoritative `L=400` approximation.  This is a source theorem,
+not a full-sphere coercivity theorem: biaxial perturbations, the rotational
+Goldstone quotient, finite wavevectors, and disconnected competing phases
+remain outside this result.
 
 Harmonic localization does, however, recover a constructive part of the high
 sector.  An Arb top-two enclosure of the `L=400` source block, followed by a
@@ -678,6 +713,91 @@ tangent directions, all retained physical curvatures are positive. This is a
 supporting finite-modal local-stability check only. It is not part of the five
 central propositions and does not establish a continuum or global Chapter 6
 phase-selection theorem. See the [Chapter 6 stability record](../../research_log/2026-07-14-chapter6-wlc-axisymmetric-stability.md).
+
+The retained response statement has also been upgraded from a floating-point
+trend to an interval certificate at the displayed, symmetry-canonicalized
+degree-12 projection of the authoritative degree-400 center.  Across 25
+signed-order blocks reconstructed from 245
+exact-in-length Arb directional jets, every nonrotational block and every
+eigenvalue below the leading eigenvalue in `m=+/-1` has normalized
+`I-B_m` separation at least `0.4`.  The rotational sectors are treated by
+covariance positivity and a trace-minus-Rayleigh bound, not by declaring a
+floating quotient projector exact.  Because the displayed center still has a
+small nonzero residual, identifying its leading rotational eigenvalue with
+the exact Goldstone value one requires the still-open source-transfer gate.
+The calculation likewise does not control the unresolved full-sphere angular
+tail.  See the
+[finite-atlas record](../../research_log/2026-07-28-chapter5-wlc-arb-full-sphere-finite-atlas.md).
+
+The retained-coefficient provenance has now been closed separately. The
+real-harmonic azimuthal selection is evaluated exactly, the associated
+Legendre polar product is integrated as a rational polynomial, and Arb
+encloses the remaining algebraic normalization. All `129766` independent
+triple products through degree 12 are contained in the one-ULP input balls.
+The axial generator is recentered only after the exact coefficients are
+contracted with the source field, and the Onsager weights are formed from
+their exact factorial formula. Repeating all 245 response rays with these
+inputs leaves the same `0.4` separation in every signed-order block and makes
+the angular selection defects exactly zero. This proves the analytic Gaunt
+and operator coefficients of the retained projection; it still does not move
+the displayed nonstationary center to the enclosed exact source or bound the
+response of degrees 14 and above. See the
+[exact retained-Gaunt record](../../research_log/2026-07-28-chapter5-wlc-exact-retained-gaunt.md).
+
+The enclosed continuum stationary source can nevertheless be moved one exact
+step further.  For retained degrees at most 12, the Gaunt triangle rule makes
+every axisymmetric source degree above 24 vanish from the projected
+generator.  Applying Cauchy--Schwarz separately to the certified
+`P2,...,P8` and `P10+` source energy balls gives a maximum generator-entry
+uncertainty `8.56491e-4` and row-sum uncertainty `0.00313578`; the retained
+spectral-gap lower bound remains positive at `0.363179`.  This rigorously
+transfers the exact stationary-source rectangle to a retained generator
+tube.  It does not yet transfer the response curvature.  A direct Arb replay
+that treats the matrix-entry intervals independently loses their common
+source-coefficient correlations, inflates the largest response-entry radius
+to `1.69828`, and fails the `m=0,+/-1,+/-2` curvature gates at trial
+separation `0.2`.  No negative mode is produced by this calculation.  A
+correlation-preserving response perturbation argument is still required.
+See the
+[exact source-generator transfer record](../../research_log/2026-07-28-chapter5-wlc-exact-source-generator-transfer.md).
+
+That correlation-preserving retained response step can be closed directly.
+For every signed-order block and every exact axisymmetric source degree
+`l=2,4,...,24`, we enclose the mixed tensor `D_(u_l)B_m` uniformly over the
+complete retained-generator tube.  The common test-path multipliers are
+enclosed by the fixed-mass response jets; the source leg needs no additional
+source-multiplier derivative by the fixed-mass envelope identity.  Exact axes
+and pair sums reconstruct each symmetric mixed tensor, so no finite
+difference cancellation is used.  Integrating these tensors against the
+original correlated low/high source balls gives maximum retained response
+variation `0.0227925235891`, in `m=0`, and therefore leaves separation
+`0.377207476411`.  For `m=+/-1`, the statement applies to all eigenvalues
+below the leading rotational one.  The finite leading mode has not been
+identified with the exact continuum Goldstone tangent, and no degree-14-and-
+above response tail is included.  This is consequently an exact-source
+retained-space result, not continuum coercivity. See the
+[correlated source-response record](../../research_log/2026-07-28-chapter5-wlc-correlated-source-response.md).
+
+A direct attempt to sum the omitted full-sphere response is decisively too
+coarse.  The real-harmonic addition theorem does give a dimension-free unit
+operator bound for multiplication by
+\(Y_{lm}/\sqrt{2l+1}\), and an Arb lifted resolvent sums the corresponding
+two-insertion grand response over every aggregate length.  When this unit
+insertion is combined with the existing S24 three-shell positive comparison,
+however, its normalized response upper bound is \(317.9039\).  The exact
+Onsager sum over even \(l\ge14\), including the physical factor \(2\rho\), is
+at most \(0.3511683\), giving the candidate trace bound \(111.6378\), not the
+less-than-\(0.3772075\) bound required to preserve the retained separation.
+
+This calculation is a proof-route no-go, not a negative response mode.  In
+addition, the reused S24 generator comparison is currently enclosed in the
+axisymmetric representation only; a uniform signed-order generator
+comparison has not been proved.  The production checker consequently keeps
+the full-sphere high-tail, continuum Goldstone quotient, and continuum
+coercivity flags false.  Any successful continuation must retain
+degree-dependent diffusion smoothing or construct sharper signed-order
+comparisons. See the
+[full-sphere high-tail audit](../../research_log/2026-07-28-chapter5-wlc-full-sphere-high-tail-no-go.md).
 
 ## 6. Claim Boundary and Open Problems
 

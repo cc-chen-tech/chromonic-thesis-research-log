@@ -11,6 +11,8 @@ from chromonic.chapter6_wlc_arb_block_jet import (
 )
 from chromonic.chapter6_wlc_correlated_response import (
     evaluate_chapter6_arb_correlated_one_high_center_tensor,
+    evaluate_chapter6_arb_correlated_one_high_quadratic_tensor,
+    evaluate_chapter6_arb_correlated_one_high_second_jet,
     evaluate_chapter6_arb_correlated_one_high_tensor,
     evaluate_chapter6_arb_correlated_one_high_jet,
     evaluate_chapter6_arb_source_correlated_one_high_jet,
@@ -23,6 +25,10 @@ from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
 from chromonic.chapter6_wlc_arb_symmetric_cubic import (
     chapter6_p2468_anchored_cubic_frame,
     evaluate_chapter6_arb_symmetric_cubic_tensor_nd,
+)
+from chromonic.chapter6_wlc_arb_symmetric_quadratic import (
+    chapter6_axis_pair_quadratic_frame,
+    chapter6_p2468_anchored_quadratic_frame,
 )
 
 
@@ -85,6 +91,106 @@ def test_arb_correlated_one_high_jet_encloses_commuting_exact_derivative():
     assert result.infinite_length_sum_certified
     assert result.high_multiplier_derivatives_required == 0
     assert not result.fixed_mass_tensor_certified
+
+
+def test_arb_correlated_one_high_second_jet_encloses_commuting_derivative():
+    arb, arb_mat, _ = _load_flint()
+    common_slope = 0.1
+    high_slope = 0.2
+    activity = 0.8
+    density = 2.3
+    blocks = (
+        _diagonal((arb("-0.7"), arb("-1.4")), arb_mat),
+        _diagonal((arb(str(common_slope)), arb(0)), arb_mat),
+        _diagonal((arb(0), arb(0)), arb_mat),
+    )
+    high = _diagonal((arb(str(high_slope)), arb(0)), arb_mat)
+
+    result = evaluate_chapter6_arb_correlated_one_high_second_jet(
+        generator_coefficient_blocks=blocks,
+        high_direction_ball=high,
+        activity_ball=arb(str(activity)),
+        molecular_density_ball=arb(str(density)),
+        spectral_gap_lower=0.7,
+        precision_bits=128,
+    )
+
+    transfer = math.exp(-0.7)
+    third_moment = (
+        transfer
+        * (1.0 + 4.0 * transfer + transfer**2)
+        / (1.0 - transfer) ** 4
+    )
+    second = (
+        activity
+        * high_slope
+        * common_slope**2
+        * third_moment
+        / density
+    )
+    assert result.closed
+    assert result.normalized_one_high_second_derivative_ball.contains(second)
+    assert result.order == 2
+    assert result.infinite_length_sum_certified
+    assert result.high_multiplier_derivatives_required == 0
+
+
+def test_arb_correlated_one_high_quadratic_tensor_reconstructs_low_pairs():
+    arb, arb_mat, _ = _load_flint()
+    frame = chapter6_p2468_anchored_quadratic_frame()
+    common_slopes = (0.1, -0.05, 0.03, 0.08)
+    block_families = []
+    for direction in frame.directions:
+        norm = math.sqrt(sum(entry * entry for entry in direction))
+        slope = sum(
+            coefficient * entry / norm
+            for coefficient, entry in zip(common_slopes, direction)
+        )
+        block_families.append((
+            _diagonal((arb("-0.7"), arb("-1.4")), arb_mat),
+            _diagonal((arb(str(slope)), arb(0)), arb_mat),
+            _diagonal((arb(0), arb(0)), arb_mat),
+        ))
+
+    result = evaluate_chapter6_arb_correlated_one_high_quadratic_tensor(
+        common_generator_block_families=tuple(block_families),
+        high_direction_ball=_diagonal((arb("0.2"), arb(0)), arb_mat),
+        activity_ball=arb("0.8"),
+        molecular_density_ball=arb("2.3"),
+        spectral_gap_lower=0.7,
+        frame=frame,
+        precision_bits=128,
+    )
+
+    assert result.closed
+    assert result.direction_count == frame.component_count
+    assert result.tensor.closed
+    assert result.tensor.frobenius_norm_upper_bound > 0.0
+    assert result.embedded_cubic_frobenius_upper == pytest.approx(
+        math.sqrt(3.0) * result.tensor.frobenius_norm_upper_bound
+    )
+
+
+def test_axis_pair_quadratic_frame_is_exact_in_arbitrary_dimension():
+    frame = chapter6_axis_pair_quadratic_frame(3)
+
+    assert frame.dimension == 3
+    assert frame.component_count == 6
+    assert frame.directions == (
+        (1, 0, 0),
+        (0, 1, 0),
+        (0, 0, 1),
+        (1, 1, 0),
+        (1, 0, 1),
+        (0, 1, 1),
+    )
+    assert frame.exact_frame_certified
+
+
+@pytest.mark.parametrize(("dimension", "error"), [(0, ValueError), (True, TypeError)])
+def test_axis_pair_quadratic_frame_rejects_invalid_dimension(dimension, error):
+    with pytest.raises(error):
+        chapter6_axis_pair_quadratic_frame(dimension)
 
 
 def test_arb_correlated_one_high_jet_rejects_nonpositive_gap():
@@ -494,4 +600,6 @@ def test_two_high_quadratic_tensor_reconstructs_ten_p2468_low_pairs():
     assert result.tensor.component_count == 10
     assert result.tensor.closed
     assert result.fixed_slot_low_pair_frobenius_upper > 0.0
+    assert result.uniform_fixed_mass_base_response_upper > 0.0
+    assert result.every_base_response_enclosed
     assert not result.continuum_source_enclosed

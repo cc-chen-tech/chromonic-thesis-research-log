@@ -209,6 +209,8 @@ def evaluate_chapter6_arb_sparse_ordered_two_insertion_aggregate_series(
     first_direction_ball: object,
     second_direction_ball: object,
     precision_bits: int = 128,
+    output_row: int = 0,
+    output_column: int = 0,
 ) -> Chapter6ArbSparseOrderedAggregateSeries:
     """Evaluate one ordered all-length response without dense lifted blocks."""
 
@@ -228,6 +230,16 @@ def evaluate_chapter6_arb_sparse_ordered_two_insertion_aggregate_series(
             "common_generator_coefficient_blocks must contain three orders"
         )
     size = blocks[0].nrows()
+    for value, name in (
+        (output_row, "output_row"),
+        (output_column, "output_column"),
+    ):
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, int)
+            or not 0 <= value < size
+        ):
+            raise ValueError(f"{name} must index the coefficient matrix")
     for direction, name in (
         (first_direction_ball, "first_direction_ball"),
         (second_direction_ball, "second_direction_ball"),
@@ -346,7 +358,8 @@ def evaluate_chapter6_arb_sparse_ordered_two_insertion_aggregate_series(
                 )
             )
         aggregate = tuple(
-            coefficient[0, 2][0, 0] for coefficient in resolvent
+            coefficient[0, 2][output_row, output_column]
+            for coefficient in resolvent
         )
         resolvent_closed = bool(
             all(value.is_finite() for value in aggregate)

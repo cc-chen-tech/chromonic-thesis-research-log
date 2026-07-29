@@ -59,6 +59,10 @@ PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_infinit
 PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_infinite_rigid_limit.py
 PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_branch_certificates.py
 PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_p14_p16_distinct_center.py --mode full
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTHONWARNINGS=error PYTHONPATH=src \
+  .venv/bin/python scripts/check_chapter5_wlc_arb_full_sphere_finite.py
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTHONWARNINGS=error PYTHONPATH=src:. \
+  .venv/bin/python scripts/check_chapter5_wlc_arb_full_sphere_exact_gaunt.py
 ```
 
 Each checker must print its complete set of Boolean success markers and its
@@ -126,6 +130,51 @@ Jacobian and proves one unique root in a componentwise radius-`1e-6` box at
 branch for `|log(l_p/10)|<=1e-5`.  This strengthens the baseline finite-modal
 local statement; it does not close the continuum-angular error or an
 overlapping persistence-interval atlas through `l_p=300`.
+
+The exact retained-Gaunt checker is another supporting certificate rather
+than one of the builder's eight table/claim gates. It replaces degree-12
+sphere quadrature by analytic real-harmonic triple products, recenters the
+contracted axial generator and Onsager weights in Arb, and reruns the finite
+signed-order response atlas. It closes coefficient provenance for the
+retained projection only.  The follow-up source-transfer checker maps the
+complete certified continuum stationary-source rectangle into a retained
+degree-12 generator tube.  Exact Gaunt selection reduces the source input to
+degrees at most 24, and the resulting generator row-sum uncertainty
+`0.00313578` leaves a positive retained spectral gap `0.363179`.
+
+Direct entrywise interval propagation of this tube does not certify the
+retained response: it discards the common source-coefficient correlations and
+inflates the maximum response-entry radius to `1.69828`.  This is a
+proof-route no-go, not a negative physical mode.
+
+A correlation-preserving follow-up now transfers the retained response.
+Direct Arb enclosures of all mixed tensors `D_(u_l) B_m`, for every exact
+source degree `l=2,4,...,24`, are integrated against the two certified source
+energy balls.  The weakest response-variation bound is `0.0227925` in
+`m=0`, leaving retained separation at least `0.377207`.  In `m=+/-1` this
+controls the eigenvalues below the leading rotational one; it does not
+identify the retained leading vector with the continuum Goldstone direction.
+The degree-14-and-above response tail, the continuum Goldstone quotient, and
+continuum coercivity remain open.
+
+A subsequent high-tail audit closes the normalized real-harmonic insertion
+bound and the all-length Arb block-response calculation, but rules out the
+direct dimension-free comparison route.  Reusing the S24 three-shell matrix
+gives normalized response upper bound `317.904` and candidate high-tail trace
+`111.638`, far above the retained separation `0.377207`.  Moreover, that
+three-shell generator comparison is currently certified only in the
+axisymmetric representation, not uniformly over every signed order.  The
+checker therefore records a proof-route no-go while keeping
+`continuum_high_tail_enclosed=false`; this is not a physical negative mode.
+
+The derivations and numeric ledgers are in the
+[exact retained-Gaunt record](../../research_log/2026-07-28-chapter5-wlc-exact-retained-gaunt.md)
+and the
+[exact source-generator transfer record](../../research_log/2026-07-28-chapter5-wlc-exact-source-generator-transfer.md),
+with the response step in the
+[correlated source-response record](../../research_log/2026-07-28-chapter5-wlc-correlated-source-response.md)
+and the tail audit in the
+[full-sphere high-tail no-go record](../../research_log/2026-07-28-chapter5-wlc-full-sphere-high-tail-no-go.md).
 
 ## Artifact Ownership
 
