@@ -428,6 +428,7 @@ def _evaluate_chapter6_arb_p2468_box_cell(
     correlated_common_derivative_order: int = 3,
     generator_entrywise_radius: object | None = None,
     additional_generator_norm_uncertainty: float = 0.0,
+    target_molecular_density_radius: float = 0.0,
 ) -> Chapter6ArbP2468BoxCell | Chapter6ArbP2468CorrelatedBoxCell:
     """Enclose one all-length P2468 full or correlated response box."""
 
@@ -437,6 +438,24 @@ def _evaluate_chapter6_arb_p2468_box_cell(
         target_molecular_density,
         "target_molecular_density",
     )
+    if (
+        isinstance(target_molecular_density_radius, bool)
+        or not isinstance(target_molecular_density_radius, Real)
+    ):
+        raise TypeError(
+            "target_molecular_density_radius must be a finite "
+            "nonnegative real scalar"
+        )
+    target_radius = float(target_molecular_density_radius)
+    if (
+        not math.isfinite(target_radius)
+        or target_radius < 0.0
+        or target_radius >= target
+    ):
+        raise ValueError(
+            "target_molecular_density_radius must be finite, nonnegative, "
+            "and smaller than target_molecular_density"
+        )
     domain_radius = _positive_real(
         lambda_domain_radius,
         "lambda_domain_radius",
@@ -635,7 +654,14 @@ def _evaluate_chapter6_arb_p2468_box_cell(
 
         source_lambda_ball = chapter6_enclose_binary64(source_multiplier)
         activity_ball = chapter6_enclose_binary64(activity)
-        target_ball = chapter6_enclose_binary64(target)
+        if target_radius > 0.0:
+            target_ball = _closed_float_ball(
+                target - target_radius,
+                target + target_radius,
+                arb,
+            )
+        else:
+            target_ball = chapter6_enclose_binary64(target)
         zero_matrix = arb_mat(
             generator_values.shape[0],
             generator_values.shape[1],
@@ -1086,6 +1112,7 @@ def evaluate_chapter6_arb_p2468_box_cell(
     maximum_lambda_recentering_steps: int = 0,
     generator_entrywise_radius: object | None = None,
     additional_generator_norm_uncertainty: float = 0.0,
+    target_molecular_density_radius: float = 0.0,
 ) -> Chapter6ArbP2468BoxCell:
     """Enclose all 35 fourth-response directions on one P2468 box."""
 
@@ -1113,6 +1140,7 @@ def evaluate_chapter6_arb_p2468_box_cell(
         additional_generator_norm_uncertainty=(
             additional_generator_norm_uncertainty
         ),
+        target_molecular_density_radius=target_molecular_density_radius,
     )
     if not isinstance(result, Chapter6ArbP2468BoxCell):
         raise RuntimeError("full P2468 box evaluation returned the wrong type")
@@ -1141,6 +1169,7 @@ def evaluate_chapter6_arb_p2468_correlated_box_cell(
     common_derivative_order: int = 3,
     generator_entrywise_radius: object | None = None,
     additional_generator_norm_uncertainty: float = 0.0,
+    target_molecular_density_radius: float = 0.0,
 ) -> Chapter6ArbP2468CorrelatedBoxCell:
     """Enclose the common paths needed by a correlated response tensor."""
 
@@ -1169,6 +1198,7 @@ def evaluate_chapter6_arb_p2468_correlated_box_cell(
         additional_generator_norm_uncertainty=(
             additional_generator_norm_uncertainty
         ),
+        target_molecular_density_radius=target_molecular_density_radius,
     )
     if not isinstance(result, Chapter6ArbP2468CorrelatedBoxCell):
         raise RuntimeError(

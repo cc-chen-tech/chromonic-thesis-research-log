@@ -156,3 +156,61 @@ def test_full_low_ball_checker_forwards_exact_infinite_length(capsys):
         checkpoint_path=checker.CHAPTER5_LOW_BALL_DEFAULT_CHECKPOINT,
     )
     assert "check=passed" in capsys.readouterr().out
+
+
+def test_single_worker_replay_does_not_require_process_semaphores(
+    monkeypatch,
+    tmp_path,
+):
+    bounds = ((-0.1, 0.1),) * 4
+    outcome = {
+        "bounds_key": checker._bounds_key(bounds),
+        "ok": True,
+    }
+    sentinel = object()
+    initialized = []
+    monkeypatch.setattr(
+        checker,
+        "load_chapter5_wlc_arb_low_ball_context_from_artifacts",
+        lambda **kwargs: SimpleNamespace(physical_energy_radius=0.2),
+    )
+    monkeypatch.setattr(checker, "_effect_scales", lambda context: (1.0,) * 4)
+    monkeypatch.setattr(
+        checker,
+        "_initial_leaves",
+        lambda radius, counts: (("root", 0, bounds),),
+    )
+    monkeypatch.setattr(
+        checker,
+        "_load_checkpoint",
+        lambda path: {checker._bounds_key(bounds): outcome},
+    )
+    monkeypatch.setattr(
+        checker,
+        "_initialize_worker_context",
+        lambda: initialized.append(True),
+    )
+    monkeypatch.setattr(checker, "_outcome_passes", lambda row, ceiling: True)
+    monkeypatch.setattr(
+        checker,
+        "evaluate_chapter6_arb_p2468_ball_tube",
+        lambda **kwargs: sentinel,
+    )
+    monkeypatch.setattr(
+        checker,
+        "ProcessPoolExecutor",
+        lambda **kwargs: (_ for _ in ()).throw(
+            AssertionError("single-worker replay created a process pool")
+        ),
+    )
+
+    result = checker._evaluate_parallel_tube(
+        initial_counts=(1, 1, 1, 1),
+        maximum_depth=0,
+        worker_count=1,
+        checkpoint_path=str(tmp_path / "checkpoint.jsonl"),
+        fourth_tensor_ceiling=10.0,
+    )
+
+    assert result is sentinel
+    assert initialized == [True]

@@ -430,11 +430,6 @@ def _evaluate_parallel_tube(
     checkpoint = Path(checkpoint_path)
     outcomes = _load_checkpoint(checkpoint)
     queue = deque(_initial_leaves(radius, initial_counts))
-    executor = ProcessPoolExecutor(
-        max_workers=worker_count,
-        initializer=_initialize_worker_context,
-    )
-    futures = {}
     completed_new = 0
 
     def enqueue_children(task: Any, outcome: dict[str, Any]) -> None:
@@ -463,20 +458,15 @@ def _evaluate_parallel_tube(
                 )
             )
 
-    try:
-        while queue or futures:
-            while queue and len(futures) < 2 * worker_count:
-                task = queue.popleft()
-                prior = outcomes.get(_bounds_key(task[2]))
-                if prior is not None:
-                    enqueue_children(task, prior)
-                    continue
-                futures[executor.submit(_evaluate_worker_task, task)] = task
-            if not futures:
+    if worker_count == 1:
+        _initialize_worker_context()
+        while queue:
+            task = queue.popleft()
+            prior = outcomes.get(_bounds_key(task[2]))
+            if prior is not None:
+                enqueue_children(task, prior)
                 continue
-            future = next(as_completed(futures))
-            task = futures.pop(future)
-            outcome = future.result()
+            outcome = _evaluate_worker_task(task)
             outcomes[str(outcome["bounds_key"])] = outcome
             _append_checkpoint(checkpoint, outcome)
             completed_new += 1
@@ -490,17 +480,54 @@ def _evaluate_parallel_tube(
                 "budget="
                 f"{int(_outcome_passes(outcome, fourth_tensor_ceiling))} "
                 f"queued={len(queue)} "
-                f"running={len(futures)} "
+                "running=0 "
                 f"elapsed={float(outcome['elapsed_seconds']):.2f}",
                 flush=True,
             )
-    except BaseException:
-        for future in futures:
-            future.cancel()
-        executor.shutdown(wait=False, cancel_futures=True)
-        raise
     else:
-        executor.shutdown(wait=True)
+        executor = ProcessPoolExecutor(
+            max_workers=worker_count,
+            initializer=_initialize_worker_context,
+        )
+        futures = {}
+        try:
+            while queue or futures:
+                while queue and len(futures) < 2 * worker_count:
+                    task = queue.popleft()
+                    prior = outcomes.get(_bounds_key(task[2]))
+                    if prior is not None:
+                        enqueue_children(task, prior)
+                        continue
+                    futures[executor.submit(_evaluate_worker_task, task)] = task
+                if not futures:
+                    continue
+                future = next(as_completed(futures))
+                task = futures.pop(future)
+                outcome = future.result()
+                outcomes[str(outcome["bounds_key"])] = outcome
+                _append_checkpoint(checkpoint, outcome)
+                completed_new += 1
+                enqueue_children(task, outcome)
+                print(
+                    "cell_progress="
+                    f"{completed_new} "
+                    f"leaf={outcome['leaf_id']} "
+                    f"depth={outcome['depth']} "
+                    f"ok={int(bool(outcome['ok']))} "
+                    "budget="
+                    f"{int(_outcome_passes(outcome, fourth_tensor_ceiling))} "
+                    f"queued={len(queue)} "
+                    f"running={len(futures)} "
+                    f"elapsed={float(outcome['elapsed_seconds']):.2f}",
+                    flush=True,
+                )
+        except BaseException:
+            for future in futures:
+                future.cancel()
+            executor.shutdown(wait=False, cancel_futures=True)
+            raise
+        else:
+            executor.shutdown(wait=True)
 
     def replay(bounds: tuple[tuple[float, float], ...]) -> Any:
         outcome = outcomes[_bounds_key(bounds)]

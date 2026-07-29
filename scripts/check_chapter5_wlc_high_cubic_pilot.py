@@ -178,6 +178,7 @@ class Chapter5WLCHighCubicPilotRow:
     high_block_on_ball_enclosed: bool
     source_radii_closed: bool
     continuum_source_enclosed: bool
+    source_completion: object
     status: str
 
 
@@ -200,6 +201,8 @@ class Chapter5WLCSourceRectangleComparisonEvidence:
     base_comparison_matrix: np.ndarray
     activity_prefactor: float
     molecular_density: float
+    target_density_radius: float
+    target_density_interval: tuple[float, float]
     source_low_radius: float
     source_high_radius: float
     source_cross_enclosed: bool
@@ -219,6 +222,11 @@ class Chapter5WLCSourceRectangleComparisonEvidence:
             )
             and self.activity_prefactor > 0.0
             and self.molecular_density > 0.0
+            and self.target_density_radius >= 0.0
+            and self.target_density_interval[0] > 0.0
+            and self.target_density_interval[0]
+            <= self.molecular_density
+            <= self.target_density_interval[1]
             and self.source_low_radius > 0.0
             and self.source_high_radius > 0.0
             and self.source_cross_enclosed
@@ -340,11 +348,15 @@ def _chapter5_l400_projected_context():
     return source, basis, context, fake_root, source_tail_linf
 
 
-@lru_cache(maxsize=1)
+@lru_cache(maxsize=4)
 def evaluate_chapter5_wlc_source_rectangle_comparison_evidence(
+    target_density_radius: float = 0.0,
 ) -> Chapter5WLCSourceRectangleComparisonEvidence:
     """Reconstruct the one authoritative S24 source/comparison object."""
 
+    radius = float(target_density_radius)
+    if not math.isfinite(radius) or radius < 0.0:
+        raise ValueError("target_density_radius must be finite and nonnegative")
     (
         source,
         source_basis,
@@ -352,6 +364,14 @@ def evaluate_chapter5_wlc_source_rectangle_comparison_evidence(
         source_cross_root,
         source_tail_linf,
     ) = _chapter5_l400_projected_context()
+    if radius >= context.target_molecular_density:
+        raise ValueError(
+            "target_density_radius must be smaller than the source density"
+        )
+    density_upper = math.nextafter(
+        context.target_molecular_density + radius,
+        math.inf,
+    )
     maximum_degree = CHAPTER5_HIGH_CUBIC_MAXIMUM_ANGULAR_DEGREE
     high_degrees = tuple(
         range(
@@ -371,7 +391,7 @@ def evaluate_chapter5_wlc_source_rectangle_comparison_evidence(
         precision_bits=CHAPTER5_HIGH_CUBIC_PRECISION_BITS,
     )
     tail = evaluate_chapter5_wlc_high_tail_targets(
-        molecular_density=context.target_molecular_density,
+        molecular_density=density_upper,
         minimum_high_degree=CHAPTER5_HIGH_CUBIC_MINIMUM_DEGREE,
         low_variation_coefficient_budget=1.0,
     )
@@ -422,6 +442,7 @@ def evaluate_chapter5_wlc_source_rectangle_comparison_evidence(
         additional_generator_norm_uncertainty=(
             high_base_norm_uncertainty + source_tail_linf
         ),
+        target_molecular_density_radius=radius,
     )
     (
         _,
@@ -460,6 +481,14 @@ def evaluate_chapter5_wlc_source_rectangle_comparison_evidence(
         base_comparison_matrix=base,
         activity_prefactor=context.activity_prefactor,
         molecular_density=context.target_molecular_density,
+        target_density_radius=radius,
+        target_density_interval=(
+            math.nextafter(
+                context.target_molecular_density - radius,
+                -math.inf,
+            ),
+            density_upper,
+        ),
         source_low_radius=CHAPTER5_SOURCE_LOW_RADIUS,
         source_high_radius=CHAPTER5_SOURCE_HIGH_RADIUS,
         source_cross_enclosed=source_cross_closed,
@@ -467,17 +496,34 @@ def evaluate_chapter5_wlc_source_rectangle_comparison_evidence(
     )
 
 
-def _certified_center_low_response(source) -> tuple[float, bool]:
+def _certified_center_low_response(
+    source,
+    *,
+    target_density_radius: float = 0.0,
+) -> tuple[float, bool]:
     """Replay the ten-ray retained-low Hessian evidence for this source."""
 
-    checkpoint = low_hessian_runner.DEFAULT_CHECKPOINT
+    if not math.isfinite(target_density_radius) or target_density_radius < 0.0:
+        raise ValueError("target_density_radius must be finite and nonnegative")
+    checkpoint = (
+        low_hessian_runner.DEFAULT_DENSITY_TUBE_CHECKPOINT
+        if target_density_radius > 0.0
+        else low_hessian_runner.DEFAULT_CHECKPOINT
+    )
     payload = json.loads(checkpoint.read_text(encoding="utf-8"))
     design = low_hessian_runner.chapter5_wlc_symmetric_hessian_direction_design()
+    if target_density_radius > 0.0:
+        source_signature = low_hessian_runner._low_hessian_source_signature(
+            source,
+            target_density_radius=target_density_radius,
+        )
+    else:
+        source_signature = low_hessian_runner._low_hessian_source_signature(
+            source
+        )
     state = load_chapter5_wlc_quartic_runner_state(
         checkpoint_path=checkpoint,
-        source_signature=(
-            low_hessian_runner._low_hessian_source_signature(source)
-        ),
+        source_signature=source_signature,
         directions=design.directions,
         runtime_versions=payload.get("runtime_versions"),
         require_complete=True,
@@ -1104,6 +1150,7 @@ def _evaluate_full_row() -> Chapter5WLCHighCubicPilotRow:
         high_block_on_ball_enclosed=high_block_closed,
         source_radii_closed=source_completion.algebraic_radii_closed,
         continuum_source_enclosed=source_completion.source_enclosed,
+        source_completion=source_completion,
         status=(
             "continuum_source_closed"
             if source_completion.source_enclosed
@@ -1201,6 +1248,7 @@ def _evaluate_smoke_row() -> Chapter5WLCHighCubicPilotRow:
         high_block_on_ball_enclosed=True,
         source_radii_closed=source_completion.algebraic_radii_closed,
         continuum_source_enclosed=source_completion.source_enclosed,
+        source_completion=source_completion,
         status="continuum_source_closed",
     )
 
