@@ -55,9 +55,10 @@ failed gate                      = none
 ```
 
 Thus the legacy failure is removed by a sharper enclosure on the same
-mathematical cell. A separate v2 rerun writes the result directly as an exact
+mathematical cell. A separate v2 rerun wrote the result directly as an exact
 checkpoint record so that the final artifact does not rely on transcribed
-terminal output.
+terminal output. Its raw SHA256 is
+`31084d361e8b851d718ffe99567cab852555080de8890a20b1689358cfcde0ac`.
 
 ## Fail-closed artifact rule
 
@@ -92,7 +93,8 @@ The corresponding broad flags remain false.
 
 ## Current status
 
-The local and remote v1 shards are still running. The immutable v2 artifact,
-its pinned hashes, the full replay summary, and the leafwise P10+P12 C1
-combination will be recorded only after all 478 source leaves are present and
-the exact-key audit passes.
+The single support-fallback v2 record is committed and passes zero-recomputation
+full-mode replay. The local and remote v1 shards are still running. The
+immutable 478-leaf v2 artifact, its pinned hashes, the full replay summary, and
+the leafwise P10+P12 C1 combination will be recorded only after all source
+leaves are present and the exact-key audit passes.
