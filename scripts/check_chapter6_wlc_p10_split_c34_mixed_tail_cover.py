@@ -25,15 +25,15 @@ except ModuleNotFoundError:
 
 
 CHAPTER6_P10_MIXED_TAIL_COVER_CERTIFICATE_ID = (
-    "chapter6-p10-split-c34-mixed-tail-cover-v1-p122"
+    "chapter6-p10-split-c234-mixed-tail-cover-v2-p122"
 )
 CHAPTER6_P10_MIXED_TAIL_COVER_DEFAULT_WORKERS = 8
 CHAPTER6_P10_MIXED_TAIL_COVER_DEFAULT_SOURCE = (
     cell_checker.CHAPTER6_P10_MIXED_TAIL_DEFAULT_SOURCE
 )
 CHAPTER6_P10_MIXED_TAIL_COVER_DEFAULT_CHECKPOINT = (
-    "data/processed/chapter6-p10-split-c34-mixed-tail/"
-    "chapter6_p10_split_c34_mixed_tail_cover_v1.jsonl.gz"
+    "data/processed/chapter6-p10-split-c234-mixed-tail/"
+    "chapter6_p10_split_c234_mixed_tail_cover_v2.jsonl.gz"
 )
 CHAPTER6_P10_MIXED_TAIL_COVER_EXPECTED_LEAVES = 478
 
@@ -46,6 +46,8 @@ class Chapter6WLCP10SplitC34MixedTailCoverRow:
     failed_leaf_count: int
     failed_leaf_reasons: tuple[str, ...]
     worker_count: int
+    maximum_c2_exterior_combined_upper: float
+    maximum_c2_exterior_leaf_id: str
     maximum_c3_complete_combined_upper: float
     maximum_c3_complete_leaf_id: str
     maximum_c4_complete_combined_upper: float
@@ -136,6 +138,12 @@ def _evaluate_worker(record: dict[str, Any]) -> dict[str, Any]:
             "error": "",
             "multiplier_coefficient_absolute_uppers": (
                 row.multiplier_coefficient_absolute_uppers
+            ),
+            "exterior_c2_p10_block_uppers": (
+                row.exterior_c2_p10_block_uppers
+            ),
+            "c2_exterior_combined_upper": (
+                row.c2_exterior_budget.combined_sector_frobenius_upper
             ),
             "exterior_c3_p10_block_uppers": (
                 row.exterior_c3_p10_block_uppers
@@ -262,6 +270,12 @@ def _evaluate_full_row(
     enclosed = len(outcomes) - len(failures)
     valid = [outcome for outcome in outcomes if outcome.get("ok")]
     if valid:
+        worst_c2 = max(
+            valid,
+            key=lambda outcome: float(
+                outcome["c2_exterior_combined_upper"]
+            ),
+        )
         worst_c3 = max(
             valid,
             key=lambda outcome: float(
@@ -274,6 +288,7 @@ def _evaluate_full_row(
                 outcome["c4_complete_combined_upper"]
             ),
         )
+        c2_upper = float(worst_c2["c2_exterior_combined_upper"])
         c3_upper = float(worst_c3["c3_complete_combined_upper"])
         c4_upper = float(worst_c4["c4_complete_combined_upper"])
         target = min(
@@ -281,8 +296,10 @@ def _evaluate_full_row(
             for outcome in valid
         )
     else:
+        worst_c2 = {"leaf_id": ""}
         worst_c3 = {"leaf_id": ""}
         worst_c4 = {"leaf_id": ""}
+        c2_upper = math.inf
         c3_upper = math.inf
         c4_upper = math.inf
         target = 0.0
@@ -318,6 +335,7 @@ def _evaluate_full_row(
             outcome.get("p122_mixed_exterior_enclosed")
             for outcome in valid
         )
+        and c2_upper < target
         and c3_upper < target
         and c4_upper < target
     )
@@ -332,6 +350,8 @@ def _evaluate_full_row(
         failed_leaf_count=len(failures),
         failed_leaf_reasons=reasons,
         worker_count=worker_count,
+        maximum_c2_exterior_combined_upper=c2_upper,
+        maximum_c2_exterior_leaf_id=str(worst_c2["leaf_id"]),
         maximum_c3_complete_combined_upper=c3_upper,
         maximum_c3_complete_leaf_id=str(worst_c3["leaf_id"]),
         maximum_c4_complete_combined_upper=c4_upper,
@@ -355,6 +375,7 @@ def _evaluate_full_row(
 
 
 def _evaluate_smoke_row() -> Chapter6WLCP10SplitC34MixedTailCoverRow:
+    c2_upper = 0.25
     c3_upper = 516.508199617929
     c4_upper = 2603.22602966715
     target = 2701.73608171408
@@ -365,6 +386,8 @@ def _evaluate_smoke_row() -> Chapter6WLCP10SplitC34MixedTailCoverRow:
         failed_leaf_count=0,
         failed_leaf_reasons=(),
         worker_count=CHAPTER6_P10_MIXED_TAIL_COVER_DEFAULT_WORKERS,
+        maximum_c2_exterior_combined_upper=c2_upper,
+        maximum_c2_exterior_leaf_id="4.0.0.0",
         maximum_c3_complete_combined_upper=c3_upper,
         maximum_c3_complete_leaf_id="4.0.0.0",
         maximum_c4_complete_combined_upper=c4_upper,
@@ -405,6 +428,7 @@ def _failed_gate(
     ):
         return "configuration"
     diagnostics = (
+        row.maximum_c2_exterior_combined_upper,
         row.maximum_c3_complete_combined_upper,
         row.maximum_c4_complete_combined_upper,
         row.mixed_fourth_target,
@@ -414,6 +438,8 @@ def _failed_gate(
     )
     if not (
         all(math.isfinite(value) and value >= 0.0 for value in diagnostics)
+        and row.maximum_c2_exterior_combined_upper
+        < row.mixed_fourth_target
         and row.maximum_c3_complete_combined_upper
         < row.mixed_fourth_target
         and row.maximum_c4_complete_combined_upper
@@ -460,6 +486,14 @@ def main(
     print(f"source_leaf_count={row.source_leaf_count}")
     print(f"enclosed_leaf_count={row.enclosed_leaf_count}")
     print(f"failed_leaf_count={row.failed_leaf_count}")
+    print(
+        "maximum_c2_exterior_combined_upper="
+        f"{row.maximum_c2_exterior_combined_upper:.15g}"
+    )
+    print(
+        "maximum_c2_exterior_leaf_id="
+        f"{row.maximum_c2_exterior_leaf_id}"
+    )
     print(
         "maximum_c3_complete_combined_upper="
         f"{row.maximum_c3_complete_combined_upper:.15g}"
