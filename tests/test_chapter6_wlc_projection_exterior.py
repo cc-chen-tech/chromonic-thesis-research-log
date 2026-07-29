@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 import pytest
 
 from chromonic.chapter6_wlc_arb_block_jet import (
@@ -16,6 +18,7 @@ from chromonic.chapter6_wlc_correlated_response import (
     evaluate_chapter6_arb_correlated_one_high_jet,
 )
 from chromonic.chapter6_wlc_projection_exterior import (
+    evaluate_chapter6_arb_bivariate_marked_tail_aggregate_mass_jet,
     evaluate_chapter6_arb_cubic_magnitude_frobenius_upper,
     evaluate_chapter6_arb_marked_departure_aggregate_mass_jet,
     evaluate_chapter6_arb_marked_block_departure_one_high_jet,
@@ -528,6 +531,117 @@ def test_marked_tail_aggregate_mass_jet_ignores_buffer_only_paths():
         assert result.mass_coefficient_upper_bounds[order] >= float(
             abs(exact_mass[order]).upper()
         )
+
+
+def test_bivariate_marked_tail_jet_resolves_direction_counts():
+    base = (
+        (-0.8, 0.12, 0.0),
+        (0.12, -2.0, 0.08),
+        (0.0, 0.08, -4.0),
+    )
+    first = (
+        (0.2, 0.05, 0.02),
+        (0.05, 0.1, 0.03),
+        (0.02, 0.03, 0.08),
+    )
+    second = (
+        (0.1, 0.02, 0.01),
+        (0.02, 0.07, 0.04),
+        (0.01, 0.04, 0.05),
+    )
+    multiplier = (0.03, 0.002, 0.0001, 0.00001)
+    result = evaluate_chapter6_arb_bivariate_marked_tail_aggregate_mass_jet(
+        base_comparison_matrix=base,
+        first_direction_block_norm_matrix=first,
+        second_direction_block_norm_matrix=second,
+        multiplier_coefficient_absolute_uppers=multiplier,
+        endpoint_block_index=0,
+        activity_prefactor=0.8,
+    )
+    diagonal = evaluate_chapter6_arb_marked_tail_aggregate_mass_jet(
+        base_comparison_matrix=base,
+        direction_block_norm_matrix=tuple(
+            tuple(
+                first[row][column] + second[row][column]
+                for column in range(3)
+            )
+            for row in range(3)
+        ),
+        multiplier_coefficient_absolute_uppers=tuple(
+            (2**order) * value
+            for order, value in enumerate(multiplier, start=1)
+        ),
+        endpoint_block_index=0,
+        activity_prefactor=0.8,
+    )
+
+    assert result.closed
+    assert result.maximum_total_order == 4
+    for total_order in range(5):
+        aggregate_sum = math.fsum(
+            result.aggregate_coefficient_upper(
+                first_order,
+                total_order - first_order,
+            )
+            for first_order in range(total_order + 1)
+        )
+        mass_sum = math.fsum(
+            result.mass_coefficient_upper(
+                first_order,
+                total_order - first_order,
+            )
+            for first_order in range(total_order + 1)
+        )
+        assert aggregate_sum >= diagonal.aggregate_coefficient_upper_bounds[
+            total_order
+        ]
+        assert mass_sum >= diagonal.mass_coefficient_upper_bounds[total_order]
+
+
+def test_bivariate_marked_tail_constant_term_is_direction_independent():
+    base = (
+        (-0.18059412011619097, 0.9372918862923676, 0.0),
+        (0.9372918862923676, -196.4788902276604, 0.9372306445602481),
+        (0.0, 0.9372306445602481, -749.6001532404554),
+    )
+    first = (
+        (1.7804169484004995, 0.4675913526134189, 0.0),
+        (0.4675913526134189, 1.6931663886014077, 0.46729567874855443),
+        (0.0, 0.46729567874855443, 1.0000000000009097),
+    )
+    multiplier = (
+        0.5421984912827612,
+        12.161420822143556,
+        334.9920535087586,
+        11647.474166870119,
+    )
+    zero_second = evaluate_chapter6_arb_bivariate_marked_tail_aggregate_mass_jet(
+        base_comparison_matrix=base,
+        first_direction_block_norm_matrix=first,
+        second_direction_block_norm_matrix=((0.0,) * 3,) * 3,
+        multiplier_coefficient_absolute_uppers=multiplier,
+        endpoint_block_index=0,
+        activity_prefactor=0.7408182206817179,
+    )
+    large_second = evaluate_chapter6_arb_bivariate_marked_tail_aggregate_mass_jet(
+        base_comparison_matrix=base,
+        first_direction_block_norm_matrix=first,
+        second_direction_block_norm_matrix=((3.0,) * 3,) * 3,
+        multiplier_coefficient_absolute_uppers=multiplier,
+        endpoint_block_index=0,
+        activity_prefactor=0.7408182206817179,
+    )
+
+    assert zero_second.closed
+    assert large_second.closed
+    assert zero_second.mass_coefficient_upper_bounds[0] == pytest.approx(
+        large_second.mass_coefficient_upper_bounds[0],
+        rel=1.0e-12,
+    )
+    assert zero_second.aggregate_coefficient_upper_bounds[0] == pytest.approx(
+        large_second.aggregate_coefficient_upper_bounds[0],
+        rel=1.0e-12,
+    )
 
 
 def test_arb_rectangular_frobenius_upper_contains_operator_norm():

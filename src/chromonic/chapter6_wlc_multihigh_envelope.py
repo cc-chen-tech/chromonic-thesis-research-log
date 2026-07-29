@@ -267,7 +267,7 @@ def evaluate_chapter6_p10_split_multihigh_budget(
     tail_sector_enclosed: bool,
     every_p10_block_enclosed: bool,
 ) -> Chapter6P10SplitMultiHighBudget:
-    """Combine orthogonal P10-count blocks of a C3 or C4 sector.
+    """Combine orthogonal P10-count blocks of a C2, C3, or C4 sector.
 
     The fourth tensor has ``4-k`` marked low slots and ``k`` high slots.
     Splitting the high space as ``span(P10) + P12+`` makes blocks with
@@ -278,8 +278,8 @@ def evaluate_chapter6_p10_split_multihigh_budget(
     """
 
     multiplicity = _high_multiplicity(high_multiplicity)
-    if multiplicity not in (3, 4):
-        raise ValueError("high_multiplicity must be three or four")
+    if multiplicity not in (2, 3, 4):
+        raise ValueError("high_multiplicity must be two, three, or four")
     p10_square = _positive_real(
         p10_generator_square,
         "p10_generator_square",

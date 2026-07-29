@@ -141,6 +141,26 @@ def test_p10_split_c3_budget_counts_the_marked_low_slot():
     assert result.closed
 
 
+def test_p10_split_c2_budget_counts_two_marked_low_slots():
+    result = evaluate_chapter6_p10_split_multihigh_budget(
+        high_multiplicity=2,
+        p10_generator_square=0.08,
+        tail_generator_square_sum_upper=0.32,
+        tail_normalized_response_constant=0.5,
+        p10_block_normalized_response_constants=(0.25, 0.125),
+        mixed_fourth_target=100.0,
+        tail_sector_enclosed=True,
+        every_p10_block_enclosed=True,
+    )
+
+    assert result.low_slot_count == 2
+    assert result.block_slot_multiplicities == (6, 12, 6)
+    assert len(result.block_sector_frobenius_uppers) == 3
+    assert result.closed
+    assert not result.continuum_source_enclosed
+    assert not result.continuum_coercivity
+
+
 def test_p10_split_budget_rejects_incomplete_block_data():
     with pytest.raises(ValueError, match="one constant for every P10 count"):
         evaluate_chapter6_p10_split_multihigh_budget(
