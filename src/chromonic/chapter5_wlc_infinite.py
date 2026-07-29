@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
+from numbers import Real
 
 import numpy as np
 
 from chromonic.chapter5_wlc import (
     Chapter5WLCBasis,
     Chapter5WLCPropagatorState,
+    _orthogonal_similarity_transform,
     evaluate_chapter5_wlc_propagator,
 )
 
@@ -122,6 +125,207 @@ class Chapter5WLCInfiniteCoexistenceRoot:
     candidate_density_brackets: tuple[tuple[float, float], ...]
 
 
+@dataclass(frozen=True)
+class Chapter5WLCInfiniteParentState:
+    """Parent composition reconstructed from one exact-in-length I-N tie line."""
+
+    coexistence_root: Chapter5WLCInfiniteCoexistenceRoot
+    parent_molecular_density: float
+    isotropic_molecular_density: float
+    nematic_molecular_density: float
+    isotropic_fraction: float
+    nematic_fraction: float
+    reconstructed_parent_molecular_density: float
+    lever_residual: float
+    inside_coexistence_tie_line: bool
+    closed: bool
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter5WLCInfiniteParentResidual:
+    """Unified internal, coexistence, and parent lever residual."""
+
+    coexistence_root: Chapter5WLCInfiniteCoexistenceRoot
+    parent_state: Chapter5WLCInfiniteParentState
+    supplied_isotropic_fraction: float
+    supplied_nematic_fraction: float
+    phase_fraction_jacobian: float
+    lever_residual: float
+    residual_vector: np.ndarray
+    max_abs_residual: float
+    block_triangular_reduction_closed: bool
+    closed: bool
+    status: str
+
+
+def evaluate_chapter5_wlc_infinite_parent_state(
+    root: Chapter5WLCInfiniteCoexistenceRoot,
+    parent_molecular_density: float,
+) -> Chapter5WLCInfiniteParentState:
+    """Apply the one-conserved-density lever rule to converged binodal endpoints."""
+
+    if not isinstance(root, Chapter5WLCInfiniteCoexistenceRoot):
+        raise TypeError("root must be a Chapter5WLCInfiniteCoexistenceRoot")
+    if not root.converged:
+        raise ValueError("root must be converged")
+    if not root.result.tails_normalizable:
+        raise ValueError("root must have normalizable aggregate-length tails")
+    if isinstance(parent_molecular_density, (bool, np.bool_)) or not isinstance(
+        parent_molecular_density,
+        (Real, np.integer, np.floating),
+    ):
+        raise TypeError("parent molecular density must be a finite real scalar")
+    parent_density = float(parent_molecular_density)
+    if not math.isfinite(parent_density):
+        raise ValueError("parent molecular density must be a finite real scalar")
+
+    rho_i = float(root.result.isotropic_molecular_density)
+    rho_n = float(root.result.nematic_molecular_density)
+    if not (
+        math.isfinite(rho_i)
+        and math.isfinite(rho_n)
+        and 0.0 < rho_i < rho_n
+    ):
+        raise ValueError("coexistence densities must be positive and ordered")
+    scale = max(1.0, abs(rho_i), abs(rho_n), abs(parent_density))
+    density_tolerance = 64.0 * np.finfo(float).eps * scale
+    if (
+        parent_density < rho_i - density_tolerance
+        or parent_density > rho_n + density_tolerance
+    ):
+        raise ValueError(
+            "parent molecular density lies outside the coexistence tie line"
+        )
+    fraction = (parent_density - rho_i) / (rho_n - rho_i)
+    nematic_fraction = float(np.clip(fraction, 0.0, 1.0))
+    isotropic_fraction = float(1.0 - nematic_fraction)
+    reconstructed = float(
+        isotropic_fraction * rho_i + nematic_fraction * rho_n
+    )
+    lever_residual = float(reconstructed - parent_density)
+    inside = bool(
+        rho_i - density_tolerance
+        <= parent_density
+        <= rho_n + density_tolerance
+        and 0.0 <= nematic_fraction <= 1.0
+    )
+    closed = bool(inside and abs(lever_residual) <= density_tolerance)
+    return Chapter5WLCInfiniteParentState(
+        coexistence_root=root,
+        parent_molecular_density=parent_density,
+        isotropic_molecular_density=rho_i,
+        nematic_molecular_density=rho_n,
+        isotropic_fraction=isotropic_fraction,
+        nematic_fraction=nematic_fraction,
+        reconstructed_parent_molecular_density=reconstructed,
+        lever_residual=lever_residual,
+        inside_coexistence_tie_line=inside,
+        closed=closed,
+        status=(
+            "chapter5_wlc_infinite_parent_state_closed"
+            if closed
+            else "chapter5_wlc_infinite_parent_state_open"
+        ),
+    )
+
+
+def evaluate_chapter5_wlc_infinite_parent_residual(
+    root: Chapter5WLCInfiniteCoexistenceRoot,
+    parent_molecular_density: float,
+    nematic_fraction: float,
+    residual_tolerance: float = 1e-7,
+) -> Chapter5WLCInfiniteParentResidual:
+    """Assemble the square parent-controlled two-phase residual.
+
+    The ordered-phase internal equations and the two endpoint coexistence
+    equations do not depend on the phase fraction.  The remaining conservation
+    equation is affine in that fraction, with derivative ``rho_N-rho_I``.
+    Consequently the monolithic Jacobian is block triangular and the lever
+    equation can be solved exactly after the endpoint root without changing
+    that root.
+    """
+
+    parent = evaluate_chapter5_wlc_infinite_parent_state(
+        root,
+        parent_molecular_density,
+    )
+    if isinstance(nematic_fraction, (bool, np.bool_)) or not isinstance(
+        nematic_fraction,
+        (Real, np.integer, np.floating),
+    ):
+        raise TypeError("nematic_fraction must be a finite real scalar")
+    fraction = float(nematic_fraction)
+    if not math.isfinite(fraction) or not 0.0 <= fraction <= 1.0:
+        raise ValueError("nematic_fraction must lie in the closed unit interval")
+    if (
+        isinstance(residual_tolerance, (bool, np.bool_))
+        or not isinstance(
+            residual_tolerance,
+            (Real, np.integer, np.floating),
+        )
+    ):
+        raise TypeError("residual_tolerance must be a finite positive real scalar")
+    tolerance = float(residual_tolerance)
+    if not math.isfinite(tolerance) or tolerance <= 0.0:
+        raise ValueError(
+            "residual_tolerance must be a finite positive real scalar"
+        )
+
+    coexistence = root.result
+    rho_i = float(coexistence.isotropic_molecular_density)
+    rho_n = float(coexistence.nematic_molecular_density)
+    density_gap = float(rho_n - rho_i)
+    isotropic_fraction = float(1.0 - fraction)
+    lever_residual = float(
+        isotropic_fraction * rho_i
+        + fraction * rho_n
+        - parent.parent_molecular_density
+    )
+    phase_residuals = np.asarray(
+        coexistence.nematic.result.residual_vector,
+        dtype=float,
+    )
+    coexistence_residuals = np.asarray(
+        coexistence.residual_vector,
+        dtype=float,
+    )
+    residual_vector = np.concatenate(
+        [phase_residuals, coexistence_residuals, [lever_residual]]
+    )
+    if np.any(~np.isfinite(residual_vector)):
+        raise ValueError("unified parent residual is not finite")
+    block_closed = bool(
+        root.converged
+        and coexistence.tails_normalizable
+        and math.isfinite(density_gap)
+        and density_gap > 0.0
+    )
+    maximum = float(np.max(np.abs(residual_vector)))
+    closed = bool(
+        block_closed
+        and parent.inside_coexistence_tie_line
+        and maximum <= tolerance
+    )
+    return Chapter5WLCInfiniteParentResidual(
+        coexistence_root=root,
+        parent_state=parent,
+        supplied_isotropic_fraction=isotropic_fraction,
+        supplied_nematic_fraction=fraction,
+        phase_fraction_jacobian=density_gap,
+        lever_residual=lever_residual,
+        residual_vector=residual_vector,
+        max_abs_residual=maximum,
+        block_triangular_reduction_closed=block_closed,
+        closed=closed,
+        status=(
+            "chapter5_wlc_infinite_parent_residual_closed"
+            if closed
+            else "chapter5_wlc_infinite_parent_residual_open"
+        ),
+    )
+
+
 def spectral_geometric_moments(
     exponents: np.ndarray,
     minimum_length: int,
@@ -231,7 +435,10 @@ def evaluate_chapter5_wlc_spectral_population(
 
     molecular_modes = np.empty(len(propagator.basis.degrees), dtype=float)
     for mode, tensor in enumerate(propagator.basis.gaunt_tensors):
-        transformed = propagator.eigenvectors.T @ tensor @ propagator.eigenvectors
+        transformed = _orthogonal_similarity_transform(
+            propagator.eigenvectors,
+            tensor,
+        )
         molecular_modes[mode] = prefactor * np.einsum(
             "i,j,ij,ij->",
             projections,

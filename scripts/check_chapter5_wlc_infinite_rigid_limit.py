@@ -43,6 +43,7 @@ def main() -> None:
     nematic = finite.result.nematic.result
     refinement = continue_chapter5_wlc_infinite_rigid_refinement(
         schedule=CHAPTER5_WLC_INFINITE_RIGID_REFINEMENT_SCHEDULE,
+        initial_persistence_length=10.0,
         initial_isotropic_molecular_density=(
             finite.result.isotropic_molecular_density
         ),
@@ -60,6 +61,18 @@ def main() -> None:
         coexistence_max_iterations=120,
     )
     asymptote = solve_chapter5_wlc_rigid_binodal_asymptote(1.0, 0.0, 1.0)
+    print("initial_seed_source=finite_length_coexistence")
+    print("initial_seed_persistence_length=10")
+    print("initial_seed_maximum_aggregate_length=40")
+    print(f"initial_seed_maximum_degree={int(basis.degrees[-1])}")
+    print(
+        "trace_initial_persistence_length="
+        f"{refinement.continuation_trace.initial_persistence_length:.12g}"
+    )
+    print(
+        "trace_initial_maximum_degree="
+        f"{refinement.continuation_trace.initial_maximum_degree:d}"
+    )
     modal_error_by_persistence = {
         persistence: refinement.modal_errors[index]
         for index, (persistence, _) in enumerate(

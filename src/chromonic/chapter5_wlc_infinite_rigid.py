@@ -44,6 +44,42 @@ class Chapter5WLCInfiniteRigidPoint:
 
 
 @dataclass(frozen=True)
+class Chapter5WLCContinuationAttempt:
+    """One requested or internally inserted branch-continuation solve."""
+
+    persistence_length: float
+    maximum_degree: int
+    internal: bool
+    converged: bool
+    status: str
+
+
+@dataclass(frozen=True)
+class Chapter5WLCContinuationTrace:
+    """Fail-closed record of adaptive persistence/modal homotopy."""
+
+    initial_persistence_length: float
+    initial_maximum_degree: int
+    attempts: tuple[Chapter5WLCContinuationAttempt, ...]
+    inserted_persistence_lengths: tuple[float, ...]
+    inserted_maximum_degrees: tuple[int, ...]
+    retry_count: int
+    closed: bool
+
+
+class Chapter5WLCContinuationFailure(RuntimeError):
+    """Fail-closed continuation error carrying every attempted solve."""
+
+    def __init__(
+        self,
+        message: str,
+        trace: Chapter5WLCContinuationTrace,
+    ) -> None:
+        super().__init__(message)
+        self.trace = trace
+
+
+@dataclass(frozen=True)
 class Chapter5WLCInfiniteRigidRefinement:
     """Ordered persistence continuation with paired modal-cutoff verdicts."""
 
@@ -58,7 +94,18 @@ class Chapter5WLCInfiniteRigidRefinement:
     tails_normalizable: bool
     physical_crossings: bool
     modal_cutoff_converged: bool
+    continuation_trace: Chapter5WLCContinuationTrace
     status: str
+
+
+@dataclass(frozen=True)
+class _Chapter5WLCContinuationSeed:
+    persistence_length: float
+    maximum_degree: int
+    isotropic_molecular_density: float
+    nematic_molecular_density: float
+    field_coefficients: np.ndarray
+    lambda_effective: float
 
 
 @dataclass(frozen=True)
@@ -174,6 +221,7 @@ def _validate_rigid_schedule(
 
 def continue_chapter5_wlc_infinite_rigid_refinement(
     schedule: tuple[tuple[float, tuple[int, int]], ...],
+    initial_persistence_length: float,
     initial_isotropic_molecular_density: float,
     initial_nematic_molecular_density: float,
     initial_field_coefficients: np.ndarray,
@@ -189,41 +237,133 @@ def continue_chapter5_wlc_infinite_rigid_refinement(
     coexistence_max_iterations: int = 120,
     finite_difference_step: float = 1e-5,
     density_step: float = 0.05,
+    maximum_homotopy_subdivisions: int = 8,
+    minimum_log_persistence_step: float = 1e-3,
     maier_saupe_strength: float = 0.0,
 ) -> Chapter5WLCInfiniteRigidRefinement:
     """Re-solve paired angular cutoffs along an exact-length rigid branch."""
 
     normalized_schedule = _validate_rigid_schedule(schedule)
+    initial_persistence = float(initial_persistence_length)
+    if not np.isfinite(initial_persistence) or initial_persistence <= 0.0:
+        raise ValueError(
+            "initial_persistence_length must be finite and positive"
+        )
+    for name, value in (
+        (
+            "initial_isotropic_molecular_density",
+            initial_isotropic_molecular_density,
+        ),
+        (
+            "initial_nematic_molecular_density",
+            initial_nematic_molecular_density,
+        ),
+    ):
+        if not np.isfinite(value) or value <= 0.0:
+            raise ValueError(f"{name} must be finite and positive")
+    field_seed = np.asarray(initial_field_coefficients, dtype=float).copy()
+    if (
+        field_seed.ndim != 1
+        or not len(field_seed)
+        or np.any(~np.isfinite(field_seed))
+    ):
+        raise ValueError(
+            "initial_field_coefficients must be a nonempty finite vector"
+        )
+    if not np.isfinite(initial_lambda_effective):
+        raise ValueError("initial_lambda_effective must be finite")
+    if not np.isfinite(beta) or beta <= 0.0:
+        raise ValueError("beta must be finite and positive")
+    if not np.isfinite(stacking_energy):
+        raise ValueError("stacking_energy must be finite")
+    if not np.isfinite(excluded_volume_scale) or excluded_volume_scale < 0.0:
+        raise ValueError(
+            "excluded_volume_scale must be finite and nonnegative"
+        )
     if not np.isfinite(maier_saupe_strength) or maier_saupe_strength != 0.0:
         raise ValueError("maier_saupe_strength must equal zero for this baseline")
+    for name, value in (
+        ("quadrature_points", quadrature_points),
+        ("phase_max_iterations", phase_max_iterations),
+        ("coexistence_max_iterations", coexistence_max_iterations),
+        ("maximum_homotopy_subdivisions", maximum_homotopy_subdivisions),
+    ):
+        if isinstance(value, (bool, np.bool_)) or not isinstance(
+            value,
+            (int, np.integer),
+        ):
+            raise TypeError(f"{name} must be an integer")
+        if value < 1:
+            raise ValueError(f"{name} must be positive")
     if quadrature_points < 2:
         raise ValueError("quadrature_points must be at least two")
-    if not np.isfinite(modal_tolerance) or modal_tolerance <= 0.0:
-        raise ValueError("modal_tolerance must be finite and positive")
+    for name, value in (
+        ("modal_tolerance", modal_tolerance),
+        ("phase_tolerance", phase_tolerance),
+        ("coexistence_tolerance", coexistence_tolerance),
+        ("finite_difference_step", finite_difference_step),
+    ):
+        if not np.isfinite(value) or value <= 0.0:
+            raise ValueError(f"{name} must be finite and positive")
+    if not np.isfinite(density_step) or not 0.0 < density_step < 0.25:
+        raise ValueError("density_step must lie strictly between zero and 0.25")
+    if (
+        not np.isfinite(minimum_log_persistence_step)
+        or minimum_log_persistence_step <= 0.0
+    ):
+        raise ValueError("minimum_log_persistence_step must be finite and positive")
 
-    isotropic_seed = float(initial_isotropic_molecular_density)
-    nematic_seed = float(initial_nematic_molecular_density)
-    field_seed = np.asarray(initial_field_coefficients, dtype=float).copy()
-    lambda_seed = float(initial_lambda_effective)
+    seed = _Chapter5WLCContinuationSeed(
+        persistence_length=initial_persistence,
+        maximum_degree=2 * len(field_seed),
+        isotropic_molecular_density=float(initial_isotropic_molecular_density),
+        nematic_molecular_density=float(initial_nematic_molecular_density),
+        field_coefficients=field_seed,
+        lambda_effective=float(initial_lambda_effective),
+    )
     points: list[Chapter5WLCInfiniteRigidPoint] = []
     modal_errors: list[float] = []
+    attempts: list[Chapter5WLCContinuationAttempt] = []
+    inserted_persistence_lengths: list[float] = []
+    inserted_maximum_degrees: list[int] = []
+    retry_count = 0
     interrupted = False
-    for persistence_length, degrees in normalized_schedule:
-        pair_points: list[Chapter5WLCInfiniteRigidPoint] = []
-        for maximum_degree in degrees:
-            basis = even_legendre_wlc_basis(
-                maximum_degree=maximum_degree,
-                quadrature_points=max(quadrature_points, 2 * maximum_degree + 1),
-            )
-            prolonged = np.zeros(len(basis.degrees) - 1, dtype=float)
-            count = min(len(prolonged), len(field_seed))
-            prolonged[:count] = field_seed[:count]
+
+    def failed_trace() -> Chapter5WLCContinuationTrace:
+        return Chapter5WLCContinuationTrace(
+            initial_persistence_length=initial_persistence,
+            initial_maximum_degree=2 * len(field_seed),
+            attempts=tuple(attempts),
+            inserted_persistence_lengths=tuple(inserted_persistence_lengths),
+            inserted_maximum_degrees=tuple(inserted_maximum_degrees),
+            retry_count=int(retry_count),
+            closed=False,
+        )
+
+    def attempt(
+        source: _Chapter5WLCContinuationSeed,
+        persistence_length: float,
+        maximum_degree: int,
+        internal: bool,
+    ) -> Chapter5WLCInfiniteCoexistenceRoot | None:
+        basis = even_legendre_wlc_basis(
+            maximum_degree=maximum_degree,
+            quadrature_points=max(quadrature_points, 2 * maximum_degree + 1),
+        )
+        prolonged = np.zeros(len(basis.degrees) - 1, dtype=float)
+        count = min(len(prolonged), len(source.field_coefficients))
+        prolonged[:count] = source.field_coefficients[:count]
+        try:
             root = solve_chapter5_wlc_infinite_coexistence(
                 basis=basis,
-                initial_isotropic_molecular_density=isotropic_seed,
-                initial_nematic_molecular_density=nematic_seed,
+                initial_isotropic_molecular_density=(
+                    source.isotropic_molecular_density
+                ),
+                initial_nematic_molecular_density=(
+                    source.nematic_molecular_density
+                ),
                 initial_field_coefficients=prolonged,
-                initial_lambda_effective=lambda_seed,
+                initial_lambda_effective=source.lambda_effective,
                 beta=beta,
                 stacking_energy=stacking_energy,
                 excluded_volume_scale=excluded_volume_scale,
@@ -235,6 +375,126 @@ def continue_chapter5_wlc_infinite_rigid_refinement(
                 finite_difference_step=finite_difference_step,
                 density_step=density_step,
                 maier_saupe_strength=0.0,
+            )
+        except RuntimeError as exc:
+            attempts.append(
+                Chapter5WLCContinuationAttempt(
+                    persistence_length=float(persistence_length),
+                    maximum_degree=int(maximum_degree),
+                    internal=bool(internal),
+                    converged=False,
+                    status=str(exc),
+                )
+            )
+            return None
+        attempts.append(
+            Chapter5WLCContinuationAttempt(
+                persistence_length=float(persistence_length),
+                maximum_degree=int(maximum_degree),
+                internal=bool(internal),
+                converged=bool(root.converged),
+                status=root.status,
+            )
+        )
+        return root
+
+    def seed_from_root(
+        root: Chapter5WLCInfiniteCoexistenceRoot,
+        persistence_length: float,
+        maximum_degree: int,
+    ) -> _Chapter5WLCContinuationSeed:
+        result = root.result
+        nematic = result.nematic.result
+        return _Chapter5WLCContinuationSeed(
+            persistence_length=float(persistence_length),
+            maximum_degree=int(maximum_degree),
+            isotropic_molecular_density=result.isotropic_molecular_density,
+            nematic_molecular_density=result.nematic_molecular_density,
+            field_coefficients=nematic.state.field_coefficients.copy(),
+            lambda_effective=nematic.lambda_effective,
+        )
+
+    def solve_target(
+        source: _Chapter5WLCContinuationSeed,
+        persistence_length: float,
+        maximum_degree: int,
+        internal: bool,
+        depth: int = 0,
+    ) -> Chapter5WLCInfiniteCoexistenceRoot:
+        nonlocal retry_count
+        root = attempt(source, persistence_length, maximum_degree, internal)
+        if root is not None and root.converged:
+            return root
+        if depth >= maximum_homotopy_subdivisions:
+            raise Chapter5WLCContinuationFailure(
+                "adaptive WLC continuation exhausted homotopy subdivisions",
+                failed_trace(),
+            )
+        degree_gap = int(maximum_degree) - source.maximum_degree
+        if degree_gap > 2:
+            retry_count += 1
+            midpoint_degree = source.maximum_degree + 2
+            inserted_maximum_degrees.append(midpoint_degree)
+            midpoint_root = solve_target(
+                source,
+                source.persistence_length,
+                midpoint_degree,
+                True,
+                depth + 1,
+            )
+            midpoint_seed = seed_from_root(
+                midpoint_root,
+                source.persistence_length,
+                midpoint_degree,
+            )
+            return solve_target(
+                midpoint_seed,
+                persistence_length,
+                maximum_degree,
+                internal,
+                depth + 1,
+            )
+        log_span = abs(
+            np.log(float(persistence_length) / source.persistence_length)
+        )
+        if log_span > minimum_log_persistence_step:
+            retry_count += 1
+            midpoint = float(
+                np.sqrt(source.persistence_length * float(persistence_length))
+            )
+            inserted_persistence_lengths.append(midpoint)
+            midpoint_root = solve_target(
+                source,
+                midpoint,
+                maximum_degree,
+                True,
+                depth + 1,
+            )
+            midpoint_seed = seed_from_root(
+                midpoint_root,
+                midpoint,
+                maximum_degree,
+            )
+            return solve_target(
+                midpoint_seed,
+                persistence_length,
+                maximum_degree,
+                internal,
+                depth + 1,
+            )
+        raise Chapter5WLCContinuationFailure(
+            "adaptive WLC continuation lost the ordered branch at the minimum step",
+            failed_trace(),
+        )
+
+    for persistence_length, degrees in normalized_schedule:
+        pair_points: list[Chapter5WLCInfiniteRigidPoint] = []
+        for maximum_degree in degrees:
+            root = solve_target(
+                seed,
+                persistence_length,
+                maximum_degree,
+                False,
             )
             result = root.result
             nematic = result.nematic.result
@@ -251,10 +511,7 @@ def continue_chapter5_wlc_infinite_rigid_refinement(
             )
             points.append(point)
             pair_points.append(point)
-            isotropic_seed = result.isotropic_molecular_density
-            nematic_seed = result.nematic_molecular_density
-            field_seed = state.field_coefficients.copy()
-            lambda_seed = nematic.lambda_effective
+            seed = seed_from_root(root, persistence_length, maximum_degree)
             if not root.converged:
                 interrupted = True
                 break
@@ -302,6 +559,15 @@ def continue_chapter5_wlc_infinite_rigid_refinement(
         status = "wlc_infinite_rigid_modal_cutoff_not_converged"
     else:
         status = "wlc_infinite_rigid_refinement_converged"
+    trace = Chapter5WLCContinuationTrace(
+        initial_persistence_length=initial_persistence,
+        initial_maximum_degree=2 * len(field_seed),
+        attempts=tuple(attempts),
+        inserted_persistence_lengths=tuple(inserted_persistence_lengths),
+        inserted_maximum_degrees=tuple(inserted_maximum_degrees),
+        retry_count=int(retry_count),
+        closed=bool(finite_roots and len(points) == 2 * len(normalized_schedule)),
+    )
     return Chapter5WLCInfiniteRigidRefinement(
         schedule=normalized_schedule,
         points=tuple(points),
@@ -314,6 +580,7 @@ def continue_chapter5_wlc_infinite_rigid_refinement(
         tails_normalizable=tails,
         physical_crossings=crossings,
         modal_cutoff_converged=modal_converged,
+        continuation_trace=trace,
         status=status,
     )
 

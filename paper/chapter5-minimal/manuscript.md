@@ -6,15 +6,21 @@ We close a minimal version of the unresolved Chapter 5 problem for a
 homogeneous, apolar, axisymmetric fluid of equilibrium-polymerizing wormlike
 chains (WLCs) interacting through Onsager second-virial exclusion. Chain
 length is annealed and summed without a maximum-length cutoff by a spectral
-resolvent. Three results form the contribution. First, the isotropic `P2`
+resolvent. Five results form the contribution. First, the isotropic `P2`
 spinodal is controlled by an exact single-chain susceptibility that grows as
 chain length for a rigid aggregate but saturates at a persistence-controlled
-scale for a long WLC. Second, the spectral population gives an exact-in-length
+scale for a long WLC. Second, a finite-amplitude reduced free energy eliminates
+the mass constraint and stable angular modes, making the nonlinear binodal an
+exact implicit common-tangent problem. Third, the spectral population gives an exact-in-length
 fractionation identity; a positive difference between the nematic and
 isotropic tail exponents forces eventual long-chain enrichment in the nematic
-phase. Third, a positive population-pole gap makes every validated finite-
+phase. Fourth, a positive population-pole gap makes every validated finite-
 persistence endpoint normalizable, whereas a controlled high-rigidity balance
-predicts `<n>_N ~ l_p^(1/2)` and a closing gap `tau ~ l_p^(-1/2)`. Fresh
+predicts `<n>_N ~ l_p^(1/2)` and a closing gap `tau ~ l_p^(-1/2)`. Fifth, the
+complete finite-modal coexistence Jacobian is numerically nondegenerate at all
+nine sampled endpoints, while explicit fail-closed tests show that these
+pointwise results do not yet certify uniqueness between samples or across the
+whole bounded search domain. Fresh
 calculations at 8 spinodal and 9 coexistence endpoints support the analytic
 structure. The result is a mechanism theorem package for the stated model,
 not a quantitative chromonic material fit.
@@ -114,6 +120,159 @@ material fits. The plotted source is [data/spinodal.csv](data/spinodal.csv).
 Equation (2) is an exact local-stability criterion in the stated WLC-Onsager
 model. It does not locate the first-order coexistence densities.
 
+## Proposition D: Finite-Amplitude Common-Tangent Reduction
+
+Fix an even angular basis, but retain every aggregate length through the
+spectral resolvent.  Prescribe the leading nematic field `w=w_2`.  When the
+tail is normalizable and the Jacobian of the mass plus `P4,P6,...` equations
+is invertible, those equations locally determine
+
+```text
+lambda_eff=lambda_eff(rho,w),
+w_k=w_k(rho,w),  k>=4.
+```
+
+Substitution into the exact-in-length variational functional defines a
+two-variable reduced free energy `Fbar(rho,w)`.  Its off-shell Legendre
+correction is essential: it restores the correct free energy before the `P2`
+field equation has been imposed.  On the constrained manifold,
+
+```text
+partial_w Fbar=0  if and only if  R_2=0,
+```
+
+provided the remaining constrained `P2` response is nonzero.  The complete
+finite-amplitude binodal is therefore the exact implicit root
+
+```text
+partial_w Fbar_N(rho_N,w_N)=0,
+mu_I(rho_I)=mu_N(rho_N,w_N),
+Pi_I(rho_I)=Pi_N(rho_N,w_N).                         (D)
+```
+
+At a stationary phase `mu=-lambda_phys` and `Pi=rho mu-Fbar`, so the last two
+equations state that one tangent touches the isotropic free-energy curve and
+the stationary nematic sheet.  Equation (D) is equivalent to the complete
+nonlinear field, mass, multiplier, and pressure residuals.  It is an analytic
+implicit reduction, not an elementary closed-form expression for `rho_I` and
+`rho_N`, and it is conditional on local nondegeneracy rather than a global
+existence or uniqueness theorem.  The derivation and independent numerical
+identity check are recorded in the
+[finite-amplitude common-tangent record](../../research_log/2026-07-18-chapter5-wlc-infinite-common-tangent.md).
+
+### Parent composition on a solved tie line
+
+The parent molecular density is not an additional endpoint condition in this
+one-conserved-density annealed model.  Once a normalizable pair
+`rho_I<rho_N` has solved (D), any parent `rho_0` inside the tie line has
+
+```text
+phi_N=(rho_0-rho_I)/(rho_N-rho_I),  phi_I=1-phi_N,
+rho_0=phi_I rho_I+phi_N rho_N.                         (D1)
+```
+
+Equivalently, append the lever equation to the complete endpoint system:
+
+```text
+R_parent=(R_N, R_mu, R_Pi,
+          (1-phi_N)rho_I+phi_N rho_N-rho_0)=0.         (D2)
+```
+
+The endpoint blocks do not depend on `phi_N`, while the derivative of the
+last equation with respect to `phi_N` is `rho_N-rho_I>0`. The Jacobian is
+therefore block triangular in the endpoint and phase-fraction variables.
+Solving the endpoint system first and then applying (D1) is exactly the
+Schur reduction of the monolithic parent-controlled system; it is not an
+after-the-fact fit. The baseline checker assembles every nematic internal,
+chemical, mechanical, and lever residual and obtains a maximum absolute
+residual of `7.22e-9`.
+
+Thus changing the parent inside a fixed tie line changes the phase amounts,
+not the binodal endpoints.  Aggregate lengths are not separately conserved
+components: internal annealed aggregation equilibrium and equality of the
+physical monomer multiplier already transmit chemical equilibrium to every
+length.  The exact-in-length parent-state checker reconstructs the two
+endpoints and the midpoint with zero displayed lever residual.  This algebraic
+phase-fraction uniqueness does not imply global uniqueness of the endpoint
+pair.  Details and fail-closed input gates are in the
+[parent tie-line record](../../research_log/2026-07-25-chapter5-wlc-infinite-parent-tie-line.md).
+
+For a parent-controlled section of the continued binodal, we fixed
+`rho_0=2.0` before evaluating the results and applied the same exact Schur
+reduction to the final angular cutoff at every `l_p=10,...,300`.  The parent
+lies strictly inside all nine tie lines.  The resulting nematic fraction is
+`0.07215` at `l_p=10`, rises to `0.61568` at `l_p=30`, and is `0.41894` at
+`l_p=300`; no monotonicity claim is made between or beyond the sampled points.
+Across the table the largest complete parent residual is `1.33e-5`, the
+displayed lever residual is zero, both spectral tail gaps remain positive,
+the pressure crossing is physical, and the paired-modal error is below
+`5e-4`.  These phase fractions are derived from the already solved endpoints,
+not obtained by a second continuation or a parent-dependent fit.  The
+deterministic source table is
+[data/parent-branch.csv](data/parent-branch.csv), with derivation and claim
+limits in the
+[fixed-parent branch record](../../research_log/2026-07-25-chapter5-fixed-parent-branch.md).
+
+## Proposition E: Pointwise Nondegeneracy and Global-Certificate No-Go
+
+Write the complete finite-modal coexistence variables as
+
+```text
+x=(rho_I,rho_N,w_2,w_4,...,lambda_eff)
+```
+
+and collect every nematic field equation, mass equation, multiplier equality,
+and pressure equality into the square residual `G(x,l_p)=0`.  If both spectral
+tails are normalizable and the full Jacobian
+
+```text
+J_x = partial G / partial x
+```
+
+is nonsingular at an exact root, the implicit-function theorem gives one
+locally unique smooth binodal branch `x(l_p)` in some neighborhood of that
+point.  Its tangent is fixed by
+
+```text
+d x / d log(l_p) = -J_x^(-1) partial_(log l_p) G.       (E)
+```
+
+This is a conditional analytic statement.  Numerically, the complete
+Jacobians at the nine retained endpoints `l_p=10,...,300` have positive
+minimum singular values.  Across the schedule those values decrease from
+`3.502e-2` to `1.740e-2`; the condition number grows from about `338` to
+`1.38e4`.  Centered-difference step comparisons, residuals, angular errors,
+and both tail gaps pass the stated pointwise tolerances.  No sampled endpoint
+is therefore a detected fold or repeated root in its retained basis.
+
+That evidence is not a uniform theorem over `10<=l_p<=300`.  Intervals drawn
+around the sampled points overlap geometrically, but their radii have not been
+proved to lie inside quantitative implicit-function neighborhoods.  Likewise,
+multistart at `l_p=10` recovers a candidate in the coordinate box
+
+```text
+1<=rho_I<=2.2,  2<=rho_N<=3.5,
+-3<=w_2<=-0.05,  -1<=w_4,...,w_L<=1,
+0.05<=lambda_eff<=5.
+```
+
+The observable conditions `0.3<=S_N<0.999` and `tau>=0.02` are applied only
+as a post-solve filter.  The coordinate box plus this filter is only the
+declared numerical search region, not a parameterization of all physically
+admissible states.  Moreover, the subdivision code
+uses binary64 NumPy arithmetic without directed outward rounding.  Its
+multistart and cell calculations are numerical diagnostics: they cannot set
+rigorous interval-enclosure or coverage flags.  Consequently the bounded
+calculation cannot certify global uniqueness or the absence of a disconnected
+branch.  Even a future rigorous root-box cover would still require interval
+bounds on the thermodynamic potential and a common-control convex-envelope
+construction; comparing free energies only at approximate root centers is a
+diagnostic, not a certificate.  The checker returns this negative result
+deliberately.  The complete construction and the distinction between
+pointwise evidence, geometric coverage, and a true interval certificate are
+recorded in the
+[branch-certificate record](../../research_log/2026-07-18-chapter5-wlc-branch-certificates.md).
+
 ## Proposition B: Exact-in-Length Fractionation Law
 
 At a finite-modal nematic coexistence endpoint, let `gamma_i` be eigenvalues
@@ -166,7 +325,7 @@ Lines connect computed endpoints and are not material fits. The plotted source
 is [data/fractionation.csv](data/fractionation.csv).
 
 All nine validated endpoints, `l_p=10,...,300`, satisfy `t_I<0`, `t_N<0`, and
-`Delta t>0`. The mean-length ratio grows from `1.42952` to `6.22599`. Equation
+`Delta t>0`. The mean-length ratio grows from `1.42952` to `6.23737`. Equation
 (3) is exact in aggregate length within each retained angular basis. Endpoint
 existence and angular convergence are numerical facts, not a uniform theorem
 over all persistence lengths.
@@ -240,10 +399,10 @@ drift makes the preasymptotic status of the prefactors visible. Lines connect
 computed endpoints and are not material fits. The plotted source is
 [data/rigid-scaling.csv](data/rigid-scaling.csv).
 
-On the high window `l_p=100,...,300`, the effective powers are `0.16580` for
-`rho_N`, `0.47647` for `<n>_N`, `-0.49772` for `tau`, and `-0.89965` for
+On the high window `l_p=100,...,300`, the effective powers are `0.16659` for
+`rho_N`, `0.47812` for `<n>_N`, `-0.49886` for `tau`, and `-0.90303` for
 `1-S_N`, compared with the derived values `0.2`, `0.5`, `-0.5`, and `-0.8`.
-The independent mean-length fractionation ratio has power `0.50757`. These
+The independent mean-length fractionation ratio has power `0.50924`. These
 data support the exponent balance but do not establish converged prefactors or
 a uniform nonlinear error bound.
 
@@ -255,18 +414,28 @@ analytically. Coexistence is found by continuing an ordered branch and solving
 equality of the physical monomer multiplier and pressure. Every retained
 endpoint must have finite roots, normalizable tails, the physical pressure
 crossing direction, and independently converged angular truncations.
+The high-rigidity route continues adaptively in `log(l_p)`, prolongs through
+successive even angular degrees when required, and retains every failed and
+successful attempt in a continuation trace.
 
-Three fail-closed source checkers establish the minimum evidence:
+Five fail-closed source checkers establish the minimum evidence:
 
 1. [bifurcation checker](../../scripts/check_chapter5_wlc_bifurcation.py):
    leading `P2` mode, residual closure, all-length sum, and high-stiffness
    remainder;
-2. [fractionation checker](../../scripts/check_chapter5_wlc_infinite_fractionation.py):
+2. [common-tangent checker](../../scripts/check_chapter5_wlc_infinite_common_tangent.py):
+   stable-mode Jacobian invertibility, nonzero constrained `P2` response,
+   finite-amplitude stationarity, and the two tangent identities;
+3. [fractionation checker](../../scripts/check_chapter5_wlc_infinite_fractionation.py):
    nine physical roots, positive `Delta t`, fractionation reconstruction, and
    paired-modal convergence;
-3. [rigid-limit checker](../../scripts/check_chapter5_wlc_infinite_rigid_limit.py):
+4. [rigid-limit checker](../../scripts/check_chapter5_wlc_infinite_rigid_limit.py):
    positive finite tail gaps, growing modal schedule, and bounded high-window
-   exponent tests.
+   exponent tests;
+5. [branch-certificate checker](../../scripts/check_chapter5_wlc_branch_certificates.py):
+   complete coexistence Jacobians at nine endpoints, geometric sample
+   coverage, multistart recovery, and explicit rejection of unsupported
+   uniform or bounded-global uniqueness claims.
 
 The deterministic builder accepts only checker output containing every success
 marker, selects the final angular degree at repeated endpoints, writes the
@@ -275,7 +444,7 @@ Full commands and artifact ownership are in the [reproduction README](README.md)
 
 ## 4. Physical Interpretation
 
-The three propositions close one feedback loop. Nematic order gives a larger
+The five propositions close one feedback loop. Nematic order gives a larger
 partition advantage to long chains, so the nematic tail decays more slowly
 than the isotropic tail. Those longer chains strengthen alignment, but only up
 to the persistence-controlled tangent-correlation scale. At every validated
@@ -295,17 +464,21 @@ length-resolved population together.
 The axisymmetric branch has separately been embedded in a full real-spherical-
 harmonic space through degree 12. After projecting the two analytic rotational
 tangent directions, all retained physical curvatures are positive. This is a
-supporting finite-modal local-stability check only. It is not part of the three
+supporting finite-modal local-stability check only. It is not part of the five
 central propositions and does not establish a continuum or global Chapter 6
 phase-selection theorem. See the [Chapter 6 stability record](../../research_log/2026-07-14-chapter6-wlc-axisymmetric-stability.md).
 
 ## 6. Claim Boundary and Open Problems
 
 Within the fixed model, we claim the exact isotropic susceptibility and
-spinodal criterion, the exact-in-length spectral fractionation identity, the
+spinodal criterion, the exact implicit finite-amplitude common-tangent
+reduction under stated nondegeneracy conditions, the exact-in-length spectral fractionation identity, the
 normalizable enrichment found at nine converged coexistence endpoints, and a
 controlled high-rigidity exponent balance supported over a finite numerical
-window.
+window.  We additionally claim numerical pointwise nondegeneracy of the full
+coexistence Jacobian at those nine endpoints.  The corresponding local
+existence-and-uniqueness theorem is conditional on an exact root and a
+nonsingular Jacobian.
 
 We do **not** claim a **uniform nonlinear binodal theorem**, **uniqueness for
 every persistence length**, **converged rigid-limit prefactors**, a **continuum
@@ -313,10 +486,13 @@ full-sphere theorem**, a **specific chromonic material prediction**, or
 **solvent/salt/counterion/crowding physics**. We also do not claim that the
 first-order binodal continuously emerges from the isotropic spinodal.
 
-The next theoretical questions are a uniform nonlinear-binodal error estimate,
-continuum angular control in the rigid limit, and only then the controlled
-addition of Chapter 6 finite-diameter or mean-field interactions. These are
-separate extensions, not assumptions hidden in the present result.
+The attempted uniform local atlas and bounded-domain branch enumeration have
+instead produced a reproducible no-go boundary: geometric overlap and
+multistart are not substitutes for quantitative IFT radii and rigorous
+spectral interval extensions.  The next theoretical questions are continuum
+angular control in the rigid limit and the controlled addition of spatially
+modulated competitors. These are separate extensions, not assumptions hidden
+in the present result.
 
 ## References
 

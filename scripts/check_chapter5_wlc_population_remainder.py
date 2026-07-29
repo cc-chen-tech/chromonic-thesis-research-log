@@ -71,6 +71,7 @@ def _evaluate_authoritative_refinement(schedule):
     nematic = finite.result.nematic.result
     return continue_chapter5_wlc_infinite_rigid_refinement(
         schedule=schedule,
+        initial_persistence_length=10.0,
         initial_isotropic_molecular_density=(
             finite.result.isotropic_molecular_density
         ),
