@@ -2,7 +2,9 @@
 
 This directory is the stable, minimal evidence package for
 [manuscript.md](manuscript.md). It contains generated data and figures for the
-four central propositions, plus the fixed [claim ledger](claim-ledger.md).
+six central propositions, plus the fixed [claim ledger](claim-ledger.md).
+The standalone [model boundary](model-boundary.md) fixes the physical scope,
+controls, and claim limits shared by all of those artifacts.
 
 ## Full Build
 
@@ -13,12 +15,14 @@ PYTHONPATH=src:. python3 scripts/build_chapter5_minimal_paper.py \
   --output-root paper/chapter5-minimal
 ```
 
-The builder freshly runs the four authoritative Chapter 5 checkers. On the
-reference workstation the full build takes several minutes, dominated by the
-high-rigidity continuation. Expected terminal summary:
+The builder freshly runs five authoritative Chapter 5 checkers.  The parent
+tie-line and Arb local-root checkers below are additional standalone gates and
+must be reported separately. On the reference workstation the full build takes
+several minutes, dominated by the high-rigidity continuation. Expected
+terminal summary:
 
 ```text
-built=6 spinodal_rows=8 fractionation_rows=9 rigid_rows=9
+built=8 spinodal_rows=8 fractionation_rows=9 parent_branch_rows=9 rigid_rows=9 branch_certificate_rows=9
 ```
 
 ## Deterministic Check
@@ -55,6 +59,7 @@ PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_bifurca
 PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_infinite_common_tangent.py
 PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_infinite_fractionation.py
 PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_infinite_rigid_limit.py
+PYTHONWARNINGS=error PYTHONPATH=src:. python3 scripts/check_chapter5_wlc_branch_certificates.py
 ```
 
 Each checker must print its complete set of Boolean success markers and its
@@ -79,6 +84,49 @@ free-energy stationarity, the full nonlinear field residual, multiplier
 equality, pressure equality, and the common-tangent identity close at the same
 infinite-length coexistence endpoint.
 
+The parent tie-line layer has a separate exact-in-length checker:
+
+```bash
+PYTHONWARNINGS=error PYTHONPATH=src:. python3 \
+  scripts/check_chapter5_wlc_infinite_parent.py
+```
+
+It reconstructs the baseline endpoints, assembles the unified internal,
+coexistence, and parent residual, and verifies the molecular lever rule at the
+isotropic endpoint, tie-line midpoint, and nematic endpoint. This is an exact
+block reduction of the parent-controlled system, not an additional equation
+that moves the binodal endpoints.
+
+The branch-certificate checker does not generate another numerical data table,
+but its parsed evidence markers generate
+[data/branch-certificate-metadata.json](data/branch-certificate-metadata.json).
+That metadata is derived from the same unique marker map used for validation;
+duplicate or conflicting marker keys make the builder fail.  The checker
+itself formats the reported coordinate box and observable filter from the
+arrays and filter object actually used in the numerical search, rather than
+from a second handwritten description. The checker reports
+two deliberately different outcomes: the complete coexistence Jacobian is
+numerically nondegenerate at all nine sampled endpoints, while uniform
+`l_p`-interval uniqueness and coordinate-box global uniqueness remain
+uncertified. The latter gates must print `false`, accompanied by the explicit
+fail-closed markers; converting those lines to optimistic success would make
+the builder reject the transcript.
+
+The baseline retained-basis local root has a separate rigorous checker that
+requires the bundled python-flint runtime:
+
+```bash
+PYTHONWARNINGS=error PYTHONPATH=src:. python3 \
+  scripts/check_chapter5_wlc_arb_local_root.py
+```
+
+It encloses the complete `P20`, exact-in-aggregate-length residual and
+Jacobian and proves one unique root in a componentwise radius-`1e-6` box at
+`l_p=10`.  Its tangent-coordinate extension also proves a uniform local
+branch for `|log(l_p/10)|<=1e-5`.  This strengthens the baseline finite-modal
+local statement; it does not close the continuum-angular error or an
+overlapping persistence-interval atlas through `l_p=300`.
+
 ## Artifact Ownership
 
 Do not edit these files by hand:
@@ -87,8 +135,14 @@ Do not edit these files by hand:
   checker;
 - [data/fractionation.csv](data/fractionation.csv) is generated from the
   fractionation checker;
+- [data/parent-branch.csv](data/parent-branch.csv) is generated from the same
+  fractionation-checker continuation at the preselected parent density
+  `rho_0=2.0`; it does not run or fit a second endpoint solve;
 - [data/rigid-scaling.csv](data/rigid-scaling.csv) is generated from the
   rigid-limit checker;
+- [data/branch-certificate-metadata.json](data/branch-certificate-metadata.json)
+  is generated from the branch-certificate checker's parsed unique evidence
+  markers;
 - [figures/figure1-spinodal.svg](figures/figure1-spinodal.svg),
   [figures/figure2-fractionation.svg](figures/figure2-fractionation.svg), and
   [figures/figure3-rigid-scaling.svg](figures/figure3-rigid-scaling.svg) are
@@ -97,7 +151,8 @@ Do not edit these files by hand:
 The source of truth for generation is
 [scripts/build_chapter5_minimal_paper.py](../../scripts/build_chapter5_minimal_paper.py).
 The source of truth for scientific scope is
-[claim-ledger.md](claim-ledger.md).
+[claim-ledger.md](claim-ledger.md), read together with the standalone
+[model-boundary.md](model-boundary.md).
 
 ## Publication State
 

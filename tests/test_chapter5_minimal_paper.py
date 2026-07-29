@@ -1,14 +1,21 @@
 from pathlib import Path
 import importlib
+import json
 import re
+from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
+from scripts import check_chapter5_wlc_branch_certificates as branch_checker
+from scripts import build_chapter5_minimal_paper as builder
 from scripts.build_chapter5_minimal_paper import (
     parse_bifurcation_output,
     parse_fractionation_output,
+    parse_parent_branch_output,
     parse_rigid_output,
     render_paper_artifacts,
+    validate_branch_certificate_output,
     validate_common_tangent_output,
 )
 
@@ -28,6 +35,9 @@ check=passed
 
 
 FRACTIONATION_OUTPUT = """\
+parent_lp parent_degree parent_rho0 parent_rho_I parent_rho_N phi_I phi_N reconstructed_parent parent_S_N parent_mean_I parent_mean_N parent_tail_I parent_tail_N parent_phase_residual parent_multiplier_residual parent_pressure_residual parent_lever_residual parent_unified_residual parent_modal_error parent_crossing parent_status
+10 20 2 1.9 2.4 0.8 0.2 2 0.61 2.0 2.8 0.5 0.3 1e-9 1e-12 1e-6 0 1e-6 1e-5 isotropic_to_nematic chapter5_wlc_infinite_parent_branch_point_closed
+30 28 2 1.8 2.5 0.714285714286 0.285714285714 2 0.73 2.1 4.0 0.4 0.2 2e-9 2e-12 2e-6 0 2e-6 2e-5 isotropic_to_nematic chapter5_wlc_infinite_parent_branch_point_closed
 lp degree rho_I rho_N mean_I mean_N mean_ratio tail_I tail_N relative_tail sampled_crossover spectral_crossover predicted_crossover sampled_over_mean spectral_over_mean modal_error fractionation_modal_error crossing reconstruction
 10 20 1.9 2.4 2.0 2.8 1.4 -0.5 -0.3 0.2 4 3.8 4.1 1.4 1.35 1e-5 2e-5 isotropic_to_nematic 1e-12
 30 28 1.8 2.5 2.1 4.0 1.9 -0.4 -0.2 0.2 5 4.5 4.8 1.25 1.125 2e-5 3e-5 isotropic_to_nematic 2e-12
@@ -43,6 +53,7 @@ crossover_scale_separation=true
 mean_ratio_exponent=true
 exponent_improvement=true
 relative_tail_approach=true
+parent_branch_closed=true
 prefactors_converged=false
 check=passed: mean-ratio exponent converged; crossover scale separation verified
 """
@@ -84,22 +95,170 @@ check=passed
 """
 
 
+BRANCH_CERTIFICATE_OUTPUT = """\
+lp degree residual sigma_min condition jacobian_step_error angular_error tail_I_gap tail_N_gap certified
+10 20 1e-6 0.03 300 1e-8 1e-4 0.7 0.3 true
+300 62 1e-5 0.01 10000 2e-7 2e-5 0.9 0.08 true
+atlas_minimum_overlap=0.04
+atlas_uncovered_intervals=0
+atlas_geometric_coverage_complete=true
+atlas_neighborhood_radii_certified=false
+bounded_multistart_candidates=1
+bounded_physical_candidates=1
+bounded_search_coordinate_box=rho_I:[1,2.2],rho_N:[2,3.5],w2:[-3,-0.05],higher_w:[-1,1],lambda:[0.05,5]
+bounded_physical_filter=S_N:[0.3,0.999),tail_gap:[0.02,inf)
+bounded_unresolved_cells=1
+bounded_extra_branches=unavailable
+bounded_status=interval_extension_unavailable
+convex_hull_status=convex_hull_coverage_incomplete
+finite_roots=true
+local_points_certified=true
+sampled_atlas_geometrically_covered=true
+uniform_local_uniqueness=false
+local_claim_fail_closed=true
+bounded_multistart_finds_physical_candidates=true
+bounded_arithmetic=float64_diagnostic
+bounded_distinct_branch_count_available=false
+bounded_interval_extension_available=false
+bounded_global_uniqueness=false
+bounded_claim_fail_closed=true
+check=passed: sampled local roots certified; uniform and bounded claims fail closed
+"""
+
+
+def test_production_grid_rejects_duplicate_or_wrong_persistence_points():
+    expected = builder.CHAPTER5_COEXISTENCE_PERSISTENCE_GRID
+    valid = [SimpleNamespace(persistence_length=value) for value in expected]
+    duplicate = valid[:-1] + [SimpleNamespace(persistence_length=expected[-2])]
+    wrong = valid[:-1] + [SimpleNamespace(persistence_length=250.0)]
+
+    builder._require_production_persistence_grid(valid, "valid")
+    with pytest.raises(ValueError, match="persistence grid"):
+        builder._require_production_persistence_grid(duplicate, "duplicate")
+    with pytest.raises(ValueError, match="persistence grid"):
+        builder._require_production_persistence_grid(wrong, "wrong")
+
+
+def test_default_production_target_rejects_short_injected_transcripts(tmp_path):
+    outputs = {
+        "bifurcation": BIFURCATION_OUTPUT,
+        "fractionation": FRACTIONATION_OUTPUT,
+        "rigid": RIGID_OUTPUT,
+        "common-tangent": COMMON_TANGENT_OUTPUT,
+        "branch-certificate": BRANCH_CERTIFICATE_OUTPUT,
+    }
+    arguments = ["--check"]
+    for label, output in outputs.items():
+        path = tmp_path / f"{label}.txt"
+        path.write_text(output, encoding="utf-8")
+        arguments.extend([f"--{label}-output", str(path)])
+
+    with pytest.raises(ValueError, match="production endpoint counts"):
+        builder.main(arguments)
+
+
 def test_parse_authoritative_chapter5_outputs():
     spinodal = parse_bifurcation_output(BIFURCATION_OUTPUT)
     fractionation = parse_fractionation_output(FRACTIONATION_OUTPUT)
+    parent_branch = parse_parent_branch_output(FRACTIONATION_OUTPUT)
     rigid = parse_rigid_output(RIGID_OUTPUT)
     validate_common_tangent_output(COMMON_TANGENT_OUTPUT)
+    branch_evidence = validate_branch_certificate_output(
+        BRANCH_CERTIFICATE_OUTPUT
+    )
 
     assert [row.persistence_length for row in spinodal] == [3.0, 10.0]
     assert all(row.leading_degree == 2 for row in spinodal)
     assert all(row.rigid_limit_density == pytest.approx(1.78505624826) for row in spinodal)
     assert [row.mean_length_ratio for row in fractionation] == [1.4, 1.9]
     assert all(row.relative_tail_exponent > 0.0 for row in fractionation)
+    assert [row.nematic_fraction for row in parent_branch] == pytest.approx(
+        [0.2, 2.0 / 7.0]
+    )
+    assert all(row.reconstructed_parent_density == pytest.approx(2.0) for row in parent_branch)
     assert [(row.persistence_length, row.maximum_degree) for row in rigid] == [
         (10.0, 20),
         (30.0, 28),
     ]
     assert all(row.tail_gap > 0.0 for row in rigid)
+    assert branch_evidence.bounded_search_coordinate_box == (
+        "rho_I:[1,2.2],rho_N:[2,3.5],w2:[-3,-0.05],"
+        "higher_w:[-1,1],lambda:[0.05,5]"
+    )
+    assert branch_evidence.bounded_physical_filter == (
+        "S_N:[0.3,0.999),tail_gap:[0.02,inf)"
+    )
+
+
+@pytest.mark.parametrize(
+    "malicious",
+    (
+        BRANCH_CERTIFICATE_OUTPUT.replace(
+            "bounded_search_coordinate_box=",
+            "bounded_search_coordinate_box="
+            "rho_I:[0,99],rho_N:[0,99],w2:[-99,99],"
+            "higher_w:[-99,99],lambda:[0,99]\n"
+            "bounded_search_coordinate_box=",
+            1,
+        ),
+        BRANCH_CERTIFICATE_OUTPUT.replace(
+            "bounded_search_coordinate_box="
+            "rho_I:[1,2.2],rho_N:[2,3.5],w2:[-3,-0.05],"
+            "higher_w:[-1,1],lambda:[0.05,5]\n",
+            (
+                "bounded_search_coordinate_box="
+                "rho_I:[1,2.2],rho_N:[2,3.5],w2:[-3,-0.05],"
+                "higher_w:[-1,1],lambda:[0.05,5]\n"
+            )
+            * 2,
+        ),
+        BRANCH_CERTIFICATE_OUTPUT.replace(
+            "bounded_physical_filter=",
+            "bounded_physical_filter=S_N:[0,1),tail_gap:[0,inf)\n"
+            "bounded_physical_filter=",
+            1,
+        ),
+        BRANCH_CERTIFICATE_OUTPUT.replace(
+            "bounded_physical_filter="
+            "S_N:[0.3,0.999),tail_gap:[0.02,inf)\n",
+            (
+                "bounded_physical_filter="
+                "S_N:[0.3,0.999),tail_gap:[0.02,inf)\n"
+            )
+            * 2,
+        ),
+        BRANCH_CERTIFICATE_OUTPUT.replace(
+            "bounded_global_uniqueness=false\n",
+            "bounded_global_uniqueness=false\n"
+            "bounded_global_uniqueness=true\n",
+        ),
+    ),
+)
+def test_branch_certificate_rejects_duplicate_or_conflicting_markers(malicious):
+    with pytest.raises(ValueError, match="duplicate evidence marker"):
+        validate_branch_certificate_output(malicious)
+
+
+def test_branch_checker_evidence_markers_follow_the_actual_configuration():
+    lower = np.array([1.1, 2.1, -2.5, -0.8, -0.8, 0.1])
+    upper = np.array([2.3, 3.7, -0.1, 0.9, 0.9, 4.5])
+    physical_filter = branch_checker.Chapter5WLCBoundedPhysicalDomain(
+        isotropic_density_bounds=(1.1, 2.3),
+        nematic_density_bounds=(2.1, 3.7),
+        nematic_order_bounds=(0.25, 0.995),
+        minimum_tail_gap=0.03,
+    )
+
+    assert branch_checker._bounded_search_coordinate_box_marker(
+        lower,
+        upper,
+    ) == (
+        "rho_I:[1.1,2.3],rho_N:[2.1,3.7],w2:[-2.5,-0.1],"
+        "higher_w:[-0.8,0.9],lambda:[0.1,4.5]"
+    )
+    assert branch_checker._bounded_physical_filter_marker(
+        physical_filter
+    ) == "S_N:[0.25,0.995),tail_gap:[0.03,inf)"
 
 
 @pytest.mark.parametrize(
@@ -125,6 +284,31 @@ def test_common_tangent_gate_fails_closed(broken):
 
 
 @pytest.mark.parametrize(
+    "broken",
+    (
+        BRANCH_CERTIFICATE_OUTPUT.replace("local_claim_fail_closed=true\n", ""),
+        BRANCH_CERTIFICATE_OUTPUT.replace(
+            "bounded_global_uniqueness=false",
+            "bounded_global_uniqueness=true",
+        ),
+        BRANCH_CERTIFICATE_OUTPUT.replace(
+            "bounded_search_coordinate_box=",
+            "bounded_search_box_drifted=",
+        ),
+        BRANCH_CERTIFICATE_OUTPUT.replace(
+            "bounded_extra_branches=unavailable",
+            "bounded_extra_branches=false",
+        ),
+        BRANCH_CERTIFICATE_OUTPUT.replace(" 0.03 300 ", " 0 300 ", 1),
+        BRANCH_CERTIFICATE_OUTPUT.replace(" true\n", " false\n", 1),
+    ),
+)
+def test_branch_certificate_gate_fails_closed(broken):
+    with pytest.raises(ValueError):
+        validate_branch_certificate_output(broken)
+
+
+@pytest.mark.parametrize(
     ("parser", "text", "message"),
     [
         (
@@ -147,6 +331,32 @@ def test_common_tangent_gate_fails_closed(broken):
 def test_parse_authoritative_outputs_fails_closed(parser, text, message):
     with pytest.raises(ValueError, match=message):
         parser(text)
+
+
+@pytest.mark.parametrize(
+    ("broken", "message"),
+    (
+        (
+            FRACTIONATION_OUTPUT.replace("parent_branch_closed=true\n", ""),
+            "pass gate",
+        ),
+        (
+            FRACTIONATION_OUTPUT.replace("10 20 2 1.9 2.4", "10 20 2 2.1 2.4"),
+            "lever contract",
+        ),
+        (
+            FRACTIONATION_OUTPUT.replace(" 0 1e-6 1e-5 isotropic", " 1e-4 1e-6 1e-5 isotropic", 1),
+            "lever contract",
+        ),
+        (
+            FRACTIONATION_OUTPUT.replace(" 1e-6 1e-5 isotropic", " 3e-5 1e-5 isotropic", 1),
+            "lever contract",
+        ),
+    ),
+)
+def test_parent_branch_parser_fails_closed(broken, message):
+    with pytest.raises(ValueError, match=message):
+        parse_parent_branch_output(broken)
 
 
 @pytest.mark.parametrize(
@@ -209,6 +419,8 @@ def test_parse_authoritative_outputs_reject_nonphysical_crossing(parser, text):
         "scripts.check_chapter5_wlc_infinite_fractionation",
         "scripts.check_chapter5_wlc_infinite_rigid_limit",
         "scripts.check_chapter5_wlc_infinite_common_tangent",
+        "scripts.check_chapter5_wlc_infinite_parent",
+        "scripts.check_chapter5_wlc_branch_certificates",
     ),
 )
 def test_authoritative_checker_dependencies_import_from_tracked_package(module):
@@ -218,17 +430,37 @@ def test_authoritative_checker_dependencies_import_from_tracked_package(module):
 def test_rendered_paper_artifacts_are_deterministic(tmp_path):
     spinodal = parse_bifurcation_output(BIFURCATION_OUTPUT)
     fractionation = parse_fractionation_output(FRACTIONATION_OUTPUT)
+    parent_branch = parse_parent_branch_output(FRACTIONATION_OUTPUT)
     rigid = parse_rigid_output(RIGID_OUTPUT)
+    branch_evidence = validate_branch_certificate_output(
+        BRANCH_CERTIFICATE_OUTPUT
+    )
     first = tmp_path / "first"
     second = tmp_path / "second"
 
-    render_paper_artifacts(spinodal, fractionation, rigid, first)
-    render_paper_artifacts(spinodal, fractionation, rigid, second)
+    render_paper_artifacts(
+        spinodal,
+        fractionation,
+        parent_branch,
+        rigid,
+        branch_evidence,
+        first,
+    )
+    render_paper_artifacts(
+        spinodal,
+        fractionation,
+        parent_branch,
+        rigid,
+        branch_evidence,
+        second,
+    )
 
     expected = (
         Path("data/spinodal.csv"),
         Path("data/fractionation.csv"),
+        Path("data/parent-branch.csv"),
         Path("data/rigid-scaling.csv"),
+        Path("data/branch-certificate-metadata.json"),
         Path("figures/figure1-spinodal.svg"),
         Path("figures/figure2-fractionation.svg"),
         Path("figures/figure3-rigid-scaling.svg"),
@@ -237,11 +469,27 @@ def test_rendered_paper_artifacts_are_deterministic(tmp_path):
         left = (first / relative).read_bytes()
         right = (second / relative).read_bytes()
         assert left == right
-        assert b"nan" not in left.lower()
-        assert b"inf" not in left.lower()
+        assert not re.search(
+            rb"(^|,)(?:nan|[+-]?inf)(?:,|$)",
+            left.lower(),
+            re.MULTILINE,
+        )
         if relative.suffix == ".svg":
+            assert b"inf" not in left.lower()
             assert left.startswith(b'<svg xmlns="http://www.w3.org/2000/svg"')
             assert b"Computed endpoints" in left
+
+    metadata = json.loads(
+        (first / "data/branch-certificate-metadata.json").read_text(
+            encoding="ascii"
+        )
+    )
+    assert metadata["bounded_search_coordinate_box"] == (
+        branch_evidence.bounded_search_coordinate_box
+    )
+    assert metadata["bounded_physical_filter"] == (
+        branch_evidence.bounded_physical_filter
+    )
     assert b"rigid limit" in (
         first / "figures/figure1-spinodal.svg"
     ).read_bytes()
@@ -265,9 +513,13 @@ def test_minimal_manuscript_contract_and_local_links():
         "the controlled rigid-limit balance recovers singular growth."
     )
     assert central_sentence in manuscript
-    assert manuscript.count("## Proposition ") == 4
+    assert manuscript.count("## Proposition ") == 5
     assert "## Proposition A: Flexibility-Renormalized Ordering Threshold" in manuscript
     assert "## Proposition D: Finite-Amplitude Common-Tangent Reduction" in manuscript
+    assert (
+        "## Proposition E: Pointwise Nondegeneracy and Global-Certificate No-Go"
+        in manuscript
+    )
     assert "## Proposition B: Exact-in-Length Fractionation Law" in manuscript
     assert "## Proposition C: Pointwise Regularization and Singular Rigid Limit" in manuscript
     assert "beta=1, J=0, d=1, U=0" in manuscript

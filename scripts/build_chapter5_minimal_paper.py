@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import math
 import os
 import subprocess
@@ -20,10 +21,23 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 ARTIFACT_PATHS = (
     Path("data/spinodal.csv"),
     Path("data/fractionation.csv"),
+    Path("data/parent-branch.csv"),
     Path("data/rigid-scaling.csv"),
+    Path("data/branch-certificate-metadata.json"),
     Path("figures/figure1-spinodal.svg"),
     Path("figures/figure2-fractionation.svg"),
     Path("figures/figure3-rigid-scaling.svg"),
+)
+CHAPTER5_COEXISTENCE_PERSISTENCE_GRID = (
+    10.0,
+    20.0,
+    30.0,
+    50.0,
+    70.0,
+    100.0,
+    150.0,
+    200.0,
+    300.0,
 )
 
 
@@ -65,6 +79,31 @@ class FractionationRow:
 
 
 @dataclass(frozen=True)
+class ParentBranchRow:
+    persistence_length: float
+    maximum_degree: int
+    parent_density: float
+    isotropic_density: float
+    nematic_density: float
+    isotropic_fraction: float
+    nematic_fraction: float
+    reconstructed_parent_density: float
+    nematic_order_parameter: float
+    isotropic_mean_length: float
+    nematic_mean_length: float
+    isotropic_tail_gap: float
+    nematic_tail_gap: float
+    phase_residual: float
+    multiplier_residual: float
+    pressure_residual: float
+    lever_residual: float
+    unified_residual: float
+    modal_error: float
+    transition_direction: str
+    status: str
+
+
+@dataclass(frozen=True)
 class RigidScalingRow:
     persistence_length: float
     maximum_degree: int
@@ -82,11 +121,50 @@ class RigidScalingRow:
     transition_direction: str
 
 
+@dataclass(frozen=True)
+class BranchCertificateRow:
+    persistence_length: float
+    maximum_degree: int
+    residual_norm: float
+    minimum_singular_value: float
+    condition_number: float
+    jacobian_step_error: float
+    angular_error: float
+    isotropic_tail_gap: float
+    nematic_tail_gap: float
+    certified: bool
+
+
+@dataclass(frozen=True)
+class BranchCertificateEvidence:
+    """Parsed pointwise rows and unique fail-closed checker metadata."""
+
+    rows: tuple[BranchCertificateRow, ...]
+    bounded_search_coordinate_box: str
+    bounded_physical_filter: str
+    markers: tuple[tuple[str, str], ...]
+
+
 def _require_markers(text: str, markers: Sequence[str]) -> None:
     lines = set(text.splitlines())
     missing = [marker for marker in markers if marker not in lines]
     if missing:
         raise ValueError("authoritative pass gate is missing: " + ", ".join(missing))
+
+
+def _parse_unique_evidence_markers(text: str) -> dict[str, str]:
+    markers: dict[str, str] = {}
+    for line in text.splitlines():
+        stripped = line.strip()
+        if "=" not in stripped:
+            continue
+        key, value = stripped.split("=", 1)
+        if not key or not key.replace("_", "").isalnum():
+            continue
+        if key in markers:
+            raise ValueError(f"duplicate evidence marker: {key}")
+        markers[key] = value
+    return markers
 
 
 def _table_lines(text: str, header: str, stop: Callable[[str], bool]) -> list[list[str]]:
@@ -109,6 +187,20 @@ def _table_lines(text: str, header: str, stop: Callable[[str], bool]) -> list[li
 def _finite(values: Sequence[float], label: str) -> None:
     if any(not math.isfinite(value) for value in values):
         raise ValueError(f"{label} contains nonfinite values")
+
+
+def _require_production_persistence_grid(
+    rows: Sequence[object],
+    label: str,
+) -> None:
+    observed = tuple(
+        float(getattr(row, "persistence_length")) for row in rows
+    )
+    if observed != CHAPTER5_COEXISTENCE_PERSISTENCE_GRID:
+        raise ValueError(
+            f"{label} persistence grid must be exactly "
+            f"{CHAPTER5_COEXISTENCE_PERSISTENCE_GRID}, got {observed}"
+        )
 
 
 def _metadata_float(text: str, key: str) -> float:
@@ -192,6 +284,7 @@ def parse_fractionation_output(text: str) -> tuple[FractionationRow, ...]:
             "mean_ratio_exponent=true",
             "exponent_improvement=true",
             "relative_tail_approach=true",
+            "parent_branch_closed=true",
             "prefactors_converged=false",
             "check=passed: mean-ratio exponent converged; crossover scale separation verified",
         ),
@@ -256,6 +349,92 @@ def parse_fractionation_output(text: str) -> tuple[FractionationRow, ...]:
             or row.reconstruction_error < 0.0
         ):
             raise ValueError("fractionation row violates physical semantics")
+        rows.append(row)
+    return tuple(rows)
+
+
+def parse_parent_branch_output(text: str) -> tuple[ParentBranchRow, ...]:
+    """Parse the fixed-parent table emitted by the fractionation checker."""
+
+    _require_markers(
+        text,
+        (
+            "finite_roots=true",
+            "tails_normalizable=true",
+            "physical_crossings=true",
+            "modal_cutoff_converged=true",
+            "parent_branch_closed=true",
+            "check=passed: mean-ratio exponent converged; crossover scale separation verified",
+        ),
+    )
+    header = (
+        "parent_lp parent_degree parent_rho0 parent_rho_I parent_rho_N "
+        "phi_I phi_N reconstructed_parent parent_S_N parent_mean_I "
+        "parent_mean_N parent_tail_I parent_tail_N parent_phase_residual "
+        "parent_multiplier_residual parent_pressure_residual "
+        "parent_lever_residual parent_unified_residual parent_modal_error "
+        "parent_crossing parent_status"
+    )
+    tokens = _table_lines(text, header, lambda line: line.startswith("lp degree "))
+    rows = []
+    for values in tokens:
+        if len(values) != 21:
+            raise ValueError("parent-branch row must contain 21 columns")
+        numeric = [float(value) for value in values[:19]]
+        _finite(numeric, "parent-branch row")
+        row = ParentBranchRow(
+            persistence_length=float(values[0]),
+            maximum_degree=int(values[1]),
+            parent_density=float(values[2]),
+            isotropic_density=float(values[3]),
+            nematic_density=float(values[4]),
+            isotropic_fraction=float(values[5]),
+            nematic_fraction=float(values[6]),
+            reconstructed_parent_density=float(values[7]),
+            nematic_order_parameter=float(values[8]),
+            isotropic_mean_length=float(values[9]),
+            nematic_mean_length=float(values[10]),
+            isotropic_tail_gap=float(values[11]),
+            nematic_tail_gap=float(values[12]),
+            phase_residual=float(values[13]),
+            multiplier_residual=float(values[14]),
+            pressure_residual=float(values[15]),
+            lever_residual=float(values[16]),
+            unified_residual=float(values[17]),
+            modal_error=float(values[18]),
+            transition_direction=values[19],
+            status=values[20],
+        )
+        density_scale = max(
+            1.0,
+            abs(row.parent_density),
+            abs(row.reconstructed_parent_density),
+        )
+        if (
+            row.persistence_length <= 0.0
+            or row.maximum_degree <= 0
+            or row.maximum_degree % 2 != 0
+            or not row.isotropic_density < row.parent_density < row.nematic_density
+            or not 0.0 < row.isotropic_fraction < 1.0
+            or not 0.0 < row.nematic_fraction < 1.0
+            or abs(row.isotropic_fraction + row.nematic_fraction - 1.0) > 1e-10
+            or abs(row.reconstructed_parent_density - row.parent_density)
+            > 1e-10 * density_scale
+            or not 0.0 < row.nematic_order_parameter < 1.0
+            or row.isotropic_mean_length <= 0.0
+            or row.nematic_mean_length <= 0.0
+            or row.isotropic_tail_gap <= 0.0
+            or row.nematic_tail_gap <= 0.0
+            or abs(row.lever_residual) > 1e-10 * density_scale
+            or row.unified_residual < 0.0
+            or row.unified_residual > 2e-5
+            or row.modal_error < 0.0
+            or row.modal_error >= 5e-4
+            or row.transition_direction != "isotropic_to_nematic"
+            or row.status
+            != "chapter5_wlc_infinite_parent_branch_point_closed"
+        ):
+            raise ValueError("parent-branch row violates the closed lever contract")
         rows.append(row)
     return tuple(rows)
 
@@ -366,6 +545,88 @@ def validate_common_tangent_output(text: str) -> None:
         raise ValueError("constrained P2 response must be nonzero")
 
 
+def validate_branch_certificate_output(
+    text: str,
+) -> BranchCertificateEvidence:
+    """Validate pointwise roots and the explicit fail-closed global result."""
+
+    markers = _parse_unique_evidence_markers(text)
+    _require_markers(
+        text,
+        (
+            "finite_roots=true",
+            "local_points_certified=true",
+            "sampled_atlas_geometrically_covered=true",
+            "uniform_local_uniqueness=false",
+            "local_claim_fail_closed=true",
+            "bounded_multistart_finds_physical_candidates=true",
+            "bounded_arithmetic=float64_diagnostic",
+            "bounded_search_coordinate_box="
+            "rho_I:[1,2.2],rho_N:[2,3.5],w2:[-3,-0.05],"
+            "higher_w:[-1,1],lambda:[0.05,5]",
+            "bounded_physical_filter="
+            "S_N:[0.3,0.999),tail_gap:[0.02,inf)",
+            "bounded_distinct_branch_count_available=false",
+            "bounded_extra_branches=unavailable",
+            "bounded_interval_extension_available=false",
+            "bounded_global_uniqueness=false",
+            "bounded_claim_fail_closed=true",
+            "check=passed: sampled local roots certified; uniform and bounded claims fail closed",
+        ),
+    )
+    header = (
+        "lp degree residual sigma_min condition jacobian_step_error "
+        "angular_error tail_I_gap tail_N_gap certified"
+    )
+    tokens = _table_lines(
+        text,
+        header,
+        lambda line: line.startswith("atlas_minimum_overlap="),
+    )
+    rows = []
+    for values in tokens:
+        if len(values) != 10:
+            raise ValueError("branch-certificate row must contain 10 columns")
+        numeric = [float(value) for value in values[:9]]
+        _finite(numeric, "branch-certificate row")
+        certified = values[9].lower() == "true"
+        row = BranchCertificateRow(
+            persistence_length=numeric[0],
+            maximum_degree=int(values[1]),
+            residual_norm=numeric[2],
+            minimum_singular_value=numeric[3],
+            condition_number=numeric[4],
+            jacobian_step_error=numeric[5],
+            angular_error=numeric[6],
+            isotropic_tail_gap=numeric[7],
+            nematic_tail_gap=numeric[8],
+            certified=certified,
+        )
+        if (
+            row.persistence_length <= 0.0
+            or row.maximum_degree <= 0
+            or row.maximum_degree % 2 != 0
+            or row.residual_norm < 0.0
+            or row.minimum_singular_value <= 0.0
+            or row.condition_number < 1.0
+            or row.jacobian_step_error < 0.0
+            or row.angular_error < 0.0
+            or row.isotropic_tail_gap <= 0.0
+            or row.nematic_tail_gap <= 0.0
+            or not row.certified
+        ):
+            raise ValueError("branch-certificate row violates local-root semantics")
+        rows.append(row)
+    return BranchCertificateEvidence(
+        rows=tuple(rows),
+        bounded_search_coordinate_box=markers[
+            "bounded_search_coordinate_box"
+        ],
+        bounded_physical_filter=markers["bounded_physical_filter"],
+        markers=tuple(sorted(markers.items())),
+    )
+
+
 def _format(value: object) -> str:
     if isinstance(value, float):
         return f"{value:.12g}"
@@ -386,6 +647,25 @@ def _write_csv(path: Path, rows: Sequence[object]) -> None:
         writer.writeheader()
         for row in dictionaries:
             writer.writerow({key: _format(value) for key, value in row.items()})
+
+
+def _write_branch_certificate_metadata(
+    path: Path,
+    evidence: BranchCertificateEvidence,
+) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    metadata = {
+        "schema": "chapter5_branch_certificate_evidence_v1",
+        "bounded_search_coordinate_box": (
+            evidence.bounded_search_coordinate_box
+        ),
+        "bounded_physical_filter": evidence.bounded_physical_filter,
+        "evidence_markers": dict(evidence.markers),
+    }
+    path.write_text(
+        json.dumps(metadata, indent=2, sort_keys=True) + "\n",
+        encoding="ascii",
+    )
 
 
 def _scale(values: Sequence[float], lower: float, upper: float, log: bool = False):
@@ -479,13 +759,20 @@ def _write_svg(path: Path, content: str) -> None:
 def render_paper_artifacts(
     spinodal: Sequence[SpinodalRow],
     fractionation: Sequence[FractionationRow],
+    parent_branch: Sequence[ParentBranchRow],
     rigid: Sequence[RigidScalingRow],
+    branch_evidence: BranchCertificateEvidence,
     output_root: Path,
 ) -> None:
     root = Path(output_root)
     _write_csv(root / "data/spinodal.csv", spinodal)
     _write_csv(root / "data/fractionation.csv", fractionation)
+    _write_csv(root / "data/parent-branch.csv", parent_branch)
     _write_csv(root / "data/rigid-scaling.csv", rigid)
+    _write_branch_certificate_metadata(
+        root / "data/branch-certificate-metadata.json",
+        branch_evidence,
+    )
 
     spinodal_x = [row.persistence_length for row in spinodal]
     figure1 = _svg(
@@ -600,6 +887,7 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--fractionation-output", type=Path)
     parser.add_argument("--rigid-output", type=Path)
     parser.add_argument("--common-tangent-output", type=Path)
+    parser.add_argument("--branch-certificate-output", type=Path)
     return parser.parse_args(argv)
 
 
@@ -614,23 +902,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         arguments.fractionation_output,
         arguments.rigid_output,
         arguments.common_tangent_output,
+        arguments.branch_certificate_output,
     )
     if any(value is not None for value in supplied) and not all(
         value is not None for value in supplied
     ):
-        raise ValueError("all four injected checker outputs must be supplied")
+        raise ValueError("all five injected checker outputs must be supplied")
     spinodal = parse_bifurcation_output(
         _read_or_run(
             arguments.bifurcation_output,
             "check_chapter5_wlc_bifurcation.py",
         )
     )
-    fractionation = parse_fractionation_output(
-        _read_or_run(
-            arguments.fractionation_output,
-            "check_chapter5_wlc_infinite_fractionation.py",
-        )
+    fractionation_output = _read_or_run(
+        arguments.fractionation_output,
+        "check_chapter5_wlc_infinite_fractionation.py",
     )
+    fractionation = parse_fractionation_output(fractionation_output)
+    parent_branch = parse_parent_branch_output(fractionation_output)
     rigid = parse_rigid_output(
         _read_or_run(
             arguments.rigid_output,
@@ -643,15 +932,43 @@ def main(argv: Sequence[str] | None = None) -> int:
             "check_chapter5_wlc_infinite_common_tangent.py",
         )
     )
-    if supplied == (None, None, None, None):
-        if len(spinodal) != 8 or len(fractionation) != 9 or len(rigid) != 9:
-            raise ValueError(
-                "production endpoint counts must be exactly 8, 9, and 9"
-            )
+    branch_evidence = validate_branch_certificate_output(
+        _read_or_run(
+            arguments.branch_certificate_output,
+            "check_chapter5_wlc_branch_certificates.py",
+        )
+    )
+    if (
+        len(spinodal) != 8
+        or len(fractionation) != 9
+        or len(parent_branch) != 9
+        or len(rigid) != 9
+        or len(branch_evidence.rows) != 9
+    ):
+        raise ValueError(
+            "production endpoint counts must be exactly 8, 9, 9, 9, and 9"
+        )
+    _require_production_persistence_grid(
+        fractionation,
+        "fractionation",
+    )
+    _require_production_persistence_grid(parent_branch, "parent branch")
+    _require_production_persistence_grid(rigid, "rigid scaling")
+    _require_production_persistence_grid(
+        branch_evidence.rows,
+        "branch certificates",
+    )
     if arguments.check:
         with tempfile.TemporaryDirectory(prefix="chapter5-paper-") as temporary:
             candidate = Path(temporary)
-            render_paper_artifacts(spinodal, fractionation, rigid, candidate)
+            render_paper_artifacts(
+                spinodal,
+                fractionation,
+                parent_branch,
+                rigid,
+                branch_evidence,
+                candidate,
+            )
             mismatches = [
                 str(relative)
                 for relative in ARTIFACT_PATHS
@@ -663,10 +980,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise SystemExit("artifact mismatch: " + ", ".join(mismatches))
         print("check=passed: Chapter 5 paper artifacts are deterministic and current")
         return 0
-    render_paper_artifacts(spinodal, fractionation, rigid, arguments.output_root)
+    render_paper_artifacts(
+        spinodal,
+        fractionation,
+        parent_branch,
+        rigid,
+        branch_evidence,
+        arguments.output_root,
+    )
     print(
         f"built={len(ARTIFACT_PATHS)} spinodal_rows={len(spinodal)} "
-        f"fractionation_rows={len(fractionation)} rigid_rows={len(rigid)}"
+        f"fractionation_rows={len(fractionation)} "
+        f"parent_branch_rows={len(parent_branch)} rigid_rows={len(rigid)} "
+        f"branch_certificate_rows={len(branch_evidence.rows)}"
     )
     return 0
 

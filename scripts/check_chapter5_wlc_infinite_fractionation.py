@@ -23,6 +23,9 @@ from chromonic.chapter5_wlc_rigid_asymptotics import (
 from chromonic.chapter5_wlc_rigid_fractionation import (
     evaluate_chapter5_wlc_rigid_fractionation_scaling,
 )
+from chromonic.chapter5_wlc_parent_branch import (
+    evaluate_chapter5_wlc_infinite_parent_branch,
+)
 
 
 SCHEDULE = (
@@ -37,6 +40,7 @@ SCHEDULE = (
     (300.0, (60, 62)),
 )
 LENGTHS = np.arange(1, 201, dtype=int)
+PARENT_MOLECULAR_DENSITY = 2.0
 
 
 def main() -> None:
@@ -83,6 +87,42 @@ def main() -> None:
         phase_max_iterations=120,
         coexistence_max_iterations=120,
     )
+    parent_branch = evaluate_chapter5_wlc_infinite_parent_branch(
+        refinement,
+        parent_molecular_density=PARENT_MOLECULAR_DENSITY,
+        residual_tolerance=2e-5,
+    )
+    print(
+        "parent_lp parent_degree parent_rho0 parent_rho_I parent_rho_N "
+        "phi_I phi_N reconstructed_parent parent_S_N parent_mean_I "
+        "parent_mean_N parent_tail_I parent_tail_N parent_phase_residual "
+        "parent_multiplier_residual parent_pressure_residual "
+        "parent_lever_residual parent_unified_residual parent_modal_error "
+        "parent_crossing parent_status"
+    )
+    for point in parent_branch.points:
+        print(
+            f"{point.persistence_length:.12g} "
+            f"{point.maximum_degree:d} "
+            f"{point.parent_molecular_density:.12g} "
+            f"{point.isotropic_molecular_density:.12g} "
+            f"{point.nematic_molecular_density:.12g} "
+            f"{point.isotropic_fraction:.12g} "
+            f"{point.nematic_fraction:.12g} "
+            f"{point.reconstructed_parent_molecular_density:.12g} "
+            f"{point.nematic_order_parameter:.12g} "
+            f"{point.isotropic_mean_length:.12g} "
+            f"{point.nematic_mean_length:.12g} "
+            f"{point.isotropic_tail_gap:.12g} "
+            f"{point.nematic_tail_gap:.12g} "
+            f"{point.phase_residual:.12g} "
+            f"{point.multiplier_residual:.12g} "
+            f"{point.pressure_residual:.12g} "
+            f"{point.lever_residual:.12g} "
+            f"{point.unified_residual:.12g} "
+            f"{point.modal_error:.12g} "
+            f"{point.transition_direction} {point.status}"
+        )
     asymptote = solve_chapter5_wlc_rigid_binodal_asymptote(1.0, 0.0, 1.0)
     modal_errors = {
         persistence: refinement.modal_errors[index]
@@ -212,6 +252,7 @@ def main() -> None:
         "mean_ratio_exponent": high.exponent_bound_satisfied,
         "exponent_improvement": exponent_improvement,
         "relative_tail_approach": tail_approach,
+        "parent_branch_closed": parent_branch.closed,
     }
     for name, passed in gates.items():
         print(f"{name}={str(passed).lower()}")
