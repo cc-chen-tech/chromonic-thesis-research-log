@@ -19,6 +19,9 @@ from chromonic.chapter5_wlc_arb_full_sphere_response import (
     Chapter5WLCArbFullSphereFiniteAtlas,
     evaluate_chapter5_wlc_arb_full_sphere_finite_atlas,
 )
+from chromonic.chapter5_wlc_degree_resolved_tail import (
+    chapter5_wlc_degree_shell_quadrature_requirements,
+)
 from chromonic.chapter6_spherical_entropy import (
     chapter6_full_sphere_quadrature,
 )
@@ -175,12 +178,9 @@ def evaluate_chapter5_wlc_arb_finite_provenance(
             "signed_orders must contain each represented order exactly once"
         )
 
-    # This is the declared production schedule used by the exact-Gaunt
-    # cross-check.  It deliberately rejects extrapolating the L12 grid to
-    # higher cutoffs.  Task 3 will replace the schedule by a derived
-    # product-degree sufficiency proof before parameterized production use.
-    minimum_polar = 2 * represented + 8
-    minimum_azimuthal = 6 * represented + 24
+    minimum_polar, minimum_azimuthal = (
+        chapter5_wlc_degree_shell_quadrature_requirements(represented)
+    )
     quadrature_sufficient = bool(
         polar >= minimum_polar and azimuthal >= minimum_azimuthal
     )
