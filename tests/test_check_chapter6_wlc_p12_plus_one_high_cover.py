@@ -281,6 +281,35 @@ def test_verified_source_tasks_reject_duplicate_source_keys(monkeypatch):
     ) == ((), False)
 
 
+def test_single_fallback_cli_writes_only_the_designated_leaf(
+    monkeypatch,
+    capsys,
+):
+    monkeypatch.setattr(
+        checker,
+        "_evaluate_single_fallback_checkpoint",
+        lambda **_: {
+            "leaf_id": "4.3.0.1",
+            "enclosed_leaf_count": 1,
+            "failed_leaf_count": 0,
+            "status": "closed",
+        },
+    )
+
+    assert checker.main(
+        [
+            "--mode",
+            "full",
+            "--single-fallback-leaf",
+            "4.3.0.1",
+        ]
+    ) == 0
+    output = capsys.readouterr().out
+    assert "leaf_id=4.3.0.1" in output
+    assert "enclosed_leaf_count=1" in output
+    assert "status=closed" in output
+
+
 def test_cover_rejects_broad_claim_promotion():
     row = replace(
         checker._evaluate_smoke_row(),

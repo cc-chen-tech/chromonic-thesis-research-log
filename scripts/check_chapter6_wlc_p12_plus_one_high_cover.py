@@ -106,6 +106,10 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--shard-count", type=int, default=1)
     parser.add_argument("--shard-index", type=int, default=0)
     parser.add_argument("--shard-only", action="store_true")
+    parser.add_argument(
+        "--single-fallback-leaf",
+        choices=CHAPTER6_P12_PLUS_ONE_HIGH_SUPPORT_FALLBACK_LEAF_IDS,
+    )
     return parser.parse_args(argv)
 
 
@@ -558,6 +562,52 @@ def _evaluate_shard_checkpoint(
     }
 
 
+def _evaluate_single_fallback_checkpoint(
+    *,
+    leaf_id: str,
+    worker_count: int,
+    checkpoint_path: str,
+    depth5_artifact_path: str,
+) -> dict[str, Any]:
+    if leaf_id not in CHAPTER6_P12_PLUS_ONE_HIGH_SUPPORT_FALLBACK_LEAF_IDS:
+        raise ValueError("leaf_id is not a designated support fallback")
+    if not chapter6_arb_backend_available():
+        raise RuntimeError("python-flint is required for the full checker")
+    if worker_count <= 0:
+        raise ValueError("worker_count must be positive")
+    source_tasks, artifact_closed = _verified_source_tasks(
+        depth5_artifact_path
+    )
+    if not artifact_closed:
+        raise RuntimeError("the depth-5 P2468 cover artifact is not closed")
+    matches = tuple(task for task in source_tasks if task[0] == leaf_id)
+    if len(matches) != 1:
+        raise ValueError("fallback leaf_id must identify one source task")
+    checkpoint = Path(checkpoint_path)
+    outcomes = _populate_checkpoint_tasks(
+        matches,
+        checkpoint=checkpoint,
+        outcomes=_load_checkpoint(checkpoint, matches),
+        worker_count=worker_count,
+    )
+    outcome = outcomes.get(_bounds_key(matches[0][2]))
+    enclosed = int(
+        outcome is not None and record_matches_task(outcome, matches[0])
+    )
+    exact = _checkpoint_has_exact_keys(
+        checkpoint,
+        matches,
+        reject_extra=True,
+    )
+    return {
+        "certificate_id": CHAPTER6_P12_PLUS_ONE_HIGH_CERTIFICATE_ID,
+        "leaf_id": leaf_id,
+        "enclosed_leaf_count": enclosed,
+        "failed_leaf_count": 0 if enclosed else 1,
+        "status": "closed" if enclosed and exact else "open",
+    }
+
+
 def _evaluate_full_row(
     *,
     worker_count: int = CHAPTER6_P12_PLUS_ONE_HIGH_DEFAULT_WORKERS,
@@ -771,6 +821,19 @@ def main(
 ) -> int:
     arguments = _arguments(argv)
     full = arguments.mode == "full"
+    if full and arguments.single_fallback_leaf is not None:
+        result = _evaluate_single_fallback_checkpoint(
+            leaf_id=arguments.single_fallback_leaf,
+            worker_count=arguments.workers,
+            checkpoint_path=arguments.checkpoint,
+            depth5_artifact_path=arguments.depth5_artifact,
+        )
+        print(f"mode={arguments.mode}")
+        print(f"leaf_id={result['leaf_id']}")
+        print(f"enclosed_leaf_count={result['enclosed_leaf_count']}")
+        print(f"failed_leaf_count={result['failed_leaf_count']}")
+        print(f"status={result['status']}")
+        return 0 if result["status"] == "closed" else 1
     if full and arguments.shard_only:
         result = _evaluate_shard_checkpoint(
             worker_count=arguments.workers,
