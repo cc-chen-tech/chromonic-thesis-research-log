@@ -714,6 +714,91 @@ supporting finite-modal local-stability check only. It is not part of the five
 central propositions and does not establish a continuum or global Chapter 6
 phase-selection theorem. See the [Chapter 6 stability record](../../research_log/2026-07-14-chapter6-wlc-axisymmetric-stability.md).
 
+The retained response statement has also been upgraded from a floating-point
+trend to an interval certificate at the displayed, symmetry-canonicalized
+degree-12 projection of the authoritative degree-400 center.  Across 25
+signed-order blocks reconstructed from 245
+exact-in-length Arb directional jets, every nonrotational block and every
+eigenvalue below the leading eigenvalue in `m=+/-1` has normalized
+`I-B_m` separation at least `0.4`.  The rotational sectors are treated by
+covariance positivity and a trace-minus-Rayleigh bound, not by declaring a
+floating quotient projector exact.  Because the displayed center still has a
+small nonzero residual, identifying its leading rotational eigenvalue with
+the exact Goldstone value one requires the still-open source-transfer gate.
+The calculation likewise does not control the unresolved full-sphere angular
+tail.  See the
+[finite-atlas record](../../research_log/2026-07-28-chapter5-wlc-arb-full-sphere-finite-atlas.md).
+
+The retained-coefficient provenance has now been closed separately. The
+real-harmonic azimuthal selection is evaluated exactly, the associated
+Legendre polar product is integrated as a rational polynomial, and Arb
+encloses the remaining algebraic normalization. All `129766` independent
+triple products through degree 12 are contained in the one-ULP input balls.
+The axial generator is recentered only after the exact coefficients are
+contracted with the source field, and the Onsager weights are formed from
+their exact factorial formula. Repeating all 245 response rays with these
+inputs leaves the same `0.4` separation in every signed-order block and makes
+the angular selection defects exactly zero. This proves the analytic Gaunt
+and operator coefficients of the retained projection; it still does not move
+the displayed nonstationary center to the enclosed exact source or bound the
+response of degrees 14 and above. See the
+[exact retained-Gaunt record](../../research_log/2026-07-28-chapter5-wlc-exact-retained-gaunt.md).
+
+The enclosed continuum stationary source can nevertheless be moved one exact
+step further.  For retained degrees at most 12, the Gaunt triangle rule makes
+every axisymmetric source degree above 24 vanish from the projected
+generator.  Applying Cauchy--Schwarz separately to the certified
+`P2,...,P8` and `P10+` source energy balls gives a maximum generator-entry
+uncertainty `8.56491e-4` and row-sum uncertainty `0.00313578`; the retained
+spectral-gap lower bound remains positive at `0.363179`.  This rigorously
+transfers the exact stationary-source rectangle to a retained generator
+tube.  It does not yet transfer the response curvature.  A direct Arb replay
+that treats the matrix-entry intervals independently loses their common
+source-coefficient correlations, inflates the largest response-entry radius
+to `1.69828`, and fails the `m=0,+/-1,+/-2` curvature gates at trial
+separation `0.2`.  No negative mode is produced by this calculation.  A
+correlation-preserving response perturbation argument is still required.
+See the
+[exact source-generator transfer record](../../research_log/2026-07-28-chapter5-wlc-exact-source-generator-transfer.md).
+
+That correlation-preserving retained response step can be closed directly.
+For every signed-order block and every exact axisymmetric source degree
+`l=2,4,...,24`, we enclose the mixed tensor `D_(u_l)B_m` uniformly over the
+complete retained-generator tube.  The common test-path multipliers are
+enclosed by the fixed-mass response jets; the source leg needs no additional
+source-multiplier derivative by the fixed-mass envelope identity.  Exact axes
+and pair sums reconstruct each symmetric mixed tensor, so no finite
+difference cancellation is used.  Integrating these tensors against the
+original correlated low/high source balls gives maximum retained response
+variation `0.0227925235891`, in `m=0`, and therefore leaves separation
+`0.377207476411`.  For `m=+/-1`, the statement applies to all eigenvalues
+below the leading rotational one.  The finite leading mode has not been
+identified with the exact continuum Goldstone tangent, and no degree-14-and-
+above response tail is included.  This is consequently an exact-source
+retained-space result, not continuum coercivity. See the
+[correlated source-response record](../../research_log/2026-07-28-chapter5-wlc-correlated-source-response.md).
+
+A direct attempt to sum the omitted full-sphere response is decisively too
+coarse.  The real-harmonic addition theorem does give a dimension-free unit
+operator bound for multiplication by
+\(Y_{lm}/\sqrt{2l+1}\), and an Arb lifted resolvent sums the corresponding
+two-insertion grand response over every aggregate length.  When this unit
+insertion is combined with the existing S24 three-shell positive comparison,
+however, its normalized response upper bound is \(317.9039\).  The exact
+Onsager sum over even \(l\ge14\), including the physical factor \(2\rho\), is
+at most \(0.3511683\), giving the candidate trace bound \(111.6378\), not the
+less-than-\(0.3772075\) bound required to preserve the retained separation.
+
+This calculation is a proof-route no-go, not a negative response mode.  In
+addition, the reused S24 generator comparison is currently enclosed in the
+axisymmetric representation only; a uniform signed-order generator
+comparison has not been proved.  The production checker consequently keeps
+the full-sphere high-tail, continuum Goldstone quotient, and continuum
+coercivity flags false.  Any successful continuation must retain
+degree-dependent diffusion smoothing or construct sharper signed-order
+comparisons. See the
+[full-sphere high-tail audit](../../research_log/2026-07-28-chapter5-wlc-full-sphere-high-tail-no-go.md).
+
 ## 6. Claim Boundary and Open Problems
 
 Within the fixed model, we claim the exact isotropic susceptibility and
