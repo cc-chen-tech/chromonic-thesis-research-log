@@ -499,12 +499,28 @@ def evaluate_chapter6_arb_mass_jet_tail(
     )
 
 
-def _arb_matrix_from_binary64(values: np.ndarray, arb_mat: Any) -> Any:
+def _arb_matrix_from_binary64(
+    values: np.ndarray,
+    arb_mat: Any,
+    absolute_error_bounds: np.ndarray | None = None,
+) -> Any:
     rows, columns = values.shape
+    errors = (
+        np.zeros_like(values)
+        if absolute_error_bounds is None
+        else np.asarray(absolute_error_bounds, dtype=float)
+    )
+    if errors.shape != values.shape:
+        raise ValueError("absolute_error_bounds must match the matrix")
+    if np.any(~np.isfinite(errors)) or np.any(errors < 0.0):
+        raise ValueError("absolute_error_bounds must be finite and nonnegative")
     matrix = arb_mat(rows, columns)
+    arb = _load_flint()[0]
     for row in range(rows):
         for column in range(columns):
-            matrix[row, column] = chapter6_enclose_binary64(float(values[row, column]))
+            matrix[row, column] = chapter6_enclose_binary64(
+                float(values[row, column])
+            ) + arb(0, repr(float(errors[row, column])))
     return matrix
 
 
@@ -758,6 +774,7 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
     exact_infinite_length: bool = False,
     infinite_geometric_split_length: int = 0,
     maximum_order: int = 4,
+    generator_absolute_error_bounds: object | None = None,
 ) -> Chapter6ArbFixedMassDirectionJet:
     """Enclose the fixed-mass jet along a normalized low-mode direction."""
 
@@ -842,6 +859,28 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
         generator_values,
         "generator",
     )
+    if generator_absolute_error_bounds is None:
+        generator_errors = np.zeros_like(generator_values)
+    else:
+        generator_errors = np.asarray(
+            generator_absolute_error_bounds,
+            dtype=float,
+        )
+        if generator_errors.shape != generator_values.shape:
+            raise ValueError(
+                "generator_absolute_error_bounds must match the generator"
+            )
+        if np.any(~np.isfinite(generator_errors)) or np.any(
+            generator_errors < 0.0
+        ):
+            raise ValueError(
+                "generator_absolute_error_bounds must be finite and "
+                "nonnegative"
+            )
+        if not np.array_equal(generator_errors, generator_errors.T):
+            raise ValueError(
+                "generator_absolute_error_bounds must be exactly symmetric"
+            )
     projected_gaunt_values = []
     for index, gaunt_matrix in enumerate(gaunt_sequence):
         gaunt_values = np.asarray(gaunt_matrix, dtype=float)
@@ -860,7 +899,11 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
     previous = ctx.prec
     try:
         ctx.prec = precision
-        generator_ball = _arb_matrix_from_binary64(generator_values, arb_mat)
+        generator_ball = _arb_matrix_from_binary64(
+            generator_values,
+            arb_mat,
+            generator_errors,
+        )
         direction_ball = _arb_zero_matrix(generator_values.shape[0], arb_mat)
         raw_coordinate_balls = tuple(
             (
@@ -891,9 +934,24 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
         activity_ball = chapter6_enclose_binary64(activity)
         target_ball = chapter6_enclose_binary64(target)
         lambda_center_ball = chapter6_enclose_binary64(lambda_center)
+        generator_error_norm = math.nextafter(
+            max(
+                (
+                    math.fsum(float(value) for value in row)
+                    for row in generator_errors
+                ),
+                default=0.0,
+            ),
+            math.inf,
+        )
+        lambda_domain_radius = math.nextafter(
+            CHAPTER6_ARB_LAMBDA0_NEWTON_RADIUS
+            + math.nextafter(2.0 * generator_error_norm, math.inf),
+            math.inf,
+        )
         lambda_domain = lambda_center_ball + arb(
             0,
-            repr(CHAPTER6_ARB_LAMBDA0_NEWTON_RADIUS),
+            repr(lambda_domain_radius),
         )
         domain_gap = _spectral_gap_over_lambda_ball(
             gap,

@@ -2,6 +2,8 @@ import numpy as np
 import pytest
 
 from chromonic.chapter5_wlc_exact_full_sphere import (
+    evaluate_chapter5_wlc_exact_axial_source_directions,
+    evaluate_chapter5_wlc_exact_source_generator_tube,
     evaluate_chapter5_wlc_exact_retained_axial_operator,
     evaluate_chapter5_wlc_exact_real_gaunt_atlas,
 )
@@ -96,6 +98,149 @@ def test_exact_retained_axial_operator_encloses_generator_and_weights():
         len(basis.mode_degrees) - 1,
     )
     assert np.all(operator.interaction_weight_midpoints > 0.0)
+
+
+def test_exact_source_generator_tube_maps_low_and_high_energy_balls():
+    sphere = chapter6_full_sphere_quadrature(20, 48)
+    basis = chapter6_real_apolar_wlc_basis(4, sphere)
+
+    tube = evaluate_chapter5_wlc_exact_source_generator_tube(
+        mode_degrees=basis.mode_degrees,
+        mode_orders=basis.mode_orders,
+        molecular_density=2.365,
+        low_energy_radius=0.001195,
+        high_energy_radius=0.001695,
+        low_maximum_degree=2,
+        high_minimum_degree=4,
+        continuum_source_rectangle_certified=True,
+        precision_bits=128,
+    )
+    doubled = evaluate_chapter5_wlc_exact_source_generator_tube(
+        mode_degrees=basis.mode_degrees,
+        mode_orders=basis.mode_orders,
+        molecular_density=2.365,
+        low_energy_radius=2 * 0.001195,
+        high_energy_radius=2 * 0.001695,
+        low_maximum_degree=2,
+        high_minimum_degree=4,
+        continuum_source_rectangle_certified=True,
+        precision_bits=128,
+    )
+
+    assert tube.closed
+    assert tube.maximum_source_degree == 8
+    assert tube.low_source_degrees == (2,)
+    assert tube.high_source_degrees == (4, 6, 8)
+    assert tube.every_exact_source_coefficient_enclosed
+    assert tube.exact_stationary_source_to_retained_generator_transferred
+    assert not tube.continuum_high_response_tail_enclosed
+    assert not tube.continuum_coercivity
+    assert tube.generator_absolute_error_bounds.shape == (
+        len(basis.mode_degrees),
+        len(basis.mode_degrees),
+    )
+    assert np.array_equal(
+        tube.generator_absolute_error_bounds,
+        tube.generator_absolute_error_bounds.T,
+    )
+    cross_order = (
+        basis.mode_orders[:, None] != basis.mode_orders[None, :]
+    )
+    assert np.all(tube.generator_absolute_error_bounds[cross_order] == 0.0)
+    assert tube.maximum_generator_absolute_error > 0.0
+    assert tube.generator_error_row_sum_upper > 0.0
+    assert np.all(
+        doubled.generator_absolute_error_bounds
+        >= 2 * tube.generator_absolute_error_bounds
+    )
+    assert doubled.maximum_generator_absolute_error == pytest.approx(
+        2 * tube.maximum_generator_absolute_error,
+        rel=2e-14,
+    )
+
+
+def test_exact_axial_source_directions_include_triangle_support():
+    directions = evaluate_chapter5_wlc_exact_axial_source_directions(
+        mode_degrees=np.array([0, 2, 4]),
+        mode_orders=np.array([0, 0, 0]),
+        source_degrees=(2, 4, 6, 8),
+        molecular_density=2.3,
+        precision_bits=128,
+        input_ulps=1,
+    )
+
+    assert directions.closed
+    assert directions.source_degrees == (2, 4, 6, 8)
+    assert directions.midpoint_matrices.shape == (4, 3, 3)
+    assert directions.interaction_weight_midpoints.shape == (4,)
+    assert np.all(directions.interaction_weight_midpoints > 0.0)
+    # P8 can only couple retained P4 to P4 in this degree-four target.
+    assert np.count_nonzero(directions.midpoint_matrices[3]) == 1
+    assert directions.midpoint_matrices[3, 2, 2] != 0.0
+    assert directions.every_exact_direction_coefficient_enclosed
+    assert directions.exact_axial_source_directions_transferred
+
+
+def test_exact_axial_source_directions_preserve_signed_order():
+    directions = evaluate_chapter5_wlc_exact_axial_source_directions(
+        mode_degrees=np.array([0, 2, 2]),
+        mode_orders=np.array([0, 0, 1]),
+        source_degrees=(2,),
+        molecular_density=2.3,
+    )
+
+    assert directions.closed
+    assert directions.midpoint_matrices[0, 0, 2] == 0.0
+    assert directions.midpoint_matrices[0, 1, 2] == 0.0
+
+
+def test_exact_axial_source_directions_match_retained_gaunt_slice():
+    directions = evaluate_chapter5_wlc_exact_axial_source_directions(
+        mode_degrees=np.array([0, 2, 4]),
+        mode_orders=np.array([0, 1, 1]),
+        source_degrees=(2,),
+        molecular_density=2.3,
+    )
+    atlas = evaluate_chapter5_wlc_exact_real_gaunt_atlas(
+        mode_degrees=np.array([0, 2, 2, 4]),
+        mode_orders=np.array([0, 0, 1, 1]),
+    )
+
+    assert directions.closed
+    np.testing.assert_array_equal(
+        directions.midpoint_matrices[0],
+        atlas.midpoint_tensors[1][np.ix_([0, 2, 3], [0, 2, 3])],
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "error"),
+    [
+        ("source_degrees", (), ValueError),
+        ("source_degrees", (2, 2), ValueError),
+        ("source_degrees", (2, 3), ValueError),
+        ("molecular_density", 0.0, ValueError),
+        ("precision_bits", 63, ValueError),
+        ("input_ulps", True, TypeError),
+    ],
+)
+def test_exact_axial_source_directions_reject_invalid_controls(
+    name,
+    value,
+    error,
+):
+    arguments = {
+        "mode_degrees": np.array([0, 2]),
+        "mode_orders": np.array([0, 0]),
+        "source_degrees": (2, 4),
+        "molecular_density": 2.3,
+        "precision_bits": 128,
+        "input_ulps": 1,
+    }
+    arguments[name] = value
+
+    with pytest.raises(error):
+        evaluate_chapter5_wlc_exact_axial_source_directions(**arguments)
 
 
 @pytest.mark.parametrize(

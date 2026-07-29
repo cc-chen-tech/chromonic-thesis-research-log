@@ -49,6 +49,7 @@ class Chapter5WLCArbFullSphereResponseBlock:
     matrix_balls: tuple[tuple[Any, ...], ...]
     midpoint_matrix: np.ndarray
     maximum_interval_radius: float
+    maximum_generator_absolute_error: float
     generator_cross_order_defect: float
     first_insertion_selection_defect: float
     selection_tolerance: float
@@ -71,6 +72,8 @@ class Chapter5WLCArbFullSphereResponseBlock:
             and self.signed_order_selection_validated
             and self.infinite_length_sum_certified
             and math.isfinite(self.maximum_interval_radius)
+            and math.isfinite(self.maximum_generator_absolute_error)
+            and self.maximum_generator_absolute_error >= 0.0
             and not self.finite_angular_interval_certified
             and not self.goldstone_quotient_enclosed
             and not self.continuum_source_enclosed
@@ -143,6 +146,7 @@ class Chapter5WLCArbFullSphereFiniteAtlas:
     total_direction_count: int
     trial_lower_ratio: float
     maximum_interval_radius: float
+    maximum_generator_absolute_error: float
     maximum_selection_defect: float
     finite_center_rotation_reduced_atlas_certified: bool
     exact_stationary_source_transferred: bool
@@ -158,6 +162,8 @@ class Chapter5WLCArbFullSphereFiniteAtlas:
             and self.signed_order_count == len(self.response_blocks)
             and self.signed_order_count == len(self.curvature_certificates)
             and self.finite_center_rotation_reduced_atlas_certified
+            and math.isfinite(self.maximum_generator_absolute_error)
+            and self.maximum_generator_absolute_error >= 0.0
             and all(block.closed for block in self.response_blocks)
             and all(
                 certificate.closed
@@ -277,6 +283,7 @@ def _direction_design(dimension: int) -> tuple[tuple[int, ...], ...]:
 def evaluate_chapter5_wlc_arb_full_sphere_response_block(
     *,
     generator: object,
+    generator_absolute_error_bounds: object | None = None,
     gaunt_tensors: object,
     mode_orders: object,
     interaction_weights: object,
@@ -332,6 +339,33 @@ def evaluate_chapter5_wlc_arb_full_sphere_response_block(
         mode_orders=mode_orders,
         interaction_weights=interaction_weights,
     )
+    if generator_absolute_error_bounds is None:
+        generator_errors = np.zeros_like(generator_values)
+    else:
+        generator_errors = np.asarray(
+            generator_absolute_error_bounds,
+            dtype=float,
+        )
+        if generator_errors.shape != generator_values.shape:
+            raise ValueError(
+                "generator_absolute_error_bounds must match the generator"
+            )
+        if np.any(~np.isfinite(generator_errors)) or np.any(
+            generator_errors < 0.0
+        ):
+            raise ValueError(
+                "generator_absolute_error_bounds must be finite and "
+                "nonnegative"
+            )
+        if not np.array_equal(generator_errors, generator_errors.T):
+            raise ValueError(
+                "generator_absolute_error_bounds must be exactly symmetric"
+            )
+        cross_order_errors = orders[:, None] != orders[None, :]
+        if np.any(generator_errors[cross_order_errors] != 0.0):
+            raise ValueError(
+                "generator_absolute_error_bounds cannot cross signed order"
+            )
     (
         restricted_generator,
         restricted_gaunts,
@@ -343,6 +377,7 @@ def evaluate_chapter5_wlc_arb_full_sphere_response_block(
         orders=orders,
         signed_order=order,
     )
+    restricted_generator_errors = generator_errors[np.ix_(retained, retained)]
     different_orders = orders[:, None] != orders[None, :]
     generator_defect = float(
         np.max(np.abs(generator_values[different_orders]))
@@ -382,6 +417,7 @@ def evaluate_chapter5_wlc_arb_full_sphere_response_block(
     jets = tuple(
         evaluate_chapter6_arb_fixed_mass_direction_jet(
             generator=restricted_generator,
+            generator_absolute_error_bounds=restricted_generator_errors,
             gaunt_matrices=restricted_gaunts,
             interaction_weights=block_weights,
             direction_coordinates=direction,
@@ -458,6 +494,9 @@ def evaluate_chapter5_wlc_arb_full_sphere_response_block(
         matrix_balls=matrix_balls,
         midpoint_matrix=midpoint,
         maximum_interval_radius=maximum_radius,
+        maximum_generator_absolute_error=float(
+            np.max(restricted_generator_errors)
+        ),
         generator_cross_order_defect=generator_defect,
         first_insertion_selection_defect=insertion_defect,
         selection_tolerance=tolerance,
@@ -659,6 +698,7 @@ def certify_chapter5_wlc_arb_response_block_curvature(
 def evaluate_chapter5_wlc_arb_full_sphere_finite_atlas(
     *,
     generator: object,
+    generator_absolute_error_bounds: object | None = None,
     gaunt_tensors: object,
     mode_degrees: object,
     mode_orders: object,
@@ -708,6 +748,7 @@ def evaluate_chapter5_wlc_arb_full_sphere_finite_atlas(
     for signed_order in signed_orders:
         block = evaluate_chapter5_wlc_arb_full_sphere_response_block(
             generator=generator_values,
+            generator_absolute_error_bounds=generator_absolute_error_bounds,
             gaunt_tensors=gaunt_tensors,
             mode_orders=orders,
             interaction_weights=weights,
@@ -761,6 +802,9 @@ def evaluate_chapter5_wlc_arb_full_sphere_finite_atlas(
         (block.maximum_interval_radius for block in blocks),
         default=math.nan,
     )
+    maximum_generator_error = max(
+        block.maximum_generator_absolute_error for block in blocks
+    )
     maximum_selection_defect = max(
         (
             max(
@@ -780,6 +824,7 @@ def evaluate_chapter5_wlc_arb_full_sphere_finite_atlas(
         total_direction_count=sum(block.direction_count for block in blocks),
         trial_lower_ratio=float(trial_lower_ratio),
         maximum_interval_radius=maximum_radius,
+        maximum_generator_absolute_error=maximum_generator_error,
         maximum_selection_defect=maximum_selection_defect,
         finite_center_rotation_reduced_atlas_certified=all_certified,
         exact_stationary_source_transferred=False,

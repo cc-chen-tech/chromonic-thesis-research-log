@@ -57,6 +57,9 @@ class Chapter5WLCArbExactGauntSource:
     atlas: Any
     exact_gaunt_atlas: Chapter5WLCExactRealGauntAtlas | Any
     exact_operator: Chapter5WLCExactRetainedAxialOperator | Any
+    field_coefficients: np.ndarray | Any
+    lambda_effective: float
+    activity_prefactor: float
     source_cache_signature: str
     source_maximum_degree: int
     activity_closed: bool
@@ -136,10 +139,18 @@ def _evaluate_authoritative_source() -> Chapter5WLCArbExactGauntSource:
         precision_bits=CHAPTER5_EXACT_GAUNT_PRECISION_BITS,
         exact_infinite_length=True,
     )
+    source_field = np.asarray(
+        residual.state.field_coefficients,
+        dtype=float,
+    ).copy()
+    source_field.setflags(write=False)
     return Chapter5WLCArbExactGauntSource(
         atlas=atlas,
         exact_gaunt_atlas=exact_gaunt,
         exact_operator=exact_operator,
+        field_coefficients=source_field,
+        lambda_effective=float(residual.state.lambda_effective),
+        activity_prefactor=float(residual.state.population.amplitude),
         source_cache_signature=_source_signature(cached),
         source_maximum_degree=source_maximum_degree,
         activity_closed=bool(reduced.activity_closed),
@@ -202,6 +213,15 @@ def main(
         isinstance(source.source_cache_signature, str)
         and len(source.source_cache_signature) == 64
         and source.source_maximum_degree == 400
+        and np.asarray(source.field_coefficients, dtype=float).shape == (90,)
+        and np.all(
+            np.isfinite(
+                np.asarray(source.field_coefficients, dtype=float)
+            )
+        )
+        and math.isfinite(source.lambda_effective)
+        and math.isfinite(source.activity_prefactor)
+        and source.activity_prefactor > 0.0
         and source.activity_closed
         and math.isfinite(source.activity_residual)
         and 0.0 <= source.activity_residual < 1e-10
@@ -274,6 +294,8 @@ def main(
         f"{operator.maximum_weight_input_radius:.12g}"
     )
     print(f"activity_residual={source.activity_residual:.12g}")
+    print(f"lambda_effective={source.lambda_effective:.12g}")
+    print(f"activity_prefactor={source.activity_prefactor:.12g}")
     print(
         f"projected_field_residual={source.projected_field_residual:.12g}"
     )

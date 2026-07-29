@@ -130,6 +130,36 @@ def test_arb_signed_order_block_reconstructs_the_weighted_fixed_mass_response():
     assert block.maximum_interval_radius < 1e-8
     assert np.max(np.abs(block.midpoint_matrix - expected)) < 1e-6
 
+    generator_errors = np.zeros_like(state.propagator.generator)
+    same_order = (
+        state.basis.mode_orders[:, None]
+        == state.basis.mode_orders[None, :]
+    )
+    generator_errors[same_order] = 1e-8
+    interval_block = evaluate_chapter5_wlc_arb_full_sphere_response_block(
+        generator=state.propagator.generator,
+        generator_absolute_error_bounds=generator_errors,
+        gaunt_tensors=state.basis.gaunt_tensors,
+        mode_orders=state.basis.mode_orders,
+        interaction_weights=weights,
+        signed_order=-1,
+        lambda_effective=state.lambda_effective,
+        activity_prefactor=state.population.amplitude,
+        target_molecular_density=density,
+        spectral_gap_lower=0.98 * spectral_gap,
+        length_cutoff=1,
+        precision_bits=128,
+        exact_infinite_length=True,
+    )
+    assert interval_block.closed
+    assert interval_block.maximum_generator_absolute_error == pytest.approx(
+        1e-8
+    )
+    assert (
+        interval_block.maximum_interval_radius
+        > block.maximum_interval_radius
+    )
+
     degrees = state.basis.mode_degrees[1:]
     orders = state.basis.mode_orders[1:]
     field = state.field_coefficients
@@ -219,6 +249,32 @@ def test_arb_signed_order_block_rejects_a_nonaxisymmetric_source_generator():
     with pytest.raises(ValueError, match="selection defects"):
         evaluate_chapter5_wlc_arb_full_sphere_response_block(
             generator=generator,
+            gaunt_tensors=gaunts,
+            mode_orders=np.array([0, 0, 1]),
+            interaction_weights=np.array([0.4, 0.2]),
+            signed_order=1,
+            lambda_effective=1.0,
+            activity_prefactor=0.5,
+            target_molecular_density=1.0,
+            spectral_gap_lower=0.1,
+            length_cutoff=1,
+            precision_bits=128,
+            exact_infinite_length=True,
+        )
+
+
+def test_arb_signed_order_block_rejects_cross_order_generator_uncertainty():
+    generator = np.diag([0.0, -0.2, -0.3])
+    gaunts = np.zeros((3, 3, 3))
+    gaunts[0] = np.eye(3)
+    gaunts[2, 0, 2] = gaunts[2, 2, 0] = 1.0
+    errors = np.zeros_like(generator)
+    errors[0, 2] = errors[2, 0] = 1e-4
+
+    with pytest.raises(ValueError, match="cross signed order"):
+        evaluate_chapter5_wlc_arb_full_sphere_response_block(
+            generator=generator,
+            generator_absolute_error_bounds=errors,
             gaunt_tensors=gaunts,
             mode_orders=np.array([0, 0, 1]),
             interaction_weights=np.array([0.4, 0.2]),

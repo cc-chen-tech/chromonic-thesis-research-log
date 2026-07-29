@@ -116,6 +116,7 @@ class Chapter6NormalizedHighBlockOperatorEnvelope:
     single_direction_operator_norm_upper: float
     signed_sum_operator_norm_upper: float
     block_operator_norm_upper: np.ndarray
+    real_spherical_harmonic_addition_bound: bool
     normalized_legendre_multiplication_contractive: bool
     orthogonal_projection_blocks_contractive: bool
     signed_sum_triangle_bound_enclosed: bool
@@ -138,6 +139,7 @@ class Chapter6NormalizedHighBlockOperatorEnvelope:
                 matrix,
                 np.full(matrix.shape, self.signed_sum_operator_norm_upper),
             )
+            and self.real_spherical_harmonic_addition_bound
             and self.normalized_legendre_multiplication_contractive
             and self.orthogonal_projection_blocks_contractive
             and self.signed_sum_triangle_bound_enclosed
@@ -172,13 +174,14 @@ def evaluate_chapter6_normalized_high_block_operator_envelope(
     high_multiplicity: int,
     block_count: int,
 ) -> Chapter6NormalizedHighBlockOperatorEnvelope:
-    """Enclose every block of a signed sum without a dimension factor.
+    """Enclose every full-sphere block of a signed sum without a dimension factor.
 
-    The normalized insertion is multiplication by ``P_l`` because
-    ``G_l / sqrt(2l+1)`` is the Legendre multiplication operator. Hence its
-    full ``L2`` operator norm is at most ``||P_l||_infinity <= 1``. Orthogonal
-    projections cannot increase that norm, and a signed sum of ``k`` such
-    insertions is bounded by ``k`` in every block.
+    For the real basis normalized in ``dOmega/(4 pi)``, the addition theorem
+    gives ``sum_m Y_lm(u)^2=2l+1``.  Hence multiplication by
+    ``Y_lm/sqrt(2l+1)`` has full ``L2`` operator norm at most one for every
+    signed order.  The axisymmetric case is multiplication by ``P_l``.
+    Orthogonal projections cannot increase that norm, and a signed sum of
+    ``k`` such insertions is bounded by ``k`` in every block.
     """
 
     multiplicity = _validated_positive_integer(
@@ -197,6 +200,7 @@ def evaluate_chapter6_normalized_high_block_operator_envelope(
         single_direction_operator_norm_upper=1.0,
         signed_sum_operator_norm_upper=upper,
         block_operator_norm_upper=matrix,
+        real_spherical_harmonic_addition_bound=True,
         normalized_legendre_multiplication_contractive=True,
         orthogonal_projection_blocks_contractive=True,
         signed_sum_triangle_bound_enclosed=True,
