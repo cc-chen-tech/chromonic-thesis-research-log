@@ -7,6 +7,7 @@ import argparse
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 import math
+from numbers import Integral
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,9 @@ from chromonic.chapter5_wlc_exact_full_sphere import (
     Chapter5WLCExactRetainedAxialOperator,
     evaluate_chapter5_wlc_exact_real_gaunt_atlas,
     evaluate_chapter5_wlc_exact_retained_axial_operator,
+)
+from chromonic.chapter5_wlc_degree_resolved_tail import (
+    chapter5_wlc_degree_shell_quadrature_requirements,
 )
 from chromonic.chapter6_spherical_entropy import (
     chapter6_full_sphere_quadrature,
@@ -70,21 +74,58 @@ class Chapter5WLCArbExactGauntSource:
     spectral_gap_lower: float
 
 
-def _evaluate_authoritative_source() -> Chapter5WLCArbExactGauntSource:
-    maximum_degree = CHAPTER5_EXACT_GAUNT_MAXIMUM_DEGREE
+def _positive_integer(value: object, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, Integral):
+        raise TypeError(f"{name} must be a positive integer")
+    integer = int(value)
+    if integer <= 0:
+        raise ValueError(f"{name} must be a positive integer")
+    return integer
+
+
+def evaluate_chapter5_wlc_arb_exact_gaunt_source_configuration(
+    *,
+    maximum_degree: int,
+    polar_quadrature_order: int,
+    azimuthal_quadrature_order: int,
+    precision_bits: int,
+) -> Chapter5WLCArbExactGauntSource:
+    """Evaluate one exact-Gaunt finite source at an explicit configuration."""
+
+    maximum = _positive_integer(maximum_degree, "maximum_degree")
+    polar = _positive_integer(
+        polar_quadrature_order,
+        "polar_quadrature_order",
+    )
+    azimuthal = _positive_integer(
+        azimuthal_quadrature_order,
+        "azimuthal_quadrature_order",
+    )
+    precision = _positive_integer(precision_bits, "precision_bits")
+    if maximum % 2:
+        raise ValueError("maximum_degree must be even")
+    if precision < 64:
+        raise ValueError("precision_bits must be at least 64")
+    minimum_polar, minimum_azimuthal = (
+        chapter5_wlc_degree_shell_quadrature_requirements(maximum)
+    )
+    if polar < minimum_polar or azimuthal < minimum_azimuthal:
+        raise ValueError(
+            "quadrature schedule is insufficient for the represented degree"
+        )
     cached = _load_source_cache(Path(DEFAULT_SOURCE_CACHE))
     source_maximum_degree = 2 * (cached.generator.shape[0] - 1)
     if source_maximum_degree != 400:
         raise ValueError("authoritative source cache must resolve degree 400")
-    sphere = chapter6_full_sphere_quadrature(32, 96)
+    sphere = chapter6_full_sphere_quadrature(polar, azimuthal)
     quadrature_basis = chapter6_real_apolar_wlc_basis(
-        maximum_degree,
+        maximum,
         sphere,
     )
     exact_gaunt = evaluate_chapter5_wlc_exact_real_gaunt_atlas(
         mode_degrees=quadrature_basis.mode_degrees,
         mode_orders=quadrature_basis.mode_orders,
-        precision_bits=CHAPTER5_EXACT_GAUNT_PRECISION_BITS,
+        precision_bits=precision,
         input_ulps=CHAPTER5_EXACT_GAUNT_INPUT_ULPS,
     )
     exact_basis = replace(
@@ -93,7 +134,7 @@ def _evaluate_authoritative_source() -> Chapter5WLCArbExactGauntSource:
     )
     field = np.zeros(len(exact_basis.mode_degrees) - 1)
     field[exact_basis.axisymmetric_indices[1:] - 1] = (
-        -cached.generator[0, 1 : maximum_degree // 2 + 1]
+        -cached.generator[0, 1 : maximum // 2 + 1]
     )
     reduced = evaluate_chapter6_spherical_wlc_reduced_state(
         basis=exact_basis,
@@ -115,7 +156,7 @@ def _evaluate_authoritative_source() -> Chapter5WLCArbExactGauntSource:
         molecular_density=density,
         persistence_length=10.0,
         gaunt_atlas=exact_gaunt,
-        precision_bits=CHAPTER5_EXACT_GAUNT_PRECISION_BITS,
+        precision_bits=precision,
         input_ulps=CHAPTER5_EXACT_GAUNT_INPUT_ULPS,
     )
     exact_dominant = float(
@@ -136,7 +177,7 @@ def _evaluate_authoritative_source() -> Chapter5WLCArbExactGauntSource:
         spectral_gap_lower=spectral_gap_lower,
         trial_lower_ratio=CHAPTER5_EXACT_GAUNT_TRIAL_LOWER_RATIO,
         length_cutoff=1,
-        precision_bits=CHAPTER5_EXACT_GAUNT_PRECISION_BITS,
+        precision_bits=precision,
         exact_infinite_length=True,
     )
     source_field = np.asarray(
@@ -168,6 +209,15 @@ def _evaluate_authoritative_source() -> Chapter5WLCArbExactGauntSource:
         ),
         molecular_density=density,
         spectral_gap_lower=spectral_gap_lower,
+    )
+
+
+def _evaluate_authoritative_source() -> Chapter5WLCArbExactGauntSource:
+    return evaluate_chapter5_wlc_arb_exact_gaunt_source_configuration(
+        maximum_degree=CHAPTER5_EXACT_GAUNT_MAXIMUM_DEGREE,
+        polar_quadrature_order=32,
+        azimuthal_quadrature_order=96,
+        precision_bits=CHAPTER5_EXACT_GAUNT_PRECISION_BITS,
     )
 
 

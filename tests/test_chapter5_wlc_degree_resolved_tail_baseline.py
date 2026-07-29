@@ -1,6 +1,9 @@
 import pytest
 
 from scripts import check_chapter5_wlc_arb_full_sphere_finite as checker
+from scripts import (
+    check_chapter5_wlc_arb_full_sphere_exact_gaunt as exact_checker,
+)
 
 
 def test_finite_full_sphere_provenance_binds_the_complete_l12_configuration():
@@ -75,4 +78,14 @@ def test_finite_full_sphere_provenance_rejects_bad_signed_order_inventory(
             azimuthal_quadrature_order=96,
             precision_bits=128,
             signed_orders=signed_orders,
+        )
+
+
+def test_exact_gaunt_source_configuration_rejects_old_l12_grid_for_l16():
+    with pytest.raises(ValueError, match="quadrature schedule"):
+        exact_checker.evaluate_chapter5_wlc_arb_exact_gaunt_source_configuration(
+            maximum_degree=16,
+            polar_quadrature_order=32,
+            azimuthal_quadrature_order=96,
+            precision_bits=128,
         )
