@@ -1,0 +1,60 @@
+from __future__ import annotations
+
+from dataclasses import replace
+
+from scripts import (
+    check_chapter6_wlc_p10_p14_matched_l120_p122 as checker,
+)
+
+
+def test_smoke_result_closes_matched_p10_p14_only(capsys):
+    result = checker._evaluate_smoke_result()
+
+    assert checker._failed_gate(result, expected_full=False) is None
+    assert result.finite_maximum_degree == 120
+    assert result.exterior_minimum_degree == 122
+    assert result.retained_shell_count == 3
+    assert result.high_degrees == (10, 12, 14)
+    assert result.every_common_and_high_block_norm_enclosed
+    assert result.every_marked_tail_path_enclosed
+    assert result.every_matched_sector_certified
+    assert all(
+        combined < result.mixed_fourth_target
+        for combined in result.combined_frobenius_uppers
+    )
+    assert not result.p16_and_higher_degree_tail_summed
+    assert not result.full_p2468_ball_enclosed
+    assert not result.continuum_source_enclosed
+    assert checker.main(["--mode", "smoke"]) == 0
+    output = capsys.readouterr().out
+    assert "every_matched_sector_certified=1" in output
+    assert "every_marked_tail_path_enclosed=1" in output
+    assert "p16_and_higher_degree_tail_summed=0" in output
+
+
+def test_smoke_result_can_limit_transport_to_p10():
+    result = checker._evaluate_smoke_result((10,))
+
+    assert checker._failed_gate(
+        result,
+        expected_full=False,
+        expected_high_degrees=(10,),
+    ) is None
+    assert result.retained_shell_count == 1
+    assert result.high_degrees == (10,)
+    assert len(result.combined_frobenius_uppers) == 1
+    assert result.every_matched_sector_certified
+    assert not result.full_p2468_ball_enclosed
+    assert not result.continuum_source_enclosed
+
+
+def test_checker_rejects_continuum_claim_promotion():
+    result = replace(
+        checker._evaluate_smoke_result(),
+        continuum_source_enclosed=True,
+    )
+
+    assert checker._failed_gate(
+        result,
+        expected_full=False,
+    ) == "claim_boundary"

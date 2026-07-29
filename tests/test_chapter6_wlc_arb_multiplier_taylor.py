@@ -11,15 +11,21 @@ from chromonic.chapter6_wlc_arb_block_jet import (
 )
 from chromonic.chapter6_wlc_arb_multiplier_taylor import (
     _arb_integer_power,
+    chapter6_homogeneous_multi_indices,
     chapter6_p246_multi_indices,
+    evaluate_chapter6_arb_directional_taylor_frobenius_upper,
     evaluate_chapter6_arb_homogeneous_polynomial,
     evaluate_chapter6_arb_multiplier_taylor,
+    evaluate_chapter6_arb_multiplier_taylor_direction_expansion_nd,
+    evaluate_chapter6_arb_multiplier_taylor_nd,
     evaluate_chapter6_arb_multiplier_taylor_affine_remainder_expansion,
     evaluate_chapter6_arb_multiplier_taylor_direction_expansion,
     evaluate_chapter6_arb_polynomial_direction_expansion,
 )
 from chromonic.chapter6_wlc_arb_symmetric_tensor import (
     CHAPTER6_P246_TENSOR_DIRECTIONS,
+    chapter6_p2468_anchored_fourth_frame,
+    chapter6_symmetric_fourth_frame,
 )
 
 
@@ -48,11 +54,76 @@ def _directional_balls(order, components):
     return tuple(values)
 
 
+def _directional_balls_nd(order, components, directions):
+    arb, _, _ = _load_flint()
+    values = []
+    for direction in directions:
+        homogeneous = sum(
+            (
+                coefficient
+                * math.prod(
+                    entry**power
+                    for entry, power in zip(direction, alpha)
+                )
+                for alpha, coefficient in components.items()
+            ),
+            Fraction(0),
+        )
+        norm = arb(sum(entry * entry for entry in direction)).sqrt()
+        values.append(
+            arb(homogeneous.numerator)
+            / arb(homogeneous.denominator)
+            / _arb_integer_power(norm, order, arb)
+        )
+    return tuple(values)
+
+
 @unittest.skipUnless(
     chapter6_arb_backend_available(),
     "python-flint is not installed",
 )
 class Chapter6ArbMultiplierTaylorTests(unittest.TestCase):
+    def test_directional_taylor_frobenius_stays_finite_across_zero(self):
+        arb, _, _ = _load_flint()
+        frame = chapter6_p2468_anchored_fourth_frame()
+        directional = tuple(
+            tuple(arb(0, "0.1") for _ in frame.directions)
+            for _ in range(4)
+        )
+
+        bounds = evaluate_chapter6_arb_directional_taylor_frobenius_upper(
+            directional,
+            frame,
+        )
+
+        self.assertTrue(all(math.isfinite(bound) for bound in bounds))
+
+    def test_directional_taylor_frobenius_matches_unit_repeated_tensors(self):
+        frame = chapter6_p2468_anchored_fourth_frame()
+        directional = tuple(
+            _directional_balls_nd(
+                order,
+                {
+                    (order, 0, 0, 0): Fraction(
+                        1,
+                        math.factorial(order),
+                    )
+                },
+                frame.directions,
+            )
+            for order in range(1, 5)
+        )
+
+        bounds = evaluate_chapter6_arb_directional_taylor_frobenius_upper(
+            directional,
+            frame,
+        )
+
+        self.assertEqual(len(bounds), 4)
+        for bound in bounds:
+            self.assertGreaterEqual(bound, 1.0)
+            self.assertLess(bound, 1.0 + 1e-12)
+
     def test_integer_power_stays_finite_for_interval_crossing_zero(self):
         arb, _, _ = _load_flint()
         interval = arb(0, "0.001")
@@ -233,6 +304,128 @@ class Chapter6ArbMultiplierTaylorTests(unittest.TestCase):
 
         self.assertTrue(all(value.contains(0) for value in expansion))
         self.assertLess(float(expansion[0].rad()), 1e-12)
+
+    def test_p2468_multiplier_taylor_reconstructs_every_order(self):
+        arb, _, _ = _load_flint()
+        frame = chapter6_p2468_anchored_fourth_frame()
+        directional_by_order = {}
+        components_by_order = {}
+        for order in range(1, 5):
+            indices = chapter6_homogeneous_multi_indices(order, 4)
+            components = {
+                alpha: Fraction(
+                    (-1) ** index * (index + 1),
+                    index + order + 3,
+                )
+                for index, alpha in enumerate(indices)
+            }
+            components_by_order[order] = components
+            directional_by_order[order] = _directional_balls_nd(
+                order,
+                components,
+                frame.directions,
+            )
+        jets = tuple(
+            SimpleNamespace(
+                closed=True,
+                multiplier_coefficient_balls=(
+                    arb(0),
+                    *(
+                        directional_by_order[order][direction_index]
+                        for order in range(1, 5)
+                    ),
+                ),
+            )
+            for direction_index in range(frame.component_count)
+        )
+        taylor = evaluate_chapter6_arb_multiplier_taylor_nd(jets, frame)
+
+        self.assertTrue(taylor.closed)
+        self.assertEqual(taylor.dimension, 4)
+        for polynomial, order in zip(
+            taylor.homogeneous_polynomials,
+            range(1, 5),
+        ):
+            self.assertEqual(
+                tuple(polynomial.coefficient_balls),
+                chapter6_homogeneous_multi_indices(order, 4),
+            )
+            for alpha, expected in components_by_order[order].items():
+                self.assertTrue(
+                    polynomial.coefficient_balls[alpha].contains(
+                        expected.numerator / expected.denominator
+                    )
+                )
+
+        direction = frame.directions[-1]
+        norm = arb(sum(entry * entry for entry in direction)).sqrt()
+        normalized = tuple(arb(entry) / norm for entry in direction)
+        expansion = (
+            evaluate_chapter6_arb_multiplier_taylor_direction_expansion_nd(
+                taylor,
+                (arb(0),) * 4,
+                normalized,
+            )
+        )
+        for order in range(1, 5):
+            self.assertTrue(
+                expansion[order].overlaps(
+                    directional_by_order[order][-1]
+                )
+            )
+
+    def test_six_dimensional_multiplier_taylor_reconstructs_every_order(self):
+        arb, _, _ = _load_flint()
+        frame = chapter6_symmetric_fourth_frame(6)
+        directional_by_order = {}
+        components_by_order = {}
+        for order in range(1, 5):
+            indices = chapter6_homogeneous_multi_indices(order, 6)
+            components = {
+                alpha: Fraction(
+                    (-1) ** index * (index + 1),
+                    index + order + 7,
+                )
+                for index, alpha in enumerate(indices)
+            }
+            components_by_order[order] = components
+            directional_by_order[order] = _directional_balls_nd(
+                order,
+                components,
+                frame.directions,
+            )
+        jets = tuple(
+            SimpleNamespace(
+                closed=True,
+                multiplier_coefficient_balls=(
+                    arb(0),
+                    *(
+                        directional_by_order[order][direction_index]
+                        for order in range(1, 5)
+                    ),
+                ),
+            )
+            for direction_index in range(frame.component_count)
+        )
+
+        taylor = evaluate_chapter6_arb_multiplier_taylor_nd(jets, frame)
+
+        self.assertTrue(taylor.closed)
+        self.assertEqual(taylor.dimension, 6)
+        for polynomial, order in zip(
+            taylor.homogeneous_polynomials,
+            range(1, 5),
+        ):
+            self.assertEqual(
+                tuple(polynomial.coefficient_balls),
+                chapter6_homogeneous_multi_indices(order, 6),
+            )
+            for alpha, expected in components_by_order[order].items():
+                self.assertTrue(
+                    polynomial.coefficient_balls[alpha].contains(
+                        expected.numerator / expected.denominator
+                    )
+                )
 
 
 if __name__ == "__main__":

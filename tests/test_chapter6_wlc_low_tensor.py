@@ -8,6 +8,7 @@ import pytest
 from scripts import check_chapter6_wlc_source_contraction as source_checker
 from scripts import check_chapter6_wlc_low_tensor as tensor_checker
 from chromonic.chapter6_wlc_low_tensor import (
+    evaluate_chapter6_wlc_mixed_fourth_response_target,
     evaluate_chapter6_wlc_fixed_mass_response_tensor,
     evaluate_chapter6_wlc_low_tensor_remainder_target,
 )
@@ -99,6 +100,79 @@ def test_low_tensor_remainder_target_uses_energy_radius(
     assert not target.finite_low_tensor_certified
     assert not target.finite_low_block_certified
     assert not target.continuum_source_enclosed
+
+
+def test_mixed_fourth_response_target_uses_exact_taylor_quadratic_form():
+    result = evaluate_chapter6_wlc_mixed_fourth_response_target(
+        working_energy_radius=0.012319963762320953,
+        outward_tensor_variation_allowance=28.3361150295,
+        pure_low_fourth_tensor_upper=754.80607229,
+    )
+    matrix = np.array(
+        [
+            [
+                result.pure_low_fourth_tensor_upper,
+                result.mixed_fourth_tensor_target,
+            ],
+            [
+                result.mixed_fourth_tensor_target,
+                result.mixed_fourth_tensor_target,
+            ],
+        ]
+    )
+
+    assert result.closed
+    assert result.taylor_integral_factor == pytest.approx(0.5)
+    assert result.maximum_quadratic_tensor_eigenvalue == pytest.approx(
+        np.linalg.eigvalsh(matrix)[-1]
+    )
+    assert result.maximum_quadratic_tensor_eigenvalue == pytest.approx(
+        result.quadratic_tensor_ceiling
+    )
+    assert (
+        result.taylor_integral_factor
+        * result.working_energy_radius
+        * result.maximum_quadratic_tensor_eigenvalue
+        <= result.outward_tensor_variation_allowance
+        * (1.0 + 2e-15)
+    )
+    assert result.mixed_fourth_tensor_target > 2700.0
+    assert result.mixed_fourth_tensor_target > (
+        result.triangle_mixed_tensor_target
+    )
+    assert not result.mixed_fourth_response_certified
+    assert not result.finite_low_tensor_certified
+
+
+@pytest.mark.parametrize(
+    ("replacement", "error"),
+    [
+        ({"working_energy_radius": 0.0}, ValueError),
+        ({"outward_tensor_variation_allowance": True}, TypeError),
+        ({"pure_low_fourth_tensor_upper": -1.0}, ValueError),
+        (
+            {
+                "pure_low_fourth_tensor_upper": (
+                    2.0 * 28.3361150295 / 0.012319963762320953
+                )
+            },
+            ValueError,
+        ),
+    ],
+)
+def test_mixed_fourth_response_target_rejects_invalid_or_exhausted_budget(
+    replacement,
+    error,
+):
+    arguments = {
+        "working_energy_radius": 0.012319963762320953,
+        "outward_tensor_variation_allowance": 28.3361150295,
+        "pure_low_fourth_tensor_upper": 754.80607229,
+    }
+    arguments.update(replacement)
+
+    with pytest.raises(error):
+        evaluate_chapter6_wlc_mixed_fourth_response_target(**arguments)
 
 
 @pytest.mark.parametrize(

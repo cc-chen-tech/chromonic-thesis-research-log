@@ -12,6 +12,9 @@ from chromonic.chapter6_wlc_arb_symmetric_tensor import (
     CHAPTER6_P246_FOURTH_MULTI_INDICES,
     CHAPTER6_P246_FOURTH_RECONSTRUCTION_INVERSE,
     CHAPTER6_P246_TENSOR_DIRECTIONS,
+    chapter6_p2468_anchored_fourth_frame,
+    chapter6_symmetric_fourth_frame,
+    evaluate_chapter6_arb_symmetric_fourth_tensor_nd,
     evaluate_chapter6_arb_symmetric_fourth_tensor,
 )
 
@@ -86,6 +89,42 @@ def _directional_balls(
     return tuple(values)
 
 
+def _directional_balls_nd(
+    components: dict[tuple[int, ...], Fraction],
+    dimension: int,
+    frame=None,
+):
+    arb, _, _ = _load_flint()
+    frame = (
+        chapter6_symmetric_fourth_frame(dimension)
+        if frame is None
+        else frame
+    )
+    values = []
+    for direction in frame.directions:
+        homogeneous = sum(
+            (
+                coefficient
+                * Fraction(
+                    math.factorial(4),
+                    math.prod(math.factorial(value) for value in alpha),
+                )
+                * math.prod(
+                    coordinate**power
+                    for coordinate, power in zip(direction, alpha)
+                )
+                for alpha, coefficient in components.items()
+            ),
+            Fraction(0),
+        )
+        norm_fourth = sum(value * value for value in direction) ** 2
+        values.append(
+            arb(homogeneous.numerator)
+            / arb(homogeneous.denominator * norm_fourth)
+        )
+    return tuple(values)
+
+
 class Chapter6ArbSymmetricFourthTensorFrameTests(unittest.TestCase):
     def test_declared_frame_has_fifteen_unique_nonzero_integer_directions(self):
         self.assertEqual(len(CHAPTER6_P246_TENSOR_DIRECTIONS), 15)
@@ -110,6 +149,59 @@ class Chapter6ArbSymmetricFourthTensorFrameTests(unittest.TestCase):
             ),
             24,
         )
+
+    def test_four_dimensional_frame_is_minimal_and_exact(self):
+        frame = chapter6_symmetric_fourth_frame(4)
+
+        self.assertEqual(len(frame.multi_indices), 35)
+        self.assertEqual(len(frame.directions), 35)
+        self.assertEqual(len(set(frame.directions)), 35)
+        identity = _multiply_exact(
+            frame.reconstruction_inverse,
+            frame.evaluation_matrix,
+        )
+        expected = tuple(
+            tuple(Fraction(row == column) for column in range(35))
+            for row in range(35)
+        )
+        self.assertEqual(identity, expected)
+        self.assertTrue(frame.exact_frame_certified)
+
+    def test_p2468_anchored_frame_preserves_all_p246_directions(self):
+        frame = chapter6_p2468_anchored_fourth_frame()
+        embedded = tuple(
+            (*direction, 0) for direction in CHAPTER6_P246_TENSOR_DIRECTIONS
+        )
+
+        self.assertEqual(frame.directions[:15], embedded)
+        self.assertTrue(all(direction[-1] != 0 for direction in frame.directions[15:]))
+        self.assertEqual(len(frame.directions[15:]), 20)
+        identity = _multiply_exact(
+            frame.reconstruction_inverse,
+            frame.evaluation_matrix,
+        )
+        expected = tuple(
+            tuple(Fraction(row == column) for column in range(35))
+            for row in range(35)
+        )
+        self.assertEqual(identity, expected)
+        self.assertTrue(frame.exact_frame_certified)
+
+    def test_six_dimensional_simplex_frame_is_minimal_and_exact(self):
+        frame = chapter6_symmetric_fourth_frame(6)
+
+        self.assertEqual(frame.component_count, 126)
+        self.assertEqual(len(frame.multi_indices), 126)
+        self.assertEqual(len(frame.directions), 126)
+        self.assertEqual(len(set(frame.directions)), 126)
+        self.assertTrue(all(sum(direction) == 4 for direction in frame.directions))
+        self.assertTrue(frame.exact_frame_certified)
+
+    def test_generic_frame_rejects_unsupported_dimension(self):
+        with self.assertRaisesRegex(ValueError, "between one and six"):
+            chapter6_symmetric_fourth_frame(0)
+        with self.assertRaisesRegex(ValueError, "between one and six"):
+            chapter6_symmetric_fourth_frame(7)
 
 
 @unittest.skipUnless(
@@ -193,6 +285,74 @@ class Chapter6ArbSymmetricFourthTensorEvaluationTests(unittest.TestCase):
         balls[3] = arb("nan")
         with self.assertRaisesRegex(ValueError, "finite Arb"):
             evaluate_chapter6_arb_symmetric_fourth_tensor(balls)
+
+    def test_four_dimensional_frame_reconstructs_mixed_components(self):
+        components = {
+            (4, 0, 0, 0): Fraction(7, 5),
+            (3, 0, 0, 1): Fraction(-2, 7),
+            (2, 1, 0, 1): Fraction(3, 11),
+            (0, 1, 1, 2): Fraction(5, 13),
+            (0, 0, 0, 4): Fraction(-4, 9),
+        }
+        result = evaluate_chapter6_arb_symmetric_fourth_tensor_nd(
+            _directional_balls_nd(components, 4),
+            dimension=4,
+        )
+
+        for alpha in result.component_balls:
+            expected = components.get(alpha, Fraction(0))
+            self.assertTrue(
+                result.component_balls[alpha].contains(
+                    expected.numerator / expected.denominator
+                )
+            )
+        self.assertEqual(result.dimension, 4)
+        self.assertEqual(result.component_count, 35)
+        self.assertTrue(result.closed)
+
+    def test_nd_reconstruction_accepts_the_anchored_p2468_frame(self):
+        frame = chapter6_p2468_anchored_fourth_frame()
+        components = {
+            (4, 0, 0, 0): Fraction(2, 3),
+            (2, 0, 1, 1): Fraction(-5, 7),
+            (0, 1, 0, 3): Fraction(4, 9),
+        }
+        result = evaluate_chapter6_arb_symmetric_fourth_tensor_nd(
+            _directional_balls_nd(components, 4, frame=frame),
+            frame=frame,
+        )
+
+        self.assertEqual(result.frame.directions, frame.directions)
+        for alpha, expected in components.items():
+            self.assertTrue(
+                result.component_balls[alpha].contains(
+                    expected.numerator / expected.denominator
+                )
+            )
+        self.assertTrue(result.closed)
+
+    def test_six_dimensional_frame_reconstructs_sparse_tensor(self):
+        components = {
+            (4, 0, 0, 0, 0, 0): Fraction(7, 5),
+            (1, 1, 1, 1, 0, 0): Fraction(-2, 7),
+            (0, 0, 1, 1, 1, 1): Fraction(3, 11),
+            (0, 0, 0, 0, 2, 2): Fraction(5, 13),
+            (0, 0, 0, 0, 0, 4): Fraction(-4, 9),
+        }
+        result = evaluate_chapter6_arb_symmetric_fourth_tensor_nd(
+            _directional_balls_nd(components, 6),
+            dimension=6,
+        )
+
+        self.assertEqual(result.dimension, 6)
+        self.assertEqual(result.component_count, 126)
+        for alpha, expected in components.items():
+            self.assertTrue(
+                result.component_balls[alpha].contains(
+                    expected.numerator / expected.denominator
+                )
+            )
+        self.assertTrue(result.closed)
 
 
 if __name__ == "__main__":
