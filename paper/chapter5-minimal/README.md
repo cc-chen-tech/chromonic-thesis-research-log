@@ -176,6 +176,13 @@ with the response step in the
 and the tail audit in the
 [full-sphere high-tail no-go record](../../research_log/2026-07-28-chapter5-wlc-full-sphere-high-tail-no-go.md).
 
+The next continuous-coexistence step is tracked in the
+[continuum-coexistence bridge record](../../research_log/2026-07-29-chapter5-wlc-continuum-coexistence-bridge.md).
+Its current multiplier calculation is a fail-closed precision audit: it
+repairs direction-frame provenance and quantifies why the generic source-tail
+bound does not fit the old P20 multiplier box.  It does not yet certify
+thermodynamic transfer or a continuous-angular coexistence root.
+
 ## Artifact Ownership
 
 Do not edit these files by hand:

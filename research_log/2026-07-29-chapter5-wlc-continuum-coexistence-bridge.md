@@ -183,6 +183,76 @@ The implementation consequently does not expose a pressure-only
 certificate.  Multiplier and pressure transfer must be enclosed together in
 the joint coexistence residual.
 
+## Multiplier checkpoint provenance repair
+
+The durable degree-400 quartic checkpoint and the newer anchored P2468
+interpolation use two different exact 35-ray frames.  Equal direction counts
+do not imply equal direction order or even equal direction sets.  The old
+replay path paired checkpoint entries directly with the anchored frame and
+therefore attached some directional multiplier intervals to the wrong rays.
+The most visible symptom was the P8 linear coefficient:
+
+```text
+incorrect index-aligned replay  -0.6122167
+direct L400 finite difference   -0.0179761716
+reframed checkpoint replay      -0.0179761716.
+```
+
+The physical replay now reconstructs each homogeneous polynomial in the
+checkpoint's own exact rational frame, evaluates that polynomial on the
+anchored normalized rays, and only then reconstructs the anchored tensor.
+A regression fixture with the hand-specified linear polynomial
+`x_2+2x_4+3x_6+4x_8` detects any future direction-order substitution.
+
+The existing v3 low-ball atlas is not silently reinterpreted.  It used the
+historical index-aligned object only as a predictor inside an independent
+cellwise interval-Newton mass solve.  A separately named legacy replay
+preserves deterministic verification of that atlas, while its result is
+explicitly barred from multiplier-transfer evidence.
+
+## Quantitative multiplier precision audit
+
+For a preconditioned source displacement `r`, the S24 positive majorant gives
+
+```text
+r <= y + M r,
+r <= (I-M)^(-1) y.
+```
+
+The complete density--source P2468 cell gives the uniform retained-low
+multiplier derivative bound
+
+```text
+affine slope norm                 1.12935583950506
+cell remainder derivative        0.0205185803333709
+retained-low Lipschitz upper      1.14987441983843.
+```
+
+Using the current complete high-generator norm for the unresolved block,
+directed rational arithmetic then reports
+
+```text
+available P20 lambda-box slack    9.78177369992394e-7
+current multiplier-error upper    0.0015577493215847
+required high-residual ceiling    6.95015820249124e-7
+current Sobolev high residual      0.00110684269465972
+required bound-reduction factor   1592.5431657987.
+```
+
+This is an audited no-promotion result.  It says that the present generic
+two-block source enclosure is not sharp enough to force the continuum
+multiplier into the old componentwise radius-`1e-6` P20 box.  It does **not**
+say that a joint continuum coexistence root is absent: that small box was
+chosen for the finite-modal local-root certificate, whereas a joint
+Krawczyk calculation may use a different anisotropic neighborhood.
+
+The audit deliberately keeps
+
+```text
+density_parameterized_multiplier_transfer = false
+thermodynamic_tail_transfer                = false.
+```
+
 ## Remaining theorem gap
 
 The following statements remain false:
