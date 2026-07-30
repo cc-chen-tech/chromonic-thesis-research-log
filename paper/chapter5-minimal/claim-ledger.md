@@ -17,6 +17,7 @@ basis.
 | C2 | `rho_N~l_p^(1/5)`, `<n>_N~l_p^(1/2)`, `tau~l_p^(-1/2)`, `1-S_N~l_p^(-4/5)`. | Conditional controlled asymptotic | Harmonic polar boundary layer, pressure equality, annealed balance | Predetermined high-window exponent intervals and paired-modal continuation | Leading powers if the tracked branch enters the derived high-rigidity regime | Converged prefactors or uniform nonlinear remainder |
 | C3 | Finite flexibility regularizes pointwise, while the rigid limit is singular. | Exact endpoint fact plus conditional asymptotic | C1 and C2 | Positive finite gaps and closing high-window trend | Tracked axisymmetric branch | Uniform regularization as `l_p->infinity` |
 | S1 | The axisymmetric endpoint is locally stable to retained full-sphere modes through degree 12. | Finite-modal local theorem | Reduced Hessian with analytic rotational tangent projection | `check_chapter6_spherical_wlc_axisymmetric_stability.py --mode full` | Zero-endcap, homogeneous endpoint, retained real harmonics | Continuum or global Chapter 6 phase selection |
+| S2 | On the certified P2468 low-mode ball, the complete exactly-one-high P10/P12+ response remains below the mixed fourth-tensor target. | Exact computer-assisted robustness condition | 478 exact source keys, P10 support hull, P12+ tail, leafwise outward orthogonal combination | `check_chapter6_wlc_p10_p12_complete_c1.py` | Axisymmetric source and zero P10/P12+ base coordinates | Nonzero high-mode bases, continuum source/coercivity, full sphere, coexistence, or phase selection |
 
 ## Evidence Files
 

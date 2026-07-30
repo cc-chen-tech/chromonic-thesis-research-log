@@ -97,10 +97,7 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 def _validated_matched_high_degrees(values: object) -> tuple[int, ...]:
-    degrees = correlated_checker._validated_high_degrees(values)
-    if any(degree not in CHAPTER6_MATCHED_HIGH_DEGREES for degree in degrees):
-        raise ValueError("matched high degrees must be selected from P10/P12/P14")
-    return degrees
+    return correlated_checker._validated_high_degrees(values)
 
 
 def _arb_abs_upper(value: object) -> float:
