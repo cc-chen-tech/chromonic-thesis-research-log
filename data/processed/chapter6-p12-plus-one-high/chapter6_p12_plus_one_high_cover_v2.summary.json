@@ -1,0 +1,9 @@
+{
+  "certificate_id": "chapter6-p12-plus-one-high-cover-l120-p122-v2",
+  "gzip_sha256": "2a770379c0ffd1e34b2bcc5e98cbbc1c96436ce5d7e6e085c0c5964ae7190c33",
+  "raw_sha256": "624f3bf915b50bd761ed4b5df8f441b09df8385449f20db0654f8f33dbe89b04",
+  "record_count": 478,
+  "support_fallback_leaf_ids": [
+    "4.3.0.1"
+  ]
+}

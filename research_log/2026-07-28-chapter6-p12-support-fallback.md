@@ -93,8 +93,45 @@ The corresponding broad flags remain false.
 
 ## Current status
 
-The single support-fallback v2 record is committed and passes zero-recomputation
-full-mode replay. The local and remote v1 shards are still running. The
-immutable 478-leaf v2 artifact, its pinned hashes, the full replay summary, and
-the leafwise P10+P12 C1 combination will be recorded only after all source
-leaves are present and the exact-key audit passes.
+The five local v1 shards closed all 478 authoritative source keys with no
+duplicate or extra rows. The legacy two-group run retained exactly one failed
+diagnostic, leaf `4.3.0.1`, and the builder replaced only that row with the
+committed support-six certificate. An independent remote shard-0 run also
+closed its full `96/96` source keys and was retained as separate raw evidence.
+
+The immutable v2 artifact is:
+
+```text
+data/processed/chapter6-p12-plus-one-high/
+  chapter6_p12_plus_one_high_cover_v2.jsonl.gz
+```
+
+Its deterministic hashes are:
+
+```text
+raw SHA256  = 624f3bf915b50bd761ed4b5df8f441b09df8385449f20db0654f8f33dbe89b04
+gzip SHA256 = 2a770379c0ffd1e34b2bcc5e98cbbc1c96436ce5d7e6e085c0c5964ae7190c33
+```
+
+Zero-recomputation full-mode replay reported:
+
+```text
+source leaves                           = 478
+enclosed leaves                         = 478
+failed leaves                           = 0
+maximum finite-band upper               =  848.650563337126
+maximum insertion-tail upper            = 1587.60436639701
+maximum complete upper                  = 1696.7310545579
+maximum-complete leaf                   = 0.1.1.0/0/0/0
+mixed fourth-tensor target              = 2701.73608171408
+minimum target margin factor            =    1.59231840217485
+full P2468-ball P12+ one-high closure   = 1
+nonzero high base                       = 0
+continuum source                        = 0
+continuum coercivity                    = 0
+full sphere                             = 0
+```
+
+This closes only the P12+ exactly-one-high component. The leafwise P10+P12
+C1 combination remains pending until the independent P10 support-hull artifact
+also closes and replays over the same 478 exact source keys.
