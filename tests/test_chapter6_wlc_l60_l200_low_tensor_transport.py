@@ -3,7 +3,13 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from scripts import (
+    check_chapter6_wlc_l60_l200_low_tensor_transport as transport_checker,
+)
+from chromonic.chapter5_wlc import even_legendre_wlc_basis
 from chromonic.chapter6_wlc_l60_l200_low_tensor_transport import (
+    evaluate_chapter6_wlc_low_tensor_transport_assessment,
+    evaluate_chapter6_wlc_low_direction_block_envelope,
     evaluate_chapter6_wlc_l60_l200_source_identity,
 )
 
@@ -104,3 +110,184 @@ def test_l60_l200_source_identity_claim_promotions_do_not_close():
     assert not replace(result, continuum_coercivity=True).closed
     assert not replace(result, full_sphere=True).closed
     assert not replace(result, nonzero_high_base_transport=True).closed
+
+
+def _synthetic_direction_envelope():
+    basis = even_legendre_wlc_basis(40, 512)
+    matrices = tuple(basis.gaunt_tensors[index] for index in (1, 2, 3, 4))
+    return evaluate_chapter6_wlc_low_direction_block_envelope(
+        gaunt_matrices=matrices,
+        interaction_weights=(1.2, 0.7, 0.3, 0.1),
+        direction_degrees=(2, 4, 6, 8),
+        basis_degrees=basis.degrees,
+        block_slices=(slice(0, 5), slice(5, 11), slice(11, 21)),
+    ), matrices
+
+
+def test_low_direction_block_envelope_contains_sampled_unit_directions():
+    result, matrices = _synthetic_direction_envelope()
+    rng = np.random.default_rng(731)
+    blocks = (slice(0, 5), slice(5, 11), slice(11, 21))
+
+    assert result.closed
+    assert result.block_operator_norm_upper.shape == (3, 3)
+    assert result.block_operator_norm_upper[0, 2] == 0.0
+    for _ in range(100):
+        direction = rng.normal(size=4)
+        direction /= np.linalg.norm(direction)
+        combined = sum(
+            -coordinate * np.sqrt(weight) * matrix
+            for coordinate, weight, matrix in zip(
+                direction,
+                (1.2, 0.7, 0.3, 0.1),
+                matrices,
+            )
+        )
+        for row, left in enumerate(blocks):
+            for column, right in enumerate(blocks):
+                if {row, column} == {0, 2}:
+                    assert np.linalg.norm(
+                        combined[left, right],
+                        ord=2,
+                    ) < 1e-10
+                    continue
+                assert np.linalg.norm(
+                    combined[left, right],
+                    ord=2,
+                ) <= result.block_operator_norm_upper[row, column]
+
+
+def test_low_direction_tail_diagonal_uses_legendre_supremum():
+    result, _ = _synthetic_direction_envelope()
+    expected = np.sqrt(
+        sum(
+            weight * (2 * degree + 1)
+            for weight, degree in zip(
+                (1.2, 0.7, 0.3, 0.1),
+                (2, 4, 6, 8),
+            )
+        )
+    )
+
+    assert result.direction_supremum_upper >= expected
+    assert result.block_operator_norm_upper[2, 2] == (
+        result.direction_supremum_upper
+    )
+    assert np.all(
+        result.block_operator_norm_upper
+        <= result.direction_supremum_upper
+    )
+
+
+def test_low_direction_block_envelope_rejects_invalid_structure():
+    _, matrices = _synthetic_direction_envelope()
+    with pytest.raises(ValueError, match="positive"):
+        evaluate_chapter6_wlc_low_direction_block_envelope(
+            gaunt_matrices=matrices,
+            interaction_weights=(1.2, 0.7, 0.3, 0.0),
+            direction_degrees=(2, 4, 6, 8),
+            basis_degrees=np.arange(0, 42, 2),
+            block_slices=(slice(0, 5), slice(5, 11), slice(11, 21)),
+        )
+    with pytest.raises(ValueError, match="contiguous"):
+        evaluate_chapter6_wlc_low_direction_block_envelope(
+            gaunt_matrices=matrices,
+            interaction_weights=(1.2, 0.7, 0.3, 0.1),
+            direction_degrees=(2, 4, 6, 8),
+            basis_degrees=np.arange(0, 42, 2),
+            block_slices=(slice(0, 4), slice(5, 11), slice(11, 21)),
+        )
+
+
+def test_low_tensor_transport_assessment_closes_only_the_localized_result():
+    identity = _identity()
+    result = evaluate_chapter6_wlc_low_tensor_transport_assessment(
+        source_identity=identity,
+        localized_uniform_low_response_bound=0.4635757834925995,
+        maximum_permitted_low_response_bound=0.8652202917242109,
+        localized_schur_correction_bound=0.0040077158967585895,
+        working_energy_radius=0.0045,
+        generic_marked_c2_upper=33.972,
+        localized_box_enclosed=True,
+        symmetric_ball_enclosed=False,
+        symmetric_ball_first_failed_gate="susceptibility_positive",
+    )
+
+    assert result.audited
+    assert result.localized_transport_certified
+    assert result.localized_schur_budget_verified
+    assert not result.generic_marked_budget_verified
+    assert not result.symmetric_ball_enclosed
+    assert not result.finite_angular_transport_certified
+    assert not result.uniform_l200_low_block
+    assert not result.nonzero_high_base_transport
+    assert not result.continuum_source
+    assert not result.continuum_coercivity
+    assert not result.full_sphere
+    assert result.status == "localized_transport_only"
+
+
+def test_low_tensor_transport_assessment_rejects_false_global_promotion():
+    result = evaluate_chapter6_wlc_low_tensor_transport_assessment(
+        source_identity=_identity(),
+        localized_uniform_low_response_bound=0.46,
+        maximum_permitted_low_response_bound=0.86,
+        localized_schur_correction_bound=0.004,
+        working_energy_radius=0.0045,
+        generic_marked_c2_upper=34.0,
+        localized_box_enclosed=True,
+        symmetric_ball_enclosed=False,
+        symmetric_ball_first_failed_gate="susceptibility_positive",
+    )
+
+    assert not replace(result, uniform_l200_low_block=True).audited
+    assert not replace(
+        result,
+        finite_angular_transport_certified=True,
+    ).audited
+    assert not replace(result, continuum_source=True).audited
+
+
+def test_low_tensor_transport_assessment_requires_an_explicit_global_failure():
+    with pytest.raises(ValueError, match="first_failed_gate"):
+        evaluate_chapter6_wlc_low_tensor_transport_assessment(
+            source_identity=_identity(),
+            localized_uniform_low_response_bound=0.46,
+            maximum_permitted_low_response_bound=0.86,
+            localized_schur_correction_bound=0.004,
+            working_energy_radius=0.0045,
+            generic_marked_c2_upper=34.0,
+            localized_box_enclosed=True,
+            symmetric_ball_enclosed=False,
+            symmetric_ball_first_failed_gate="",
+        )
+
+
+def test_low_tensor_transport_checker_smoke_records_localized_boundary(capsys):
+    assert transport_checker.main(["--mode", "smoke"]) == 0
+
+    output = capsys.readouterr().out
+    assert "authoritative_source_evaluated=0" in output
+    assert "localized_transport_certified=1" in output
+    assert "symmetric_ball_enclosed=0" in output
+    assert "finite_angular_transport_certified=0" in output
+    assert "uniform_l200_low_block=0" in output
+    assert "continuum_source=0" in output
+    assert "check=passed: localized L200 transport boundary recorded" in output
+
+
+def test_low_tensor_transport_checker_rejects_claim_promotion():
+    row = transport_checker._evaluate_smoke_row()
+
+    assert transport_checker._failed_gate(row, expected_full=False) is None
+    promoted = replace(
+        row,
+        assessment=replace(
+            row.assessment,
+            uniform_l200_low_block=True,
+        ),
+    )
+    assert (
+        transport_checker._failed_gate(promoted, expected_full=False)
+        == "assessment"
+    )

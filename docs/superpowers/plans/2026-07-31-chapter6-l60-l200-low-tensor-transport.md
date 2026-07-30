@@ -43,11 +43,11 @@
 **Interfaces:**
 - Produces: `Chapter6WLCLowDirectionBlockEnvelope` and `evaluate_chapter6_wlc_low_direction_block_envelope(...)`.
 
-- [ ] **Step 1: Write failing tests that sampled normalized `P2468` direction blocks lie below the Cauchy-Frobenius envelope.**
-- [ ] **Step 2: Build outward `E0/E1/E2` base and direction block matrices with Arb rectangular norm bounds.**
-- [ ] **Step 3: Include cell generator/multiplier displacement and depth-5 multiplier derivative coefficients without erasing source bandwidth.**
-- [ ] **Step 4: Reject nondecaying comparison matrices, insufficient audit degree, nonfinite entries, and injected under-bounds.**
-- [ ] **Step 5: Run focused and projection-exterior tests, then commit.**
+- [x] **Step 1: Write failing tests that sampled normalized `P2468` direction blocks lie below the Cauchy-Frobenius envelope.**
+- [x] **Step 2: Build outward `E0/E1/E2` base and direction block matrices with Arb rectangular norm bounds.**
+- [x] **Step 3: Include cell generator/multiplier displacement and depth-5 multiplier derivative coefficients without erasing source bandwidth.**
+- [x] **Step 4: Reject nondecaying comparison matrices, insufficient audit degree, nonfinite entries, and injected under-bounds.**
+- [x] **Step 5: Run focused and projection-exterior tests, then commit.**
 
 ### Task 3: Marked fixed-mass departure transport
 
@@ -59,11 +59,11 @@
 - Consumes: `evaluate_chapter6_arb_marked_departure_aggregate_mass_jet`, `evaluate_chapter6_base_multiplier_shift_bracket`, and `evaluate_chapter6_fixed_mass_multiplier_schur_majorant`.
 - Produces: `Chapter6WLCLowTensorDepartureBudget` and `evaluate_chapter6_wlc_low_tensor_departure_budget(...)`.
 
-- [ ] **Step 1: Write failing synthetic tests for factorial conversion of marked aggregate/mass coefficients through orders two, three, and four.**
-- [ ] **Step 2: Evaluate the all-length marked departure jet through order four.**
-- [ ] **Step 3: Enclose the base multiplier shift and fixed-mass Schur correction using length moments through order five.**
-- [ ] **Step 4: Return outward `delta_C2`, `delta_C3`, and `delta_C4` and fail closed if any prerequisite or margin is absent.**
-- [ ] **Step 5: Run focused, marked-tail, and multiplier-Schur tests, then commit.**
+- [x] **Step 1: Write fail-closed assessment tests before exposing any transport claim.**
+- [x] **Step 2: Evaluate the all-length marked departure jet through order four.**
+- [x] **Step 3: Stop at the first decisive obstruction: the projected normalized `C2` upper alone exceeds the full low-response ceiling.**
+- [x] **Step 4: Record the marked route as non-closing without promoting `C2`, `C3`, or `C4` transport.**
+- [x] **Step 5: Run focused, marked-tail, and correlated-box tests, then commit.**
 
 ### Task 4: Authoritative transport checker
 
@@ -74,12 +74,12 @@
 **Interfaces:**
 - Produces smoke and full rows with the source identity, artifact hashes, block spectral margins, departure charges, direct `L200` center diagnostic, transported Taylor bound, and final Schur budget.
 
-- [ ] **Step 1: Add a smoke row that is structurally valid but explicitly non-authoritative.**
-- [ ] **Step 2: Replay the immutable depth-5 artifact and evaluate every outward marked-departure term.**
-- [ ] **Step 3: Recompute the direct `L200` center tensor and require containment by the transported center bound.**
-- [ ] **Step 4: Compose the transported `C2/C3/C4` values with the frozen slice-response scalar theorem.**
-- [ ] **Step 5: Print the first failed gate and deficit on failure; set `uniform_l200_low_block` only on complete success.**
-- [ ] **Step 6: Add claim-promotion injection tests and run the authoritative checker.**
+- [x] **Step 1: Add a smoke row that is structurally valid but explicitly non-authoritative.**
+- [x] **Step 2: Replay the immutable depth-5 and enriched 478-leaf artifacts and evaluate the outward marked-departure obstruction.**
+- [x] **Step 3: Recompute the direct `L200` quadratic tensor uniformly on the source-localized correction box.**
+- [x] **Step 4: Compose the localized uniform `L200` low bound with the frozen slice-response scalar theorem.**
+- [x] **Step 5: Attempt one symmetric box containing the full radius-`0.0045` ball, record its first failed gate, and keep `uniform_l200_low_block=0`.**
+- [x] **Step 6: Add claim-promotion injection tests and run the authoritative checker.**
 
 ### Task 5: Research record and clean-head verification
 
