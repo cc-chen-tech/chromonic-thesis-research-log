@@ -188,20 +188,30 @@ yet been transferred: the field coefficients, multiplier, eigencomponent
 enclosures, and their derivatives still need one uniform product-rectangle
 certificate before the thermodynamic derivative and joint-root steps.
 
-The remaining represented P22--P400 band has binary64 interaction-energy
-norm `5.58085e-8` (numerical upper with arithmetic allowance
-`5.58949e-8`).  Adding it linearly to the rigorous remote tail gives the
+The remaining represented P22--P400 band now has the finite-Galerkin Arb
+interaction-energy enclosure
+
+```text
+5.58084117371580e-8
+    <= E_(P22--P400,L400)
+    <= 5.58084117559938e-8.
+```
+
+The same calculation encloses the finite molecular density by
+`[2.36551345753993,2.36551345753996]`, and the trace/Frechet and direct
+resolvent identities differ by at most `2.57685e-14`.  Adding the rigorous
+finite-Galerkin upper bound linearly to the rigorous remote tail gives the
 candidate complete center residual
 
 ```text
-6.32560e-7 < 6.95016e-7,
+6.32473e-7 < 6.95016e-7,
 ```
 
-leaving `6.24563e-8` below the multiplier precision ceiling.  This shows that
-the new center tail is sharp enough for the existing two-block Neumann
-majorant.  It is not yet consumed as a rigorous multiplier certificate:
-P22--P400 still needs a finite-band interval enclosure tied to the same exact
-generator.  Until that small premise is closed,
+leaving a positive numerical margin below the multiplier precision ceiling.
+This closes the arithmetic and finite-Galerkin premise, but it is not yet
+consumed as a rigorous multiplier certificate: the exact infinite-generator
+P22--P400 response must still be transferred from the L400 Galerkin
+enclosure.  Until that operator-truncation premise is closed,
 `represented_interval_enclosed` and `multiplier_precision_sufficient` remain
 false.
 
@@ -219,8 +229,10 @@ Established:
 - the sufficient semigroup threshold `C_4 < 1328.956`;
 - the exact-center all-time semigroup bound `C_4<=1210.529`;
 - the exact-center P402+ energy residual bound `5.767e-7`.
-- the numerical complete-residual audit `6.326e-7`, below the multiplier
-  ceiling but still awaiting a P22--P400 interval enclosure.
+- the finite-Galerkin Arb enclosure
+  `E_(P22--P400,L400)<=5.58084117560e-8`;
+- the candidate complete-residual audit `6.325e-7`, below the multiplier
+  ceiling but still awaiting the infinite-generator Galerkin transfer.
 
 Not established:
 
@@ -236,9 +248,10 @@ joint_interval_newton=false
 continuous_coexistence_root_certified=false
 ```
 
-The next proof must use WLC diffusion or the finite-band P20 generator to
-enclose the all-degree H2 norm.  Finite decay ratios are not acceptable as a
-replacement.
+The next proof must use WLC diffusion and the finite-band P20 generator to
+bound the difference between the exact infinite P22--P400 response and its
+L400 Galerkin enclosure.  Finite decay ratios or agreement between two
+cutoffs are not acceptable replacements.
 
 ## Reproduction
 
@@ -247,9 +260,15 @@ PYTHONWARNINGS=error PYTHONPATH=src:. \
   /Users/luicy/AI/thesis/.worktrees/chapter5-analytic-binodal/.venv/bin/python \
   scripts/check_chapter5_wlc_p20_relative_tail.py --mode full
 
+PYTHONWARNINGS=error PYTHONPATH=src:. \
+  /Users/luicy/AI/thesis/.worktrees/chapter5-analytic-binodal/.venv/bin/python \
+  scripts/check_chapter5_wlc_arb_represented_tail.py --mode full
+
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTHONWARNINGS=error PYTHONPATH=src:. \
   /Users/luicy/AI/thesis/.worktrees/chapter5-analytic-binodal/.venv/bin/python \
   -m pytest -q \
   tests/test_chapter5_wlc_p20_relative_tail.py \
-  tests/test_check_chapter5_wlc_p20_relative_tail.py
+  tests/test_check_chapter5_wlc_p20_relative_tail.py \
+  tests/test_chapter5_wlc_arb_represented_tail.py \
+  tests/test_check_chapter5_wlc_arb_represented_tail.py
 ```
