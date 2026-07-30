@@ -29,10 +29,10 @@
 - Consumes: the depth-5 artifact row, authoritative `L60` root, and refined `L200` root.
 - Produces: `Chapter6WLCL60L200SourceIdentity` and `evaluate_chapter6_wlc_l60_l200_source_identity(...)`.
 
-- [ ] **Step 1: Write failing tests for exact density, multiplier, low-field identity, zero `P62+` field tail, and source mismatch rejection.**
-- [ ] **Step 2: Implement immutable source-identity diagnostics with explicit tolerances and false broad-claim flags.**
-- [ ] **Step 3: Test depth-5 SHA, certificate ID, unique-key count, failed-record count, and retained-leaf count.**
-- [ ] **Step 4: Run the focused tests and commit the identity/audit unit.**
+- [x] **Step 1: Write failing tests for exact density, multiplier, low-field identity, zero `P62+` field tail, and source mismatch rejection.**
+- [x] **Step 2: Implement immutable source-identity diagnostics with explicit tolerances and false broad-claim flags.**
+- [x] **Step 3: Test depth-5 SHA, certificate ID, unique-key count, failed-record count, and retained-leaf count.**
+- [x] **Step 4: Run the focused tests and commit the identity/audit unit.**
 
 ### Task 2: Low-direction three-block envelope
 
@@ -96,4 +96,3 @@
 - [ ] **Step 3: Freeze the tested SHA and repeat the checker from a clean checkout.**
 - [ ] **Step 4: Request independent review of factors, normalization, artifact provenance, fail-closed flags, and PR scope.**
 - [ ] **Step 5: Fix every critical/important finding, rerun affected gates, commit, push, and open one bounded draft PR only if reproducible.**
-
