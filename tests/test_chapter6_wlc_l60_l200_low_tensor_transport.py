@@ -199,13 +199,13 @@ def test_low_direction_block_envelope_rejects_invalid_structure():
         )
 
 
-def test_low_tensor_transport_assessment_closes_only_the_localized_result():
+def test_low_tensor_transport_assessment_closes_only_the_conditional_budget():
     identity = _identity()
     result = evaluate_chapter6_wlc_low_tensor_transport_assessment(
         source_identity=identity,
-        localized_uniform_low_response_bound=0.4635757834925995,
+        localized_uniform_low_response_bound=0.7009190328540912,
         maximum_permitted_low_response_bound=0.8652202917242109,
-        localized_schur_correction_bound=0.0040077158967585895,
+        localized_schur_correction_bound=0.004088161841708815,
         working_energy_radius=0.0045,
         generic_marked_c2_upper=33.972,
         localized_box_enclosed=True,
@@ -214,17 +214,21 @@ def test_low_tensor_transport_assessment_closes_only_the_localized_result():
     )
 
     assert result.audited
-    assert result.localized_transport_certified
-    assert result.localized_schur_budget_verified
+    assert result.preselected_box_response_certified
+    assert result.conditional_scalar_schur_budget_verified
+    assert not result.componentwise_correction_localized
+    assert not result.localized_transport_certified
     assert not result.generic_marked_budget_verified
     assert not result.symmetric_ball_enclosed
     assert not result.finite_angular_transport_certified
     assert not result.uniform_l200_low_block
     assert not result.nonzero_high_base_transport
+    assert not result.nonzero_p10_base
+    assert not result.nonzero_p12_plus_base
     assert not result.continuum_source
     assert not result.continuum_coercivity
     assert not result.full_sphere
-    assert result.status == "localized_transport_only"
+    assert result.status == "preselected_box_conditional_schur_only"
 
 
 def test_low_tensor_transport_assessment_rejects_false_global_promotion():
@@ -245,6 +249,9 @@ def test_low_tensor_transport_assessment_rejects_false_global_promotion():
         result,
         finite_angular_transport_certified=True,
     ).audited
+    assert not replace(result, componentwise_correction_localized=True).audited
+    assert not replace(result, nonzero_p10_base=True).audited
+    assert not replace(result, nonzero_p12_plus_base=True).audited
     assert not replace(result, continuum_source=True).audited
 
 
@@ -263,17 +270,22 @@ def test_low_tensor_transport_assessment_requires_an_explicit_global_failure():
         )
 
 
-def test_low_tensor_transport_checker_smoke_records_localized_boundary(capsys):
+def test_low_tensor_transport_checker_smoke_is_structure_only(capsys):
     assert transport_checker.main(["--mode", "smoke"]) == 0
 
     output = capsys.readouterr().out
     assert "authoritative_source_evaluated=0" in output
-    assert "localized_transport_certified=1" in output
+    assert "preselected_box_response_certified=0" in output
+    assert "conditional_scalar_schur_budget_verified=0" in output
+    assert "componentwise_correction_localized=0" in output
+    assert "localized_transport_certified=0" in output
     assert "symmetric_ball_enclosed=0" in output
     assert "finite_angular_transport_certified=0" in output
     assert "uniform_l200_low_block=0" in output
+    assert "nonzero_p10_base=0" in output
+    assert "nonzero_p12_plus_base=0" in output
     assert "continuum_source=0" in output
-    assert "check=passed: localized L200 transport boundary recorded" in output
+    assert "check=passed: smoke structure only; no certificate evaluated" in output
 
 
 def test_low_tensor_transport_checker_rejects_claim_promotion():
@@ -289,5 +301,5 @@ def test_low_tensor_transport_checker_rejects_claim_promotion():
     )
     assert (
         transport_checker._failed_gate(promoted, expected_full=False)
-        == "assessment"
+        == "smoke_boundary"
     )

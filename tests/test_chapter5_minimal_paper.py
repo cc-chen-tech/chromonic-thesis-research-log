@@ -236,7 +236,10 @@ def test_minimal_manuscript_contract_and_local_links():
     assert "| S3 |" in ledger
     assert "| S4 |" in ledger
     assert "L60-to-L200 operator transport" in ledger
-    assert "source-localized correction box" in normalized_manuscript
+    assert "preselected source-localized test box" in normalized_manuscript
+    assert "componentwise correction localization remains open" in (
+        normalized_manuscript
+    )
     assert "symmetric radius-`0.0045` ball remains open" in normalized_manuscript
 
     forbidden = (

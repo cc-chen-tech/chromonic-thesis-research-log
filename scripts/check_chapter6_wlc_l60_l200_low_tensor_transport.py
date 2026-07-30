@@ -385,7 +385,7 @@ def _evaluate_full_row() -> Chapter6WLCL60L200LowTensorTransportRow:
         low_direction_envelope_enclosed=envelope_closed,
         localized_l200_box_enclosed=localized_cell.closed,
         symmetric_l200_ball_enclosed=symmetric_closed,
-        status="localized_transport_boundary_recorded",
+        status="conditional_local_budget_boundary_recorded",
     )
 
 
@@ -403,34 +403,34 @@ def _evaluate_smoke_row() -> Chapter6WLCL60L200LowTensorTransportRow:
     )
     assessment = evaluate_chapter6_wlc_low_tensor_transport_assessment(
         source_identity=identity,
-        localized_uniform_low_response_bound=0.4635757834925995,
+        localized_uniform_low_response_bound=0.700919034715969,
         maximum_permitted_low_response_bound=0.8652202917242109,
-        localized_schur_correction_bound=0.0040077158967585895,
+        localized_schur_correction_bound=0.00408816184310913,
         working_energy_radius=CHAPTER6_TRANSPORT_WORKING_RADIUS,
         generic_marked_c2_upper=33.972,
-        localized_box_enclosed=True,
+        localized_box_enclosed=False,
         symmetric_ball_enclosed=False,
-        symmetric_ball_first_failed_gate="susceptibility_positive",
+        symmetric_ball_first_failed_gate="not_evaluated",
     )
     return Chapter6WLCL60L200LowTensorTransportRow(
         source_identity=identity,
         assessment=assessment,
-        localized_spectral_gap_lower=0.20932168144247323,
-        localized_quadratic_frobenius_upper=0.4635757834925995,
+        localized_spectral_gap_lower=0.0,
+        localized_quadratic_frobenius_upper=0.700919034715969,
         generic_marked_c2_upper=33.972,
-        depth5_checkpoint_line_count=547,
-        depth5_unique_bounds_count=547,
-        depth5_retained_leaf_count=478,
+        depth5_checkpoint_line_count=0,
+        depth5_unique_bounds_count=0,
+        depth5_retained_leaf_count=0,
         depth5_failed_leaf_count=0,
-        symmetric_ball_first_failed_gate="susceptibility_positive",
+        symmetric_ball_first_failed_gate="not_evaluated",
         elapsed_seconds=0.0,
         authoritative_source_evaluated=False,
-        depth5_artifact_verified=True,
-        cover_artifact_replayed=True,
-        low_direction_envelope_enclosed=True,
-        localized_l200_box_enclosed=True,
+        depth5_artifact_verified=False,
+        cover_artifact_replayed=False,
+        low_direction_envelope_enclosed=False,
+        localized_l200_box_enclosed=False,
         symmetric_l200_ball_enclosed=False,
-        status="localized_transport_boundary_recorded",
+        status="smoke_structure_only",
     )
 
 
@@ -441,8 +441,38 @@ def _failed_gate(
 ) -> str | None:
     if not isinstance(row, Chapter6WLCL60L200LowTensorTransportRow):
         return "row_type"
+    if not expected_full:
+        if not (
+            not row.authoritative_source_evaluated
+            and row.source_identity.closed
+            and row.depth5_checkpoint_line_count == 0
+            and row.depth5_unique_bounds_count == 0
+            and row.depth5_retained_leaf_count == 0
+            and row.depth5_failed_leaf_count == 0
+            and not row.depth5_artifact_verified
+            and not row.cover_artifact_replayed
+            and not row.low_direction_envelope_enclosed
+            and not row.localized_l200_box_enclosed
+            and not row.symmetric_l200_ball_enclosed
+            and row.assessment.audited
+            and not row.assessment.preselected_box_response_certified
+            and not row.assessment.conditional_scalar_schur_budget_verified
+            and not row.assessment.componentwise_correction_localized
+            and not row.assessment.localized_transport_certified
+            and not row.assessment.finite_angular_transport_certified
+            and not row.assessment.uniform_l200_low_block
+            and not row.assessment.nonzero_high_base_transport
+            and not row.assessment.nonzero_p10_base
+            and not row.assessment.nonzero_p12_plus_base
+            and not row.assessment.continuum_source
+            and not row.assessment.continuum_coercivity
+            and not row.assessment.full_sphere
+            and row.status == "smoke_structure_only"
+        ):
+            return "smoke_boundary"
+        return None
     if not (
-        row.authoritative_source_evaluated == expected_full
+        row.authoritative_source_evaluated
         and row.source_identity.closed
         and row.depth5_checkpoint_line_count
         == row.depth5_unique_bounds_count
@@ -466,10 +496,12 @@ def _failed_gate(
         == row.assessment.generic_marked_c2_upper
         and row.low_direction_envelope_enclosed
         and row.localized_l200_box_enclosed
-        and row.assessment.localized_transport_certified
-        and row.assessment.localized_schur_budget_verified
+        and row.assessment.preselected_box_response_certified
+        and row.assessment.conditional_scalar_schur_budget_verified
+        and not row.assessment.componentwise_correction_localized
+        and not row.assessment.localized_transport_certified
     ):
-        return "localized_transport"
+        return "conditional_local_budget"
     if not (
         not row.symmetric_l200_ball_enclosed
         and not row.assessment.symmetric_ball_enclosed
@@ -480,10 +512,12 @@ def _failed_gate(
         and not row.assessment.finite_angular_transport_certified
         and not row.assessment.uniform_l200_low_block
         and not row.assessment.nonzero_high_base_transport
+        and not row.assessment.nonzero_p10_base
+        and not row.assessment.nonzero_p12_plus_base
         and not row.assessment.continuum_source
         and not row.assessment.continuum_coercivity
         and not row.assessment.full_sphere
-        and row.status == "localized_transport_boundary_recorded"
+        and row.status == "conditional_local_budget_boundary_recorded"
     ):
         return "claim_boundary"
     return None
@@ -512,6 +546,18 @@ def _print_row(row: Chapter6WLCL60L200LowTensorTransportRow) -> None:
     )
     print(f"generic_marked_c2_upper={row.generic_marked_c2_upper:.15g}")
     print(
+        "preselected_box_response_certified="
+        f"{int(row.assessment.preselected_box_response_certified)}"
+    )
+    print(
+        "conditional_scalar_schur_budget_verified="
+        f"{int(row.assessment.conditional_scalar_schur_budget_verified)}"
+    )
+    print(
+        "componentwise_correction_localized="
+        f"{int(row.assessment.componentwise_correction_localized)}"
+    )
+    print(
         "localized_transport_certified="
         f"{int(row.assessment.localized_transport_certified)}"
     )
@@ -531,10 +577,21 @@ def _print_row(row: Chapter6WLCL60L200LowTensorTransportRow) -> None:
         "uniform_l200_low_block="
         f"{int(row.assessment.uniform_l200_low_block)}"
     )
-    print(f"nonzero_high_base_transport=0")
-    print(f"continuum_source=0")
-    print(f"continuum_coercivity=0")
-    print(f"full_sphere=0")
+    print(
+        "nonzero_high_base_transport="
+        f"{int(row.assessment.nonzero_high_base_transport)}"
+    )
+    print(f"nonzero_p10_base={int(row.assessment.nonzero_p10_base)}")
+    print(
+        "nonzero_p12_plus_base="
+        f"{int(row.assessment.nonzero_p12_plus_base)}"
+    )
+    print(f"continuum_source={int(row.assessment.continuum_source)}")
+    print(
+        "continuum_coercivity="
+        f"{int(row.assessment.continuum_coercivity)}"
+    )
+    print(f"full_sphere={int(row.assessment.full_sphere)}")
     print(f"elapsed_seconds={row.elapsed_seconds:.2f}")
 
 
@@ -567,7 +624,10 @@ def main(
         print(f"first_failed_gate={failure}")
         print("check=failed: L60-L200 transport boundary was inconsistent")
         return 1
-    print("check=passed: localized L200 transport boundary recorded")
+    if full:
+        print("check=passed: conditional L200 local budget boundary recorded")
+    else:
+        print("check=passed: smoke structure only; no certificate evaluated")
     return 0
 
 

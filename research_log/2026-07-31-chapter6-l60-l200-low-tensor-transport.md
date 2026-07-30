@@ -77,25 +77,28 @@ absolute-value marked majorant erases too much Schur structure to close this
 gate.  Higher marked orders cannot repair an already failed second-order
 budget, so no `C3/C4` promotion is attempted.
 
-## Direct localized L200 enclosure
+## Direct L200 enclosure on a preselected local box
 
 The existing `P2468` interval-Newton box evaluator was extended to expose the
 normalized fixed-mass second derivative already computed by its quadratic
-correlated paths.  On the source-localized correction box at working radius
-`R=0.0045`, one `L200` box gives
+correlated paths.  The transformation includes both the solved multiplier
+coefficient and the affine-predictor second coefficient.  On a preselected
+source-localized test box at working radius `R=0.0045`, one `L200` box gives
 
 ```text
 spectral gap lower                     = 0.209321681442473
-uniform quadratic Frobenius upper      = 0.463575783492599
+uniform quadratic Frobenius upper      = 0.700919034715969
 maximum permitted low response         = 0.865220291724211
-localized Schur correction             = 0.00400771589675859
+conditional scalar Schur correction    = 0.00408816184310913
 working energy radius                  = 0.0045
-localized radius margin                = 0.000492284103241410.
+conditional scalar radius margin       = 0.000411838156890870.
 ```
 
-This is a rigorous localized result: the interval Newton image, susceptibility
-positivity, ten exact quadratic-frame paths, finite length prefix, and
-aggregate length tail all close.
+The response bound is rigorous uniformly on this preselected box: the interval
+Newton image, susceptibility positivity, ten exact quadratic-frame paths,
+finite length prefix, and aggregate length tail all close.  The scalar Schur
+substitution is only conditional because no result proves that the actual
+four-component correction lies inside this box.
 
 ## Full-ball failure
 
@@ -118,9 +121,9 @@ multiplier domain failed sooner at Newton self-mapping; enlarging the domain
 therefore identifies the deeper wrapping obstruction.
 
 No orthant subdivision or new grid was started.  The missing lemma is now
-specific: either prove componentwise correction localization into the already
-closed source box, or construct a non-grid ball-norm susceptibility enclosure
-that avoids Cartesian interval wrapping.
+specific: either prove componentwise correction localization into the
+preselected test box, or construct a non-grid ball-norm susceptibility
+enclosure that avoids Cartesian interval wrapping.
 
 ## Claim boundary
 
@@ -131,13 +134,15 @@ same P60 source at L60 and L200         = 1
 depth-5 artifact integrity              = 1
 478-record enriched artifact replay     = 1
 low-direction block envelope            = 1
-localized L200 low response             = 1
-localized Schur budget                  = 1
+preselected-box L200 response           = 1
+conditional scalar Schur budget         = 1
 ```
 
 Open:
 
 ```text
+componentwise correction localization  = 0
+localized L200 transport                = 0
 generic marked low-tensor budget        = 0
 symmetric radius-0.0045 ball            = 0
 finite angular transport L60 -> L200    = 0
@@ -152,10 +157,11 @@ full-sphere orientation                 = 0
 
 The correct result is therefore:
 
-> The same `P60` source has a certified, Schur-admissible `L200` low response
-> on the source-localized correction box.  This does not yet establish a
-> uniform bound on the complete correction ball; Cartesian interval wrapping
-> first fails at susceptibility positivity.
+> The same `P60` source has a certified `L200` response bound on one
+> preselected local box, and that number fits a conditional scalar Schur
+> budget.  Componentwise correction localization is unproved, so neither local
+> transport nor a uniform correction-ball theorem is closed; the symmetric
+> box first fails at susceptibility positivity.
 
 ## Reproduction
 
@@ -168,16 +174,22 @@ The authoritative run completed in `230.96 s` and returned:
 
 ```text
 source_identity_closed=1
-localized_quadratic_frobenius_upper=0.463575783492599
+localized_quadratic_frobenius_upper=0.700919034715969
 generic_marked_c2_upper=33.9709071146357
-localized_transport_certified=1
+preselected_box_response_certified=1
+conditional_scalar_schur_budget_verified=1
+componentwise_correction_localized=0
+localized_transport_certified=0
 symmetric_ball_enclosed=0
 symmetric_ball_first_failed_gate=susceptibility_positive
 finite_angular_transport_certified=0
 uniform_l200_low_block=0
-check=passed: localized L200 transport boundary recorded
+nonzero_p10_base=0
+nonzero_p12_plus_base=0
+check=passed: conditional L200 local budget boundary recorded
 ```
 
-The checker exits zero because the localized result and the open global
-boundary are both reproduced consistently.  It does not treat an expected
-open claim as a theorem.
+The checker exits zero because the preselected-box response, conditional
+scalar budget, and open transport boundary are all reproduced consistently.
+It does not treat an expected open claim as a theorem.  Smoke mode sets every
+certificate flag to zero and validates structure only.

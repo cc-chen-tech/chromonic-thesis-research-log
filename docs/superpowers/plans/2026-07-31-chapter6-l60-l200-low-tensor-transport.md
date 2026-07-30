@@ -76,7 +76,7 @@
 
 - [x] **Step 1: Add a smoke row that is structurally valid but explicitly non-authoritative.**
 - [x] **Step 2: Replay the immutable depth-5 and enriched 478-leaf artifacts and evaluate the outward marked-departure obstruction.**
-- [x] **Step 3: Recompute the direct `L200` quadratic tensor uniformly on the source-localized correction box.**
+- [x] **Step 3: Recompute the direct `L200` quadratic tensor uniformly on a preselected source-localized test box.**
 - [x] **Step 4: Compose the localized uniform `L200` low bound with the frozen slice-response scalar theorem.**
 - [x] **Step 5: Attempt one symmetric box containing the full radius-`0.0045` ball, record its first failed gate, and keep `uniform_l200_low_block=0`.**
 - [x] **Step 6: Add claim-promotion injection tests and run the authoritative checker.**

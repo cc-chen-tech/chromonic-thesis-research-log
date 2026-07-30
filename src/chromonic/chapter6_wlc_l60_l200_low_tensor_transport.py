@@ -118,13 +118,17 @@ class Chapter6WLCLowTensorTransportAssessment:
     generic_marked_c2_upper: float
     symmetric_ball_first_failed_gate: str
     localized_box_enclosed: bool
+    preselected_box_response_certified: bool
+    conditional_scalar_schur_budget_verified: bool
+    componentwise_correction_localized: bool
     localized_transport_certified: bool
-    localized_schur_budget_verified: bool
     generic_marked_budget_verified: bool
     symmetric_ball_enclosed: bool
     finite_angular_transport_certified: bool
     uniform_l200_low_block: bool
     nonzero_high_base_transport: bool
+    nonzero_p10_base: bool
+    nonzero_p12_plus_base: bool
     continuum_source: bool
     continuum_coercivity: bool
     full_sphere: bool
@@ -132,26 +136,36 @@ class Chapter6WLCLowTensorTransportAssessment:
 
     @property
     def audited(self) -> bool:
-        expected_local = bool(
+        expected_preselected = bool(
             self.source_identity.closed
             and self.localized_box_enclosed
             and self.localized_uniform_low_response_bound
             < self.maximum_permitted_low_response_bound
         )
-        expected_schur = bool(
-            expected_local
+        expected_conditional_schur = bool(
+            expected_preselected
             and self.localized_schur_correction_bound
             < self.working_energy_radius
+        )
+        expected_local_transport = bool(
+            expected_conditional_schur
+            and self.componentwise_correction_localized
         )
         expected_generic = bool(
             self.generic_marked_c2_upper
             < self.maximum_permitted_low_response_bound
         )
-        expected_global = bool(expected_schur and self.symmetric_ball_enclosed)
+        expected_global = bool(
+            expected_local_transport and self.symmetric_ball_enclosed
+        )
         expected_status = (
             "uniform_l200_transport_certified"
             if expected_global
-            else "localized_transport_only"
+            else (
+                "preselected_box_conditional_schur_only"
+                if expected_conditional_schur
+                else "transport_open"
+            )
         )
         failure_semantics = bool(
             (
@@ -164,14 +178,20 @@ class Chapter6WLCLowTensorTransportAssessment:
             )
         )
         return bool(
-            expected_local == self.localized_transport_certified
-            and expected_schur == self.localized_schur_budget_verified
+            expected_preselected
+            == self.preselected_box_response_certified
+            and expected_conditional_schur
+            == self.conditional_scalar_schur_budget_verified
+            and expected_local_transport
+            == self.localized_transport_certified
             and expected_generic == self.generic_marked_budget_verified
             and expected_global
             == self.finite_angular_transport_certified
             == self.uniform_l200_low_block
             and failure_semantics
             and not self.nonzero_high_base_transport
+            and not self.nonzero_p10_base
+            and not self.nonzero_p12_plus_base
             and not self.continuum_source
             and not self.continuum_coercivity
             and not self.full_sphere
@@ -452,14 +472,16 @@ def evaluate_chapter6_wlc_low_tensor_transport_assessment(
             "when the symmetric ball is open"
         )
 
-    local_transport = bool(
+    preselected_response = bool(
         source_identity.closed
         and localized_box_enclosed
         and localized < maximum
     )
-    local_schur = bool(local_transport and correction < radius)
+    conditional_schur = bool(preselected_response and correction < radius)
+    componentwise_localized = False
+    local_transport = bool(conditional_schur and componentwise_localized)
     generic = bool(marked < maximum)
-    global_transport = bool(local_schur and symmetric_ball_enclosed)
+    global_transport = bool(local_transport and symmetric_ball_enclosed)
     return Chapter6WLCLowTensorTransportAssessment(
         source_identity=source_identity,
         localized_uniform_low_response_bound=localized,
@@ -469,20 +491,28 @@ def evaluate_chapter6_wlc_low_tensor_transport_assessment(
         generic_marked_c2_upper=marked,
         symmetric_ball_first_failed_gate=failed_gate,
         localized_box_enclosed=localized_box_enclosed,
+        preselected_box_response_certified=preselected_response,
+        conditional_scalar_schur_budget_verified=conditional_schur,
+        componentwise_correction_localized=componentwise_localized,
         localized_transport_certified=local_transport,
-        localized_schur_budget_verified=local_schur,
         generic_marked_budget_verified=generic,
         symmetric_ball_enclosed=symmetric_ball_enclosed,
         finite_angular_transport_certified=global_transport,
         uniform_l200_low_block=global_transport,
         nonzero_high_base_transport=False,
+        nonzero_p10_base=False,
+        nonzero_p12_plus_base=False,
         continuum_source=False,
         continuum_coercivity=False,
         full_sphere=False,
         status=(
             "uniform_l200_transport_certified"
             if global_transport
-            else "localized_transport_only"
+            else (
+                "preselected_box_conditional_schur_only"
+                if conditional_schur
+                else "transport_open"
+            )
         ),
     )
 

@@ -317,13 +317,15 @@ phase selection remain open. See the
 [P2468 slice-response record](../../research_log/2026-07-31-chapter6-p2468-slice-response.md).
 
 For the identical `P60` source represented directly at `L200`, an interval
-Newton calculation on the source-localized correction box certifies a
-fixed-mass P2468 quadratic-response upper of `0.463576`. The corresponding
-Schur correction is `0.00400772<R=0.0045`. This closes a local angular-
-transport check, not the complete correction ball: the symmetric
-radius-`0.0045` ball remains open because its Cartesian interval
-susceptibility contains zero. No nonzero high-mode base, continuum source or
-coercivity, full-sphere, or coexistence claim follows. See the
+Newton calculation on a preselected source-localized test box certifies a
+uniform-on-that-box fixed-mass P2468 quadratic-response upper of `0.700920`.
+The resulting conditional scalar Schur estimate is
+`0.00408817<R=0.0045`; componentwise correction localization remains open, so
+this does not prove that the Schur correction lies in the test box or close a
+local angular-transport theorem. The symmetric radius-`0.0045` ball remains
+open because its Cartesian interval susceptibility contains zero. No nonzero
+high-mode base, continuum source or coercivity, full-sphere, or coexistence
+claim follows. See the
 [L60-L200 transport record](../../research_log/2026-07-31-chapter6-l60-l200-low-tensor-transport.md).
 
 ## 6. Claim Boundary and Open Problems

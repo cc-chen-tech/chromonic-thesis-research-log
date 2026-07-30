@@ -393,7 +393,12 @@ def _evaluate_quadratic_correlated_direction_path(
         )
     )
     transformed_second = (
-        aggregate_second + target_ball * multiplier_coefficients[2]
+        aggregate_second
+        + target_ball
+        * (
+            multiplier_coefficients[2]
+            + predictor_direction_coefficients[2]
+        )
     )
     normalized_second = math.factorial(2) * transformed_second / target_ball
     enclosed = bool(
