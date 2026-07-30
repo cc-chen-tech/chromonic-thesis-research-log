@@ -2,6 +2,8 @@ from dataclasses import replace
 import json
 from types import SimpleNamespace
 
+import pytest
+
 from scripts import check_chapter5_wlc_high_cubic_pilot as checker
 from scripts import run_chapter5_wlc_quartic_directions_l400 as quartic_runner
 
@@ -147,3 +149,69 @@ def test_center_low_replay_uses_composite_source_and_direction_signatures(
 
     assert 0.2 <= upper < 0.200000000000001
     assert closed
+
+
+def test_density_tube_low_replay_uses_distinct_checkpoint_and_signature(
+    monkeypatch,
+    tmp_path,
+):
+    design = checker.low_hessian_runner.chapter5_wlc_symmetric_hessian_direction_design()
+    checkpoint = tmp_path / "low-hessian-density-tube.json"
+    records = {}
+    for index, direction in enumerate(design.directions):
+        value = 0.2 if sum(direction) == 1 else 0.4
+        records[str(index)] = {
+            "direction": list(direction),
+            "lower": value,
+            "upper": value,
+            "jet_closed": True,
+            "elapsed_seconds": 0.0,
+        }
+    checkpoint.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "source_signature": "density-tube-low-hessian-source",
+                "design_signature": quartic_runner._direction_signature(
+                    design.directions
+                ),
+                "runtime_versions": {
+                    "python": "test",
+                    "numpy": "test",
+                    "python_flint": "test",
+                },
+                "total_directions": len(design.directions),
+                "results": records,
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        checker.low_hessian_runner,
+        "DEFAULT_DENSITY_TUBE_CHECKPOINT",
+        checkpoint,
+    )
+    monkeypatch.setattr(
+        checker.low_hessian_runner,
+        "_low_hessian_source_signature",
+        lambda source, *, target_density_radius=0.0: (
+            "density-tube-low-hessian-source"
+            if target_density_radius == 1e-6
+            else "wrong-signature"
+        ),
+    )
+
+    upper, closed = checker._certified_center_low_response(
+        SimpleNamespace(),
+        target_density_radius=1e-6,
+    )
+
+    assert 0.2 <= upper < 0.200000000000001
+    assert closed
+
+
+def test_source_rectangle_density_interval_rejects_invalid_radius():
+    with pytest.raises(ValueError, match="target_density_radius"):
+        checker.evaluate_chapter5_wlc_source_rectangle_comparison_evidence(
+            -1e-6
+        )

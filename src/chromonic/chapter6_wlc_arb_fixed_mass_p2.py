@@ -775,6 +775,7 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
     infinite_geometric_split_length: int = 0,
     maximum_order: int = 4,
     generator_absolute_error_bounds: object | None = None,
+    target_molecular_density_radius: float = 0.0,
 ) -> Chapter6ArbFixedMassDirectionJet:
     """Enclose the fixed-mass jet along a normalized low-mode direction."""
 
@@ -795,6 +796,24 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
         target_molecular_density,
         "target_molecular_density",
     )
+    if (
+        isinstance(target_molecular_density_radius, bool)
+        or not isinstance(target_molecular_density_radius, Real)
+    ):
+        raise TypeError(
+            "target_molecular_density_radius must be a finite "
+            "nonnegative real scalar"
+        )
+    target_radius = float(target_molecular_density_radius)
+    if (
+        not math.isfinite(target_radius)
+        or target_radius < 0.0
+        or target_radius >= target
+    ):
+        raise ValueError(
+            "target_molecular_density_radius must be finite, nonnegative, "
+            "and smaller than target_molecular_density"
+        )
     gap = _positive_real(spectral_gap_lower, "spectral_gap_lower")
     generator_values = np.asarray(generator, dtype=float)
     try:
@@ -933,6 +952,8 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
             direction_ball += gaunt_ball * (-coordinate_ball * weight_ball.sqrt())
         activity_ball = chapter6_enclose_binary64(activity)
         target_ball = chapter6_enclose_binary64(target)
+        if target_radius > 0.0:
+            target_ball += arb(0, repr(target_radius))
         lambda_center_ball = chapter6_enclose_binary64(lambda_center)
         generator_error_norm = math.nextafter(
             max(
@@ -949,6 +970,20 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
             + math.nextafter(2.0 * generator_error_norm, math.inf),
             math.inf,
         )
+        # The mass susceptibility is the second aggregate-length moment and
+        # therefore dominates the molecular density because n**2 >= n for
+        # every integer aggregate length n >= 1.  This supplies an explicit
+        # interval-Newton domain allowance when the target density itself is
+        # an interval.
+        if target_radius > 0.0:
+            density_multiplier_allowance = math.nextafter(
+                target_radius / (target - target_radius),
+                math.inf,
+            )
+            lambda_domain_radius = math.nextafter(
+                lambda_domain_radius + density_multiplier_allowance,
+                math.inf,
+            )
         lambda_domain = lambda_center_ball + arb(
             0,
             repr(lambda_domain_radius),

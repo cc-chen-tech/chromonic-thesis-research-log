@@ -1,7 +1,9 @@
 import json
 import math
 from types import SimpleNamespace
+from unittest.mock import patch
 
+import numpy as np
 import pytest
 
 from chromonic.chapter6_wlc_arb_block_jet import chapter6_arb_backend_available
@@ -148,3 +150,56 @@ def test_low_hessian_second_response_respects_fixed_mass_scalar_gauge():
     assert jet.closed
     assert response.is_finite()
     assert response.contains(0.0)
+
+
+def test_density_tube_evaluator_forwards_target_density_radius():
+    source = runner.Chapter5WLCQuarticSourceData(
+        generator=np.eye(2),
+        gaunt_top4=np.stack([np.eye(2)] * 4),
+        interaction_weights=np.ones(4),
+        lambda_effective=1.0,
+        molecular_density=2.0,
+        spectral_gap_lower=0.2,
+        root_max_abs_residual=1e-12,
+    )
+    ball = SimpleNamespace(
+        lower=lambda: 0.3,
+        upper=lambda: 0.4,
+        is_finite=lambda: True,
+    )
+    jet = SimpleNamespace(
+        order=2,
+        closed=True,
+        normalized_second_derivative_ball=ball,
+    )
+
+    with patch(
+        "scripts.run_chapter5_wlc_low_hessian_directions_l400."
+        "evaluate_chapter6_arb_fixed_mass_direction_jet",
+        return_value=jet,
+    ) as evaluator:
+        result = runner._production_evaluator(
+            source,
+            target_density_radius=1e-6,
+        )(0, (1, 0, 0, 0))
+
+    assert evaluator.call_args.kwargs["target_molecular_density_radius"] == 1e-6
+    assert result["jet_closed"]
+
+
+def test_density_tube_run_uses_distinct_checkpoint_and_signature():
+    source = runner.Chapter5WLCQuarticSourceData(
+        generator=np.eye(2),
+        gaunt_top4=np.stack([np.eye(2)] * 4),
+        interaction_weights=np.ones(4),
+        lambda_effective=1.0,
+        molecular_density=2.0,
+        spectral_gap_lower=0.2,
+        root_max_abs_residual=1e-12,
+    )
+
+    assert runner.DEFAULT_DENSITY_TUBE_CHECKPOINT != runner.DEFAULT_CHECKPOINT
+    assert runner._low_hessian_source_signature(
+        source,
+        target_density_radius=1e-6,
+    ) != runner._low_hessian_source_signature(source)

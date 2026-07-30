@@ -61,24 +61,34 @@ except ModuleNotFoundError:
 
 
 DEFAULT_CHECKPOINT = Path(".chapter5-checkpoints/chapter5-wlc-low-hessian-l400.json")
+DEFAULT_DENSITY_TUBE_CHECKPOINT = Path(
+    ".chapter5-checkpoints/chapter5-wlc-low-hessian-density-tube-l400.json"
+)
 
 
 def _low_hessian_source_signature(
     source: Chapter5WLCQuarticSourceData,
+    *,
+    target_density_radius: float = 0.0,
 ) -> str:
     design = chapter5_wlc_symmetric_hessian_direction_design()
     digest = hashlib.sha256()
     digest.update(_source_signature(source).encode("ascii"))
-    digest.update(
-        repr(
-            (
-                "chapter5-low-hessian-10-ray-v2-order2",
-                design.directions,
-                LENGTH_CUTOFF,
-                PRECISION_BITS,
-            )
-        ).encode("ascii")
+    payload: tuple[Any, ...] = (
+        "chapter5-low-hessian-10-ray-v2-order2",
+        design.directions,
+        LENGTH_CUTOFF,
+        PRECISION_BITS,
     )
+    if target_density_radius != 0.0:
+        payload = (
+            "chapter5-low-hessian-density-tube-10-ray-v1-order2",
+            design.directions,
+            LENGTH_CUTOFF,
+            PRECISION_BITS,
+            float(target_density_radius).hex(),
+        )
+    digest.update(repr(payload).encode("ascii"))
     return digest.hexdigest()
 
 
@@ -88,7 +98,11 @@ def _normalized_second_derivative_ball(jet: Any) -> Any:
     return jet.normalized_second_derivative_ball
 
 
-def _production_evaluator(source: Chapter5WLCQuarticSourceData):
+def _production_evaluator(
+    source: Chapter5WLCQuarticSourceData,
+    *,
+    target_density_radius: float = 0.0,
+):
     low_weights = np.asarray(source.interaction_weights, dtype=float)
 
     def evaluate(index: int, direction: tuple[int, ...]) -> dict[str, Any]:
@@ -117,6 +131,7 @@ def _production_evaluator(source: Chapter5WLCQuarticSourceData):
             length_cutoff=LENGTH_CUTOFF,
             precision_bits=PRECISION_BITS,
             maximum_order=2,
+            target_molecular_density_radius=target_density_radius,
         )
         second = _normalized_second_derivative_ball(jet)
         lower, upper = _outward_rescale_interval(
@@ -199,7 +214,7 @@ def _print_completion(state: Any) -> None:
 
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--checkpoint", type=Path, default=DEFAULT_CHECKPOINT)
+    parser.add_argument("--checkpoint", type=Path)
     parser.add_argument(
         "--source-cache",
         type=Path,
@@ -209,11 +224,27 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--direction-index", type=int)
     parser.add_argument("--direction-indices", type=_parse_direction_indices)
     parser.add_argument("--status-only", action="store_true")
+    parser.add_argument(
+        "--target-density-radius",
+        type=float,
+        default=0.0,
+        help="enclose fixed-mass response over rho +/- this radius",
+    )
     return parser.parse_args(argv)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = _arguments(argv)
+    target_density_radius = float(arguments.target_density_radius)
+    if not math.isfinite(target_density_radius) or target_density_radius < 0.0:
+        raise ValueError("target-density-radius must be finite and nonnegative")
+    checkpoint = arguments.checkpoint
+    if checkpoint is None:
+        checkpoint = (
+            DEFAULT_DENSITY_TUBE_CHECKPOINT
+            if target_density_radius > 0.0
+            else DEFAULT_CHECKPOINT
+        )
     run_selectors = sum(
         value is not None
         for value in (
@@ -226,12 +257,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         raise ValueError("direction run selectors are mutually exclusive")
     design = chapter5_wlc_symmetric_hessian_direction_design()
     if arguments.status_only:
-        if not arguments.checkpoint.exists():
-            print(f"checkpoint={arguments.checkpoint}")
+        if not checkpoint.exists():
+            print(f"checkpoint={checkpoint}")
             print("completed=0/10")
         else:
-            payload = json.loads(arguments.checkpoint.read_text(encoding="utf-8"))
-            print(f"checkpoint={arguments.checkpoint}")
+            payload = json.loads(checkpoint.read_text(encoding="utf-8"))
+            print(f"checkpoint={checkpoint}")
             print(
                 f"completed={len(payload.get('results', {}))}/"
                 f"{int(payload.get('total_directions', 0))}"
@@ -244,11 +275,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not arguments.source_cache.exists():
         raise RuntimeError("authoritative L400 source cache is missing")
     source = _load_source_cache(arguments.source_cache)
-    signature = _low_hessian_source_signature(source)
-    evaluator = _production_evaluator(source)
+    if target_density_radius >= source.molecular_density:
+        raise ValueError(
+            "target-density-radius must be smaller than the source density"
+        )
+    signature = _low_hessian_source_signature(
+        source,
+        target_density_radius=target_density_radius,
+    )
+    evaluator = _production_evaluator(
+        source,
+        target_density_radius=target_density_radius,
+    )
     if arguments.direction_indices is not None:
         state = run_direction_index_queue(
-            checkpoint_path=arguments.checkpoint,
+            checkpoint_path=checkpoint,
             source_signature=signature,
             directions=design.directions,
             direction_indices=arguments.direction_indices,
@@ -256,7 +297,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     elif arguments.direction_index is not None:
         state = run_selected_direction_job(
-            checkpoint_path=arguments.checkpoint,
+            checkpoint_path=checkpoint,
             source_signature=signature,
             directions=design.directions,
             direction_index=arguments.direction_index,
@@ -264,7 +305,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     else:
         state = run_direction_jobs(
-            checkpoint_path=arguments.checkpoint,
+            checkpoint_path=checkpoint,
             source_signature=signature,
             directions=design.directions,
             evaluator=evaluator,

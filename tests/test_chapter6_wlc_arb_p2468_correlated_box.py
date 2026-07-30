@@ -185,3 +185,37 @@ def test_correlated_box_forwards_generator_uncertainty(monkeypatch):
     assert result is sentinel
     assert captured["generator_entrywise_radius"] is radius
     assert captured["additional_generator_norm_uncertainty"] == 0.02
+
+
+def test_correlated_box_forwards_target_density_radius(monkeypatch):
+    sentinel = _closed_correlated_cell()
+    captured = {}
+
+    def fake(**kwargs):
+        captured.update(kwargs)
+        return sentinel
+
+    monkeypatch.setattr(
+        box_module,
+        "_evaluate_chapter6_arb_p2468_box_cell",
+        fake,
+    )
+    result = evaluate_chapter6_arb_p2468_correlated_box_cell(
+        generator=np.eye(2),
+        gaunt_matrices=(np.eye(2),) * 4,
+        interaction_weights=(1.0,) * 4,
+        activity_prefactor=1.0,
+        target_molecular_density=2.0,
+        target_molecular_density_radius=1e-6,
+        coordinate_bounds=((-0.1, 0.1),) * 4,
+        lambda_predictor=1.0,
+        lambda_domain_radius=0.1,
+        reference_spectral_gap=1.0,
+        source_lambda=1.0,
+        affine_multiplier_slopes=(0.0,) * 4,
+        multiplier_taylor=object(),
+        frame=object(),
+    )
+
+    assert result is sentinel
+    assert captured["target_molecular_density_radius"] == 1e-6
