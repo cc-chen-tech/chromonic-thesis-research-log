@@ -10,6 +10,8 @@ the remote infinite tail open.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal, ROUND_CEILING, localcontext
+from fractions import Fraction
 import math
 from numbers import Integral, Real
 
@@ -85,6 +87,69 @@ class Chapter5WLCP20H2TailTarget:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter5WLCH4ProductAlgebraBound:
+    """Explicit ``H^4(S^2)`` multiplication constant.
+
+    The graph norm is ``||(1-Delta)^2 f||_2`` with normalized spherical
+    measure.  The bound is full-sphere, so it also applies to the smaller
+    axisymmetric even sector used by Chapter 5.
+    """
+
+    explicit_series_cutoff: int
+    value_embedding_upper: float
+    gradient_embedding_upper: float
+    laplacian_embedding_upper: float
+    hessian_embedding_upper: float
+    product_constant_upper: float
+    series_tail_enclosed: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.explicit_series_cutoff >= 16
+            and all(
+                math.isfinite(value) and value > 0.0
+                for value in (
+                    self.value_embedding_upper,
+                    self.gradient_embedding_upper,
+                    self.laplacian_embedding_upper,
+                    self.hessian_embedding_upper,
+                    self.product_constant_upper,
+                )
+            )
+            and self.series_tail_enclosed
+            and self.status == "chapter5_wlc_h4_product_algebra_closed"
+        )
+
+
+@dataclass(frozen=True)
+class Chapter5WLCP20H4TailTarget:
+    """Sufficient semigroup target for the complete remote angular tail."""
+
+    represented_maximum_degree: int
+    next_even_degree: int
+    molecular_density: float
+    angular_excluded_scale: float
+    required_energy_residual_upper: float
+    annealed_tail_gap: float
+    activity_prefactor: float
+    geometric_first_moment_upper: float
+    first_omitted_onsager_magnitude_upper: float
+    interaction_h4_ratio_upper: float
+    explicit_h4_graph_norm_upper: float
+    total_h4_graph_norm_ceiling_lower: float
+    semigroup_h4_prefactor_ceiling_lower: float
+    product_algebra: Chapter5WLCH4ProductAlgebraBound
+    h4_weight_recurrence_monotone: bool
+    conditional_h4_route_feasible: bool
+    semigroup_h4_envelope_enclosed: bool
+    remote_h4_tail_enclosed: bool
+    remote_energy_tail_enclosed: bool
+    status: str
+
+
 def _even_degree(value: object, name: str) -> int:
     if isinstance(value, bool) or not isinstance(value, Integral):
         raise TypeError(f"{name} must be an even positive integer")
@@ -119,6 +184,117 @@ def _positive(value: object, name: str) -> float:
     return scalar
 
 
+def _normalized_modes(
+    values: object,
+    *,
+    represented_maximum_degree: int,
+) -> np.ndarray:
+    modes = np.asarray(values, dtype=float)
+    expected = represented_maximum_degree // 2 + 1
+    if modes.shape != (expected,) or np.any(~np.isfinite(modes)):
+        raise ValueError(
+            "normalized_segment_modes must include every even represented mode"
+        )
+    normalization_tolerance = float(
+        1024.0
+        * np.finfo(float).eps
+        * max(1, expected)
+        * max(1.0, abs(float(modes[0])))
+    )
+    if abs(float(modes[0]) - 1.0) > normalization_tolerance:
+        raise ValueError("normalized_segment_modes must satisfy q_0=1")
+    return modes
+
+
+def _fraction_sqrt_upper(value: Fraction) -> float:
+    with localcontext() as context:
+        context.prec = 80
+        context.rounding = ROUND_CEILING
+        decimal_value = (
+            Decimal(value.numerator) / Decimal(value.denominator)
+        )
+        root = decimal_value.sqrt()
+    return math.nextafter(float(root), math.inf)
+
+
+def evaluate_chapter5_wlc_h4_product_algebra_bound(
+    *,
+    explicit_series_cutoff: int = 1000,
+) -> Chapter5WLCH4ProductAlgebraBound:
+    """Enclose a full-sphere ``H^4`` product constant by rational series.
+
+    For ``L=-Delta`` the exact product identity is
+
+    ``(1+L)^2(fg) = fg + 2fLg + 2gLf + fL^2g + gL^2f
+                    + 2LfLg - 4 grad(f).grad(Lg)
+                    - 4 grad(g).grad(Lf) + 4 Hess(f):Hess(g)``.
+
+    Pointwise addition identities for normalized spherical harmonics reduce
+    the four embeddings to positive rational series.  Their omitted tails
+    use elementary integral bounds, evaluated with directed Decimal rounding.
+    """
+
+    if (
+        isinstance(explicit_series_cutoff, bool)
+        or not isinstance(explicit_series_cutoff, Integral)
+    ):
+        raise TypeError("explicit_series_cutoff must be an integer")
+    cutoff = int(explicit_series_cutoff)
+    if cutoff < 16:
+        raise ValueError("explicit_series_cutoff must be at least 16")
+
+    sums = [Fraction(0) for _ in range(4)]
+    for degree in range(cutoff):
+        laplacian = degree * (degree + 1)
+        multiplicity = 2 * degree + 1
+        denominator = (1 + laplacian) ** 4
+        sums[0] += Fraction(multiplicity, denominator)
+        sums[1] += Fraction(multiplicity * laplacian, denominator)
+        sums[2] += Fraction(
+            multiplicity * laplacian**2,
+            denominator,
+        )
+        sums[3] += Fraction(
+            multiplicity * max(0, laplacian**2 - laplacian),
+            denominator,
+        )
+
+    # For l >= cutoff: 2l+1 <= 3l, l(l+1) <= 2l^2 and
+    # 1+l(l+1) >= l^2.  Integral comparison gives the directed remainders.
+    edge = cutoff - 1
+    tails = (
+        Fraction(1, 2 * edge**6),
+        Fraction(3, edge**4),
+        Fraction(24, edge**2),
+        Fraction(24, edge**2),
+    )
+    uppers = tuple(
+        _fraction_sqrt_upper(partial + tail)
+        for partial, tail in zip(sums, tails)
+    )
+    value, gradient, laplacian, hessian = uppers
+    with localcontext() as context:
+        context.prec = 80
+        context.rounding = ROUND_CEILING
+        product_decimal = (
+            Decimal(7) * Decimal.from_float(value)
+            + Decimal(8) * Decimal.from_float(gradient)
+            + Decimal(2) * Decimal.from_float(laplacian)
+            + Decimal(4) * Decimal.from_float(hessian)
+        )
+    product = math.nextafter(float(product_decimal), math.inf)
+    return Chapter5WLCH4ProductAlgebraBound(
+        explicit_series_cutoff=cutoff,
+        value_embedding_upper=value,
+        gradient_embedding_upper=gradient,
+        laplacian_embedding_upper=laplacian,
+        hessian_embedding_upper=hessian,
+        product_constant_upper=product,
+        series_tail_enclosed=True,
+        status="chapter5_wlc_h4_product_algebra_closed",
+    )
+
+
 def evaluate_chapter5_wlc_p20_h2_tail_target(
     *,
     represented_maximum_degree: int,
@@ -142,12 +318,10 @@ def evaluate_chapter5_wlc_p20_h2_tail_target(
         required_energy_residual_upper,
         "required_energy_residual_upper",
     )
-    modes = np.asarray(normalized_segment_modes, dtype=float)
-    expected = represented // 2 + 1
-    if modes.shape != (expected,) or np.any(~np.isfinite(modes)):
-        raise ValueError(
-            "normalized_segment_modes must include every even represented mode"
-        )
+    modes = _normalized_modes(
+        normalized_segment_modes,
+        represented_maximum_degree=represented,
+    )
 
     degrees = np.arange(0, represented + 1, 2, dtype=float)
     laplacian = degrees * (degrees + 1.0)
@@ -217,6 +391,151 @@ def evaluate_chapter5_wlc_p20_h2_tail_target(
         remote_h2_tail_enclosed=False,
         remote_energy_tail_enclosed=False,
         status="chapter5_wlc_p20_h2_tail_target_open",
+    )
+
+
+def evaluate_chapter5_wlc_p20_h4_tail_target(
+    *,
+    represented_maximum_degree: int,
+    normalized_segment_modes: object,
+    molecular_density: float,
+    angular_excluded_scale: float,
+    required_energy_residual_upper: float,
+    annealed_tail_gap: float,
+    activity_prefactor: float,
+    explicit_series_cutoff: int = 1000,
+) -> Chapter5WLCP20H4TailTarget:
+    """Return the semigroup prefactor sufficient for the remote tail.
+
+    If ``v_s=exp[s(A-lambda)]1`` obeys
+
+    ``||v_s||_(H4 graph) <= C exp(-tau s)``,
+
+    the exact annealed convolution and the product theorem give
+
+    ``||q||_(H4 graph)
+      <= activity C_alg C^2 exp(-tau)/(rho (1-exp(-tau))^2)``.
+
+    This function computes the maximum sufficient ``C`` but deliberately
+    does not assert that the semigroup estimate has been proved.
+    """
+
+    represented = _even_degree(
+        represented_maximum_degree,
+        "represented_maximum_degree",
+    )
+    density = _positive(molecular_density, "molecular_density")
+    excluded = _positive(
+        angular_excluded_scale,
+        "angular_excluded_scale",
+    )
+    required = _positive(
+        required_energy_residual_upper,
+        "required_energy_residual_upper",
+    )
+    gap = _positive(annealed_tail_gap, "annealed_tail_gap")
+    activity = _positive(activity_prefactor, "activity_prefactor")
+    modes = _normalized_modes(
+        normalized_segment_modes,
+        represented_maximum_degree=represented,
+    )
+    algebra = evaluate_chapter5_wlc_h4_product_algebra_bound(
+        explicit_series_cutoff=explicit_series_cutoff,
+    )
+
+    degrees = np.arange(0, represented + 1, 2, dtype=float)
+    laplacian = degrees * (degrees + 1.0)
+    terms = (1.0 + laplacian) ** 4 * modes**2
+    explicit_nearest = float(math.sqrt(float(np.sum(terms))))
+    arithmetic = (
+        512.0
+        * np.finfo(float).eps
+        * max(1, len(terms))
+        * max(1.0, explicit_nearest)
+    )
+    explicit_upper = math.nextafter(
+        explicit_nearest + arithmetic,
+        math.inf,
+    )
+
+    next_degree = represented + 2
+    next_laplacian = float(next_degree * (next_degree + 1))
+    magnitude = math.nextafter(
+        -chapter6_onsager_even_eigenvalue_closed_form(next_degree),
+        math.inf,
+    )
+    ratio = math.nextafter(
+        2.0
+        * excluded
+        * density
+        * magnitude
+        / next_laplacian**4,
+        math.inf,
+    )
+    total_ceiling = math.nextafter(
+        required / math.sqrt(ratio),
+        -math.inf,
+    )
+    geometric_ratio = math.exp(-gap)
+    geometric_first_moment = math.nextafter(
+        geometric_ratio / (1.0 - geometric_ratio) ** 2,
+        math.inf,
+    )
+    semigroup_ceiling = math.nextafter(
+        math.sqrt(
+            total_ceiling
+            * density
+            / (
+                activity
+                * algebra.product_constant_upper
+                * geometric_first_moment
+            )
+        ),
+        -math.inf,
+    )
+
+    half_degree = next_degree // 2
+    onsager_recurrence = (
+        (4.0 * half_degree**2 - 1.0)
+        / (4.0 * (half_degree + 1.0) * (half_degree + 2.0))
+    )
+    laplacian_recurrence = (
+        next_degree
+        * (next_degree + 1.0)
+        / ((next_degree + 2.0) * (next_degree + 3.0))
+    ) ** 4
+    monotone = bool(
+        0.0 < onsager_recurrence < 1.0
+        and 0.0 < laplacian_recurrence < 1.0
+        and onsager_recurrence * laplacian_recurrence < 1.0
+    )
+    feasible = bool(
+        algebra.closed
+        and monotone
+        and explicit_upper < total_ceiling
+        and semigroup_ceiling > 0.0
+    )
+    return Chapter5WLCP20H4TailTarget(
+        represented_maximum_degree=represented,
+        next_even_degree=next_degree,
+        molecular_density=density,
+        angular_excluded_scale=excluded,
+        required_energy_residual_upper=required,
+        annealed_tail_gap=gap,
+        activity_prefactor=activity,
+        geometric_first_moment_upper=geometric_first_moment,
+        first_omitted_onsager_magnitude_upper=magnitude,
+        interaction_h4_ratio_upper=ratio,
+        explicit_h4_graph_norm_upper=explicit_upper,
+        total_h4_graph_norm_ceiling_lower=total_ceiling,
+        semigroup_h4_prefactor_ceiling_lower=semigroup_ceiling,
+        product_algebra=algebra,
+        h4_weight_recurrence_monotone=monotone,
+        conditional_h4_route_feasible=feasible,
+        semigroup_h4_envelope_enclosed=False,
+        remote_h4_tail_enclosed=False,
+        remote_energy_tail_enclosed=False,
+        status="chapter5_wlc_p20_h4_semigroup_target_open",
     )
 
 

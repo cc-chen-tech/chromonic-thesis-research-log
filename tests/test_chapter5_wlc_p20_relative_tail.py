@@ -2,7 +2,9 @@ import numpy as np
 import pytest
 
 from chromonic.chapter5_wlc_p20_relative_tail import (
+    evaluate_chapter5_wlc_h4_product_algebra_bound,
     evaluate_chapter5_wlc_p20_h2_tail_target,
+    evaluate_chapter5_wlc_p20_h4_tail_target,
     evaluate_chapter5_wlc_p20_relative_tail_diagnostic,
 )
 
@@ -95,3 +97,52 @@ def test_p20_h2_target_fails_closed_when_explicit_modes_exhaust_budget():
     assert not result.conditional_h2_route_feasible
     assert result.unspent_h2_squared_budget_lower == 0.0
     assert not result.remote_h2_tail_enclosed
+
+
+def test_h4_product_algebra_bound_is_finite_and_rigorous():
+    result = evaluate_chapter5_wlc_h4_product_algebra_bound(
+        explicit_series_cutoff=1000,
+    )
+
+    assert result.series_tail_enclosed
+    assert 12.0 < result.product_constant_upper < 13.0
+    assert result.status == "chapter5_wlc_h4_product_algebra_closed"
+
+
+def test_p20_h4_target_exposes_semigroup_prefactor_threshold():
+    degrees = np.arange(0, 402, 2)
+    normalized_modes = np.exp(-0.08 * degrees)
+    normalized_modes[0] = 1.0
+
+    result = evaluate_chapter5_wlc_p20_h4_tail_target(
+        represented_maximum_degree=400,
+        normalized_segment_modes=normalized_modes,
+        molecular_density=2.3655135,
+        angular_excluded_scale=1.0,
+        required_energy_residual_upper=6.95015820249124e-7,
+        annealed_tail_gap=0.370015,
+        activity_prefactor=1.0,
+    )
+
+    assert result.product_algebra.closed
+    assert result.explicit_h4_graph_norm_upper > 0.0
+    assert result.total_h4_graph_norm_ceiling_lower > 1e7
+    assert 1e3 < result.semigroup_h4_prefactor_ceiling_lower < 2e3
+    assert result.conditional_h4_route_feasible
+    assert not result.semigroup_h4_envelope_enclosed
+    assert not result.remote_energy_tail_enclosed
+    assert result.status == "chapter5_wlc_p20_h4_semigroup_target_open"
+
+
+def test_h2_target_rejects_a_second_density_normalization():
+    modes = np.zeros(21)
+    modes[0] = 1.0 / 2.3655135
+
+    with pytest.raises(ValueError, match="q_0=1"):
+        evaluate_chapter5_wlc_p20_h2_tail_target(
+            represented_maximum_degree=40,
+            normalized_segment_modes=modes,
+            molecular_density=2.3655135,
+            angular_excluded_scale=1.0,
+            required_energy_residual_upper=1e-4,
+        )

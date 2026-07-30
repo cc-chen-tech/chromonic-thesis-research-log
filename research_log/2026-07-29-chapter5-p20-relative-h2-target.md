@@ -60,15 +60,84 @@ The corresponding sufficient total H2 ceiling is
 ||q||_H2 < 418.017110485845.
 ```
 
-The explicitly evaluated P0--P400 part is only
+The explicitly evaluated P0--P400 part is
 
 ```text
-||q_(<=400)||_H2 = 12.2376957911501.
+||q_(<=400)||_H2 = 28.9484340832385.
 ```
 
 Therefore the missing theorem is now narrow: enclose the P402+ H2 contribution
 without allowing the total norm to exceed 418.0171.  The remaining squared
-budget is `174588.543460658`.
+budget is `173900.292823063`.
+
+The spectral population routine already returns a normalized segment ODF with
+`q_0=1`.  An earlier diagnostic divided those coefficients by `rho_N` a second
+time and reported `12.2377`; the corrected value above removes that duplicate
+normalization.  It does not change the fail-closed status of the remote tail.
+
+## Stronger H4 semigroup route
+
+The same exact Onsager recurrence can spend two more powers of the angular
+Laplacian:
+
+```text
+E_tail^2
+ <= [2 d rho (-kappa_(L+2))/Lambda_(L+2)^4]
+    ||q||_(H4 graph)^2,
+
+||q||_(H4 graph) = ||(1-Delta)^2 q||_2.
+```
+
+At `L=400` the resulting sufficient graph-norm ceiling is
+
+```text
+||q||_(H4 graph) < 6.77212800013697e7,
+```
+
+whereas the explicitly represented P0--P400 graph norm is only
+`1306.49339872609`.
+
+This route also has an explicit full-sphere product theorem.  Addition
+identities for spherical harmonics and directed rational-series tails give
+
+```text
+||(1-Delta)^2(fg)||_2
+ <= 12.5608067378898
+    ||(1-Delta)^2 f||_2 ||(1-Delta)^2 g||_2.
+```
+
+For
+
+```text
+v_s = exp[s(A-lambda)] 1,
+tau = lambda-gamma_0 > 0,
+```
+
+suppose the remaining semigroup proof establishes
+
+```text
+||v_s||_(H4 graph) <= C_4 exp(-tau s).
+```
+
+The annealed convolution can then be summed exactly:
+
+```text
+||q||_(H4 graph)
+ <= C_alg C_4^2 exp(-tau)
+    / [rho (1-exp(-tau))^2].
+```
+
+At the baseline center, it is sufficient to prove
+
+```text
+C_4 < 1328.95589227248.
+```
+
+This is the new quantitative proof target.  It is substantially looser than
+the finite P20 generator's observed long-time scale (about `2.7e2`), but that
+observation is not yet an infinite-dimensional enclosure.  The remaining
+work is to certify the finite-band semigroup estimate, including its remote
+diffusive block, over the density--source product rectangle.
 
 ## Claim boundary
 
@@ -78,12 +147,16 @@ Established:
   equation;
 - the complete represented P22--P400 residual and normalized H2 partial sum;
 - the exact monotone Onsager/Laplacian inequality;
-- the quantitative H2 ceiling sufficient for the existing multiplier budget.
+- the quantitative H2 ceiling sufficient for the existing multiplier budget;
+- the directed full-sphere H4 product constant and the exact annealed
+  convolution reduction;
+- the sufficient semigroup threshold `C_4 < 1328.956`.
 
 Not established:
 
 ```text
 remote_h2_tail_enclosed=false
+semigroup_h4_envelope_enclosed=false
 remote_energy_tail_enclosed=false
 p20_relative_source_enclosed=false
 multiplier_derivative_enclosed=false

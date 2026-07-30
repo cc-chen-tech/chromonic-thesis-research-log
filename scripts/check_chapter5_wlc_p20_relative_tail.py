@@ -16,6 +16,7 @@ from chromonic.chapter5_wlc_infinite import (
 )
 from chromonic.chapter5_wlc_p20_relative_tail import (
     evaluate_chapter5_wlc_p20_h2_tail_target,
+    evaluate_chapter5_wlc_p20_h4_tail_target,
     evaluate_chapter5_wlc_p20_relative_tail_diagnostic,
 )
 
@@ -53,6 +54,12 @@ class Chapter5WLCP20RelativeTailRow:
     total_h2_norm_ceiling_lower: float
     unspent_h2_squared_budget_lower: float
     conditional_h2_route_feasible: bool
+    explicit_h4_graph_norm_upper: float
+    total_h4_graph_norm_ceiling_lower: float
+    semigroup_h4_prefactor_ceiling_lower: float
+    h4_product_constant_upper: float
+    conditional_h4_route_feasible: bool
+    semigroup_h4_envelope_enclosed: bool
     remote_h2_tail_enclosed: bool
     remote_energy_tail_enclosed: bool
     authoritative_source_evaluated: bool
@@ -76,6 +83,7 @@ def _row_from_diagnostic(
     diagnostic,
     *,
     h2_target,
+    h4_target,
     authoritative_source_evaluated: bool,
 ) -> Chapter5WLCP20RelativeTailRow:
     return Chapter5WLCP20RelativeTailRow(
@@ -100,6 +108,24 @@ def _row_from_diagnostic(
         ),
         conditional_h2_route_feasible=(
             h2_target.conditional_h2_route_feasible
+        ),
+        explicit_h4_graph_norm_upper=(
+            h4_target.explicit_h4_graph_norm_upper
+        ),
+        total_h4_graph_norm_ceiling_lower=(
+            h4_target.total_h4_graph_norm_ceiling_lower
+        ),
+        semigroup_h4_prefactor_ceiling_lower=(
+            h4_target.semigroup_h4_prefactor_ceiling_lower
+        ),
+        h4_product_constant_upper=(
+            h4_target.product_algebra.product_constant_upper
+        ),
+        conditional_h4_route_feasible=(
+            h4_target.conditional_h4_route_feasible
+        ),
+        semigroup_h4_envelope_enclosed=(
+            h4_target.semigroup_h4_envelope_enclosed
         ),
         remote_h2_tail_enclosed=h2_target.remote_h2_tail_enclosed,
         remote_energy_tail_enclosed=h2_target.remote_energy_tail_enclosed,
@@ -152,9 +178,19 @@ def _evaluate_smoke_row() -> Chapter5WLCP20RelativeTailRow:
         angular_excluded_scale=1.0,
         required_energy_residual_upper=P20_REQUIRED_ENERGY_RESIDUAL_UPPER,
     )
+    h4_target = evaluate_chapter5_wlc_p20_h4_tail_target(
+        represented_maximum_degree=P20_DIAGNOSTIC_MAXIMUM_DEGREE,
+        normalized_segment_modes=normalized_modes,
+        molecular_density=2.3655135,
+        angular_excluded_scale=1.0,
+        required_energy_residual_upper=P20_REQUIRED_ENERGY_RESIDUAL_UPPER,
+        annealed_tail_gap=0.370015,
+        activity_prefactor=1.0,
+    )
     return _row_from_diagnostic(
         diagnostic,
         h2_target=h2_target,
+        h4_target=h4_target,
         authoritative_source_evaluated=False,
     )
 
@@ -184,10 +220,11 @@ def _evaluate_full_row() -> Chapter5WLCP20RelativeTailRow:
         field_residuals=residual.field_residuals,
         relative_mass_residual=residual.relative_mass_residual,
     )
-    normalized_modes = (
-        residual.state.total_segment_odf_coefficients
-        / residual.state.molecular_density
-    )
+    # ``total_segment_odf_coefficients`` is already normalized by the
+    # population molecular density in
+    # ``evaluate_chapter5_wlc_spectral_population`` and therefore has q_0=1.
+    # Dividing by rho_N again would understate every nonconstant mode.
+    normalized_modes = residual.state.total_segment_odf_coefficients
     h2_target = evaluate_chapter5_wlc_p20_h2_tail_target(
         represented_maximum_degree=P20_DIAGNOSTIC_MAXIMUM_DEGREE,
         normalized_segment_modes=normalized_modes,
@@ -195,9 +232,22 @@ def _evaluate_full_row() -> Chapter5WLCP20RelativeTailRow:
         angular_excluded_scale=1.0,
         required_energy_residual_upper=P20_REQUIRED_ENERGY_RESIDUAL_UPPER,
     )
+    tail_gap = float(
+        center[-1] - residual.state.propagator.dominant_eigenvalue
+    )
+    h4_target = evaluate_chapter5_wlc_p20_h4_tail_target(
+        represented_maximum_degree=P20_DIAGNOSTIC_MAXIMUM_DEGREE,
+        normalized_segment_modes=normalized_modes,
+        molecular_density=float(center[1]),
+        angular_excluded_scale=1.0,
+        required_energy_residual_upper=P20_REQUIRED_ENERGY_RESIDUAL_UPPER,
+        annealed_tail_gap=tail_gap,
+        activity_prefactor=1.0,
+    )
     return _row_from_diagnostic(
         diagnostic,
         h2_target=h2_target,
+        h4_target=h4_target,
         authoritative_source_evaluated=True,
     )
 
@@ -216,6 +266,10 @@ def _failed_gate(
         row.explicit_h2_seminorm_upper,
         row.total_h2_norm_ceiling_lower,
         row.unspent_h2_squared_budget_lower,
+        row.explicit_h4_graph_norm_upper,
+        row.total_h4_graph_norm_ceiling_lower,
+        row.semigroup_h4_prefactor_ceiling_lower,
+        row.h4_product_constant_upper,
         *row.leading_tail_residuals,
         *row.leading_decay_ratios,
     )
@@ -239,10 +293,17 @@ def _failed_gate(
         < row.total_h2_norm_ceiling_lower
         and row.unspent_h2_squared_budget_lower > 0.0
         and row.conditional_h2_route_feasible
+        and 0.0
+        < row.explicit_h4_graph_norm_upper
+        < row.total_h4_graph_norm_ceiling_lower
+        and 1e3 < row.semigroup_h4_prefactor_ceiling_lower < 2e3
+        and 12.0 < row.h4_product_constant_upper < 13.0
+        and row.conditional_h4_route_feasible
     ):
         return "p20_relative_residual"
     if not (
         row.explicit_p22_to_represented_evaluated
+        and not row.semigroup_h4_envelope_enclosed
         and not row.remote_h2_tail_enclosed
         and not row.remote_energy_tail_enclosed
         and not row.remote_tail_enclosed
@@ -299,10 +360,16 @@ def main(
         "explicit_h2_seminorm_upper",
         "total_h2_norm_ceiling_lower",
         "unspent_h2_squared_budget_lower",
+        "explicit_h4_graph_norm_upper",
+        "total_h4_graph_norm_ceiling_lower",
+        "semigroup_h4_prefactor_ceiling_lower",
+        "h4_product_constant_upper",
     ):
         print(f"{name}={getattr(row, name):.15g}")
     for name in (
         "conditional_h2_route_feasible",
+        "conditional_h4_route_feasible",
+        "semigroup_h4_envelope_enclosed",
         "remote_h2_tail_enclosed",
         "remote_energy_tail_enclosed",
         "explicit_p22_to_represented_evaluated",
@@ -319,8 +386,9 @@ def main(
         print("check=failed: P20-relative diagnostic is inconsistent")
         return 1
     print(
-        "check=passed: P22--P400 residual is tiny and the H2 route has "
-        "positive budget; remote P402+ H2 tail remains open"
+        "check=passed: P22--P400 residual is tiny and the H4 semigroup "
+        "route has a quantified sufficient threshold; remote P402+ tail "
+        "remains open"
     )
     return 0
 
