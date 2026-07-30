@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 from typing import Tuple
 
 import numpy as np
@@ -65,6 +66,39 @@ def legendre_p2(mu: np.ndarray) -> np.ndarray:
     return 0.5 * (3.0 * mu * mu - 1.0)
 
 
+def onsager_legendre_eigenvalue(degree: int) -> float:
+    """Half-range eigenvalue of the apolar Onsager kernel on P_degree.
+
+    The normalized axisymmetric operator used here is
+
+        Kbar[f](mu) = integral_0^1 <|sin gamma|>_phi f(nu) dnu.
+
+    Its even Legendre eigenvalues are one half of
+    integral_{-1}^1 sqrt(1 - x^2) P_l(x) dx; odd modes vanish.
+    """
+
+    if not isinstance(degree, (int, np.integer)):
+        raise TypeError("degree must be an integer")
+    if degree < 0:
+        raise ValueError("degree must be nonnegative")
+    if degree % 2 == 1:
+        return 0.0
+    if degree == 0:
+        return math.pi / 4.0
+
+    n = degree // 2
+    log_magnitude = (
+        math.log(math.pi)
+        + math.lgamma(2 * n + 1)
+        + math.lgamma(2 * n - 1)
+        - (4 * n + 1) * math.log(2.0)
+        - 2.0 * math.lgamma(n + 1)
+        - math.lgamma(n)
+        - math.lgamma(n + 2)
+    )
+    return -math.exp(log_magnitude)
+
+
 def normalize_odf(grid: AngularGrid, values: np.ndarray) -> np.ndarray:
     """Normalize nonnegative ODF values so integral f(mu) dmu = 1."""
 
@@ -106,7 +140,9 @@ def orientational_entropy(grid: AngularGrid, distribution: np.ndarray) -> float:
 
     normalized = normalize_odf(grid, distribution)
     positive = normalized > 0
-    return integrate(grid, np.where(positive, normalized * np.log(normalized), 0.0))
+    values = np.zeros_like(normalized)
+    values[positive] = normalized[positive] * np.log(normalized[positive])
+    return integrate(grid, values)
 
 
 def onsager_kernel_matrix(grid: AngularGrid, azimuth_points: int = 192) -> np.ndarray:

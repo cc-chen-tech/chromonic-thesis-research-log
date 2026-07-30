@@ -75,3 +75,12 @@ The PDF is kept outside this repository:
 ```
 
 Do not commit the PDF unless there is a deliberate archival decision.
+
+## Chapter 5 Minimal Paper
+
+The compressed annealed-WLC Chapter 5 argument is available as a
+[minimal manuscript](paper/chapter5-minimal/manuscript.md), with a fixed
+[claim ledger](paper/chapter5-minimal/claim-ledger.md) and
+[reproduction instructions](paper/chapter5-minimal/README.md). It covers the
+flexibility-renormalized ordering threshold, exact-in-length fractionation,
+and the singular rigid limit without adding solvent or fitted material terms.

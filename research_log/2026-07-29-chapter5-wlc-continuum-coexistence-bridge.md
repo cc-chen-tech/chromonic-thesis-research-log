@@ -1,0 +1,206 @@
+# Chapter 5 continuous-angle coexistence bridge
+
+## Objective
+
+The next Chapter 5 theorem is deliberately local.  At the baseline
+
+```text
+beta=1, J=0, d=1, U=0, l_p=10
+```
+
+the target is one continuous-angular isotropic--nematic coexistence root,
+unique in a declared neighborhood.  This record audits the first connection
+between the exact-in-length `P20` coexistence root, the S24 continuous
+stationary source, and the exact parent lever rule.
+
+## P20--S24 compatibility
+
+The certified `P20` root box has radius `1e-6` in all 13 variables.  The S24
+continuous-source center differs from the `P20` root center by
+
+```text
+rho_N offset      1.90934872357e-08
+lambda_N offset   2.18226301474e-08
+```
+
+so both coordinates lie strictly inside the finite-modal root box.  The
+outward lower bound on the endpoint density gap is
+
+```text
+rho_N-rho_I >= 0.393932556916.
+```
+
+Consequently the exact affine lever equation has a nonzero phase-fraction
+Jacobian.  For every parent density strictly between the two endpoints, the
+phase fraction is therefore uniquely determined after the endpoint root is
+known.
+
+These facts close an interface audit only.  A stationary source at one
+density is not yet a source tube, and agreement of two center values does not
+bound continuous-angular corrections to chemical potential or pressure.
+
+## Density-interval source step
+
+The fixed-mass Arb evaluator now accepts a target-density ball.  Its
+multiplier domain is enlarged using the rigorous lower bound
+
+```text
+d rho / d lambda >= rho,
+```
+
+which follows because the mass susceptibility is the second aggregate-length
+moment and `n^2>=n`.
+
+For the retained-low L400 Hessian over
+
+```text
+rho_N = 2.365513476625477 +/- 1e-6
+```
+
+all ten reconstruction rays close.  The first interval Newton step reports
+
+```text
+lambda domain radius       6.081419996917248e-06
+lambda image radius        about 2.67e-07
+normalized second response [0.4552 +/- 5.15e-5]
+closed                     true
+```
+
+The complete reconstruction reports
+
+```text
+completed directions                     10/10
+row-sum operator upper                    0.759759371591
+midpoint spectral upper                   0.575349184611
+interval perturbation upper               0.000146918631800
+spectral operator upper                   0.575496103243 < 1
+```
+
+The runner uses a new checkpoint and signature for this density-tube
+calculation.  It does not overwrite the earlier fixed-density checkpoint.
+This closes the center retained-low block over the density interval.  It
+does not yet control the combined density-plus-source-rectangle variation.
+
+The same density ball has also been propagated through the P2468 correlated
+response cell and the three-shell source comparison:
+
+```text
+correlated cell closed            true
+source cross enclosed             true
+source support exhausted          true
+spectral-gap lower                0.14099675601345532
+lambda interval-Newton image      about 1.32 +/- 0.00667
+```
+
+The multiplier image is deliberately reported: it is valid but much too
+wide for the final coexistence Krawczyk box.  This comparison therefore
+closes a high-mode interface, not the fine source-multiplier transfer.
+
+## Source invariance budget
+
+In interaction-energy coordinates the source map obeys the componentwise
+estimate
+
+```text
+|partial_rho Phi|
+  <= (|Phi| + |D Phi| |x|) / (2 rho).
+```
+
+Combining this identity with the existing positive low/high block majorant
+charges the density variation against the S24 source invariance slack.  At
+half-width `1e-6`, the resulting low and high image charges are respectively
+below `1e-6` and `1e-7`, while both original invariance slacks exceed
+`3e-4`.
+
+This algebra has ample margin, but it is only conditional until the mass
+Newton and response bounds are enclosed uniformly over the same density
+interval.  The production certificate therefore remains fail closed unless
+both independent interval gates are present.
+
+## Density--source product transfer
+
+The fixed-density source theorem already encloses the retained-low response
+on the complete low/high source rectangle.  It is not necessary to recompute
+every low-mode atlas leaf at both density endpoints.  In interaction-energy
+coordinates, differentiating the fixed-mass response `B` gives
+
+```text
+|partial_rho B| <= (|B| + |D B[x]|) / (2 rho).
+```
+
+The certified source Taylor variation is a sum of positive cubic and quartic
+charges.  Its radial derivative is at most twice the variation itself.
+Directed arithmetic therefore transfers the complete fixed-density low
+response across the density interval.
+
+For the complete high block, the density equation integrates exactly:
+
+```text
+Phi(rho,x) = s Phi(rho_0,sx),
+s = sqrt(rho/rho_0),
+D Phi(rho,x) = (rho/rho_0) D Phi(rho_0,sx).
+```
+
+The scaled low/high source radii remain inside the tensor domain, so the
+fixed-density high response transfers with only the outward factor
+`rho/rho_0`.
+
+The original response evidence covers half-width `1e-6`.  Because the S24
+center is offset from the P20 center by `1.9093e-8`, that full interval
+slightly protrudes beyond the P20 root box.  The joined theorem therefore
+uses the restricted half-width `9e-7`, which is strictly contained in both
+certificates.  The authoritative checker now reports
+
+```text
+density_interval_mass_newton_enclosed  true
+combined_low_response_uniform          true
+complete_high_response_uniform         true
+density_parameterized_source_tube      true
+continuum_coercivity                    false
+```
+
+An exploratory density-aware leaf atlas was stopped after one successful
+leaf because it would duplicate this analytic transfer at much higher
+computational cost.  Its distinct checkpoint was not used to promote any
+claim.
+
+## Off-shell pressure identity
+
+An attempted pressure-only transfer exposed an important constraint.  If
+`A(x,lambda)` is the aggregate density, eliminating the mass multiplier at
+fixed molecular density gives
+
+```text
+d A_bar = partial_x A dx - rho d lambda.
+```
+
+The source equation cancels the direct field derivative of the interaction
+term, but it does not cancel `-rho d lambda`.  Therefore pressure is not the
+stationary functional at fixed density; the reduced free energy is.  A
+pressure transfer that drops the multiplier derivative is invalid.
+
+The implementation consequently does not expose a pressure-only
+certificate.  Multiplier and pressure transfer must be enclosed together in
+the joint coexistence residual.
+
+## Remaining theorem gap
+
+The following statements remain false:
+
+```text
+thermodynamic_tail_transfer
+joint_interval_newton
+continuous_coexistence_root_certified
+continuum_goldstone_quotient
+continuum_coercivity
+```
+
+The immediate next steps are:
+
+1. obtain a sharp interval response for the mass multiplier on the
+   density--source product rectangle;
+2. combine the multiplier with reduced-free-energy and pressure transfer;
+3. enclose the resulting coexistence-box value and derivative corrections;
+4. rerun Krawczyk on the joined residual.
+
+No claim about a continuous-angular coexistence root is made before step 4.

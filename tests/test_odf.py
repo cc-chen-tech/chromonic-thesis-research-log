@@ -1,4 +1,5 @@
 import numpy as np
+import warnings
 
 
 def odf_module():
@@ -39,6 +40,19 @@ def test_boltzmann_odf_normalizes_and_orders_rods():
     assert odf.orientational_entropy(grid, distribution) > 0
 
 
+def test_orientational_entropy_handles_zero_tail_without_runtime_warning():
+    odf = odf_module()
+    grid = odf.axisymmetric_grid(num_points=96)
+    distribution = odf.boltzmann_odf(grid, -960.0 * odf.legendre_p2(grid.nodes))
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        entropy = odf.orientational_entropy(grid, distribution)
+
+    assert np.isfinite(entropy)
+    assert entropy > 0.0
+
+
 def test_uniform_odf_has_constant_onsager_field():
     odf = odf_module()
     grid = odf.axisymmetric_grid(num_points=48)
@@ -63,6 +77,30 @@ def test_onsager_kernel_action_is_weighted_self_adjoint():
     rhs = odf.integrate(grid, odf.onsager_field(grid, f, azimuth_points=160) * g)
 
     assert np.isclose(lhs, rhs, rtol=1e-12, atol=1e-12)
+
+
+def test_onsager_legendre_eigenvalues_match_half_range_constants():
+    odf = odf_module()
+
+    assert np.isclose(odf.onsager_legendre_eigenvalue(0), np.pi / 4.0)
+    assert np.isclose(odf.onsager_legendre_eigenvalue(2), -np.pi / 32.0)
+    assert np.isclose(odf.onsager_legendre_eigenvalue(4), -np.pi / 256.0)
+    assert abs(odf.onsager_legendre_eigenvalue(1)) < 1e-14
+    assert abs(odf.onsager_legendre_eigenvalue(3)) < 1e-14
+
+
+def test_onsager_kernel_legendre_modes_are_numeric_eigenfunctions():
+    odf = odf_module()
+    grid = odf.axisymmetric_grid(num_points=96)
+    matrix = odf.onsager_kernel_matrix(grid, azimuth_points=512)
+
+    for degree in (2, 4):
+        mode = np.polynomial.legendre.Legendre.basis(degree)(grid.nodes)
+        action = np.sum(matrix * mode[None, :], axis=1)
+        eigenvalue = odf.onsager_legendre_eigenvalue(degree)
+        residual = action - eigenvalue * mode
+
+        assert np.max(np.abs(residual)) < 2e-5
 
 
 def test_onsager_natural_iteration_keeps_isotropic_fixed_point():
