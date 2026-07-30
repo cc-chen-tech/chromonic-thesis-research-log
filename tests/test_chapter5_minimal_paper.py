@@ -231,6 +231,9 @@ def test_minimal_manuscript_contract_and_local_links():
     assert "beta=1, J=0, d=1, U=0" in manuscript
     assert "The spinodal is not the binodal" in manuscript
     assert "Chapter 6" in manuscript
+    assert "conditional scalar Schur budget" in manuscript
+    assert "| S3 |" in ledger
+    assert "L60-to-L200 operator transport" in ledger
 
     forbidden = (
         "uniform nonlinear binodal theorem",
