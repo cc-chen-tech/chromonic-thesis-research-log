@@ -135,9 +135,58 @@ C_4 < 1328.95589227248.
 
 This is the new quantitative proof target.  It is substantially looser than
 the finite P20 generator's observed long-time scale (about `2.7e2`), but that
-observation is not yet an infinite-dimensional enclosure.  The remaining
-work is to certify the finite-band semigroup estimate, including its remote
-diffusive block, over the density--source product rectangle.
+observation by itself is not an infinite-dimensional enclosure.
+
+## Center semigroup theorem
+
+The center-source semigroup estimate is now enclosed without a time grid.
+Let `A` be the exact infinite even-Legendre generator of the displayed P20
+field.  Its spectral expansion gives
+
+```text
+||exp[s(A-lambda)]1||_(H4 graph)
+ <= exp(-tau_lower s)
+    sum_j |<1,psi_j>| ||psi_j||_(H4 graph).
+```
+
+The spectral sum is split into:
+
+1. the leading six infinite-operator eigencomponents, isolated by an exact
+   Arb P40 Ritz block, a diffusion high-block bound, and a posteriori
+   residual corrections; and
+2. every remaining eigencomponent, controlled at once through
+   `<1,psi_j>=<A^5 1,psi_j>/alpha_j^5` and the min--max diffusion estimate
+   `alpha_j<=-l(l+1)/(2 l_p)+||W||_infinity`.
+
+All Gaunt coefficients are evaluated from exact rational Legendre triple
+integrals with Arb algebraic normalizations.  The resulting directed bounds
+are
+
+```text
+tail gap lower                         0.365447051743188
+leading-six spectral sum upper      1207.17221549911
+all remaining spectral tail upper      3.35602107964685
+C_4 upper                            1210.52823657876
+C_4 required upper                  1328.95589227248.
+```
+
+Consequently the exact annealed convolution satisfies
+
+```text
+||q||_(H4 graph) <= 5.61893324273582e7
+```
+
+and the P402+ interaction-energy residual at the exact finite P20 center is
+
+```text
+E_(P402+) <= 5.76664749476991e-7
+           < 6.95015820249124e-7.
+```
+
+Thus the center remote tail is closed.  The source-density rectangle has not
+yet been transferred: the field coefficients, multiplier, eigencomponent
+enclosures, and their derivatives still need one uniform product-rectangle
+certificate before the thermodynamic derivative and joint-root steps.
 
 ## Claim boundary
 
@@ -150,14 +199,17 @@ Established:
 - the quantitative H2 ceiling sufficient for the existing multiplier budget;
 - the directed full-sphere H4 product constant and the exact annealed
   convolution reduction;
-- the sufficient semigroup threshold `C_4 < 1328.956`.
+- the sufficient semigroup threshold `C_4 < 1328.956`;
+- the exact-center all-time semigroup bound `C_4<=1210.529`;
+- the exact-center P402+ energy residual bound `5.767e-7`.
 
 Not established:
 
 ```text
 remote_h2_tail_enclosed=false
-semigroup_h4_envelope_enclosed=false
-remote_energy_tail_enclosed=false
+center_semigroup_h4_envelope_enclosed=true
+center_remote_energy_tail_enclosed=true
+source_rectangle_transferred=false
 p20_relative_source_enclosed=false
 multiplier_derivative_enclosed=false
 thermodynamic_derivative_transfer=false

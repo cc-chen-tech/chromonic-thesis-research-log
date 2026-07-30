@@ -71,6 +71,7 @@ class Chapter5WLCP20RelativeTailRow:
     joint_interval_newton: bool
     continuous_coexistence_root_certified: bool
     status: str
+    h4_target: object | None = None
 
 
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -148,6 +149,7 @@ def _row_from_diagnostic(
             diagnostic.continuous_coexistence_root_certified
         ),
         status=diagnostic.status,
+        h4_target=h4_target,
     )
 
 
