@@ -393,6 +393,75 @@ def chapter6_symmetric_fourth_frame(
     )
 
 
+def chapter6_symmetric_fourth_frame_from_directions(
+    directions: Sequence[Sequence[int]],
+) -> Chapter6SymmetricFourthFrame:
+    """Validate one caller-supplied minimal exact fourth-order frame."""
+
+    if isinstance(directions, (str, bytes)):
+        raise TypeError("directions must be a sequence")
+    try:
+        normalized = tuple(tuple(direction) for direction in directions)
+    except TypeError as error:
+        raise TypeError("directions must be a rectangular integer sequence") from error
+    if not normalized:
+        raise ValueError("directions must be nonempty")
+    dimension = len(normalized[0])
+    if not 1 <= dimension <= 6:
+        raise ValueError("direction dimension must lie between one and six")
+    component_count = math.comb(dimension + 3, 4)
+    if len(normalized) != component_count:
+        raise ValueError(
+            "directions must contain exactly one minimal fourth-order frame"
+        )
+    if any(
+        len(direction) != dimension
+        or any(
+            isinstance(entry, bool) or not isinstance(entry, Integral)
+            for entry in direction
+        )
+        or not any(direction)
+        for direction in normalized
+    ):
+        raise ValueError("every direction must be one nonzero integer vector")
+    integer_directions = tuple(
+        tuple(int(entry) for entry in direction)
+        for direction in normalized
+    )
+    if len(set(integer_directions)) != component_count:
+        raise ValueError("directions must be unique")
+    multi_indices = _fourth_multi_indices(dimension)
+    evaluation = tuple(
+        _fourth_evaluation_row(direction, multi_indices)
+        for direction in integer_directions
+    )
+    if _fraction_rank(evaluation) != component_count:
+        raise ValueError("directions do not span the fourth-order polynomials")
+    inverse = _fraction_inverse(evaluation)
+    exact = bool(
+        all(
+            sum(
+                inverse[row][inner] * evaluation[inner][column]
+                for inner in range(component_count)
+            )
+            == Fraction(int(row == column))
+            for row in range(component_count)
+            for column in range(component_count)
+        )
+    )
+    if not exact:  # pragma: no cover - exact rational arithmetic
+        raise RuntimeError("explicit fourth-order frame inverse did not close")
+    return Chapter6SymmetricFourthFrame(
+        dimension=dimension,
+        component_count=component_count,
+        multi_indices=multi_indices,
+        directions=integer_directions,
+        evaluation_matrix=evaluation,
+        reconstruction_inverse=inverse,
+        exact_frame_certified=True,
+    )
+
+
 @lru_cache(maxsize=1)
 def chapter6_p2468_anchored_fourth_frame() -> Chapter6SymmetricFourthFrame:
     """Extend the established P246 frame by exactly twenty P8 directions."""

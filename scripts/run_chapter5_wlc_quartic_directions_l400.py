@@ -40,11 +40,13 @@ from chromonic.chapter6_wlc_arb_fixed_mass_p2 import (
     evaluate_chapter6_arb_p2_center_fourth_response,
 )
 from chromonic.chapter6_wlc_arb_multiplier_taylor import (
+    evaluate_chapter6_arb_polynomial_direction_expansion_nd,
     evaluate_chapter6_arb_multiplier_taylor_nd_from_directional_balls,
 )
 from chromonic.chapter6_wlc_arb_p2_segment import _closed_float_ball
 from chromonic.chapter6_wlc_arb_symmetric_tensor import (
     chapter6_p2468_anchored_fourth_frame,
+    chapter6_symmetric_fourth_frame_from_directions,
 )
 from chromonic.chapter6_wlc_continuum_occupation import (
     evaluate_chapter6_continuum_occupation_bound,
@@ -701,10 +703,16 @@ def run_direction_index_queue(
     return state
 
 
-def reconstruct_multiplier_taylor_from_runner_state(
+def reconstruct_legacy_multiplier_predictor_from_runner_state(
     state: Chapter5WLCQuarticRunnerState,
 ):
-    """Replay the four multiplier tensors from a complete durable sweep."""
+    """Reproduce the v3 cover's historical, direction-indexed predictor.
+
+    This function exists only to replay the already certified v3 low-ball
+    cover.  The predictor was used inside a separate interval-Newton mass
+    solve, so it need not equal the physical multiplier Taylor polynomial.
+    It must not be used as multiplier-transfer evidence.
+    """
 
     if not isinstance(state, Chapter5WLCQuarticRunnerState):
         raise TypeError("state must be a Chapter5WLCQuarticRunnerState")
@@ -712,6 +720,54 @@ def reconstruct_multiplier_taylor_from_runner_state(
         raise ValueError("runner state must contain every direction")
     frame = chapter6_p2468_anchored_fourth_frame()
     if state.total_directions != frame.component_count:
+        raise ValueError("runner direction count does not match the exact frame")
+    complete_results = tuple(
+        result for result in state.results if result is not None
+    )
+    if any(
+        result.multiplier_coefficient_intervals is None
+        for result in complete_results
+    ):
+        raise ValueError(
+            "runner state is missing multiplier coefficient intervals"
+        )
+    arb, _, _ = _load_flint()
+    directional_by_order = tuple(
+        tuple(
+            _closed_float_ball(
+                result.multiplier_coefficient_intervals[order][0],
+                result.multiplier_coefficient_intervals[order][1],
+                arb,
+            )
+            for result in complete_results
+        )
+        for order in range(4)
+    )
+    return evaluate_chapter6_arb_multiplier_taylor_nd_from_directional_balls(
+        directional_by_order,
+        frame,
+    )
+
+
+def reconstruct_multiplier_taylor_from_runner_state(
+    state: Chapter5WLCQuarticRunnerState,
+):
+    """Replay multiplier tensors and transport them to the anchored frame.
+
+    The durable Chapter 5 sweep predates the anchored P2468 direction order.
+    Both direction sets are exact 35-ray fourth-order frames, but they are not
+    the same ordered frame.  Direction intervals must first be reconstructed
+    in the checkpoint's own frame and only then evaluated on the anchored
+    frame.  Treating equal direction counts as equal direction provenance
+    corrupts, in particular, the linear P8 multiplier coefficient.
+    """
+
+    if not isinstance(state, Chapter5WLCQuarticRunnerState):
+        raise TypeError("state must be a Chapter5WLCQuarticRunnerState")
+    if not state.complete or any(result is None for result in state.results):
+        raise ValueError("runner state must contain every direction")
+    target_frame = chapter6_p2468_anchored_fourth_frame()
+    if state.total_directions != target_frame.component_count:
         raise ValueError("runner direction count does not match the exact frame")
     complete_results = tuple(result for result in state.results if result is not None)
     if any(
@@ -730,9 +786,38 @@ def reconstruct_multiplier_taylor_from_runner_state(
         )
         for order in range(4)
     )
+    source_directions = tuple(result.direction for result in complete_results)
+    source_frame = chapter6_symmetric_fourth_frame_from_directions(
+        source_directions
+    )
+    source_taylor = (
+        evaluate_chapter6_arb_multiplier_taylor_nd_from_directional_balls(
+            directional_by_order,
+            source_frame,
+        )
+    )
+    zero = (arb(0),) * target_frame.dimension
+    target_directional_by_order = []
+    for order, polynomial in enumerate(
+        source_taylor.homogeneous_polynomials,
+        start=1,
+    ):
+        values = []
+        for direction in target_frame.directions:
+            norm = arb(sum(entry * entry for entry in direction)).sqrt()
+            normalized = tuple(arb(entry) / norm for entry in direction)
+            expansion = (
+                evaluate_chapter6_arb_polynomial_direction_expansion_nd(
+                    polynomial,
+                    zero,
+                    normalized,
+                )
+            )
+            values.append(expansion[order])
+        target_directional_by_order.append(tuple(values))
     return evaluate_chapter6_arb_multiplier_taylor_nd_from_directional_balls(
-        directional_by_order,
-        frame,
+        tuple(target_directional_by_order),
+        target_frame,
     )
 
 
