@@ -117,7 +117,7 @@ Newton and response bounds are enclosed uniformly over the same density
 interval.  The production certificate therefore remains fail closed unless
 both independent interval gates are present.
 
-## Density--low-response product transfer
+## Density--source product transfer
 
 The fixed-density source theorem already encloses the retained-low response
 on the complete low/high source rectangle.  It is not necessary to recompute
@@ -131,13 +131,31 @@ coordinates, differentiating the fixed-mass response `B` gives
 The certified source Taylor variation is a sum of positive cubic and quartic
 charges.  Its radial derivative is at most twice the variation itself.
 Directed arithmetic therefore transfers the complete fixed-density low
-response to `rho_N +/- 1e-6`.  The authoritative checker now reports
+response across the density interval.
+
+For the complete high block, the density equation integrates exactly:
+
+```text
+Phi(rho,x) = s Phi(rho_0,sx),
+s = sqrt(rho/rho_0),
+D Phi(rho,x) = (rho/rho_0) D Phi(rho_0,sx).
+```
+
+The scaled low/high source radii remain inside the tensor domain, so the
+fixed-density high response transfers with only the outward factor
+`rho/rho_0`.
+
+The original response evidence covers half-width `1e-6`.  Because the S24
+center is offset from the P20 center by `1.9093e-8`, that full interval
+slightly protrudes beyond the P20 root box.  The joined theorem therefore
+uses the restricted half-width `9e-7`, which is strictly contained in both
+certificates.  The authoritative checker now reports
 
 ```text
 density_interval_mass_newton_enclosed  true
 combined_low_response_uniform          true
-complete_high_response_uniform         false
-density_parameterized_source_tube      false
+complete_high_response_uniform         true
+density_parameterized_source_tube      true
 continuum_coercivity                    false
 ```
 
@@ -170,7 +188,6 @@ the joint coexistence residual.
 The following statements remain false:
 
 ```text
-density_parameterized_source_tube
 thermodynamic_tail_transfer
 joint_interval_newton
 continuous_coexistence_root_certified
@@ -180,12 +197,10 @@ continuum_coercivity
 
 The immediate next steps are:
 
-1. enclose the complete high response uniformly on the density--source
-   product rectangle;
-2. obtain a sharp interval response for the mass multiplier on that product
-   rectangle;
-3. enclose the continuous corrections to the nematic physical multiplier and
-   osmotic pressure, including their coexistence-box derivatives;
+1. obtain a sharp interval response for the mass multiplier on the
+   density--source product rectangle;
+2. combine the multiplier with reduced-free-energy and pressure transfer;
+3. enclose the resulting coexistence-box value and derivative corrections;
 4. rerun Krawczyk on the joined residual.
 
 No claim about a continuous-angular coexistence root is made before step 4.

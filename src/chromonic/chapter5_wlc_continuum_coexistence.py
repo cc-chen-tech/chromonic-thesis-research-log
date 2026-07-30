@@ -8,7 +8,7 @@ finite-modal uniqueness supplies the missing thermodynamic tail transfer.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 from numbers import Real
 
@@ -16,6 +16,9 @@ import numpy as np
 
 from chromonic.chapter5_wlc_arb_coexistence import (
     Chapter5WLCArbLocalRootCertificate,
+)
+from chromonic.chapter5_wlc_source_density_tube import (
+    Chapter5WLCSourceDensityTubeCertificate,
 )
 
 
@@ -152,14 +155,26 @@ class Chapter5WLCContinuumCoexistenceBridge:
             and self.source_lambda_strictly_inside_root_box
             and self.exact_parent_lever_reduction
             and self.interface_compatible
-            and not self.density_parameterized_source_tube
             and not self.thermodynamic_tail_transfer
             and not self.joint_interval_newton
             and not self.continuous_coexistence_root_certified
             and not self.continuum_goldstone_quotient
             and not self.continuum_coercivity
-            and self.status
-            == "chapter5_wlc_continuum_coexistence_bridge_ready"
+            and (
+                (
+                    not self.density_parameterized_source_tube
+                    and self.status
+                    == "chapter5_wlc_continuum_coexistence_bridge_ready"
+                )
+                or (
+                    self.density_parameterized_source_tube
+                    and self.status
+                    == (
+                        "chapter5_wlc_continuum_coexistence_"
+                        "density_tube_ready"
+                    )
+                )
+            )
         )
 
 
@@ -317,4 +332,48 @@ def evaluate_chapter5_wlc_continuum_coexistence_bridge(
             if compatible
             else "chapter5_wlc_continuum_coexistence_bridge_open"
         ),
+    )
+
+
+def attach_chapter5_wlc_source_density_tube(
+    bridge: Chapter5WLCContinuumCoexistenceBridge,
+    source_density_tube: Chapter5WLCSourceDensityTubeCertificate,
+) -> Chapter5WLCContinuumCoexistenceBridge:
+    """Promote the interface ledger with one typed density-source tube."""
+
+    if not isinstance(bridge, Chapter5WLCContinuumCoexistenceBridge):
+        raise TypeError("bridge must be a continuum coexistence bridge")
+    if not bridge.closed or bridge.density_parameterized_source_tube:
+        raise ValueError("bridge must be the open-density compatible ledger")
+    if not isinstance(
+        source_density_tube,
+        Chapter5WLCSourceDensityTubeCertificate,
+    ):
+        raise TypeError(
+            "source_density_tube must be a typed source-density certificate"
+        )
+    if not source_density_tube.closed:
+        raise ValueError("source_density_tube must be certified")
+    if (
+        source_density_tube.center_molecular_density
+        != bridge.source_point.molecular_density
+        or source_density_tube.density_interval[0]
+        <= bridge.nematic_density_interval[0]
+        or source_density_tube.density_interval[1]
+        >= bridge.nematic_density_interval[1]
+    ):
+        raise ValueError(
+            "source density tube must lie strictly inside the P20 density box"
+        )
+    if (
+        source_density_tube.source_completion.low_radius
+        != bridge.source_point.low_energy_radius
+        or source_density_tube.source_completion.high_radius
+        != bridge.source_point.high_energy_radius
+    ):
+        raise ValueError("source density tube radii do not match S24 evidence")
+    return replace(
+        bridge,
+        density_parameterized_source_tube=True,
+        status="chapter5_wlc_continuum_coexistence_density_tube_ready",
     )

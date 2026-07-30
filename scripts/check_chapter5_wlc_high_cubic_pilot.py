@@ -681,6 +681,7 @@ def _reconstruct_source_tail(source):
     return root, tail
 
 
+@lru_cache(maxsize=1)
 def _evaluate_full_row() -> Chapter5WLCHighCubicPilotRow:
     if not chapter6_arb_backend_available():
         raise RuntimeError("python-flint is required for the full checker")

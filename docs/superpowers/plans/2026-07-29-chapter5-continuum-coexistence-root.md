@@ -8,8 +8,10 @@
 - Stage B has closed the ten-ray retained-low center response over
   `rho_N +/- 1e-6`, propagated the same interval through the correlated high
   comparison, and analytically transferred the retained-low response over
-  the full density--source product rectangle.  The complete high response
-  and a sufficiently sharp multiplier image remain open.
+  the full density--source product rectangle.  Exact density scaling also
+  closes the complete high response and a typed source tube of half-width
+  `9e-7`, strictly inside the P20 root box.  A sufficiently sharp multiplier
+  image and the thermodynamic transfer remain open.
 - Stage C has fixed the off-shell identity: pressure is not stationary after
   eliminating the fixed-mass multiplier.  Multiplier and pressure transfer
   must therefore be enclosed together.  That joint transfer remains open.

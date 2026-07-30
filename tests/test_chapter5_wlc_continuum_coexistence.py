@@ -12,7 +12,15 @@ from chromonic.chapter5_wlc_arb_coexistence import (
 )
 from chromonic.chapter5_wlc_continuum_coexistence import (
     Chapter5WLCContinuumSourcePointEvidence,
+    attach_chapter5_wlc_source_density_tube,
     evaluate_chapter5_wlc_continuum_coexistence_bridge,
+)
+from chromonic.chapter5_wlc_source_completion import (
+    certify_chapter5_wlc_source_completion,
+)
+from chromonic.chapter5_wlc_source_density_tube import (
+    Chapter5WLCDensityIntervalResponseEvidence,
+    certify_chapter5_wlc_source_density_tube,
 )
 
 
@@ -68,6 +76,52 @@ def source_point():
     )
 
 
+def _source_density_tube():
+    completion = certify_chapter5_wlc_source_completion(
+        center_low_response_bound=0.5753919033964776,
+        high_response_on_ball=0.035,
+        low_residual_bound=6.4e-12,
+        high_residual_bound=0.0011068427,
+        low_radius=0.001195,
+        high_radius=0.001695,
+        certified_working_radius=0.004 / 1.9276254511878403,
+        low_cubic_response_bound=2.15062450208,
+        high_cubic_response_bound=22.5,
+        low_quartic_response_bound=39957.8916935803,
+        one_high_quartic_response_bound=42.0,
+        two_high_quartic_response_bound=103.0,
+        center_low_block_certified=True,
+        high_block_certified=True,
+        residual_certified=True,
+        low_cubic_certified=True,
+        high_cubic_certified=True,
+        low_quartic_certified=True,
+        one_high_quartic_certified=True,
+        two_high_quartic_certified=True,
+        positive_block_structure_certified=True,
+        tensor_domain_low_radius=0.00135,
+        tensor_domain_high_radius=0.0017,
+    )
+    evidence = Chapter5WLCDensityIntervalResponseEvidence(
+        center_molecular_density=2.365513476625477,
+        density_half_width=9e-7,
+        evidence_signature="b" * 64,
+        density_interval_mass_newton_enclosed=True,
+        center_low_response_enclosed=True,
+        combined_low_response_uniform=True,
+        high_response_uniform=True,
+        status="chapter5_wlc_density_interval_response_enclosed",
+    )
+    return certify_chapter5_wlc_source_density_tube(
+        source_completion=completion,
+        center_molecular_density=2.365513476625477,
+        density_half_width=9e-7,
+        center_low_energy_norm=0.9999749835472883,
+        center_high_energy_norm=0.002816270796055858,
+        density_response_evidence=evidence,
+    )
+
+
 def test_p20_and_s24_interfaces_overlap_but_joint_root_stays_open(
     finite_root,
     source_point,
@@ -106,6 +160,33 @@ def test_source_point_cannot_claim_a_density_tube(finite_root, source_point):
             ),
             parent_position=0.5,
         )
+
+
+def test_typed_density_tube_promotes_only_the_density_stage(
+    finite_root,
+    source_point,
+):
+    bridge = evaluate_chapter5_wlc_continuum_coexistence_bridge(
+        finite_root=finite_root,
+        source_point=source_point,
+        parent_position=0.5,
+    )
+
+    promoted = attach_chapter5_wlc_source_density_tube(
+        bridge,
+        _source_density_tube(),
+    )
+
+    assert promoted.closed
+    assert promoted.density_parameterized_source_tube
+    assert not promoted.thermodynamic_tail_transfer
+    assert not promoted.joint_interval_newton
+    assert not promoted.continuous_coexistence_root_certified
+    assert not promoted.continuum_coercivity
+    assert (
+        promoted.status
+        == "chapter5_wlc_continuum_coexistence_density_tube_ready"
+    )
 
 
 def test_bridge_rejects_source_outside_p20_density_box(

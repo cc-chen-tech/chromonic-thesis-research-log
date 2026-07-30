@@ -7,6 +7,7 @@ from chromonic.chapter5_wlc_source_completion import (
 )
 from chromonic.chapter5_wlc_source_density_tube import (
     Chapter5WLCDensityIntervalResponseEvidence,
+    certify_chapter5_wlc_density_high_response_transfer,
     certify_chapter5_wlc_density_low_response_transfer,
     certify_chapter5_wlc_source_density_tube,
 )
@@ -168,3 +169,20 @@ def test_density_low_response_transfer_rejects_open_source():
         assert "source_completion" in str(error)
     else:
         raise AssertionError("open source completion was accepted")
+
+
+def test_density_high_response_transfer_closes_the_product_high_block():
+    result = certify_chapter5_wlc_density_high_response_transfer(
+        source_completion=_source_completion(),
+        center_molecular_density=2.365513476625477,
+        density_half_width=1e-6,
+        center_low_energy_norm=0.9999749835472883,
+        center_high_energy_norm=0.002816270796055858,
+    )
+
+    assert result.closed
+    assert result.scaled_low_radius_upper < result.tensor_domain_low_radius
+    assert result.scaled_high_radius_upper < result.tensor_domain_high_radius
+    assert result.product_high_response_upper < 0.036
+    assert result.complete_high_response_uniform
+    assert not result.continuum_coercivity

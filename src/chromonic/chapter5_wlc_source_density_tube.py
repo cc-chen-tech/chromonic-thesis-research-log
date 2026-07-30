@@ -103,6 +103,49 @@ class Chapter5WLCDensityLowResponseTransfer:
 
 
 @dataclass(frozen=True)
+class Chapter5WLCDensityHighResponseTransfer:
+    """High-block response enclosure on density times source rectangle."""
+
+    source_completion: Chapter5WLCSourceCompletionCertificate
+    center_molecular_density: float
+    density_half_width: float
+    center_low_energy_norm: float
+    center_high_energy_norm: float
+    density_scaling_factor_upper: float
+    response_scaling_factor_upper: float
+    scaled_low_radius_upper: float
+    scaled_high_radius_upper: float
+    tensor_domain_low_radius: float
+    tensor_domain_high_radius: float
+    fixed_density_high_response_upper: float
+    product_high_response_upper: float
+    scaled_rectangle_inside_tensor_domain: bool
+    high_block_certified: bool
+    complete_high_response_uniform: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.source_completion.source_enclosed
+            and self.center_molecular_density > self.density_half_width > 0.0
+            and self.scaled_low_radius_upper
+            <= self.tensor_domain_low_radius
+            and self.scaled_high_radius_upper
+            <= self.tensor_domain_high_radius
+            and self.fixed_density_high_response_upper >= 0.0
+            and self.product_high_response_upper < 1.0
+            and self.scaled_rectangle_inside_tensor_domain
+            and self.high_block_certified
+            and self.complete_high_response_uniform
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter5_wlc_density_high_response_product_enclosed"
+        )
+
+
+@dataclass(frozen=True)
 class Chapter5WLCSourceDensityTubeCertificate:
     """Uniform source rectangle over one target-density interval."""
 
@@ -290,6 +333,119 @@ def certify_chapter5_wlc_density_low_response_transfer(
             "chapter5_wlc_density_low_response_product_enclosed"
             if combined
             else "chapter5_wlc_density_low_response_product_open"
+        ),
+    )
+
+
+def certify_chapter5_wlc_density_high_response_transfer(
+    *,
+    source_completion: Chapter5WLCSourceCompletionCertificate,
+    center_molecular_density: float,
+    density_half_width: float,
+    center_low_energy_norm: float,
+    center_high_energy_norm: float,
+) -> Chapter5WLCDensityHighResponseTransfer:
+    """Transfer the complete high response by the exact density scaling.
+
+    The source-map identity integrated in density is
+
+    ``Phi(rho, x) = s Phi(rho_0, s x)``,
+    ``s = sqrt(rho/rho_0)``.
+
+    Therefore its field derivative satisfies
+
+    ``D Phi(rho, x) = (rho/rho_0) D Phi(rho_0, s x)``.
+
+    The fixed-density high-response certificate is uniform on the declared
+    tensor rectangle.  It remains valid on the density interval when the
+    scaled source ball stays in that rectangle, with the response multiplied
+    by the outward density ratio below.
+    """
+
+    if not isinstance(
+        source_completion,
+        Chapter5WLCSourceCompletionCertificate,
+    ):
+        raise TypeError(
+            "source_completion must be a source completion certificate"
+        )
+    if not source_completion.source_enclosed:
+        raise ValueError("source_completion must enclose the stationary source")
+    density = _positive(
+        center_molecular_density,
+        "center_molecular_density",
+    )
+    half_width = _positive(density_half_width, "density_half_width")
+    if half_width >= density:
+        raise ValueError("density_half_width must be smaller than the density")
+    low_center = _nonnegative(
+        center_low_energy_norm,
+        "center_low_energy_norm",
+    )
+    high_center = _nonnegative(
+        center_high_energy_norm,
+        "center_high_energy_norm",
+    )
+    radii = source_completion.radii_certificate
+
+    with localcontext() as context:
+        context.prec = 80
+        context.rounding = ROUND_CEILING
+        rho = Decimal.from_float(density)
+        delta = Decimal.from_float(half_width)
+        rho_lower = rho - delta
+        rho_upper = rho + delta
+        low_radius = Decimal.from_float(source_completion.low_radius)
+        high_radius = Decimal.from_float(source_completion.high_radius)
+        low_absolute = Decimal.from_float(low_center) + low_radius
+        high_absolute = Decimal.from_float(high_center) + high_radius
+        lower_ratio = (rho_lower / rho).sqrt()
+        upper_ratio = (rho_upper / rho).sqrt()
+        coordinate_scaling = max(
+            abs(Decimal(1) - lower_ratio),
+            abs(upper_ratio - Decimal(1)),
+        )
+        response_scaling = rho_upper / rho
+        scaled_low = low_radius + coordinate_scaling * low_absolute
+        scaled_high = high_radius + coordinate_scaling * high_absolute
+        high_response = Decimal.from_float(radii.high_response_on_ball)
+        product_high = response_scaling * high_response
+
+    scaled_low_upper = _upper(scaled_low)
+    scaled_high_upper = _upper(scaled_high)
+    product_high_upper = _upper(product_high)
+    inside = bool(
+        scaled_low_upper <= source_completion.tensor_domain_low_radius
+        and scaled_high_upper <= source_completion.tensor_domain_high_radius
+    )
+    high_certified = bool(radii.high_block_certified)
+    complete = bool(
+        inside
+        and high_certified
+        and product_high_upper < 1.0
+    )
+    return Chapter5WLCDensityHighResponseTransfer(
+        source_completion=source_completion,
+        center_molecular_density=density,
+        density_half_width=half_width,
+        center_low_energy_norm=low_center,
+        center_high_energy_norm=high_center,
+        density_scaling_factor_upper=_upper(coordinate_scaling),
+        response_scaling_factor_upper=_upper(response_scaling),
+        scaled_low_radius_upper=scaled_low_upper,
+        scaled_high_radius_upper=scaled_high_upper,
+        tensor_domain_low_radius=source_completion.tensor_domain_low_radius,
+        tensor_domain_high_radius=source_completion.tensor_domain_high_radius,
+        fixed_density_high_response_upper=_upper(high_response),
+        product_high_response_upper=product_high_upper,
+        scaled_rectangle_inside_tensor_domain=inside,
+        high_block_certified=high_certified,
+        complete_high_response_uniform=complete,
+        continuum_coercivity=False,
+        status=(
+            "chapter5_wlc_density_high_response_product_enclosed"
+            if complete
+            else "chapter5_wlc_density_high_response_product_open"
         ),
     )
 

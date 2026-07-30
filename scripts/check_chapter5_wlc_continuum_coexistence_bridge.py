@@ -15,13 +15,18 @@ from chromonic.chapter5_wlc_arb_coexistence import (
 )
 from chromonic.chapter5_wlc_continuum_coexistence import (
     Chapter5WLCContinuumSourcePointEvidence,
+    attach_chapter5_wlc_source_density_tube,
     evaluate_chapter5_wlc_continuum_coexistence_bridge,
 )
 
 try:
     from scripts import check_chapter5_wlc_high_cubic_pilot as source_checker
+    from scripts import (
+        check_chapter5_wlc_source_density_interval as density_checker,
+    )
 except ModuleNotFoundError:
     import check_chapter5_wlc_high_cubic_pilot as source_checker
+    import check_chapter5_wlc_source_density_interval as density_checker
 
 
 BASELINE_L10_P20_CENTER = np.array(
@@ -169,19 +174,23 @@ def _evaluate_smoke_row() -> Chapter5WLCContinuumCoexistenceBridgeRow:
 
 
 def _evaluate_full_row() -> Chapter5WLCContinuumCoexistenceBridgeRow:
+    density_row = density_checker._evaluate_full_row()
     comparison = (
-        source_checker.evaluate_chapter5_wlc_source_rectangle_comparison_evidence()
+        source_checker.evaluate_chapter5_wlc_source_rectangle_comparison_evidence(
+            density_checker.EVIDENCE_DENSITY_RADIUS
+        )
     )
-    completion = source_checker._evaluate_full_row()
     if not comparison.closed:
         raise ValueError("S24 source comparison evidence is open")
     if not (
-        completion.authoritative_source_evaluated
-        and completion.source_radii_closed
-        and completion.continuum_source_enclosed
-        and completion.status == "continuum_source_closed"
+        density_row.authoritative_source_evaluated
+        and density_row.density_parameterized_source_tube
+        and density_row.source_tube_certificate is not None
+        and density_row.source_tube_certificate.closed
     ):
-        raise ValueError("S24 continuum source completion is open")
+        raise ValueError("S24 density-parameterized source tube is open")
+    source_tube = density_row.source_tube_certificate
+    completion = source_tube.source_completion
     raw_source = comparison.source
     source = Chapter5WLCContinuumSourcePointEvidence(
         beta=1.0,
@@ -191,17 +200,21 @@ def _evaluate_full_row() -> Chapter5WLCContinuumCoexistenceBridgeRow:
         persistence_length=10.0,
         molecular_density=float(raw_source.molecular_density),
         lambda_effective=float(raw_source.lambda_effective),
-        low_energy_radius=float(completion.source_low_radius),
-        high_energy_radius=float(completion.source_high_radius),
+        low_energy_radius=float(completion.low_radius),
+        high_energy_radius=float(completion.high_radius),
         source_signature=comparison.source_signature,
-        source_radii_closed=completion.source_radii_closed,
-        continuum_source_enclosed=completion.continuum_source_enclosed,
+        source_radii_closed=completion.algebraic_radii_closed,
+        continuum_source_enclosed=completion.source_enclosed,
         status="chapter5_wlc_continuum_source_point_enclosed",
     )
     bridge = evaluate_chapter5_wlc_continuum_coexistence_bridge(
         finite_root=_finite_root(),
         source_point=source,
         parent_position=0.5,
+    )
+    bridge = attach_chapter5_wlc_source_density_tube(
+        bridge,
+        source_tube,
     )
     return _row_from_bridge(
         bridge,
@@ -245,13 +258,15 @@ def _failed_gate(
         == row.endpoint_density_gap_lower
     ):
         return "component_evidence"
-    if not (
-        row.interface_compatible
-        and row.status == "chapter5_wlc_continuum_coexistence_bridge_ready"
-    ):
+    expected_status = (
+        "chapter5_wlc_continuum_coexistence_density_tube_ready"
+        if expected_full
+        else "chapter5_wlc_continuum_coexistence_bridge_ready"
+    )
+    if not (row.interface_compatible and row.status == expected_status):
         return "interface_compatibility"
     if not (
-        not row.density_parameterized_source_tube
+        row.density_parameterized_source_tube == expected_full
         and not row.thermodynamic_tail_transfer
         and not row.joint_interval_newton
         and not row.continuous_coexistence_root_certified
@@ -317,10 +332,16 @@ def main(
         print(f"first_failed_gate={failure}")
         print("check=failed: P20-S24 bridge audit did not close")
         return 1
-    print(
-        "check=passed: P20-S24 interface compatible; "
-        "density tube and thermodynamic transfer remain open"
-    )
+    if full:
+        print(
+            "check=passed: P20-S24 density-source bridge closes; "
+            "thermodynamic transfer remains open"
+        )
+    else:
+        print(
+            "check=passed: P20-S24 interface compatible; "
+            "density tube and thermodynamic transfer remain open"
+        )
     return 0
 
 

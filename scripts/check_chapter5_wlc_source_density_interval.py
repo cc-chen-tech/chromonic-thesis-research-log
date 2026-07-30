@@ -6,10 +6,18 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from decimal import Decimal, ROUND_CEILING, localcontext
+import hashlib
 import math
 
+import numpy as np
+
+from chromonic.chapter5_wlc import even_legendre_wlc_basis
 from chromonic.chapter5_wlc_source_density_tube import (
+    Chapter5WLCDensityIntervalResponseEvidence,
+    certify_chapter5_wlc_density_high_response_transfer,
     certify_chapter5_wlc_density_low_response_transfer,
+    certify_chapter5_wlc_source_density_tube,
 )
 
 try:
@@ -18,7 +26,45 @@ except ModuleNotFoundError:
     import check_chapter5_wlc_high_cubic_pilot as source_checker
 
 
-TARGET_DENSITY_RADIUS = 1e-6
+EVIDENCE_DENSITY_RADIUS = 1e-6
+TARGET_DENSITY_RADIUS = 9e-7
+
+
+def _source_energy_block_norms(comparison: object) -> tuple[float, float]:
+    field = -np.asarray(comparison.source.generator[0, 1:], dtype=float)
+    basis = even_legendre_wlc_basis(2 * len(field), 512)
+    eigenvalues = np.asarray(
+        basis.onsager_eigenvalues[1 : len(field) + 1],
+        dtype=float,
+    )
+    if (
+        field.ndim != 1
+        or len(field) < 5
+        or eigenvalues.shape != field.shape
+        or np.any(~np.isfinite(field))
+        or np.any(~np.isfinite(eigenvalues))
+        or np.any(eigenvalues >= 0.0)
+    ):
+        raise ValueError("source energy coordinates are invalid")
+    with localcontext() as context:
+        context.prec = 80
+        context.rounding = ROUND_CEILING
+        density = Decimal.from_float(float(comparison.molecular_density))
+        squares = []
+        for coefficient, eigenvalue in zip(field, eigenvalues):
+            weight = (
+                Decimal(-2)
+                * density
+                * Decimal.from_float(float(eigenvalue))
+            )
+            value = Decimal.from_float(float(coefficient))
+            squares.append(value * value / weight)
+        low = sum(squares[:4], Decimal(0)).sqrt()
+        high = sum(squares[4:], Decimal(0)).sqrt()
+    return (
+        math.nextafter(float(low), math.inf),
+        math.nextafter(float(high), math.inf),
+    )
 
 
 @dataclass(frozen=True)
@@ -38,6 +84,7 @@ class Chapter5WLCSourceDensityIntervalRow:
     complete_high_response_uniform: bool
     density_parameterized_source_tube: bool
     continuum_coercivity: bool
+    source_tube_certificate: object | None
     status: str
 
 
@@ -68,6 +115,7 @@ def _evaluate_smoke_row() -> Chapter5WLCSourceDensityIntervalRow:
         complete_high_response_uniform=False,
         density_parameterized_source_tube=False,
         continuum_coercivity=False,
+        source_tube_certificate=None,
         status="chapter5_wlc_source_density_interval_partial",
     )
 
@@ -75,12 +123,12 @@ def _evaluate_smoke_row() -> Chapter5WLCSourceDensityIntervalRow:
 def _evaluate_full_row() -> Chapter5WLCSourceDensityIntervalRow:
     comparison = (
         source_checker.evaluate_chapter5_wlc_source_rectangle_comparison_evidence(
-            TARGET_DENSITY_RADIUS
+            EVIDENCE_DENSITY_RADIUS
         )
     )
     low_upper, low_closed = source_checker._certified_center_low_response(
         comparison.source,
-        target_density_radius=TARGET_DENSITY_RADIUS,
+        target_density_radius=EVIDENCE_DENSITY_RADIUS,
     )
     source_completion_row = source_checker._evaluate_full_row()
     low_transfer = certify_chapter5_wlc_density_low_response_transfer(
@@ -88,11 +136,49 @@ def _evaluate_full_row() -> Chapter5WLCSourceDensityIntervalRow:
         center_molecular_density=comparison.molecular_density,
         density_half_width=TARGET_DENSITY_RADIUS,
     )
+    low_energy_norm, high_energy_norm = _source_energy_block_norms(comparison)
+    high_transfer = certify_chapter5_wlc_density_high_response_transfer(
+        source_completion=source_completion_row.source_completion,
+        center_molecular_density=comparison.molecular_density,
+        density_half_width=TARGET_DENSITY_RADIUS,
+        center_low_energy_norm=low_energy_norm,
+        center_high_energy_norm=high_energy_norm,
+    )
     cell = comparison.correlated_cell
+    evidence_signature = hashlib.sha256(
+        (
+            comparison.source_signature
+            + "|"
+            + float(TARGET_DENSITY_RADIUS).hex()
+            + "|enclosed-by="
+            + float(EVIDENCE_DENSITY_RADIUS).hex()
+            + "|density-response-product-v1"
+        ).encode("ascii")
+    ).hexdigest()
+    response_evidence = Chapter5WLCDensityIntervalResponseEvidence(
+        center_molecular_density=comparison.molecular_density,
+        density_half_width=TARGET_DENSITY_RADIUS,
+        evidence_signature=evidence_signature,
+        density_interval_mass_newton_enclosed=(
+            cell.lambda_interval_newton_enclosed
+        ),
+        center_low_response_enclosed=low_closed,
+        combined_low_response_uniform=low_transfer.closed,
+        high_response_uniform=high_transfer.closed,
+        status="chapter5_wlc_density_interval_response_enclosed",
+    )
+    source_tube = certify_chapter5_wlc_source_density_tube(
+        source_completion=source_completion_row.source_completion,
+        center_molecular_density=comparison.molecular_density,
+        density_half_width=TARGET_DENSITY_RADIUS,
+        center_low_energy_norm=low_energy_norm,
+        center_high_energy_norm=high_energy_norm,
+        density_response_evidence=response_evidence,
+    )
     return Chapter5WLCSourceDensityIntervalRow(
         center_molecular_density=comparison.molecular_density,
-        density_half_width=comparison.target_density_radius,
-        density_interval=comparison.target_density_interval,
+        density_half_width=TARGET_DENSITY_RADIUS,
+        density_interval=source_tube.density_interval,
         center_low_response_operator_upper=low_upper,
         spectral_gap_lower=cell.spectral_gap_lower,
         authoritative_source_evaluated=True,
@@ -104,10 +190,11 @@ def _evaluate_full_row() -> Chapter5WLCSourceDensityIntervalRow:
         source_cross_enclosed=comparison.source_cross_enclosed,
         source_support_exhausted=comparison.source_support_exhausted,
         combined_low_response_uniform=low_transfer.closed,
-        complete_high_response_uniform=False,
-        density_parameterized_source_tube=False,
+        complete_high_response_uniform=high_transfer.closed,
+        density_parameterized_source_tube=source_tube.closed,
         continuum_coercivity=False,
-        status="chapter5_wlc_source_density_interval_low_product_enclosed",
+        source_tube_certificate=source_tube,
+        status="chapter5_wlc_source_density_interval_tube_enclosed",
     )
 
 
@@ -141,6 +228,14 @@ def _failed_gate(
         return "evidence_types"
     if row.authoritative_source_evaluated != expected_full:
         return "provenance"
+    if expected_full:
+        if (
+            row.source_tube_certificate is None
+            or not getattr(row.source_tube_certificate, "closed", False)
+        ):
+            return "source_tube_certificate"
+    elif row.source_tube_certificate is not None:
+        return "source_tube_certificate"
     if not (
         row.center_molecular_density > 0.0
         and row.density_half_width == TARGET_DENSITY_RADIUS
@@ -158,13 +253,13 @@ def _failed_gate(
         return "partial_interval_evidence"
     if not (
         row.combined_low_response_uniform == expected_full
-        and not row.complete_high_response_uniform
-        and not row.density_parameterized_source_tube
+        and row.complete_high_response_uniform == expected_full
+        and row.density_parameterized_source_tube == expected_full
         and not row.continuum_coercivity
     ):
         return "claim_boundary"
     expected_status = (
-        "chapter5_wlc_source_density_interval_low_product_enclosed"
+        "chapter5_wlc_source_density_interval_tube_enclosed"
         if expected_full
         else "chapter5_wlc_source_density_interval_partial"
     )
@@ -215,8 +310,8 @@ def main(
         print("check=failed: density-interval source evidence is inconsistent")
         return 1
     print(
-        "check=passed: density-low product and correlated comparison close; "
-        "the complete high response and source tube remain open"
+        "check=passed: the density-parameterized continuous source tube "
+        "closes; coexistence thermodynamics remain open"
     )
     return 0
 
