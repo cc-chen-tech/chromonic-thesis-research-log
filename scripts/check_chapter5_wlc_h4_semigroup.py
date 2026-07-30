@@ -14,6 +14,12 @@ from chromonic.chapter5_wlc_h4_semigroup import (
     certify_chapter5_wlc_h4_center_semigroup,
     certify_chapter5_wlc_p20_h4_center_remote_tail,
 )
+from chromonic.chapter5_wlc_p20_relative_tail import (
+    evaluate_chapter5_wlc_p20_center_residual_budget,
+)
+from chromonic.chapter6_terminal_theorem import (
+    chapter6_onsager_even_eigenvalue_closed_form,
+)
 
 try:
     from scripts.check_chapter5_wlc_continuum_coexistence_bridge import (
@@ -37,6 +43,12 @@ class Chapter5WLCH4SemigroupRow:
     population_h4_graph_norm_upper: float
     remote_energy_tail_upper: float
     required_energy_residual_upper: float
+    represented_energy_numerical_upper: float
+    candidate_total_energy_upper: float
+    numerical_high_residual_margin_lower: float
+    numerical_high_residual_subordinate: bool
+    represented_interval_enclosed: bool
+    multiplier_precision_sufficient: bool
     authoritative_source_evaluated: bool
     exact_gaunt_enclosed: bool
     leading_spectrum_isolated: bool
@@ -65,6 +77,9 @@ def _evaluate_row(*, full: bool) -> Chapter5WLCH4SemigroupRow:
     target = tail_row.h4_target
     if target is None or not target.conditional_h4_route_feasible:
         raise ValueError("P20 H4 target is unavailable")
+    diagnostic = tail_row.diagnostic
+    if diagnostic is None:
+        raise ValueError("P20 represented residual is unavailable")
     center = np.asarray(BASELINE_L10_P20_CENTER, dtype=float)
     semigroup = certify_chapter5_wlc_h4_center_semigroup(
         field_coefficients=center[2:12],
@@ -77,6 +92,32 @@ def _evaluate_row(*, full: bool) -> Chapter5WLCH4SemigroupRow:
     remote = certify_chapter5_wlc_p20_h4_center_remote_tail(
         target=target,
         semigroup=semigroup,
+    )
+    retained_count = tail_row.retained_maximum_degree // 2
+    represented_residuals = np.asarray(
+        diagnostic.field_residuals[retained_count:],
+        dtype=float,
+    )
+    represented_degrees = range(
+        tail_row.retained_maximum_degree + 2,
+        tail_row.represented_maximum_degree + 1,
+        2,
+    )
+    represented_eigenvalues = np.asarray(
+        [
+            chapter6_onsager_even_eigenvalue_closed_form(degree)
+            for degree in represented_degrees
+        ],
+        dtype=float,
+    )
+    residual_budget = evaluate_chapter5_wlc_p20_center_residual_budget(
+        represented_field_residuals=represented_residuals,
+        represented_onsager_eigenvalues=represented_eigenvalues,
+        molecular_density=target.molecular_density,
+        remote_energy_tail_upper=remote.remote_energy_tail_upper,
+        required_high_residual_upper=(
+            tail_checker.P20_REQUIRED_ENERGY_RESIDUAL_UPPER
+        ),
     )
     return Chapter5WLCH4SemigroupRow(
         tail_gap_lower=semigroup.tail_gap_lower,
@@ -96,6 +137,24 @@ def _evaluate_row(*, full: bool) -> Chapter5WLCH4SemigroupRow:
         remote_energy_tail_upper=remote.remote_energy_tail_upper,
         required_energy_residual_upper=(
             target.required_energy_residual_upper
+        ),
+        represented_energy_numerical_upper=(
+            residual_budget.represented_energy_numerical_upper
+        ),
+        candidate_total_energy_upper=(
+            residual_budget.candidate_total_energy_upper
+        ),
+        numerical_high_residual_margin_lower=(
+            residual_budget.numerical_margin_lower
+        ),
+        numerical_high_residual_subordinate=(
+            residual_budget.numerical_budget_subordinate
+        ),
+        represented_interval_enclosed=(
+            residual_budget.represented_interval_enclosed
+        ),
+        multiplier_precision_sufficient=(
+            residual_budget.multiplier_precision_sufficient
         ),
         authoritative_source_evaluated=full,
         exact_gaunt_enclosed=semigroup.exact_gaunt_enclosed,
@@ -133,6 +192,9 @@ def _failed_gate(
         row.population_h4_graph_norm_upper,
         row.remote_energy_tail_upper,
         row.required_energy_residual_upper,
+        row.represented_energy_numerical_upper,
+        row.candidate_total_energy_upper,
+        row.numerical_high_residual_margin_lower,
     )
     if not all(math.isfinite(value) for value in scalars):
         return "finite"
@@ -148,6 +210,12 @@ def _failed_gate(
         and 0.0
         < row.remote_energy_tail_upper
         < row.required_energy_residual_upper
+        and 0.0 < row.represented_energy_numerical_upper < 1e-7
+        and row.remote_energy_tail_upper
+        < row.candidate_total_energy_upper
+        < row.required_energy_residual_upper
+        and row.numerical_high_residual_margin_lower > 0.0
+        and row.numerical_high_residual_subordinate
     ):
         return "h4_envelope"
     if not (
@@ -156,6 +224,8 @@ def _failed_gate(
         and row.high_energy_tail_enclosed
         and row.semigroup_h4_envelope_enclosed
         and row.source_center_remote_tail_enclosed
+        and not row.represented_interval_enclosed
+        and not row.multiplier_precision_sufficient
         and not row.source_rectangle_transferred
         and not row.thermodynamic_derivative_transfer
         and not row.joint_interval_newton
@@ -197,6 +267,9 @@ def main(
         "population_h4_graph_norm_upper",
         "remote_energy_tail_upper",
         "required_energy_residual_upper",
+        "represented_energy_numerical_upper",
+        "candidate_total_energy_upper",
+        "numerical_high_residual_margin_lower",
     ):
         print(f"{name}={getattr(row, name):.15g}")
     for name in (
@@ -205,6 +278,9 @@ def main(
         "high_energy_tail_enclosed",
         "semigroup_h4_envelope_enclosed",
         "source_center_remote_tail_enclosed",
+        "numerical_high_residual_subordinate",
+        "represented_interval_enclosed",
+        "multiplier_precision_sufficient",
         "source_rectangle_transferred",
         "thermodynamic_derivative_transfer",
         "joint_interval_newton",

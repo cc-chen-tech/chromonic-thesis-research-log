@@ -72,6 +72,7 @@ class Chapter5WLCP20RelativeTailRow:
     continuous_coexistence_root_certified: bool
     status: str
     h4_target: object | None = None
+    diagnostic: object | None = None
 
 
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -150,6 +151,7 @@ def _row_from_diagnostic(
         ),
         status=diagnostic.status,
         h4_target=h4_target,
+        diagnostic=diagnostic,
     )
 
 

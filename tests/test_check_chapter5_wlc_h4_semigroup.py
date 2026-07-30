@@ -15,6 +15,9 @@ def test_h4_semigroup_checker_accepts_center_tail_with_claim_boundary(capsys):
     output = capsys.readouterr().out
     assert "semigroup_h4_envelope_enclosed=true" in output
     assert "source_center_remote_tail_enclosed=true" in output
+    assert "numerical_high_residual_subordinate=true" in output
+    assert "represented_interval_enclosed=false" in output
+    assert "multiplier_precision_sufficient=false" in output
     assert "source_rectangle_transferred=false" in output
     assert "continuous_coexistence_root_certified=false" in output
     assert "check=passed" in output

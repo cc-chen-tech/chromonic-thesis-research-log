@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from chromonic.chapter5_wlc_p20_relative_tail import (
+    evaluate_chapter5_wlc_p20_center_residual_budget,
     evaluate_chapter5_wlc_h4_product_algebra_bound,
     evaluate_chapter5_wlc_p20_h2_tail_target,
     evaluate_chapter5_wlc_p20_h4_tail_target,
@@ -146,3 +147,24 @@ def test_h2_target_rejects_a_second_density_normalization():
             angular_excluded_scale=1.0,
             required_energy_residual_upper=1e-4,
         )
+
+
+def test_center_residual_budget_keeps_finite_interval_gate_open():
+    result = evaluate_chapter5_wlc_p20_center_residual_budget(
+        represented_field_residuals=np.array([2e-9, 1e-10]),
+        represented_onsager_eigenvalues=np.array([-2e-4, -1e-4]),
+        molecular_density=2.36,
+        remote_energy_tail_upper=5e-7,
+        required_high_residual_upper=7e-7,
+    )
+
+    expected = np.sqrt(
+        (2e-9) ** 2 / (2 * 2.36 * 2e-4)
+        + (1e-10) ** 2 / (2 * 2.36 * 1e-4)
+    )
+    assert result.represented_energy_nearest == pytest.approx(expected)
+    assert result.candidate_total_energy_upper > 5e-7
+    assert result.candidate_total_energy_upper < 7e-7
+    assert result.numerical_budget_subordinate
+    assert not result.represented_interval_enclosed
+    assert not result.multiplier_precision_sufficient

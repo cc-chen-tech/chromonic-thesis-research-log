@@ -188,6 +188,23 @@ yet been transferred: the field coefficients, multiplier, eigencomponent
 enclosures, and their derivatives still need one uniform product-rectangle
 certificate before the thermodynamic derivative and joint-root steps.
 
+The remaining represented P22--P400 band has binary64 interaction-energy
+norm `5.58085e-8` (numerical upper with arithmetic allowance
+`5.58949e-8`).  Adding it linearly to the rigorous remote tail gives the
+candidate complete center residual
+
+```text
+6.32560e-7 < 6.95016e-7,
+```
+
+leaving `6.24563e-8` below the multiplier precision ceiling.  This shows that
+the new center tail is sharp enough for the existing two-block Neumann
+majorant.  It is not yet consumed as a rigorous multiplier certificate:
+P22--P400 still needs a finite-band interval enclosure tied to the same exact
+generator.  Until that small premise is closed,
+`represented_interval_enclosed` and `multiplier_precision_sufficient` remain
+false.
+
 ## Claim boundary
 
 Established:
@@ -202,6 +219,8 @@ Established:
 - the sufficient semigroup threshold `C_4 < 1328.956`;
 - the exact-center all-time semigroup bound `C_4<=1210.529`;
 - the exact-center P402+ energy residual bound `5.767e-7`.
+- the numerical complete-residual audit `6.326e-7`, below the multiplier
+  ceiling but still awaiting a P22--P400 interval enclosure.
 
 Not established:
 

@@ -150,6 +150,26 @@ class Chapter5WLCP20H4TailTarget:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter5WLCP20CenterResidualBudget:
+    """Numerical represented residual plus a certified remote-tail bound."""
+
+    represented_mode_count: int
+    molecular_density: float
+    represented_energy_nearest: float
+    represented_arithmetic_allowance: float
+    represented_energy_numerical_upper: float
+    remote_energy_tail_upper: float
+    candidate_total_energy_upper: float
+    required_high_residual_upper: float
+    numerical_margin_lower: float
+    numerical_budget_subordinate: bool
+    represented_interval_enclosed: bool
+    p20_relative_source_enclosed: bool
+    multiplier_precision_sufficient: bool
+    status: str
+
+
 def _even_degree(value: object, name: str) -> int:
     if isinstance(value, bool) or not isinstance(value, Integral):
         raise TypeError(f"{name} must be an even positive integer")
@@ -536,6 +556,82 @@ def evaluate_chapter5_wlc_p20_h4_tail_target(
         remote_h4_tail_enclosed=False,
         remote_energy_tail_enclosed=False,
         status="chapter5_wlc_p20_h4_semigroup_target_open",
+    )
+
+
+def evaluate_chapter5_wlc_p20_center_residual_budget(
+    *,
+    represented_field_residuals: object,
+    represented_onsager_eigenvalues: object,
+    molecular_density: float,
+    remote_energy_tail_upper: float,
+    required_high_residual_upper: float,
+) -> Chapter5WLCP20CenterResidualBudget:
+    """Audit the remaining finite-interval premise without promoting it.
+
+    In interaction-energy coordinates a field residual ``r_l`` contributes
+
+    ``r_l^2 / [2 rho (-kappa_l)]``.
+
+    The represented P22--P400 evaluator is currently binary64, whereas the
+    remote P402+ term is an Arb/analytic theorem.  Their numerical sum is a
+    useful precision audit, but it cannot close the source or multiplier
+    theorem until the represented finite band is independently interval
+    enclosed.
+    """
+
+    residuals = np.asarray(represented_field_residuals, dtype=float)
+    eigenvalues = np.asarray(
+        represented_onsager_eigenvalues,
+        dtype=float,
+    )
+    if (
+        residuals.ndim != 1
+        or len(residuals) == 0
+        or eigenvalues.shape != residuals.shape
+        or np.any(~np.isfinite(residuals))
+        or np.any(~np.isfinite(eigenvalues))
+        or np.any(eigenvalues >= 0.0)
+    ):
+        raise ValueError(
+            "represented residuals and negative Onsager eigenvalues must match"
+        )
+    density = _positive(molecular_density, "molecular_density")
+    remote = _positive(remote_energy_tail_upper, "remote_energy_tail_upper")
+    required = _positive(
+        required_high_residual_upper,
+        "required_high_residual_upper",
+    )
+    terms = residuals**2 / (2.0 * density * (-eigenvalues))
+    nearest = float(math.sqrt(float(np.sum(terms))))
+    allowance = float(
+        2048.0
+        * np.finfo(float).eps
+        * max(1, len(terms))
+        * max(1.0, nearest)
+    )
+    numerical_upper = math.nextafter(nearest + allowance, math.inf)
+    # Triangle inequality is used because the represented evaluator has not
+    # yet been bound to the exact remote-tail certificate in one interval
+    # Hilbert-space calculation.
+    candidate = math.nextafter(numerical_upper + remote, math.inf)
+    margin = math.nextafter(required - candidate, -math.inf)
+    subordinate = bool(margin > 0.0)
+    return Chapter5WLCP20CenterResidualBudget(
+        represented_mode_count=len(residuals),
+        molecular_density=density,
+        represented_energy_nearest=nearest,
+        represented_arithmetic_allowance=allowance,
+        represented_energy_numerical_upper=numerical_upper,
+        remote_energy_tail_upper=remote,
+        candidate_total_energy_upper=candidate,
+        required_high_residual_upper=required,
+        numerical_margin_lower=max(0.0, margin),
+        numerical_budget_subordinate=subordinate,
+        represented_interval_enclosed=False,
+        p20_relative_source_enclosed=False,
+        multiplier_precision_sufficient=False,
+        status="chapter5_wlc_p20_center_residual_interval_premise_open",
     )
 
 
