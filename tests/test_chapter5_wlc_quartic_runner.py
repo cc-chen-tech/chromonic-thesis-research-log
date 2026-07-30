@@ -299,6 +299,45 @@ def test_quartic_runner_replays_multiplier_taylor_from_checkpoint(tmp_path):
     assert len(taylor.homogeneous_polynomials) == 4
 
 
+def test_multiplier_replay_respects_the_checkpoint_direction_order(tmp_path):
+    checkpoint = tmp_path / "checkpoint.json"
+    design = chapter5_wlc_quartic_direction_design()
+    linear_coefficients = (1.0, 2.0, 3.0, 4.0)
+
+    def evaluator(_index, direction):
+        norm = math.sqrt(sum(component * component for component in direction))
+        linear = sum(
+            coefficient * component / norm
+            for coefficient, component in zip(linear_coefficients, direction)
+        )
+        return {
+            "lower": -0.01,
+            "upper": 0.01,
+            "multiplier_coefficient_intervals": [
+                [linear, linear],
+                [0.0, 0.0],
+                [0.0, 0.0],
+                [0.0, 0.0],
+            ],
+            "jet_closed": True,
+            "elapsed_seconds": 0.0,
+        }
+
+    state = run_direction_jobs(
+        checkpoint_path=checkpoint,
+        source_signature="source-a",
+        directions=design.directions,
+        evaluator=evaluator,
+        require_multiplier_coefficients=True,
+    )
+    taylor = reconstruct_multiplier_taylor_from_runner_state(state)
+    linear = taylor.homogeneous_polynomials[0]
+
+    for axis, expected in enumerate(linear_coefficients):
+        alpha = tuple(int(index == axis) for index in range(4))
+        assert linear.coefficient_balls[alpha].contains(expected)
+
+
 def test_quartic_evaluator_revision_migrates_only_unchanged_unit_axes(tmp_path):
     source = Chapter5WLCQuarticSourceData(
         generator=np.eye(201),

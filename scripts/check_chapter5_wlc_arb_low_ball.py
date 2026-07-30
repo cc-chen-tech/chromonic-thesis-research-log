@@ -24,7 +24,7 @@ try:
         _load_source_cache,
         _quartic_source_signature,
         load_chapter5_wlc_quartic_runner_state,
-        reconstruct_multiplier_taylor_from_runner_state,
+        reconstruct_legacy_multiplier_predictor_from_runner_state,
     )
 except ModuleNotFoundError:  # Direct execution sets sys.path[0] to scripts/.
     from check_chapter5_wlc_arb_p2_l400 import (  # type: ignore[no-redef]
@@ -37,7 +37,7 @@ except ModuleNotFoundError:  # Direct execution sets sys.path[0] to scripts/.
         _load_source_cache,
         _quartic_source_signature,
         load_chapter5_wlc_quartic_runner_state,
-        reconstruct_multiplier_taylor_from_runner_state,
+        reconstruct_legacy_multiplier_predictor_from_runner_state,
     )
 
 
@@ -65,7 +65,14 @@ def load_chapter5_wlc_arb_low_ball_context_from_artifacts(
         require_complete=True,
         require_multiplier_coefficients=True,
     )
-    multiplier_taylor = reconstruct_multiplier_taylor_from_runner_state(state)
+    # The v3 low-ball cells were generated with the historical index-aligned
+    # predictor.  Their own interval-Newton mass solve corrects that arbitrary
+    # predictor, but replay must preserve it exactly.  It is not multiplier
+    # transfer evidence; use reconstruct_multiplier_taylor_from_runner_state
+    # for the physical, direction-reframed Taylor polynomial.
+    multiplier_taylor = (
+        reconstruct_legacy_multiplier_predictor_from_runner_state(state)
+    )
     return build_chapter5_wlc_arb_low_ball_context(
         generator=source.generator,
         gaunt_matrices=source.gaunt_top4,
