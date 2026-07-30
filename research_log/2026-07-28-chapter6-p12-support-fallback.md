@@ -132,6 +132,8 @@ continuum coercivity                    = 0
 full sphere                             = 0
 ```
 
-This closes only the P12+ exactly-one-high component. The leafwise P10+P12
-C1 combination remains pending until the independent P10 support-hull artifact
-also closes and replays over the same 478 exact source keys.
+This closes only the P12+ exactly-one-high component. The independent P10
+support-hull artifact and the leafwise P10+P12 C1 combination subsequently
+closed over the same 478 exact source keys; see
+`2026-07-28-chapter6-p10-p12-complete-c1.md`. The broader claim boundaries
+above remain unchanged.

@@ -299,6 +299,13 @@ supporting finite-modal local-stability check only. It is not part of the three
 central propositions and does not establish a continuum or global Chapter 6
 phase-selection theorem. See the [Chapter 6 stability record](../../research_log/2026-07-14-chapter6-wlc-axisymmetric-stability.md).
 
+As a stronger truncation check, the certified P2468 low-mode ball also passes
+the complete exactly-one-high P10/P12+ response gate on all 478 source leaves.
+This rules out one specific false-stability mechanism at zero high-mode base
+coordinate. It does not establish nonzero high-mode bases, continuum
+coercivity, full-sphere stability, coexistence chemical potentials, or pressure
+equality. See the [P10/P12 C1 record](../../research_log/2026-07-28-chapter6-p10-p12-complete-c1.md).
+
 ## 6. Claim Boundary and Open Problems
 
 Within the fixed model, we claim the exact isotropic susceptibility and
