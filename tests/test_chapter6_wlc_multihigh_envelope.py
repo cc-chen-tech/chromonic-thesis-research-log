@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+import math
+
+import pytest
+
 from chromonic.chapter6_wlc_multihigh_envelope import (
-    evaluate_chapter6_two_high_fixed_slot_block,
     evaluate_chapter6_multihigh_factorized_sector,
     evaluate_chapter6_multihigh_normalized_target,
+    evaluate_chapter6_p10_split_multihigh_budget,
+    evaluate_chapter6_two_high_fixed_slot_block,
 )
 
 
@@ -89,3 +94,82 @@ def test_two_high_fixed_slot_block_rejects_non_cubic_multi_index():
         assert "sum to three" in str(error)
     else:
         raise AssertionError("non-cubic component should be rejected")
+
+
+def test_p10_split_c4_budget_uses_orthogonal_block_multiplicities():
+    result = evaluate_chapter6_p10_split_multihigh_budget(
+        high_multiplicity=4,
+        p10_generator_square=0.09,
+        tail_generator_square_sum_upper=0.16,
+        tail_normalized_response_constant=5.0,
+        p10_block_normalized_response_constants=(7.0, 11.0, 13.0, 17.0),
+        mixed_fourth_target=100.0,
+        tail_sector_enclosed=True,
+        every_p10_block_enclosed=True,
+    )
+
+    expected = (
+        5.0 * 0.16**2,
+        7.0 * math.sqrt(4.0) * 0.09**0.5 * 0.16**1.5,
+        11.0 * math.sqrt(6.0) * 0.09 * 0.16,
+        13.0 * math.sqrt(4.0) * 0.09**1.5 * 0.16**0.5,
+        17.0 * 0.09**2,
+    )
+    assert result.low_slot_count == 0
+    assert result.block_slot_multiplicities == (1, 4, 6, 4, 1)
+    assert result.block_sector_frobenius_uppers == pytest.approx(expected)
+    assert result.combined_sector_frobenius_upper == pytest.approx(
+        math.sqrt(sum(value * value for value in expected))
+    )
+    assert result.closed
+
+
+def test_p10_split_c3_budget_counts_the_marked_low_slot():
+    result = evaluate_chapter6_p10_split_multihigh_budget(
+        high_multiplicity=3,
+        p10_generator_square=0.09,
+        tail_generator_square_sum_upper=0.16,
+        tail_normalized_response_constant=5.0,
+        p10_block_normalized_response_constants=(7.0, 11.0, 13.0),
+        mixed_fourth_target=100.0,
+        tail_sector_enclosed=True,
+        every_p10_block_enclosed=True,
+    )
+
+    assert result.low_slot_count == 1
+    assert result.block_slot_multiplicities == (4, 12, 12, 4)
+    assert result.closed
+
+
+def test_p10_split_c2_budget_counts_two_marked_low_slots():
+    result = evaluate_chapter6_p10_split_multihigh_budget(
+        high_multiplicity=2,
+        p10_generator_square=0.08,
+        tail_generator_square_sum_upper=0.32,
+        tail_normalized_response_constant=0.5,
+        p10_block_normalized_response_constants=(0.25, 0.125),
+        mixed_fourth_target=100.0,
+        tail_sector_enclosed=True,
+        every_p10_block_enclosed=True,
+    )
+
+    assert result.low_slot_count == 2
+    assert result.block_slot_multiplicities == (6, 12, 6)
+    assert len(result.block_sector_frobenius_uppers) == 3
+    assert result.closed
+    assert not result.continuum_source_enclosed
+    assert not result.continuum_coercivity
+
+
+def test_p10_split_budget_rejects_incomplete_block_data():
+    with pytest.raises(ValueError, match="one constant for every P10 count"):
+        evaluate_chapter6_p10_split_multihigh_budget(
+            high_multiplicity=4,
+            p10_generator_square=0.09,
+            tail_generator_square_sum_upper=0.16,
+            tail_normalized_response_constant=5.0,
+            p10_block_normalized_response_constants=(7.0, 11.0),
+            mixed_fourth_target=100.0,
+            tail_sector_enclosed=True,
+            every_p10_block_enclosed=True,
+        )

@@ -8,12 +8,13 @@ from collections import deque
 from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
+import gzip
 import hashlib
 import json
 import math
 from pathlib import Path
 import time
-from typing import Any
+from typing import Any, Optional
 
 try:
     from scripts.chapter6_checkpoint_provenance import (
@@ -159,20 +160,24 @@ def _load_verified_depth5_leaf_tasks(
 def _load_checkpoint(
     path: Path,
     *,
-    run_fingerprint: str,
+    run_fingerprint: Optional[str] = None,
+    certificate_id: str = CHAPTER6_ALL_DEGREE_C2_COVER_CERTIFICATE_ID,
 ) -> dict[str, dict[str, Any]]:
     outcomes: dict[str, dict[str, Any]] = {}
     if not path.exists():
         return outcomes
-    with path.open(encoding="utf-8") as stream:
+    opener = gzip.open if path.suffix == ".gz" else Path.open
+    with opener(path, mode="rt", encoding="utf-8") as stream:
         for raw_line in stream:
             if not raw_line.strip():
                 continue
             record = json.loads(raw_line)
             if (
-                record.get("certificate_id")
-                == CHAPTER6_ALL_DEGREE_C2_COVER_CERTIFICATE_ID
-                and record.get("run_fingerprint") == run_fingerprint
+                record.get("certificate_id") == certificate_id
+                and (
+                    run_fingerprint is None
+                    or record.get("run_fingerprint") == run_fingerprint
+                )
             ):
                 outcomes[str(record["bounds_key"])] = record
     return outcomes

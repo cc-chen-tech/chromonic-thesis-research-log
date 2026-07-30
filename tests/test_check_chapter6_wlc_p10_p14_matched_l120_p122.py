@@ -4,6 +4,8 @@ from dataclasses import replace
 from decimal import Decimal, localcontext
 import math
 
+import pytest
+
 from scripts import (
     check_chapter6_wlc_p10_p14_matched_l120_p122 as checker,
 )
@@ -88,6 +90,22 @@ def test_smoke_result_closes_matched_p10_p14_only(capsys):
     assert "p16_and_higher_degree_tail_summed=0" in output
 
 
+def test_smoke_result_can_limit_transport_to_p10():
+    result = checker._evaluate_smoke_result((10,))
+
+    assert checker._failed_gate(
+        result,
+        expected_full=False,
+        expected_high_degrees=(10,),
+    ) is None
+    assert result.retained_shell_count == 1
+    assert result.high_degrees == (10,)
+    assert len(result.combined_frobenius_uppers) == 1
+    assert result.every_matched_sector_certified
+    assert not result.full_p2468_ball_enclosed
+    assert not result.continuum_source_enclosed
+
+
 def test_checker_rejects_continuum_claim_promotion():
     result = replace(
         checker._evaluate_smoke_result(),
@@ -98,3 +116,13 @@ def test_checker_rejects_continuum_claim_promotion():
         result,
         expected_full=False,
     ) == "claim_boundary"
+
+
+def test_matched_degree_domain_accepts_the_complete_direct_band():
+    assert checker._validated_matched_high_degrees(
+        (12, 16, 120),
+    ) == (12, 16, 120)
+
+    for invalid in ((11,), (12, 12), (16, 12), (8,), (242,)):
+        with pytest.raises((TypeError, ValueError)):
+            checker._validated_matched_high_degrees(invalid)

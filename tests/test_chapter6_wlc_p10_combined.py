@@ -109,3 +109,23 @@ def test_combined_budget_can_close_only_when_projection_boundaries_match():
 
     assert result.closed
     assert result.combined_source_adjacent_budget_certified
+
+
+def test_combined_budget_accepts_every_direct_even_high_degree():
+    result = evaluate_chapter6_wlc_p10_combined_budget(
+        high_degree=120,
+        finite_projection_frobenius_upper=1.0,
+        projection_exterior_frobenius_upper=2.0,
+        mixed_fourth_target=100.0,
+        finite_projection_enclosed=True,
+        conditional_stationary_source_angular_tail_enclosed=True,
+        structured_source_tail_coupling_enclosed=True,
+        source_adjacent_p2468_box_enclosed=True,
+        projection_exterior_matches_finite_projection=True,
+    )
+
+    assert result.closed
+    assert result.high_degree == 120
+    assert result.status == (
+        "chapter6_wlc_p120_combined_source_adjacent_budget_closed"
+    )

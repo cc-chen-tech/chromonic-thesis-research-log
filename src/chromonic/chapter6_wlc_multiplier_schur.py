@@ -511,3 +511,261 @@ def evaluate_chapter6_fixed_mass_multiplier_schur_majorant(
         continuum_coercivity=False,
         status="chapter6_fixed_mass_multiplier_schur_majorant_closed",
     )
+
+@dataclass(frozen=True)
+class Chapter6BivariateFixedMassMultiplierSchurMajorant:
+    """Count-resolved scalar Schur lift through total order four."""
+
+    maximum_total_order: int
+    monomials: tuple[tuple[int, int], ...]
+    mass_residual_coefficient_uppers: tuple[float, ...]
+    length_moment_coefficient_absolute_uppers: tuple[
+        tuple[float, ...],
+        ...,
+    ]
+    mass_susceptibility_lower: float
+    multiplier_displacement_coefficient_uppers: tuple[float, ...]
+    legendre_correction_coefficient_uppers: tuple[float, ...]
+    base_mass_residual_removed: bool
+    susceptibility_schur_recursion_enclosed: bool
+    stationary_linear_term_cancelled: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        count = (self.maximum_total_order + 1) * (
+            self.maximum_total_order + 2
+        ) // 2
+        return bool(
+            self.maximum_total_order == 4
+            and len(self.monomials) == count
+            and len(self.mass_residual_coefficient_uppers) == count
+            and self.mass_residual_coefficient_uppers[0] == 0.0
+            and len(self.length_moment_coefficient_absolute_uppers) == 4
+            and all(
+                len(coefficients) == count
+                for coefficients in (
+                    self.length_moment_coefficient_absolute_uppers
+                )
+            )
+            and self.mass_susceptibility_lower > 0.0
+            and len(self.multiplier_displacement_coefficient_uppers) == count
+            and self.multiplier_displacement_coefficient_uppers[0] == 0.0
+            and len(self.legendre_correction_coefficient_uppers) == count
+            and all(
+                math.isfinite(value) and value >= 0.0
+                for values in (
+                    self.mass_residual_coefficient_uppers,
+                    *self.length_moment_coefficient_absolute_uppers,
+                    self.multiplier_displacement_coefficient_uppers,
+                    self.legendre_correction_coefficient_uppers,
+                )
+                for value in values
+            )
+            and self.base_mass_residual_removed
+            and self.susceptibility_schur_recursion_enclosed
+            and self.stationary_linear_term_cancelled
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_bivariate_fixed_mass_multiplier_schur_majorant_closed"
+        )
+
+
+def _outward_upper(value: float) -> float:
+    return 0.0 if value == 0.0 else math.nextafter(value, math.inf)
+
+
+def _bivariate_convolution(
+    left: tuple[float, ...],
+    right: tuple[float, ...],
+    monomials: tuple[tuple[int, int], ...],
+    indices: dict[tuple[int, int], int],
+) -> tuple[float, ...]:
+    coefficients = []
+    for first_order, second_order in monomials:
+        terms = []
+        for left_index, (left_first, left_second) in enumerate(monomials):
+            right_key = (
+                first_order - left_first,
+                second_order - left_second,
+            )
+            if right_key in indices:
+                terms.append(left[left_index] * right[indices[right_key]])
+        coefficients.append(_outward_upper(math.fsum(terms)))
+    return tuple(coefficients)
+
+
+def _bivariate_power(
+    coefficients: tuple[float, ...],
+    exponent: int,
+    monomials: tuple[tuple[int, int], ...],
+    indices: dict[tuple[int, int], int],
+) -> tuple[float, ...]:
+    result = tuple(1.0 if index == 0 else 0.0 for index in range(len(monomials)))
+    for _ in range(exponent):
+        result = _bivariate_convolution(
+            result,
+            coefficients,
+            monomials,
+            indices,
+        )
+    return result
+
+
+def evaluate_chapter6_bivariate_fixed_mass_multiplier_schur_majorant(
+    *,
+    monomials: object,
+    mass_residual_coefficient_uppers: object,
+    length_moment_coefficient_absolute_uppers: object,
+    mass_susceptibility_lower: float,
+) -> Chapter6BivariateFixedMassMultiplierSchurMajorant:
+    """Close the fixed-mass correction separately by two direction counts."""
+
+    try:
+        raw_monomials = tuple(monomials)  # type: ignore[arg-type]
+    except TypeError as error:
+        raise TypeError("monomials must be a sequence") from error
+    expected_monomials = tuple(
+        (first, total - first)
+        for total in range(5)
+        for first in range(total, -1, -1)
+    )
+    if raw_monomials != expected_monomials:
+        raise ValueError("monomials must be the complete order-four triangle")
+    monomial_tuple = expected_monomials
+    count = len(monomial_tuple)
+    indices = {
+        monomial: index for index, monomial in enumerate(monomial_tuple)
+    }
+    residual = _nonnegative_coefficients(
+        mass_residual_coefficient_uppers,
+        name="mass_residual_coefficient_uppers",
+        expected_length=count,
+    )
+    if residual[0] != 0.0:
+        raise ValueError(
+            "mass residual constant coefficient must be zero before "
+            "the Schur recursion"
+        )
+    if isinstance(length_moment_coefficient_absolute_uppers, (str, bytes)):
+        raise TypeError(
+            "length_moment_coefficient_absolute_uppers must be a sequence"
+        )
+    try:
+        raw_moments = tuple(
+            length_moment_coefficient_absolute_uppers  # type: ignore[arg-type]
+        )
+    except TypeError as error:
+        raise TypeError(
+            "length_moment_coefficient_absolute_uppers must be a sequence"
+        ) from error
+    if len(raw_moments) != 4:
+        raise ValueError(
+            "length_moment_coefficient_absolute_uppers must contain "
+            "L2 through L5"
+        )
+    moments = tuple(
+        _nonnegative_coefficients(
+            values,
+            name=f"length_moment_coefficient_absolute_uppers[{index}]",
+            expected_length=count,
+        )
+        for index, values in enumerate(raw_moments)
+    )
+    susceptibility = _positive_real(
+        mass_susceptibility_lower,
+        "mass_susceptibility_lower",
+    )
+
+    displacement = [0.0] * count
+    for coefficient_index, monomial in enumerate(monomial_tuple[1:], start=1):
+        total_order = sum(monomial)
+        displacement_tuple = tuple(displacement)
+        forcing = residual[coefficient_index]
+        first_product = _bivariate_convolution(
+            displacement_tuple,
+            moments[0],
+            monomial_tuple,
+            indices,
+        )
+        forcing += first_product[coefficient_index]
+        for exponent in range(2, total_order + 1):
+            displacement_power = _bivariate_power(
+                displacement_tuple,
+                exponent,
+                monomial_tuple,
+                indices,
+            )
+            product = _bivariate_convolution(
+                displacement_power,
+                moments[exponent - 1],
+                monomial_tuple,
+                indices,
+            )
+            forcing += product[coefficient_index] / math.factorial(exponent)
+        displacement[coefficient_index] = _outward_upper(
+            forcing / susceptibility
+        )
+    displacement_tuple = tuple(displacement)
+
+    square_l2 = _bivariate_convolution(
+        _bivariate_power(
+            displacement_tuple,
+            2,
+            monomial_tuple,
+            indices,
+        ),
+        moments[0],
+        monomial_tuple,
+        indices,
+    )
+    cube_l3 = _bivariate_convolution(
+        _bivariate_power(
+            displacement_tuple,
+            3,
+            monomial_tuple,
+            indices,
+        ),
+        moments[1],
+        monomial_tuple,
+        indices,
+    )
+    fourth_l4 = _bivariate_convolution(
+        _bivariate_power(
+            displacement_tuple,
+            4,
+            monomial_tuple,
+            indices,
+        ),
+        moments[2],
+        monomial_tuple,
+        indices,
+    )
+    correction = tuple(
+        _outward_upper(
+            0.5 * square_l2[index]
+            + cube_l3[index] / 3.0
+            + fourth_l4[index] / 8.0
+        )
+        for index in range(count)
+    )
+    return Chapter6BivariateFixedMassMultiplierSchurMajorant(
+        maximum_total_order=4,
+        monomials=monomial_tuple,
+        mass_residual_coefficient_uppers=residual,
+        length_moment_coefficient_absolute_uppers=moments,
+        mass_susceptibility_lower=susceptibility,
+        multiplier_displacement_coefficient_uppers=displacement_tuple,
+        legendre_correction_coefficient_uppers=correction,
+        base_mass_residual_removed=True,
+        susceptibility_schur_recursion_enclosed=True,
+        stationary_linear_term_cancelled=True,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_bivariate_fixed_mass_multiplier_schur_majorant_closed"
+        ),
+    )

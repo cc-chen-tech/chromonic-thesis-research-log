@@ -69,6 +69,45 @@ class Chapter6MultiHighFactorizedSector:
 
 
 @dataclass(frozen=True)
+class Chapter6P10SplitMultiHighBudget:
+    high_multiplicity: int
+    low_slot_count: int
+    p10_generator_square: float
+    tail_generator_square_sum_upper: float
+    tail_normalized_response_constant: float
+    p10_block_normalized_response_constants: tuple[float, ...]
+    block_slot_multiplicities: tuple[int, ...]
+    block_sector_frobenius_uppers: tuple[float, ...]
+    combined_sector_frobenius_upper: float
+    mixed_fourth_target: float
+    target_margin_factor: float
+    tail_sector_enclosed: bool
+    every_p10_block_enclosed: bool
+    orthogonal_degree_partition_enclosed: bool
+    combined_sector_budget_positive: bool
+    p10_split_multihigh_sector_enclosed: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.tail_sector_enclosed
+            and self.every_p10_block_enclosed
+            and self.orthogonal_degree_partition_enclosed
+            and self.combined_sector_budget_positive
+            and self.p10_split_multihigh_sector_enclosed
+            and self.combined_sector_frobenius_upper
+            < self.mixed_fourth_target
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_p10_split_multihigh_sector_enclosed"
+        )
+
+
+@dataclass(frozen=True)
 class Chapter6TwoHighFixedSlotBlock:
     low_dimension: int
     common_high_axis: int
@@ -215,6 +254,134 @@ def _outward_high_power(square_sum_upper: float, multiplicity: int) -> float:
         root = math.nextafter(math.sqrt(square_sum_upper), math.inf)
         return math.nextafter(square_sum_upper * root, math.inf)
     return math.nextafter(square_sum_upper * square_sum_upper, math.inf)
+
+
+def evaluate_chapter6_p10_split_multihigh_budget(
+    *,
+    high_multiplicity: int,
+    p10_generator_square: float,
+    tail_generator_square_sum_upper: float,
+    tail_normalized_response_constant: float,
+    p10_block_normalized_response_constants: object,
+    mixed_fourth_target: float,
+    tail_sector_enclosed: bool,
+    every_p10_block_enclosed: bool,
+) -> Chapter6P10SplitMultiHighBudget:
+    """Combine orthogonal P10-count blocks of a C2, C3, or C4 sector.
+
+    The fourth tensor has ``4-k`` marked low slots and ``k`` high slots.
+    Splitting the high space as ``span(P10) + P12+`` makes blocks with
+    different P10 counts orthogonal in Frobenius norm.  A block with ``r``
+    P10 slots and ``k-r`` tail slots has ordered-slot multiplicity
+
+    ``4! / (r! (k-r)! (4-k)!)``.
+    """
+
+    multiplicity = _high_multiplicity(high_multiplicity)
+    if multiplicity not in (2, 3, 4):
+        raise ValueError("high_multiplicity must be two, three, or four")
+    p10_square = _positive_real(
+        p10_generator_square,
+        "p10_generator_square",
+    )
+    tail_square = _positive_real(
+        tail_generator_square_sum_upper,
+        "tail_generator_square_sum_upper",
+    )
+    tail_constant = _positive_real(
+        tail_normalized_response_constant,
+        "tail_normalized_response_constant",
+    )
+    target = _positive_real(mixed_fourth_target, "mixed_fourth_target")
+    try:
+        p10_constants = tuple(p10_block_normalized_response_constants)
+    except TypeError as error:
+        raise TypeError(
+            "p10_block_normalized_response_constants must be a sequence"
+        ) from error
+    if len(p10_constants) != multiplicity:
+        raise ValueError(
+            "p10_block_normalized_response_constants must contain one "
+            "constant for every P10 count"
+        )
+    constants = (
+        tail_constant,
+        *tuple(
+            _positive_real(
+                value,
+                f"p10_block_normalized_response_constants[{index}]",
+            )
+            for index, value in enumerate(p10_constants)
+        ),
+    )
+    for value, name in (
+        (tail_sector_enclosed, "tail_sector_enclosed"),
+        (every_p10_block_enclosed, "every_p10_block_enclosed"),
+    ):
+        if not isinstance(value, bool):
+            raise TypeError(f"{name} must be boolean")
+
+    low_slots = 4 - multiplicity
+    slot_multiplicities = tuple(
+        math.factorial(4)
+        // (
+            math.factorial(p10_count)
+            * math.factorial(multiplicity - p10_count)
+            * math.factorial(low_slots)
+        )
+        for p10_count in range(multiplicity + 1)
+    )
+    sectors = []
+    for p10_count, (slot_count, constant) in enumerate(
+        zip(slot_multiplicities, constants)
+    ):
+        tail_count = multiplicity - p10_count
+        amplitude = (
+            p10_square ** (0.5 * p10_count)
+            * tail_square ** (0.5 * tail_count)
+        )
+        sector = math.nextafter(
+            math.sqrt(float(slot_count)) * amplitude * constant,
+            math.inf,
+        )
+        sectors.append(sector)
+    combined = math.nextafter(
+        math.sqrt(math.fsum(value * value for value in sectors)),
+        math.inf,
+    )
+    budget = bool(combined < target)
+    enclosed = bool(
+        tail_sector_enclosed
+        and every_p10_block_enclosed
+        and budget
+    )
+    return Chapter6P10SplitMultiHighBudget(
+        high_multiplicity=multiplicity,
+        low_slot_count=low_slots,
+        p10_generator_square=p10_square,
+        tail_generator_square_sum_upper=tail_square,
+        tail_normalized_response_constant=tail_constant,
+        p10_block_normalized_response_constants=tuple(
+            float(value) for value in p10_constants
+        ),
+        block_slot_multiplicities=slot_multiplicities,
+        block_sector_frobenius_uppers=tuple(sectors),
+        combined_sector_frobenius_upper=combined,
+        mixed_fourth_target=target,
+        target_margin_factor=float(target / combined),
+        tail_sector_enclosed=tail_sector_enclosed,
+        every_p10_block_enclosed=every_p10_block_enclosed,
+        orthogonal_degree_partition_enclosed=True,
+        combined_sector_budget_positive=budget,
+        p10_split_multihigh_sector_enclosed=enclosed,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_p10_split_multihigh_sector_enclosed"
+            if enclosed
+            else "chapter6_p10_split_multihigh_sector_open"
+        ),
+    )
 
 
 def evaluate_chapter6_multihigh_normalized_target(
