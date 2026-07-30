@@ -253,12 +253,102 @@ density_parameterized_multiplier_transfer = false
 thermodynamic_tail_transfer                = false.
 ```
 
+## Joint thermodynamic value transfer
+
+The old pressure-only route has now been replaced by an exact triangular
+thermodynamic ledger.  With the Chapter 5 sign convention
+`mu=-lambda_phys`, define
+
+```text
+L = lambda_I-lambda_N,
+P = Pi_I-Pi_N,
+T = F_N-F_I+lambda_I(rho_N-rho_I).
+```
+
+For two on-shell phases,
+
+```text
+F_alpha = -lambda_alpha rho_alpha-Pi_alpha,
+T = P + rho_N L.                                      (1)
+```
+
+The map `(L,P) -> (L,T)` has matrix
+
+```text
+[[1,     0],
+ [rho_N, 1]]
+```
+
+and determinant one.  Thus multiplier plus pressure equality is exactly
+equivalent to multiplier plus common-tangent equality.  Off shell, the
+defect in (1) is exactly the nematic shell defect minus the isotropic shell
+defect; the implementation tests this identity explicitly rather than
+silently assuming stationarity.
+
+The density--source P2468 Arb cell supplies a uniform retained-low
+mass-multiplier Lipschitz bound on the same density interval as the source
+tube.  The complete high-generator embedding supplies the complementary
+high bound.  Integrating the fixed-mass reduced-free-energy Hessian from the
+exact stationary source to the finite center gives
+
+```text
+|delta F_N|
+ <= rho_max (1+||B||) ||delta x||^2 / 2.
+```
+
+Equation (1) then forces the joint pressure charge
+
+```text
+|delta Pi_N| <= |delta F_N| + rho_max |delta lambda_N|.
+```
+
+The authoritative warnings-as-errors replay reports
+
+```text
+uniform low multiplier Lipschitz       1.14987441983843
+uniform high multiplier Lipschitz      0.707159345330349
+multiplier tail upper                  0.00257273502204187
+reduced-free-energy tail upper         8.62138137202877e-6
+common-tangent tail upper              8.62138137202877e-6
+pressure tail upper                    0.00609446306325994
+thermodynamic_tail_transfer            true
+joint_interval_newton                  false
+continuous_coexistence_root_certified  false.
+```
+
+This closes a value-transfer theorem, not the joint root.  In particular the
+generic source ball starts at `P10`, so it charges the `P10--P20` modes that
+are already variables of the finite coexistence root.  The resulting
+multiplier bound is intentionally valid but too broad for the old
+componentwise density box.
+
+## P20-relative tail diagnostic
+
+The correct root comparison splits the already retained `P2--P20` source
+from the genuine continuum tail `P22+`.  Embedding the saved P20 coexistence
+center into the degree-400 exact-in-length evaluator gives
+
+```text
+relative mass residual               3.12222e-12
+retained P2--P20 residual norm        1.10373e-11
+P22--P400 residual norm               1.13711e-9
+P22 residual                          1.12812e-9
+P24 residual                          1.41587e-10.
+```
+
+These numbers explain why the P20 and S24 centers agree to about `2e-8`
+despite the much wider generic source-ball estimate.  They are numerical
+diagnostics only: the remote `P402+` residual and a density-uniform
+P20-relative derivative envelope have not yet been enclosed.  The next
+certificate must retain this P20/tail split and prove a monotone remote-tail
+bound; it must not reuse the full `P10+` norm as if every such mode were
+omitted.
+
 ## Remaining theorem gap
 
 The following statements remain false:
 
 ```text
-thermodynamic_tail_transfer
 joint_interval_newton
 continuous_coexistence_root_certified
 continuum_goldstone_quotient
@@ -267,10 +357,11 @@ continuum_coercivity
 
 The immediate next steps are:
 
-1. obtain a sharp interval response for the mass multiplier on the
-   density--source product rectangle;
-2. combine the multiplier with reduced-free-energy and pressure transfer;
+1. certify the P20-relative `P22+` source residual, including the remote
+   infinite angular tail;
+2. transfer its multiplier and reduced-free-energy derivatives over the
+   density interval;
 3. enclose the resulting coexistence-box value and derivative corrections;
-4. rerun Krawczyk on the joined residual.
+4. rerun Krawczyk on the joined `(L,T)` residual.
 
 No claim about a continuous-angular coexistence root is made before step 4.
