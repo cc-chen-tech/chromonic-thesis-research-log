@@ -141,4 +141,3 @@ as false.  No new `P14`, `P16`, or higher-mode grid is started.
    finite, tail, Schur, and final-budget term.
 4. Focused tests, the complete Chapter 6 regression, paper contract,
    claim-ledger audit, and `git diff --check` pass on a clean frozen SHA.
-

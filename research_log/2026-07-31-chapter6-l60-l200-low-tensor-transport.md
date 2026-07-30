@@ -181,4 +181,3 @@ check=passed: localized L200 transport boundary recorded
 The checker exits zero because the localized result and the open global
 boundary are both reproduced consistently.  It does not treat an expected
 open claim as a theorem.
-
