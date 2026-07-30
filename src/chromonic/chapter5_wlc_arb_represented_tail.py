@@ -261,10 +261,17 @@ def _contract_population_modes(
 ) -> list[Any]:
     """Contract all needed Gaunt directions using an exact recurrence."""
 
-    dimension = represented_maximum_degree // 2 + 1
+    dimension = population_matrix.nrows()
+    if population_matrix.ncols() != dimension:
+        raise ValueError("population_matrix must be square")
+    generator_maximum_degree = 2 * (dimension - 1)
     normalizations = [
         arb(2 * degree + 1).sqrt()
-        for degree in range(0, represented_maximum_degree + 1, 2)
+        for degree in range(
+            0,
+            max(generator_maximum_degree, represented_maximum_degree) + 1,
+            2,
+        )
     ]
     modes = [
         arb(0)

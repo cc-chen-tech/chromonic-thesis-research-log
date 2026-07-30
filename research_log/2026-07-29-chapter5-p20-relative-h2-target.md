@@ -211,9 +211,10 @@ leaving a positive numerical margin below the multiplier precision ceiling.
 This closes the arithmetic and finite-Galerkin premise, but it is not yet
 consumed as a rigorous multiplier certificate: the exact infinite-generator
 P22--P400 response must still be transferred from the L400 Galerkin
-enclosure.  Until that operator-truncation premise is closed,
-`represented_interval_enclosed` and `multiplier_precision_sufficient` remain
-false.
+enclosure.  At this intermediate finite-Galerkin stage,
+`represented_interval_enclosed` and `multiplier_precision_sufficient`
+therefore remained false; the spectral follow-up below closes the exact
+center versions of those premises.
 
 ## Claim boundary
 
@@ -234,7 +235,7 @@ Established:
 - the candidate complete-residual audit `6.325e-7`, below the multiplier
   ceiling but still awaiting the infinite-generator Galerkin transfer.
 
-Not established:
+Not established at the intermediate H4-only stage:
 
 ```text
 remote_h2_tail_enclosed=false
@@ -248,10 +249,65 @@ joint_interval_newton=false
 continuous_coexistence_root_certified=false
 ```
 
-The next proof must use WLC diffusion and the finite-band P20 generator to
+The next proof at that stage had to use WLC diffusion and the finite-band P20 generator to
 bound the difference between the exact infinite P22--P400 response and its
 L400 Galerkin enclosure.  Finite decay ratios or agreement between two
 cutoffs are not acceptable replacements.
+
+## Follow-up: exact represented spectrum and center multiplier closure
+
+The finite-Galerkin premise above is now superseded by a direct
+infinite-operator estimate.  The first ten isolated eigencomponents of the
+P20 generator leave at most
+
+```text
+||P_remainder 1||_2^2 <= 3.82888583595225e-14
+```
+
+of the constant source beyond the leading subspace.  Every remaining
+eigenvalue of `A-lambda` is at most `-21.9216883720617`.  Writing the annealed
+population kernel as
+
+```text
+K = integral_0^1 exp((1-s)B) z z^T exp(sB) ds,
+z = (I-exp(B))^(-1) 1,
+```
+
+separates it into ten leading components, leading/remainder cross terms, and
+a remainder/remainder term.  The exact source-projection complement and
+spectral gap give one nuclear-norm bound for every term containing a
+remainder index.  Exact Onsager weights then yield
+
+```text
+leading trial P22--P400 energy       5.58083431457644e-8
+leading eigenpair correction        3.04440660159464e-10
+all remaining spectral components   7.94267877461420e-9
+exact infinite P22--P400 upper       6.40554625805381e-8
+exact P402+ upper                    5.73550321762008e-7.
+```
+
+Including the retained P10--P20 residual and the P2--P8 low block gives
+
+```text
+low residual upper                  3.10572316308301e-8
+complete P10+ residual upper        6.47402213782913e-7.
+```
+
+Feeding those two directed bounds into the pre-existing S24 positive
+two-block majorant gives
+
+```text
+low displacement upper              3.83834473100685e-7
+high displacement upper             7.38747067725356e-7
+mass-multiplier error upper          9.63773334848020e-7
+available P20 multiplier slack       9.78177369992394e-7.
+```
+
+Thus the exact continuous-angular stationary source at the baseline center,
+including its mass multiplier, is enclosed in the declared local S24/P20
+structure.  This is a center theorem.  It does not yet enclose density
+derivatives, reduced-free-energy/pressure derivatives, or the joint
+coexistence root.
 
 ## Reproduction
 
@@ -264,11 +320,22 @@ PYTHONWARNINGS=error PYTHONPATH=src:. \
   /Users/luicy/AI/thesis/.worktrees/chapter5-analytic-binodal/.venv/bin/python \
   scripts/check_chapter5_wlc_arb_represented_tail.py --mode full
 
+PYTHONWARNINGS=error PYTHONPATH=src:. \
+  /Users/luicy/AI/thesis/.worktrees/chapter5-analytic-binodal/.venv/bin/python \
+  scripts/check_chapter5_wlc_spectral_represented_tail.py --mode full
+
+PYTHONWARNINGS=error PYTHONPATH=src:. \
+  /Users/luicy/AI/thesis/.worktrees/chapter5-analytic-binodal/.venv/bin/python \
+  scripts/check_chapter5_wlc_center_multiplier_transfer.py --mode full
+
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTHONWARNINGS=error PYTHONPATH=src:. \
   /Users/luicy/AI/thesis/.worktrees/chapter5-analytic-binodal/.venv/bin/python \
   -m pytest -q \
   tests/test_chapter5_wlc_p20_relative_tail.py \
   tests/test_check_chapter5_wlc_p20_relative_tail.py \
   tests/test_chapter5_wlc_arb_represented_tail.py \
-  tests/test_check_chapter5_wlc_arb_represented_tail.py
+  tests/test_check_chapter5_wlc_arb_represented_tail.py \
+  tests/test_chapter5_wlc_spectral_represented_tail.py \
+  tests/test_check_chapter5_wlc_spectral_represented_tail.py \
+  tests/test_check_chapter5_wlc_center_multiplier_transfer.py
 ```
