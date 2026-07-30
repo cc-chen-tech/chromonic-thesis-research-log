@@ -7,6 +7,7 @@ from chromonic.chapter5_wlc_source_completion import (
 )
 from chromonic.chapter5_wlc_source_density_tube import (
     Chapter5WLCDensityIntervalResponseEvidence,
+    certify_chapter5_wlc_density_low_response_transfer,
     certify_chapter5_wlc_source_density_tube,
 )
 
@@ -136,3 +137,34 @@ def test_density_response_evidence_rejects_integer_truth_markers():
     )
 
     assert not evidence.closed
+
+
+def test_density_low_response_transfer_closes_the_product_low_block():
+    result = certify_chapter5_wlc_density_low_response_transfer(
+        source_completion=_source_completion(),
+        center_molecular_density=2.365513476625477,
+        density_half_width=1e-6,
+    )
+
+    assert result.closed
+    assert result.fixed_density_low_response_upper < 1.0
+    assert result.density_response_charge_upper < 1e-6
+    assert result.product_low_response_upper < 1.0
+    assert result.combined_low_response_uniform
+    assert not result.complete_high_response_uniform
+    assert not result.continuum_coercivity
+
+
+def test_density_low_response_transfer_rejects_open_source():
+    with_source_open = replace(_source_completion(), source_enclosed=False)
+
+    try:
+        certify_chapter5_wlc_density_low_response_transfer(
+            source_completion=with_source_open,
+            center_molecular_density=2.365513476625477,
+            density_half_width=1e-6,
+        )
+    except ValueError as error:
+        assert "source_completion" in str(error)
+    else:
+        raise AssertionError("open source completion was accepted")

@@ -117,6 +117,35 @@ Newton and response bounds are enclosed uniformly over the same density
 interval.  The production certificate therefore remains fail closed unless
 both independent interval gates are present.
 
+## Density--low-response product transfer
+
+The fixed-density source theorem already encloses the retained-low response
+on the complete low/high source rectangle.  It is not necessary to recompute
+every low-mode atlas leaf at both density endpoints.  In interaction-energy
+coordinates, differentiating the fixed-mass response `B` gives
+
+```text
+|partial_rho B| <= (|B| + |D B[x]|) / (2 rho).
+```
+
+The certified source Taylor variation is a sum of positive cubic and quartic
+charges.  Its radial derivative is at most twice the variation itself.
+Directed arithmetic therefore transfers the complete fixed-density low
+response to `rho_N +/- 1e-6`.  The authoritative checker now reports
+
+```text
+density_interval_mass_newton_enclosed  true
+combined_low_response_uniform          true
+complete_high_response_uniform         false
+density_parameterized_source_tube      false
+continuum_coercivity                    false
+```
+
+An exploratory density-aware leaf atlas was stopped after one successful
+leaf because it would duplicate this analytic transfer at much higher
+computational cost.  Its distinct checkpoint was not used to promote any
+claim.
+
 ## Off-shell pressure identity
 
 An attempted pressure-only transfer exposed an important constraint.  If
@@ -151,8 +180,8 @@ continuum_coercivity
 
 The immediate next steps are:
 
-1. enclose the combined density-plus-source-rectangle response rather than
-   combining separate center and density estimates informally;
+1. enclose the complete high response uniformly on the density--source
+   product rectangle;
 2. obtain a sharp interval response for the mass multiplier on that product
    rectangle;
 3. enclose the continuous corrections to the nematic physical multiplier and

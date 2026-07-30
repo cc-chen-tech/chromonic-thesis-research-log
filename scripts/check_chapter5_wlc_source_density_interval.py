@@ -8,6 +8,10 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 import math
 
+from chromonic.chapter5_wlc_source_density_tube import (
+    certify_chapter5_wlc_density_low_response_transfer,
+)
+
 try:
     from scripts import check_chapter5_wlc_high_cubic_pilot as source_checker
 except ModuleNotFoundError:
@@ -78,6 +82,12 @@ def _evaluate_full_row() -> Chapter5WLCSourceDensityIntervalRow:
         comparison.source,
         target_density_radius=TARGET_DENSITY_RADIUS,
     )
+    source_completion_row = source_checker._evaluate_full_row()
+    low_transfer = certify_chapter5_wlc_density_low_response_transfer(
+        source_completion=source_completion_row.source_completion,
+        center_molecular_density=comparison.molecular_density,
+        density_half_width=TARGET_DENSITY_RADIUS,
+    )
     cell = comparison.correlated_cell
     return Chapter5WLCSourceDensityIntervalRow(
         center_molecular_density=comparison.molecular_density,
@@ -93,11 +103,11 @@ def _evaluate_full_row() -> Chapter5WLCSourceDensityIntervalRow:
         correlated_high_comparison_enclosed=comparison.closed,
         source_cross_enclosed=comparison.source_cross_enclosed,
         source_support_exhausted=comparison.source_support_exhausted,
-        combined_low_response_uniform=False,
+        combined_low_response_uniform=low_transfer.closed,
         complete_high_response_uniform=False,
         density_parameterized_source_tube=False,
         continuum_coercivity=False,
-        status="chapter5_wlc_source_density_interval_partial",
+        status="chapter5_wlc_source_density_interval_low_product_enclosed",
     )
 
 
@@ -147,13 +157,18 @@ def _failed_gate(
     ):
         return "partial_interval_evidence"
     if not (
-        not row.combined_low_response_uniform
+        row.combined_low_response_uniform == expected_full
         and not row.complete_high_response_uniform
         and not row.density_parameterized_source_tube
         and not row.continuum_coercivity
     ):
         return "claim_boundary"
-    if row.status != "chapter5_wlc_source_density_interval_partial":
+    expected_status = (
+        "chapter5_wlc_source_density_interval_low_product_enclosed"
+        if expected_full
+        else "chapter5_wlc_source_density_interval_partial"
+    )
+    if row.status != expected_status:
         return "status"
     return None
 
@@ -200,8 +215,8 @@ def main(
         print("check=failed: density-interval source evidence is inconsistent")
         return 1
     print(
-        "check=passed: center-low and correlated comparison close on the "
-        "density interval; the product source tube remains open"
+        "check=passed: density-low product and correlated comparison close; "
+        "the complete high response and source tube remain open"
     )
     return 0
 

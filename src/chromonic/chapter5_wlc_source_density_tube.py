@@ -60,6 +60,49 @@ class Chapter5WLCDensityIntervalResponseEvidence:
 
 
 @dataclass(frozen=True)
+class Chapter5WLCDensityLowResponseTransfer:
+    """Low-block response enclosure on density times source rectangle."""
+
+    source_completion: Chapter5WLCSourceCompletionCertificate
+    center_molecular_density: float
+    density_half_width: float
+    density_interval: tuple[float, float]
+    center_low_response_upper: float
+    fixed_density_low_variation_upper: float
+    fixed_density_low_response_upper: float
+    radial_response_derivative_upper: float
+    density_response_derivative_upper: float
+    density_response_charge_upper: float
+    product_low_response_upper: float
+    center_low_block_certified: bool
+    low_variation_certified: bool
+    combined_low_response_uniform: bool
+    complete_high_response_uniform: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.source_completion.source_enclosed
+            and self.density_interval[0] > 0.0
+            and self.density_interval[0]
+            < self.center_molecular_density
+            < self.density_interval[1]
+            and self.fixed_density_low_response_upper < 1.0
+            and self.density_response_charge_upper >= 0.0
+            and self.product_low_response_upper < 1.0
+            and self.center_low_block_certified
+            and self.low_variation_certified
+            and self.combined_low_response_uniform
+            and not self.complete_high_response_uniform
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter5_wlc_density_low_response_product_enclosed"
+        )
+
+
+@dataclass(frozen=True)
 class Chapter5WLCSourceDensityTubeCertificate:
     """Uniform source rectangle over one target-density interval."""
 
@@ -146,6 +189,109 @@ def _upper(value: Decimal) -> float:
 
 def _lower(value: Decimal) -> float:
     return math.nextafter(float(value), -math.inf)
+
+
+def certify_chapter5_wlc_density_low_response_transfer(
+    *,
+    source_completion: Chapter5WLCSourceCompletionCertificate,
+    center_molecular_density: float,
+    density_half_width: float,
+) -> Chapter5WLCDensityLowResponseTransfer:
+    """Transfer the fixed-density low response to a density/source product.
+
+    In interaction-energy coordinates the fixed-mass source response ``B``
+    obeys the same square-root density scaling as the source map.  Along a
+    radial source segment,
+
+    ``|partial_rho B| <= (|B| + |D B[x]|) / (2 rho)``.
+
+    The certified Taylor variation has the positive form
+
+    ``V = C3_L R_L + C3_H R_H + 1/2 C4_L R_L^2``
+
+    ``    + C4_1 R_L R_H + 1/2 C4_2 R_H^2``.
+
+    Differentiating that radial polynomial costs at most ``2 V``.  Hence the
+    fixed-density response bound ``B0+V`` transfers across the density
+    interval with the directed charge computed below.  This closes only the
+    retained-low response; the complete high response remains a separate
+    gate.
+    """
+
+    if not isinstance(
+        source_completion,
+        Chapter5WLCSourceCompletionCertificate,
+    ):
+        raise TypeError(
+            "source_completion must be a source completion certificate"
+        )
+    if not source_completion.source_enclosed:
+        raise ValueError("source_completion must enclose the stationary source")
+    density = _positive(
+        center_molecular_density,
+        "center_molecular_density",
+    )
+    half_width = _positive(density_half_width, "density_half_width")
+    if half_width >= density:
+        raise ValueError("density_half_width must be smaller than the density")
+    radii = source_completion.radii_certificate
+
+    with localcontext() as context:
+        context.prec = 80
+        context.rounding = ROUND_CEILING
+        rho = Decimal.from_float(density)
+        delta = Decimal.from_float(half_width)
+        rho_lower = rho - delta
+        center = Decimal.from_float(radii.center_low_response_bound)
+        variation = Decimal.from_float(radii.low_response_variation_bound)
+        fixed_response = center + variation
+        radial_derivative = Decimal(2) * variation
+        density_derivative = (
+            fixed_response + radial_derivative
+        ) / (Decimal(2) * rho_lower)
+        density_charge = delta * density_derivative
+        product_response = fixed_response + density_charge
+
+    density_interval = (
+        math.nextafter(density - half_width, -math.inf),
+        math.nextafter(density + half_width, math.inf),
+    )
+    fixed_response_upper = _upper(fixed_response)
+    density_charge_upper = _upper(density_charge)
+    product_response_upper = _upper(product_response)
+    center_certified = bool(radii.center_low_block_certified)
+    variation_certified = bool(
+        radii.low_variation_certified
+        and source_completion.taylor_inputs_certified
+    )
+    combined = bool(
+        center_certified
+        and variation_certified
+        and product_response_upper < 1.0
+    )
+    return Chapter5WLCDensityLowResponseTransfer(
+        source_completion=source_completion,
+        center_molecular_density=density,
+        density_half_width=half_width,
+        density_interval=density_interval,
+        center_low_response_upper=_upper(center),
+        fixed_density_low_variation_upper=_upper(variation),
+        fixed_density_low_response_upper=fixed_response_upper,
+        radial_response_derivative_upper=_upper(radial_derivative),
+        density_response_derivative_upper=_upper(density_derivative),
+        density_response_charge_upper=density_charge_upper,
+        product_low_response_upper=product_response_upper,
+        center_low_block_certified=center_certified,
+        low_variation_certified=variation_certified,
+        combined_low_response_uniform=combined,
+        complete_high_response_uniform=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter5_wlc_density_low_response_product_enclosed"
+            if combined
+            else "chapter5_wlc_density_low_response_product_open"
+        ),
+    )
 
 
 def certify_chapter5_wlc_source_density_tube(
