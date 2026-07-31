@@ -227,6 +227,11 @@ def _group_record(
         and math.isfinite(third_upper)
     )
     enclosed = bool(direction_closed and center_closed and third_closed)
+    enclosed = bool(
+        enclosed
+        and context.cell.closed
+        and center_cell.closed
+    )
     return {
         "certificate_id": CHAPTER6_FINITE_BAND_TAYLOR_ID,
         "source_fingerprint": context.source_fingerprint,
@@ -254,6 +259,7 @@ def _record_matches(
     try:
         degrees = tuple(record["degrees"])
         components = tuple(record["center_cross_component_uppers"])
+        center_upper = float(record["center_cross_upper"])
         return bool(
             record["certificate_id"] == CHAPTER6_FINITE_BAND_TAYLOR_ID
             and record["source_fingerprint"] == source_fingerprint
@@ -263,8 +269,10 @@ def _record_matches(
                 math.isfinite(float(value)) and float(value) >= 0.0
                 for value in components
             )
-            and math.isfinite(float(record["center_cross_upper"]))
-            and float(record["center_cross_upper"]) >= 0.0
+            and math.isfinite(center_upper)
+            and center_upper >= 0.0
+            and center_upper
+            == _outward_l2(float(value) for value in components)
             and math.isfinite(float(record["third_tensor_upper"]))
             and float(record["third_tensor_upper"]) >= 0.0
             and record["center_cross_enclosed"] is True
@@ -399,14 +407,15 @@ def _build_row(
 
 def _synthetic_records() -> tuple[dict[str, Any], ...]:
     group_count = len(CHAPTER6_FINITE_BAND_TAYLOR_GROUPS)
-    center = 0.0179 / math.sqrt(group_count)
+    component = 0.0179 / math.sqrt(group_count) / 2.0
+    center = _outward_l2((component,) * 4)
     third = 0.14 / math.sqrt(group_count)
     return tuple(
         {
             "certificate_id": CHAPTER6_FINITE_BAND_TAYLOR_ID,
             "source_fingerprint": "0" * 64,
             "degrees": list(group),
-            "center_cross_component_uppers": [center / 2.0] * 4,
+            "center_cross_component_uppers": [component] * 4,
             "center_cross_upper": center,
             "third_tensor_upper": third,
             "center_cross_enclosed": True,

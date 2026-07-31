@@ -9,14 +9,15 @@ from scripts import check_chapter6_wlc_finite_band_cross_taylor as checker
 
 def _records(source_fingerprint: str = "a" * 64):
     group_count = len(checker.CHAPTER6_FINITE_BAND_TAYLOR_GROUPS)
-    center = 0.0179 / math.sqrt(group_count)
+    component = 0.0179 / math.sqrt(group_count) / 2.0
+    center = checker._outward_l2((component,) * 4)
     third = 0.14 / math.sqrt(group_count)
     return tuple(
         {
             "certificate_id": checker.CHAPTER6_FINITE_BAND_TAYLOR_ID,
             "source_fingerprint": source_fingerprint,
             "degrees": list(group),
-            "center_cross_component_uppers": [center / 2.0] * 4,
+            "center_cross_component_uppers": [component] * 4,
             "center_cross_upper": center,
             "third_tensor_upper": third,
             "center_cross_enclosed": True,
@@ -47,7 +48,10 @@ def test_exact_group_records_build_closed_taylor_row():
     assert not row.response.continuum_source
 
 
-@pytest.mark.parametrize("mutation", ("missing", "duplicate", "foreign", "failed"))
+@pytest.mark.parametrize(
+    "mutation",
+    ("missing", "duplicate", "foreign", "failed", "inconsistent"),
+)
 def test_group_record_merge_rejects_invalid_rows(mutation):
     records = list(_records())
     if mutation == "missing":
@@ -56,11 +60,16 @@ def test_group_record_merge_rejects_invalid_rows(mutation):
         records[-1] = records[0]
     elif mutation == "foreign":
         records[-1] = {**records[-1], "source_fingerprint": "d" * 64}
-    else:
+    elif mutation == "failed":
         records[-1] = {
             **records[-1],
             "group_response_enclosed": False,
             "status": "chapter6_finite_band_taylor_group_open",
+        }
+    else:
+        records[-1] = {
+            **records[-1],
+            "center_cross_upper": 0.0,
         }
 
     with pytest.raises(ValueError):

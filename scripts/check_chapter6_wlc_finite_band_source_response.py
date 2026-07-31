@@ -1023,8 +1023,16 @@ def _print_row(row: Chapter6WLCFiniteBandSourceResponseRow) -> None:
         f"{response.finite_band_diagonal_response_upper:.15g}"
     )
     print(
+        "direct_modal_cross_diagnostic_upper="
+        f"{response.direct_modal_cross_diagnostic_upper:.15g}"
+    )
+    print(
         "finite_band_cross_response_upper="
         f"{response.finite_band_cross_response_upper:.15g}"
+    )
+    print(
+        "finite_band_cross_taylor_certified="
+        f"{int(response.finite_band_cross_taylor_certified)}"
     )
     print(
         "combined_high_response_upper="
