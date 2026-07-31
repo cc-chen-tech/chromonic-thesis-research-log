@@ -113,3 +113,23 @@ P22--P400 differentiated source equation, the P402+ bound above, and the
 two-block inverse on a density--source--persistence product rectangle.  Only
 after that source response has been transferred may the multiplier/common-
 tangent Jacobian and a nonzero-width Krawczyk tube be promoted.
+
+The same monotone Onsager/Laplacian ratio can be started at P22 instead of
+P402.  Without using cancellation from the represented P22--P400 equations,
+it gives the deliberately coarse exact-center audit
+
+```text
+complete P22+ source-map derivative upper  25.5447695480653
+charge over |s|<=1e-5                       0.000255447695480653
+S24 high-block invariance slack             0.000327836933876875
+formal center-budget margin                 0.000072389238396222.
+```
+
+Thus the target width is not ruled out by magnitude: even the coarse center
+P22+ charge fits below the existing high-block slack.  This is not yet an
+invariance proof, because the derivative bound has not been made uniform on
+the density--source--persistence product rectangle.  The missing inequality
+is now precise: a perturbative spectral/H4 estimate must keep the P22+
+derivative charge below `0.000327836933876875` throughout that rectangle,
+while the retained P2--P20 predictor residual and the mass multiplier are
+transported coherently.

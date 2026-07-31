@@ -47,6 +47,13 @@ def test_center_persistence_tail_reports_the_sharp_multiplier_gap():
     assert result.exact_leading_direction_enclosed
     assert result.derivative_spectral_component_count == 10
     assert result.derivative_remainder_gap_lower > 20.0
+    assert result.first_unretained_degree == 22
+    assert 20.0 < result.unretained_energy_derivative_upper < 30.0
+    assert (
+        result.unretained_energy_derivative_upper
+        * result.log_persistence_half_width
+        < 3e-4
+    )
     assert result.spectral_h2_multiplier_norm_upper > 60.0
     assert result.leading_leading_h2_prefactor_upper < 100.0
     assert result.projected_output_remainder_h2_prefactor_upper < 0.02
@@ -154,6 +161,7 @@ def test_six_component_source_theorem_alone_closes_with_a_looser_bound():
     )
 
     assert result.derivative_spectral_component_count == 6
+    assert result.first_unretained_degree == 22
     assert result.remote_energy_derivative_upper < 0.005
     assert result.remote_energy_derivative_upper > 0.001
     assert result.center_parameter_derivative_transfer

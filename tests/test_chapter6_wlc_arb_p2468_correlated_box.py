@@ -7,10 +7,37 @@ import pytest
 
 from chromonic import chapter6_wlc_arb_p2468_box as box_module
 from chromonic.chapter6_wlc_arb_p2468_box import (
+    Chapter6ArbCorrelatedDirectionPath,
     Chapter6ArbP2468CorrelatedBoxCell,
     evaluate_chapter6_arb_p2468_correlated_box_cell,
     evaluate_chapter6_arb_p2468_correlated_two_high_cell,
 )
+
+
+class _FiniteBall:
+    def is_finite(self):
+        return True
+
+
+def test_quadratic_correlated_path_retains_its_response_ray():
+    response = _FiniteBall()
+    path = Chapter6ArbCorrelatedDirectionPath(
+        common_derivative_order=2,
+        generator_coefficient_blocks=(object(), object(), object()),
+        multiplier_coefficient_balls=(object(), object(), object()),
+        substituted_mass_residual_balls=(object(), object()),
+        normalized_second_derivative_ball=response,
+        spectral_gap_lower=0.2,
+        infinite_length_sum_certified=True,
+        length_cutoff_removed=True,
+        base_mass_enclosed=True,
+        susceptibility_positive=True,
+        mass_residuals_enclosed=(True, True),
+        correlated_direction_path_enclosed=True,
+    )
+
+    assert path.closed
+    assert path.normalized_second_derivative_ball is response
 
 
 def _closed_correlated_cell():

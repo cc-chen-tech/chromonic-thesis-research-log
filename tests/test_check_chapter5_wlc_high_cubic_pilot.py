@@ -2,6 +2,7 @@ from dataclasses import replace
 import json
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from scripts import check_chapter5_wlc_high_cubic_pilot as checker
@@ -210,4 +211,50 @@ def test_source_rectangle_density_interval_rejects_invalid_radius():
     with pytest.raises(ValueError, match="target_density_radius"):
         checker.evaluate_chapter5_wlc_source_rectangle_comparison_evidence(
             -1e-6
+        )
+
+
+def test_persistence_generator_radii_preserve_the_diffusion_diagonal():
+    radii = checker._chapter5_persistence_generator_entrywise_radii(
+        dimension=4,
+        persistence_length=10.0,
+        log_persistence_half_width=1e-5,
+    )
+
+    assert radii.shape == (4, 4)
+    assert np.count_nonzero(radii - np.diag(np.diag(radii))) == 0
+    assert radii[0, 0] == 0.0
+    assert radii[3, 3] >= 6 * 7 / 20 * np.expm1(1e-5)
+
+
+def test_persistence_generator_radii_reject_a_negative_half_width():
+    with pytest.raises(ValueError, match="log_persistence_half_width"):
+        checker._chapter5_persistence_generator_entrywise_radii(
+            dimension=4,
+            persistence_length=10.0,
+            log_persistence_half_width=-1e-5,
+        )
+
+
+def test_persistence_high_response_rejects_a_negative_half_width():
+    with pytest.raises(ValueError, match="log_persistence_half_width"):
+        checker.evaluate_chapter5_wlc_persistence_high_response_trace_evidence(
+            target_density_radius=5e-6,
+            log_persistence_half_width=-1e-5,
+        )
+
+
+def test_persistence_nonlinear_tensor_evidence_rejects_negative_half_width():
+    with pytest.raises(ValueError, match="log_persistence_half_width"):
+        checker.evaluate_chapter5_wlc_persistence_nonlinear_tensor_evidence(
+            target_density_radius=5e-6,
+            log_persistence_half_width=-1e-5,
+        )
+
+
+def test_persistence_source_rectangle_evidence_rejects_zero_half_width():
+    with pytest.raises(ValueError, match="log_persistence_half_width"):
+        checker.evaluate_chapter5_wlc_persistence_source_rectangle_evidence(
+            target_density_radius=5e-6,
+            log_persistence_half_width=0.0,
         )

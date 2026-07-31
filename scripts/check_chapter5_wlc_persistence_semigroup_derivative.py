@@ -31,6 +31,7 @@ except ModuleNotFoundError:
 
 @dataclass(frozen=True)
 class Chapter5WLCPersistenceSemigroupDerivativeRow:
+    first_unretained_degree: int
     derivative_spectral_component_count: int
     derivative_remainder_gap_lower: float
     leading_leading_h2_prefactor_upper: float
@@ -41,6 +42,8 @@ class Chapter5WLCPersistenceSemigroupDerivativeRow:
     semigroup_derivative_h2_prefactor_upper: float
     remote_energy_derivative_upper: float
     required_remote_energy_derivative_upper: float
+    unretained_energy_derivative_upper: float
+    unretained_integrated_charge_upper: float
     exact_leading_direction_enclosed: bool
     spectral_remainder_enclosed: bool
     center_parameter_derivative_transfer: bool
@@ -84,6 +87,7 @@ def _evaluate_full_row() -> Chapter5WLCPersistenceSemigroupDerivativeRow:
         precision_bits=128,
     )
     return Chapter5WLCPersistenceSemigroupDerivativeRow(
+        first_unretained_degree=result.first_unretained_degree,
         derivative_spectral_component_count=(
             result.derivative_spectral_component_count
         ),
@@ -109,6 +113,14 @@ def _evaluate_full_row() -> Chapter5WLCPersistenceSemigroupDerivativeRow:
         remote_energy_derivative_upper=result.remote_energy_derivative_upper,
         required_remote_energy_derivative_upper=(
             result.required_remote_energy_derivative_upper
+        ),
+        unretained_energy_derivative_upper=(
+            result.unretained_energy_derivative_upper
+        ),
+        unretained_integrated_charge_upper=math.nextafter(
+            result.unretained_energy_derivative_upper
+            * result.log_persistence_half_width,
+            math.inf,
         ),
         exact_leading_direction_enclosed=(
             result.exact_leading_direction_enclosed
@@ -136,11 +148,14 @@ def _failed_gate(row: Chapter5WLCPersistenceSemigroupDerivativeRow) -> str | Non
         row.semigroup_derivative_h2_prefactor_upper,
         row.remote_energy_derivative_upper,
         row.required_remote_energy_derivative_upper,
+        row.unretained_energy_derivative_upper,
+        row.unretained_integrated_charge_upper,
     )
     if not all(math.isfinite(value) and value > 0.0 for value in scalars):
         return "finite_positive_bounds"
     if not (
-        row.derivative_spectral_component_count == 10
+        row.first_unretained_degree == 22
+        and row.derivative_spectral_component_count == 10
         and row.derivative_remainder_gap_lower > 20.0
         and row.leading_leading_h2_prefactor_upper < 100.0
         and row.leading_source_remainder_h2_prefactor_upper < 2.0
@@ -150,6 +165,8 @@ def _failed_gate(row: Chapter5WLCPersistenceSemigroupDerivativeRow) -> str | Non
         and row.semigroup_derivative_h2_prefactor_upper < 100.0
         and row.remote_energy_derivative_upper
         < row.required_remote_energy_derivative_upper
+        and 20.0 < row.unretained_energy_derivative_upper < 30.0
+        and row.unretained_integrated_charge_upper < 3e-4
     ):
         return "derivative_tail_budget"
     if not (

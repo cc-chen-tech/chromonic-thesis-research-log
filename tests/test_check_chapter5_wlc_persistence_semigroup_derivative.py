@@ -6,6 +6,7 @@ from scripts.check_chapter5_wlc_persistence_semigroup_derivative import (
 
 def _row(**changes):
     values = dict(
+        first_unretained_degree=22,
         derivative_spectral_component_count=10,
         derivative_remainder_gap_lower=21.0,
         leading_leading_h2_prefactor_upper=76.0,
@@ -16,6 +17,8 @@ def _row(**changes):
         semigroup_derivative_h2_prefactor_upper=78.0,
         remote_energy_derivative_upper=0.0011,
         required_remote_energy_derivative_upper=0.005,
+        unretained_energy_derivative_upper=25.6,
+        unretained_integrated_charge_upper=2.56e-4,
         exact_leading_direction_enclosed=True,
         spectral_remainder_enclosed=True,
         center_parameter_derivative_transfer=True,

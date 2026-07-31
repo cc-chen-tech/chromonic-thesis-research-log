@@ -23,6 +23,8 @@ class Chapter5WLCSourceCompletionCertificate:
     high_radius: float
     tensor_domain_low_radius: float
     tensor_domain_high_radius: float
+    variation_low_radius: float
+    variation_high_radius: float
     low_mode_variation_bound: float
     high_induced_variation_bound: float
     total_low_block_variation_bound: float
@@ -97,6 +99,8 @@ def certify_chapter5_wlc_source_completion(
     positive_block_structure_certified: bool,
     tensor_domain_low_radius: float | None = None,
     tensor_domain_high_radius: float | None = None,
+    variation_low_radius: float | None = None,
+    variation_high_radius: float | None = None,
 ) -> Chapter5WLCSourceCompletionCertificate:
     """Close the stationary source after an anisotropic Taylor decomposition.
 
@@ -134,6 +138,28 @@ def certify_chapter5_wlc_source_completion(
         raise ValueError("low_radius exceeds tensor_domain_low_radius")
     if high_r > domain_high:
         raise ValueError("high_radius exceeds tensor_domain_high_radius")
+    variation_low = (
+        low_r
+        if variation_low_radius is None
+        else _positive(variation_low_radius, "variation_low_radius")
+    )
+    variation_high = (
+        high_r
+        if variation_high_radius is None
+        else _positive(variation_high_radius, "variation_high_radius")
+    )
+    if variation_low < low_r:
+        raise ValueError("variation_low_radius must cover low_radius")
+    if variation_high < high_r:
+        raise ValueError("variation_high_radius must cover high_radius")
+    if variation_low > domain_low:
+        raise ValueError(
+            "variation_low_radius exceeds tensor_domain_low_radius"
+        )
+    if variation_high > domain_high:
+        raise ValueError(
+            "variation_high_radius exceeds tensor_domain_high_radius"
+        )
 
     c3_low = _nonnegative(
         low_cubic_response_bound,
@@ -172,8 +198,8 @@ def certify_chapter5_wlc_source_completion(
     with localcontext() as context:
         context.prec = 80
         context.rounding = ROUND_CEILING
-        low_d = Decimal.from_float(low_r)
-        high_d = Decimal.from_float(high_r)
+        low_d = Decimal.from_float(variation_low)
+        high_d = Decimal.from_float(variation_high)
         low_variation_d = (
             Decimal.from_float(c3_low) * low_d
             + Decimal("0.5") * Decimal.from_float(c4_low) * low_d * low_d
@@ -216,6 +242,8 @@ def certify_chapter5_wlc_source_completion(
         high_radius=high_r,
         tensor_domain_low_radius=domain_low,
         tensor_domain_high_radius=domain_high,
+        variation_low_radius=variation_low,
+        variation_high_radius=variation_high,
         low_mode_variation_bound=low_variation,
         high_induced_variation_bound=high_variation,
         total_low_block_variation_bound=total_variation,
