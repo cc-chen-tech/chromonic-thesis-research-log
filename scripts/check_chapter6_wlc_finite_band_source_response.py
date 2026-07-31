@@ -110,6 +110,9 @@ class Chapter6WLCFiniteBandSourceResponseRow:
 @dataclass(frozen=True)
 class _AuthoritativeContext:
     source_fingerprint: str
+    high_root: Any
+    low_context: Any
+    high_data: Any
     cell: Any
     gaunt_by_degree: dict[int, np.ndarray]
     weight_by_degree: dict[int, float]
@@ -245,6 +248,9 @@ def _authoritative_context() -> _AuthoritativeContext:
         raise RuntimeError("finite-band interaction weights must be positive")
     return _AuthoritativeContext(
         source_fingerprint=_source_fingerprint(high_root),
+        high_root=high_root,
+        low_context=low_context,
+        high_data=high_data,
         cell=cell,
         gaunt_by_degree=dict(zip(CHAPTER6_FINITE_BAND_DEGREES, gaunts)),
         weight_by_degree=dict(zip(CHAPTER6_FINITE_BAND_DEGREES, weights)),

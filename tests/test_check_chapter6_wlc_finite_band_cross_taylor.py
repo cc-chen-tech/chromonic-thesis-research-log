@@ -1,0 +1,88 @@
+from __future__ import annotations
+
+import math
+
+import pytest
+
+from scripts import check_chapter6_wlc_finite_band_cross_taylor as checker
+
+
+def _records(source_fingerprint: str = "a" * 64):
+    group_count = len(checker.CHAPTER6_FINITE_BAND_TAYLOR_GROUPS)
+    center = 0.0179 / math.sqrt(group_count)
+    third = 0.14 / math.sqrt(group_count)
+    return tuple(
+        {
+            "certificate_id": checker.CHAPTER6_FINITE_BAND_TAYLOR_ID,
+            "source_fingerprint": source_fingerprint,
+            "degrees": list(group),
+            "center_cross_component_uppers": [center / 2.0] * 4,
+            "center_cross_upper": center,
+            "third_tensor_upper": third,
+            "center_cross_enclosed": True,
+            "third_tensor_enclosed": True,
+            "group_response_enclosed": True,
+            "status": "chapter6_finite_band_taylor_group_enclosed",
+        }
+        for group in checker.CHAPTER6_FINITE_BAND_TAYLOR_GROUPS
+    )
+
+
+def test_exact_group_records_build_closed_taylor_row():
+    row = checker._build_row(
+        records=_records(),
+        source_fingerprint="a" * 64,
+        canonical_stream_sha256="b" * 64,
+        compressed_artifact_sha256="c" * 64,
+        fourth_tensor_upper=2098.77,
+        low_box_euclidean_radius=0.0005625,
+        fourth_tensor_certified=True,
+        authoritative_source_evaluated=True,
+        artifact_verified=True,
+    )
+
+    assert checker._failed_gate(row, expected_full=True) is None
+    assert row.group_record_count == 9
+    assert row.response.closed
+    assert not row.response.continuum_source
+
+
+@pytest.mark.parametrize("mutation", ("missing", "duplicate", "foreign", "failed"))
+def test_group_record_merge_rejects_invalid_rows(mutation):
+    records = list(_records())
+    if mutation == "missing":
+        records.pop()
+    elif mutation == "duplicate":
+        records[-1] = records[0]
+    elif mutation == "foreign":
+        records[-1] = {**records[-1], "source_fingerprint": "d" * 64}
+    else:
+        records[-1] = {
+            **records[-1],
+            "group_response_enclosed": False,
+            "status": "chapter6_finite_band_taylor_group_open",
+        }
+
+    with pytest.raises(ValueError):
+        checker._build_row(
+            records=records,
+            source_fingerprint="a" * 64,
+            canonical_stream_sha256="b" * 64,
+            compressed_artifact_sha256="c" * 64,
+            fourth_tensor_upper=2098.77,
+            low_box_euclidean_radius=0.0005625,
+            fourth_tensor_certified=True,
+            authoritative_source_evaluated=True,
+            artifact_verified=True,
+        )
+
+
+def test_smoke_row_keeps_certificate_and_global_claims_open():
+    row = checker._evaluate_smoke_row()
+
+    assert checker._failed_gate(row, expected_full=False) is None
+    assert not row.response.closed
+    assert not row.response.nonzero_high_correction_base
+    assert not row.response.continuum_source
+    assert not row.response.continuum_coercivity
+    assert not row.response.full_sphere
