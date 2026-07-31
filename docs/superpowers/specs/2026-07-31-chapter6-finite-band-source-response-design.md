@@ -95,7 +95,7 @@ group use an entrywise Cauchy hull only within that orthogonal group. Compute:
 
 ```text
 b0 = certified center low-high cross norm
-C3 = certified one-high/two-low tensor norm on the small box
+C3 = certified center one-high/two-low tensor norm
 C4 = 478-leaf P10/P12+ exactly-one-high/three-low norm
 R  = 2 * (0.0045 / 16)
 ```

@@ -20,6 +20,10 @@ def _records(source_fingerprint: str = "a" * 64):
             "center_cross_component_uppers": [component] * 4,
             "center_cross_upper": center,
             "third_tensor_upper": third,
+            "third_tensor_scope": "certified_center_box",
+            "center_box_coordinate_radius": (
+                checker.CHAPTER6_FINITE_BAND_TAYLOR_CENTER_RADIUS
+            ),
             "center_cross_enclosed": True,
             "third_tensor_enclosed": True,
             "group_response_enclosed": True,

@@ -211,8 +211,8 @@ global claims.
 - [x] **Step 2: Implement exact singleton and grouped direction responses**
 
 Use exact signed directions for P10, P12, P14, and P16. Use group-local Cauchy
-hulls for the five multi-degree groups. Reconstruct the one-high/two-low
-tensor from the exact ten-direction quadratic frame.
+hulls for the five multi-degree groups. Reconstruct the center
+one-high/two-low tensor from the exact ten-direction quadratic frame.
 
 - [x] **Step 3: Attach the authoritative 478-leaf C1 remainder**
 

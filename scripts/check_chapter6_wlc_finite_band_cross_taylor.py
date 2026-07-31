@@ -56,17 +56,17 @@ from chromonic.chapter6_wlc_finite_band_direction_hull import (
 
 _ROOT = Path(__file__).resolve().parents[1]
 CHAPTER6_FINITE_BAND_TAYLOR_ID = (
-    "chapter6-finite-band-cross-taylor-v1-l200-small-box"
+    "chapter6-finite-band-cross-taylor-v2-l200-center-and-small-box"
 )
 CHAPTER6_FINITE_BAND_TAYLOR_CHECKPOINT = str(
-    _ROOT / "tmp" / "chapter6_finite_band_cross_taylor_v1.jsonl"
+    _ROOT / "tmp" / "chapter6_finite_band_cross_taylor_v2.jsonl"
 )
 CHAPTER6_FINITE_BAND_TAYLOR_ARTIFACT = str(
     _ROOT
     / "data"
     / "processed"
     / "chapter6-finite-band-source"
-    / "chapter6_finite_band_cross_taylor_v1.jsonl.gz"
+    / "chapter6_finite_band_cross_taylor_v2.jsonl.gz"
 )
 CHAPTER6_FINITE_BAND_TAYLOR_CENTER_RADIUS = (
     transport_checker.CHAPTER6_TRANSPORT_WORKING_RADIUS / 16.0 / 2.0**20
@@ -191,17 +191,17 @@ def _group_record(
             evaluate_chapter6_arb_correlated_one_high_second_response(
                 generator_coefficient_blocks=blocks[:3],
                 high_direction_ball=direction,
-                activity_ball=context.cell.activity_ball,
+                activity_ball=center_cell.activity_ball,
                 molecular_density_ball=(
-                    context.cell.target_molecular_density_ball
+                    center_cell.target_molecular_density_ball
                 ),
-                spectral_gap_lower=context.cell.spectral_gap_lower,
+                spectral_gap_lower=center_cell.spectral_gap_lower,
                 precision_bits=(
                     source_checker.CHAPTER6_FINITE_BAND_PRECISION_BITS
                 ),
             )
             for blocks in (
-                context.cell.correlated_common_generator_block_families
+                center_cell.correlated_common_generator_block_families
             )
         )
         third_tensor = evaluate_chapter6_arb_symmetric_quadratic_tensor_nd(
@@ -239,6 +239,10 @@ def _group_record(
         "center_cross_component_uppers": list(center_components),
         "center_cross_upper": center_upper,
         "third_tensor_upper": third_upper,
+        "third_tensor_scope": "certified_center_box",
+        "center_box_coordinate_radius": (
+            CHAPTER6_FINITE_BAND_TAYLOR_CENTER_RADIUS
+        ),
         "center_cross_enclosed": center_closed,
         "third_tensor_enclosed": third_closed,
         "group_response_enclosed": enclosed,
@@ -275,6 +279,9 @@ def _record_matches(
             == _outward_l2(float(value) for value in components)
             and math.isfinite(float(record["third_tensor_upper"]))
             and float(record["third_tensor_upper"]) >= 0.0
+            and record["third_tensor_scope"] == "certified_center_box"
+            and float(record["center_box_coordinate_radius"])
+            == CHAPTER6_FINITE_BAND_TAYLOR_CENTER_RADIUS
             and record["center_cross_enclosed"] is True
             and record["third_tensor_enclosed"] is True
             and record["group_response_enclosed"] is True
@@ -418,6 +425,10 @@ def _synthetic_records() -> tuple[dict[str, Any], ...]:
             "center_cross_component_uppers": [component] * 4,
             "center_cross_upper": center,
             "third_tensor_upper": third,
+            "third_tensor_scope": "certified_center_box",
+            "center_box_coordinate_radius": (
+                CHAPTER6_FINITE_BAND_TAYLOR_CENTER_RADIUS
+            ),
             "center_cross_enclosed": True,
             "third_tensor_enclosed": True,
             "group_response_enclosed": True,

@@ -99,7 +99,7 @@ CHAPTER6_FINITE_BAND_TAYLOR_ARTIFACT = str(
     / "data"
     / "processed"
     / "chapter6-finite-band-source"
-    / "chapter6_finite_band_cross_taylor_v1.jsonl.gz"
+    / "chapter6_finite_band_cross_taylor_v2.jsonl.gz"
 )
 
 
