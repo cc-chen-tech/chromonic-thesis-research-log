@@ -218,7 +218,8 @@ def _density_low_response_intervals(source) -> tuple[tuple[tuple[
     Fraction,
     Fraction,
 ], ...], ...]:
-    checkpoint = source_checker.low_hessian_runner.DEFAULT_CHECKPOINT
+    checkpoint = source_checker.DEFAULT_LOW_HESSIAN_CHECKPOINT
+    source_checker.load_chapter5_continuum_checkpoint_bundle()
     payload = json.loads(checkpoint.read_text(encoding="utf-8"))
     design = (
         source_checker.low_hessian_runner

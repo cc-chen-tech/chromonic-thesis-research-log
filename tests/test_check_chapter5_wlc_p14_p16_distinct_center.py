@@ -63,3 +63,32 @@ def test_checker_rejects_an_incomplete_multiplicity_ledger():
     )
 
     assert checker.failed_gate(row) == "production_certificate"
+
+
+def test_frozen_distinct_high_gaunts_replay_generation_signature():
+    source = checker.runner._load_source_cache(checker.SOURCE_CACHE)
+    first_gaunt, second_gaunt = checker._load_bundle_gaunts()
+    first_weight = float(
+        -2.0
+        * source.molecular_density
+        * checker.onsager_legendre_eigenvalue(checker.FIRST_HIGH_DEGREE)
+    )
+    second_weight = float(
+        -2.0
+        * source.molecular_density
+        * checker.onsager_legendre_eigenvalue(checker.SECOND_HIGH_DEGREE)
+    )
+
+    signature = checker.runner._source_signature_for_high_degrees(
+        source,
+        first_gaunt,
+        first_weight,
+        second_gaunt,
+        second_weight,
+        first_high_degree=checker.FIRST_HIGH_DEGREE,
+        second_high_degree=checker.SECOND_HIGH_DEGREE,
+    )
+
+    assert signature == checker._bundle_artifact_source_signature(
+        "distinct_p14_p16_l400_exact_infinite"
+    )

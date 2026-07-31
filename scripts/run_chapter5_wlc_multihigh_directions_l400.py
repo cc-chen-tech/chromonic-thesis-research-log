@@ -286,17 +286,28 @@ def _known_tensor_enclosures(
     high_weight: float,
     high_degree: int,
     exact_infinite_length: bool = False,
+    low_checkpoint_path: Path | None = None,
+    one_high_checkpoint_path: Path | None = None,
 ):
     low_design = chapter5_wlc_quartic_direction_design()
-    low_state = load_chapter5_wlc_quartic_runner_state(
-        checkpoint_path=_low_checkpoint_for_reconstruction(
+    if low_checkpoint_path is None:
+        low_checkpoint = _low_checkpoint_for_reconstruction(
             exact_infinite_length=exact_infinite_length,
-        ),
+        )
+        low_runtime_versions = None
+    else:
+        low_checkpoint = Path(low_checkpoint_path)
+        low_runtime_versions = json.loads(
+            low_checkpoint.read_text(encoding="utf-8")
+        ).get("runtime_versions")
+    low_state = load_chapter5_wlc_quartic_runner_state(
+        checkpoint_path=low_checkpoint,
         source_signature=_quartic_source_signature(
             source,
             exact_infinite_length=exact_infinite_length,
         ),
         directions=low_design.directions,
+        runtime_versions=low_runtime_versions,
         require_complete=True,
         require_multiplier_coefficients=True,
     )
@@ -318,8 +329,16 @@ def _known_tensor_enclosures(
         )
     )
     one_high_design = chapter5_wlc_one_high_cubic_direction_design()
+    if one_high_checkpoint_path is None:
+        one_high_checkpoint = _one_high_checkpoint(high_degree)
+        one_high_runtime_versions = None
+    else:
+        one_high_checkpoint = Path(one_high_checkpoint_path)
+        one_high_runtime_versions = json.loads(
+            one_high_checkpoint.read_text(encoding="utf-8")
+        ).get("runtime_versions")
     one_high_state = load_chapter5_wlc_quartic_runner_state(
-        checkpoint_path=_one_high_checkpoint(high_degree),
+        checkpoint_path=one_high_checkpoint,
         source_signature=_tensor_source_signature(
             source,
             high_gaunt,
@@ -327,6 +346,7 @@ def _known_tensor_enclosures(
             high_degree=high_degree,
         ),
         directions=one_high_design.directions,
+        runtime_versions=one_high_runtime_versions,
         require_complete=True,
     )
     if any(
