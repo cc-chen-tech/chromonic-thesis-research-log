@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import math
 
 import pytest
@@ -107,3 +108,14 @@ def test_failed_gate_rejects_promoted_continuum_claim():
     changed = row.__class__(**{**row.__dict__, "response": promoted})
 
     assert checker._failed_gate(changed, expected_full=True) == "claim_boundary"
+
+
+def test_plain_jsonl_checkpoint_can_be_resumed(tmp_path):
+    path = tmp_path / "checkpoint.jsonl"
+    records = _records()[:2]
+    path.write_text(
+        "".join(json.dumps(record) + "\n" for record in records),
+        encoding="utf-8",
+    )
+
+    assert checker._read_jsonl(path) == records

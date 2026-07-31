@@ -431,8 +431,11 @@ def _canonical_stream(records: Iterable[dict[str, Any]]) -> bytes:
 def _read_jsonl(path: Path) -> tuple[dict[str, Any], ...]:
     if not path.exists():
         return ()
-    opener = gzip.open if path.suffix == ".gz" else path.open
-    with opener(path, mode="rt", encoding="utf-8") as stream:
+    if path.suffix == ".gz":
+        stream_context = gzip.open(path, mode="rt", encoding="utf-8")
+    else:
+        stream_context = path.open(mode="r", encoding="utf-8")
+    with stream_context as stream:
         return tuple(json.loads(line) for line in stream if line.strip())
 
 
