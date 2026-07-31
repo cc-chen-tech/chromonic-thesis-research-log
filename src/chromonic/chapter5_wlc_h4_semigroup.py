@@ -227,6 +227,7 @@ class Chapter5WLCH4AffineSemigroupFieldTail:
     uniform_semigroup_h2_prefactor_upper: float
     uniform_semigroup_h4_prefactor_upper: float
     full_field_linf_upper: float
+    operator_semigroup_bound_available: bool
     fixed_high_field_tail_transferred: bool
     source_rectangle_transferred: bool
     continuum_branch_tube_certified: bool
@@ -252,6 +253,7 @@ class Chapter5WLCH4AffineSemigroupFieldTail:
             == self.affine_semigroup.uniform_semigroup_h4_prefactor_upper
             and self.full_field_linf_upper
             >= self.affine_semigroup.interval_semigroup.field_linf_upper
+            and self.operator_semigroup_bound_available
             and self.fixed_high_field_tail_transferred
             and not self.source_rectangle_transferred
             and not self.continuum_branch_tube_certified
@@ -1436,7 +1438,7 @@ def certify_chapter5_wlc_h4_affine_semigroup_field_tail(
     first_tail_degree: int,
     tail_field_coefficients: object,
 ) -> Chapter5WLCH4AffineSemigroupFieldTail:
-    """Transfer an affine finite-band envelope across a fixed field tail.
+    """Diagnose a fixed field tail against source-specific prefactors.
 
     The axisymmetric coefficient convention is the orthonormal basis
     ``sqrt(2l+1) P_l`` with normalized spherical measure, hence
@@ -1445,9 +1447,11 @@ def certify_chapter5_wlc_h4_affine_semigroup_field_tail(
 
     The H4 multiplication charge uses the existing full-sphere product
     algebra.  On H2, the product rule gives the conservative multiplier
-    bound ``2||V||inf + 2||grad V||inf + ||Delta V||inf``.  Duhamel and
-    Gronwall preserve the semigroup prefactors and subtract ``C epsilon``
-    from the exponential decay rate.
+    bound ``2||V||inf + 2||grad V||inf + ||Delta V||inf``.  The available
+    semigroup prefactors control the single source ``1`` rather than an
+    operator norm on H2/H4, so the formal Gronwall charges are diagnostic
+    only.  This routine therefore remains fail closed until an independent
+    operator semigroup bound is supplied.
     """
 
     if not isinstance(
@@ -1546,7 +1550,8 @@ def certify_chapter5_wlc_h4_affine_semigroup_field_tail(
     h2_charge = math.nextafter(float(h2_charge_decimal), math.inf)
     h4_charge = math.nextafter(float(h4_charge_decimal), math.inf)
     gap = math.nextafter(float(gap_decimal), -math.inf)
-    transferred = bool(gap > 0.0 and algebra.closed)
+    operator_bound_available = False
+    transferred = False
     return Chapter5WLCH4AffineSemigroupFieldTail(
         affine_semigroup=affine_semigroup,
         first_tail_degree=first_degree,
@@ -1570,13 +1575,12 @@ def certify_chapter5_wlc_h4_affine_semigroup_field_tail(
             affine_semigroup.interval_semigroup.field_linf_upper + value_linf,
             math.inf,
         ),
+        operator_semigroup_bound_available=operator_bound_available,
         fixed_high_field_tail_transferred=transferred,
         source_rectangle_transferred=False,
         continuum_branch_tube_certified=False,
         status=(
-            "chapter5_wlc_h4_affine_field_tail_transferred"
-            if transferred
-            else "chapter5_wlc_h4_affine_field_tail_open"
+            "chapter5_wlc_h4_affine_field_tail_open"
         ),
     )
 

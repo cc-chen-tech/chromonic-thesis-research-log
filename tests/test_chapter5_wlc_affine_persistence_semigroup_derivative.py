@@ -81,7 +81,7 @@ def test_affine_persistence_tail_rejects_a_density_interval_crossing_zero():
         )
 
 
-def test_affine_persistence_tail_consumes_the_fixed_field_tail_gap():
+def test_affine_persistence_tail_rejects_source_specific_field_tail_charge():
     base = _affine_semigroup()
     tail = certify_chapter5_wlc_h4_affine_semigroup_field_tail(
         affine_semigroup=base,
@@ -89,8 +89,5 @@ def test_affine_persistence_tail_consumes_the_fixed_field_tail_gap():
         tail_field_coefficients=np.asarray([1e-10, -1e-11]),
     )
 
-    result = _evaluate(affine_semigroup=tail)
-
-    assert result.closed
-    assert result.uniform_tail_gap_lower == tail.uniform_tail_gap_lower
-    assert result.uniform_tail_gap_lower < base.uniform_tail_gap_lower
+    with pytest.raises(ValueError, match="affine_semigroup must be closed"):
+        _evaluate(affine_semigroup=tail)

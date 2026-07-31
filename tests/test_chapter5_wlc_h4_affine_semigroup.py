@@ -80,7 +80,7 @@ def test_affine_semigroup_rejects_misaligned_field_remainder_radii():
         _evaluate(field_remainder_radii=np.asarray([1e-6]))
 
 
-def test_affine_semigroup_transfers_a_fixed_high_field_tail_by_gronwall():
+def test_affine_semigroup_field_tail_diagnostic_fails_without_operator_bound():
     evaluator = getattr(
         semigroup_module,
         "certify_chapter5_wlc_h4_affine_semigroup_field_tail",
@@ -94,14 +94,16 @@ def test_affine_semigroup_transfers_a_fixed_high_field_tail_by_gronwall():
         tail_field_coefficients=np.asarray([1e-10, -1e-11]),
     )
 
-    assert result.closed
+    assert not result.closed
     assert result.first_tail_degree == 6
     assert result.tail_field_h4_norm_upper > 0.0
     assert result.h2_multiplication_norm_upper > 0.0
     assert result.h4_multiplication_norm_upper > 0.0
-    assert 0.0 < result.uniform_tail_gap_lower < base.uniform_tail_gap_lower
-    assert result.fixed_high_field_tail_transferred
+    assert result.uniform_tail_gap_lower < base.uniform_tail_gap_lower
+    assert not result.operator_semigroup_bound_available
+    assert not result.fixed_high_field_tail_transferred
     assert not result.source_rectangle_transferred
+    assert result.status == "chapter5_wlc_h4_affine_field_tail_open"
 
 
 def test_affine_field_tail_uses_orthonormal_legendre_coefficients():
