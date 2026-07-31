@@ -128,17 +128,20 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--mode",
-        choices=("smoke", "build", "full"),
+        choices=("smoke", "build", "build-shard", "finalize", "full"),
         default="smoke",
     )
     parser.add_argument(
         "--checkpoint",
-        default=CHAPTER6_FINITE_BAND_CHECKPOINT,
+        action="append",
+        default=None,
     )
     parser.add_argument(
         "--artifact",
         default=CHAPTER6_FINITE_BAND_ARTIFACT,
     )
+    parser.add_argument("--minimum-degree", type=int, default=10)
+    parser.add_argument("--maximum-degree", type=int, default=240)
     return parser.parse_args(argv)
 
 
@@ -413,6 +416,28 @@ def _records_by_degree(
     return accepted
 
 
+def _selected_degrees(
+    minimum_degree: int,
+    maximum_degree: int,
+) -> tuple[int, ...]:
+    if minimum_degree > maximum_degree:
+        raise ValueError("degree range must be ordered")
+    if minimum_degree % 2 or maximum_degree % 2:
+        raise ValueError("degree range endpoints must be even")
+    selected = tuple(
+        degree
+        for degree in CHAPTER6_FINITE_BAND_DEGREES
+        if minimum_degree <= degree <= maximum_degree
+    )
+    if (
+        not selected
+        or selected[0] != minimum_degree
+        or selected[-1] != maximum_degree
+    ):
+        raise ValueError("degree range must lie within P10 through P240")
+    return selected
+
+
 def _canonical_stream(records: Iterable[dict[str, Any]]) -> bytes:
     ordered = sorted(records, key=lambda record: int(record["degree"]))
     return b"".join(
@@ -437,6 +462,22 @@ def _read_jsonl(path: Path) -> tuple[dict[str, Any], ...]:
         stream_context = path.open(mode="r", encoding="utf-8")
     with stream_context as stream:
         return tuple(json.loads(line) for line in stream if line.strip())
+
+
+def _merge_checkpoint_records(
+    paths: Iterable[Path],
+    *,
+    source_fingerprint: str,
+    require_complete: bool,
+) -> dict[int, dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    for path in paths:
+        records.extend(_read_jsonl(path))
+    return _records_by_degree(
+        records,
+        source_fingerprint=source_fingerprint,
+        require_complete=require_complete,
+    )
 
 
 def _append_checkpoint(path: Path, record: dict[str, Any]) -> None:
@@ -693,6 +734,85 @@ def _build_artifact(
     )
 
 
+def _build_checkpoint_shard(
+    checkpoint_path: str,
+    *,
+    minimum_degree: int,
+    maximum_degree: int,
+) -> tuple[int, int, int]:
+    context = _authoritative_context()
+    selected = _selected_degrees(minimum_degree, maximum_degree)
+    checkpoint = Path(checkpoint_path)
+    accepted = _merge_checkpoint_records(
+        (checkpoint,),
+        source_fingerprint=context.source_fingerprint,
+        require_complete=False,
+    )
+    for degree in selected:
+        if degree in accepted:
+            continue
+        record = _modal_record(context, degree)
+        if not _record_matches(
+            record,
+            source_fingerprint=context.source_fingerprint,
+        ):
+            raise RuntimeError(f"P{degree} modal response did not close")
+        _append_checkpoint(checkpoint, record)
+        accepted[degree] = record
+        selected_complete = sum(
+            present in accepted for present in selected
+        )
+        print(
+            f"checkpoint={selected_complete}/{len(selected)} "
+            f"total_records={len(accepted)} "
+            f"degree=P{degree} "
+            f"elapsed={float(record['elapsed_seconds']):.3f}s",
+            flush=True,
+        )
+    selected_complete = sum(degree in accepted for degree in selected)
+    if selected_complete != len(selected):
+        raise RuntimeError("finite-band shard checkpoint is incomplete")
+    return selected_complete, len(selected), len(accepted)
+
+
+def _finalize_artifact(
+    checkpoint_paths: Iterable[str],
+    artifact_path: str,
+) -> Chapter6WLCFiniteBandSourceResponseRow:
+    context = _authoritative_context()
+    paths = tuple(Path(path) for path in checkpoint_paths)
+    if not paths:
+        raise ValueError("at least one checkpoint is required")
+    accepted = _merge_checkpoint_records(
+        paths,
+        source_fingerprint=context.source_fingerprint,
+        require_complete=True,
+    )
+    canonical_hash, compressed_hash = _freeze_artifact(
+        Path(artifact_path),
+        accepted.values(),
+    )
+    return _build_row(
+        records=accepted.values(),
+        source_fingerprint=context.source_fingerprint,
+        canonical_stream_sha256=canonical_hash,
+        compressed_artifact_sha256=compressed_hash,
+        low_response_upper=context.low_response_upper,
+        tail_response_upper=context.tail_response_upper,
+        high_residual_upper=context.high_residual_upper,
+        low_coordinate_radius=context.low_coordinate_radius,
+        high_working_radius=context.high_working_radius,
+        exterior_cross_upper=context.exterior_cross_upper,
+        small_box_response_certified=(
+            context.small_box_response_certified
+        ),
+        exterior_cross_certified=context.exterior_cross_certified,
+        tail_response_certified=context.tail_response_certified,
+        authoritative_source_evaluated=True,
+        artifact_verified=True,
+    )
+
+
 def _valid_hash(value: str) -> bool:
     return bool(
         len(value) == 64
@@ -799,19 +919,43 @@ def main(
     | None = None,
 ) -> int:
     arguments = _arguments(argv)
+    checkpoint_paths = tuple(
+        arguments.checkpoint or (CHAPTER6_FINITE_BAND_CHECKPOINT,)
+    )
     if evaluator is not None:
         row = evaluator()
     elif arguments.mode == "smoke":
         row = _evaluate_smoke_row()
     elif arguments.mode == "build":
-        row = _build_artifact(arguments.checkpoint, arguments.artifact)
+        if len(checkpoint_paths) != 1:
+            raise ValueError("build accepts exactly one checkpoint")
+        row = _build_artifact(checkpoint_paths[0], arguments.artifact)
+    elif arguments.mode == "build-shard":
+        if len(checkpoint_paths) != 1:
+            raise ValueError("build-shard accepts exactly one checkpoint")
+        complete, expected, total = _build_checkpoint_shard(
+            checkpoint_paths[0],
+            minimum_degree=arguments.minimum_degree,
+            maximum_degree=arguments.maximum_degree,
+        )
+        print(f"mode={arguments.mode}")
+        print(f"selected_record_count={complete}")
+        print(f"selected_expected_count={expected}")
+        print(f"checkpoint_record_count={total}")
+        print(
+            "check=passed: exact-key shard checkpoint complete; "
+            "no aggregate certificate promoted"
+        )
+        return 0
+    elif arguments.mode == "finalize":
+        row = _finalize_artifact(checkpoint_paths, arguments.artifact)
     else:
         row = _evaluate_full_row(arguments.artifact)
     print(f"mode={arguments.mode}")
     _print_row(row)
     failure = _failed_gate(
         row,
-        expected_full=arguments.mode in ("build", "full"),
+        expected_full=arguments.mode in ("build", "finalize", "full"),
     )
     if failure is not None:
         print(f"check=failed:{failure}")

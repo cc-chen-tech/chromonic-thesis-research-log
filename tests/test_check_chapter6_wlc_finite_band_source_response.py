@@ -119,3 +119,51 @@ def test_plain_jsonl_checkpoint_can_be_resumed(tmp_path):
     )
 
     assert checker._read_jsonl(path) == records
+
+
+def test_selected_degrees_require_an_even_inclusive_range():
+    assert checker._selected_degrees(30, 36) == (30, 32, 34, 36)
+
+    with pytest.raises(ValueError, match="even"):
+        checker._selected_degrees(31, 36)
+    with pytest.raises(ValueError, match="ordered"):
+        checker._selected_degrees(36, 30)
+    with pytest.raises(ValueError, match="P10 through P240"):
+        checker._selected_degrees(8, 36)
+
+
+def test_checkpoint_merge_accepts_disjoint_exact_keys(tmp_path):
+    records = _records()
+    low_path = tmp_path / "low.jsonl"
+    high_path = tmp_path / "high.jsonl"
+    low_path.write_text(
+        "".join(json.dumps(record) + "\n" for record in records[:50]),
+        encoding="utf-8",
+    )
+    high_path.write_text(
+        "".join(json.dumps(record) + "\n" for record in records[50:]),
+        encoding="utf-8",
+    )
+
+    accepted = checker._merge_checkpoint_records(
+        (low_path, high_path),
+        source_fingerprint="a" * 64,
+        require_complete=True,
+    )
+
+    assert tuple(sorted(accepted)) == checker.CHAPTER6_FINITE_BAND_DEGREES
+
+
+def test_checkpoint_merge_rejects_duplicate_exact_key(tmp_path):
+    records = _records()
+    first = tmp_path / "first.jsonl"
+    second = tmp_path / "second.jsonl"
+    first.write_text(json.dumps(records[0]) + "\n", encoding="utf-8")
+    second.write_text(json.dumps(records[0]) + "\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="duplicate"):
+        checker._merge_checkpoint_records(
+            (first, second),
+            source_fingerprint="a" * 64,
+            require_complete=False,
+        )
