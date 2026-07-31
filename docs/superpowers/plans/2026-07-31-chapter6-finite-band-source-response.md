@@ -120,12 +120,12 @@ git commit -m "theory: add finite-band three-block source budget"
 - Consumes: the authoritative L200 small box, restricted Gaunt matrices, Onsager interaction weights, and exact modal degree tasks.
 - Produces: one checkpoint/artifact row per degree and one authoritative replay row.
 
-- [ ] **Step 1: Write failing checker tests**
+- [x] **Step 1: Write failing checker tests**
 
 Test exact-key merge, duplicate/missing/failed/foreign rejection, smoke
 boundaries, replay without recomputation, and promoted-claim failure.
 
-- [ ] **Step 2: Run checker tests and verify import failure**
+- [x] **Step 2: Run checker tests and verify import failure**
 
 Run:
 
@@ -136,19 +136,19 @@ PYTHONPATH=src:. /Users/luicy/AI/thesis/chromonic-thesis-research-log/.venv/bin/
 
 Expected: fail because the checker does not exist.
 
-- [ ] **Step 3: Implement source initialization and one-degree evaluation**
+- [x] **Step 3: Implement source initialization and one-degree evaluation**
 
 Build the small L200 box once. For each degree, evaluate one fixed-mass
 matrix-direction second derivative and four correlated one-high first
 responses using the anchored basis common paths.
 
-- [ ] **Step 4: Implement resumable checkpoint and immutable replay**
+- [x] **Step 4: Implement resumable checkpoint and immutable replay**
 
 Write canonical JSONL records after every completed degree. Refuse to overwrite
 an incompatible checkpoint. Freeze the sorted records as gzip and record both
 compressed and canonical-stream SHA256 values.
 
-- [ ] **Step 5: Run checker tests and smoke CLI**
+- [x] **Step 5: Run checker tests and smoke CLI**
 
 Expected: tests pass and smoke exits zero without an authoritative claim.
 

@@ -1,0 +1,109 @@
+from __future__ import annotations
+
+import math
+
+import pytest
+
+from scripts import check_chapter6_wlc_finite_band_source_response as checker
+
+
+def _records(
+    *,
+    source_fingerprint: str = "a" * 64,
+    diagonal_total: float = 0.0082,
+    cross_total: float = 0.018,
+):
+    degrees = checker.CHAPTER6_FINITE_BAND_DEGREES
+    diagonal = diagonal_total / len(degrees)
+    component = cross_total / math.sqrt(4 * len(degrees))
+    return tuple(
+        {
+            "certificate_id": checker.CHAPTER6_FINITE_BAND_CERTIFICATE_ID,
+            "source_fingerprint": source_fingerprint,
+            "degree": degree,
+            "interaction_weight": 1e-4,
+            "diagonal_response_upper": diagonal,
+            "low_cross_component_uppers": [component] * 4,
+            "fixed_mass_diagonal_enclosed": True,
+            "every_low_cross_enclosed": True,
+            "modal_response_enclosed": True,
+            "status": "chapter6_finite_band_modal_response_enclosed",
+        }
+        for degree in degrees
+    )
+
+
+def _full_row(records=None):
+    return checker._build_row(
+        records=_records() if records is None else records,
+        source_fingerprint="a" * 64,
+        canonical_stream_sha256="b" * 64,
+        compressed_artifact_sha256="c" * 64,
+        low_response_upper=0.712663379440343,
+        tail_response_upper=0.00437167343111419,
+        high_residual_upper=0.00396112993373436,
+        low_coordinate_radius=0.0045 / 16,
+        high_working_radius=0.0045,
+        exterior_cross_upper=0.00708784626637902,
+        small_box_response_certified=True,
+        exterior_cross_certified=True,
+        tail_response_certified=True,
+        authoritative_source_evaluated=True,
+        artifact_verified=True,
+    )
+
+
+def test_exact_records_build_closed_authoritative_row():
+    row = _full_row()
+
+    assert checker._failed_gate(row, expected_full=True) is None
+    assert row.record_count == 116
+    assert row.exact_source_keys
+    assert row.artifact_verified
+    assert row.response.closed
+    assert not row.response.continuum_source
+
+
+@pytest.mark.parametrize("mutation", ("missing", "duplicate", "foreign", "failed"))
+def test_record_merge_rejects_invalid_artifact(mutation):
+    records = list(_records())
+    if mutation == "missing":
+        records.pop()
+    elif mutation == "duplicate":
+        records[-1] = records[0]
+    elif mutation == "foreign":
+        records[-1] = {**records[-1], "source_fingerprint": "d" * 64}
+    else:
+        records[-1] = {
+            **records[-1],
+            "modal_response_enclosed": False,
+            "status": "chapter6_finite_band_modal_response_open",
+        }
+
+    with pytest.raises(ValueError):
+        _full_row(tuple(records))
+
+
+def test_non_authoritative_row_keeps_every_claim_open():
+    row = checker._evaluate_smoke_row()
+
+    assert checker._failed_gate(row, expected_full=False) is None
+    assert not row.authoritative_source_evaluated
+    assert not row.artifact_verified
+    assert not row.response.closed
+    assert not row.response.finite_band_diagonal_certified
+    assert not row.response.finite_band_cross_certified
+    assert not row.response.continuum_source
+
+
+def test_failed_gate_rejects_promoted_continuum_claim():
+    row = _full_row()
+    promoted = row.response.__class__(
+        **{
+            **row.response.__dict__,
+            "continuum_source": True,
+        }
+    )
+    changed = row.__class__(**{**row.__dict__, "response": promoted})
+
+    assert checker._failed_gate(changed, expected_full=True) == "claim_boundary"
