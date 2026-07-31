@@ -6,11 +6,38 @@ import pytest
 
 from chromonic.chapter6_wlc_finite_band_source_response import (
     Chapter6WLCFiniteBandModalResponse,
+    evaluate_chapter6_fixed_mass_response_psd_theorem,
     evaluate_chapter6_wlc_finite_band_source_response,
 )
 
 
 EXPECTED_DEGREES = tuple(range(10, 242, 2))
+
+
+def test_fixed_mass_psd_theorem_is_scalar_covariance_schur_complement():
+    theorem = evaluate_chapter6_fixed_mass_response_psd_theorem(
+        normalized_fixed_mass_hessian_identified=True,
+        energy_whitening_isometry_certified=True,
+        mass_susceptibility_positive=True,
+    )
+
+    assert theorem.closed
+    assert theorem.log_partition_covariance_psd
+    assert theorem.scalar_density_constraint
+    assert theorem.fixed_mass_schur_complement_psd
+
+    failed = evaluate_chapter6_fixed_mass_response_psd_theorem(
+        normalized_fixed_mass_hessian_identified=True,
+        energy_whitening_isometry_certified=True,
+        mass_susceptibility_positive=False,
+    )
+    assert not failed.closed
+    unidentified = evaluate_chapter6_fixed_mass_response_psd_theorem(
+        normalized_fixed_mass_hessian_identified=False,
+        energy_whitening_isometry_certified=True,
+        mass_susceptibility_positive=True,
+    )
+    assert not unidentified.closed
 
 
 def _modal_rows(
@@ -37,15 +64,19 @@ def _evaluate(rows=None, **overrides):
         "modal_responses": _modal_rows() if rows is None else rows,
         "low_response_upper": 0.712663379440343,
         "tail_response_upper": 0.00437167343111419,
+        "low_residual_upper": 0.0,
         "high_residual_upper": 0.00396112993373436,
         "low_coordinate_radius": 0.0045 / 16,
         "high_working_radius": 0.0045,
         "exterior_cross_upper": 0.00708784626637902,
         "finite_band_cross_taylor_upper": 0.018,
         "finite_band_cross_taylor_certified": True,
+        "fixed_mass_response_psd_certified": True,
         "small_box_response_certified": True,
         "exterior_cross_certified": True,
         "tail_response_certified": True,
+        "same_operator_response_certified": True,
+        "low_residual_energy_norm_certified": True,
         "authoritative_source_evaluated": True,
     }
     arguments.update(overrides)
@@ -147,6 +178,36 @@ def test_taylor_cross_prerequisite_fails_closed():
     assert not result.finite_band_cross_certified
     assert not result.zero_high_correction_base_three_block_budget_certified
     assert not result.closed
+
+
+def test_trace_bound_requires_fixed_mass_psd_theorem():
+    result = _evaluate(fixed_mass_response_psd_certified=False)
+
+    assert not result.positive_response_trace_bound_certified
+    assert not result.finite_band_diagonal_certified
+    assert not result.closed
+
+
+@pytest.mark.parametrize(
+    "override",
+    (
+        {"same_operator_response_certified": False},
+        {"low_residual_energy_norm_certified": False},
+    ),
+)
+def test_schur_budget_requires_same_operator_and_energy_residual(override):
+    result = _evaluate(**override)
+
+    assert not result.zero_high_correction_base_three_block_budget_certified
+    assert not result.closed
+
+
+def test_schur_corrections_include_both_residual_blocks():
+    without_low = _evaluate(low_residual_upper=0.0)
+    with_low = _evaluate(low_residual_upper=1e-5)
+
+    assert with_low.low_correction_upper > without_low.low_correction_upper
+    assert with_low.high_correction_upper > without_low.high_correction_upper
 
 
 def test_authoritative_prerequisites_fail_closed():

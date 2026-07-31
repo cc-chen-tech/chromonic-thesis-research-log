@@ -42,17 +42,24 @@ def _full_row(records=None):
         compressed_artifact_sha256="c" * 64,
         low_response_upper=0.712663379440343,
         tail_response_upper=0.00437167343111419,
+        low_residual_upper=0.0,
         high_residual_upper=0.00396112993373436,
         low_coordinate_radius=0.0045 / 16,
         high_working_radius=0.0045,
         exterior_cross_upper=0.00708784626637902,
         finite_band_cross_taylor_upper=0.018,
         finite_band_cross_taylor_certified=True,
+        fixed_mass_response_psd_certified=True,
+        same_operator_response_certified=True,
+        low_residual_energy_norm_certified=True,
         small_box_response_certified=True,
         exterior_cross_certified=True,
         tail_response_certified=True,
         authoritative_source_evaluated=True,
         artifact_verified=True,
+        expected_weight_by_degree={
+            degree: 1e-4 for degree in checker.CHAPTER6_FINITE_BAND_DEGREES
+        },
     )
 
 
@@ -67,7 +74,10 @@ def test_exact_records_build_closed_authoritative_row():
     assert not row.response.continuum_source
 
 
-@pytest.mark.parametrize("mutation", ("missing", "duplicate", "foreign", "failed"))
+@pytest.mark.parametrize(
+    "mutation",
+    ("missing", "duplicate", "foreign", "failed", "weight"),
+)
 def test_record_merge_rejects_invalid_artifact(mutation):
     records = list(_records())
     if mutation == "missing":
@@ -76,11 +86,16 @@ def test_record_merge_rejects_invalid_artifact(mutation):
         records[-1] = records[0]
     elif mutation == "foreign":
         records[-1] = {**records[-1], "source_fingerprint": "d" * 64}
-    else:
+    elif mutation == "failed":
         records[-1] = {
             **records[-1],
             "modal_response_enclosed": False,
             "status": "chapter6_finite_band_modal_response_open",
+        }
+    else:
+        records[-1] = {
+            **records[-1],
+            "interaction_weight": 1.0,
         }
 
     with pytest.raises(ValueError):
@@ -125,7 +140,40 @@ def test_plain_jsonl_checkpoint_can_be_resumed(tmp_path):
 
 def test_source_contract_fingerprint_is_frozen_and_platform_independent():
     assert checker._source_fingerprint() == (
-        "6e73056687dd39f8a20c830e5c390e5bc984adc01601304278562beb1fae4432"
+        "6b8a078c003af6e35de745bd7257541c9657a851b9078e0124b7b06add2c0313"
+    )
+
+
+def test_artifact_hashes_require_frozen_manifest(monkeypatch):
+    canonical = b'{"degree":10}\n'
+    compressed = b"deterministic-gzip-bytes"
+
+    monkeypatch.setattr(
+        checker,
+        "CHAPTER6_FINITE_BAND_EXPECTED_CANONICAL_SHA256",
+        "",
+    )
+    monkeypatch.setattr(
+        checker,
+        "CHAPTER6_FINITE_BAND_EXPECTED_GZIP_SHA256",
+        "",
+    )
+    assert not checker._artifact_hashes_match(canonical, compressed)
+
+    monkeypatch.setattr(
+        checker,
+        "CHAPTER6_FINITE_BAND_EXPECTED_CANONICAL_SHA256",
+        checker._sha256(canonical),
+    )
+    monkeypatch.setattr(
+        checker,
+        "CHAPTER6_FINITE_BAND_EXPECTED_GZIP_SHA256",
+        checker._sha256(compressed),
+    )
+    assert checker._artifact_hashes_match(canonical, compressed)
+    assert not checker._artifact_hashes_match(
+        canonical + b"tampered",
+        compressed,
     )
 
 

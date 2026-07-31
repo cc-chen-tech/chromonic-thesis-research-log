@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 import gzip
 import hashlib
 import json
@@ -31,10 +31,6 @@ try:
     from scripts import check_chapter6_wlc_p10_correlated_box as mode_checker
     from scripts import check_chapter6_wlc_source_contraction as source_checker
     from scripts import check_chapter6_wlc_source_sobolev as sobolev_checker
-    from scripts import (
-        check_chapter6_spherical_wlc_axisymmetric_stability
-        as stability_checker,
-    )
 except ModuleNotFoundError:
     import check_chapter6_wlc_arb_p2468_box as box_checker
     import check_chapter6_wlc_arb_p246_center as center_checker
@@ -43,7 +39,6 @@ except ModuleNotFoundError:
     import check_chapter6_wlc_p10_correlated_box as mode_checker
     import check_chapter6_wlc_source_contraction as source_checker
     import check_chapter6_wlc_source_sobolev as sobolev_checker
-    import check_chapter6_spherical_wlc_axisymmetric_stability as stability_checker
 
 from chromonic.chapter6_terminal_theorem import (
     chapter6_onsager_even_eigenvalue_closed_form,
@@ -73,7 +68,11 @@ from chromonic.chapter6_wlc_finite_band_source_response import (
     CHAPTER6_FINITE_BAND_DEGREES,
     Chapter6WLCFiniteBandModalResponse,
     Chapter6WLCFiniteBandSourceResponse,
+    evaluate_chapter6_fixed_mass_response_psd_theorem,
     evaluate_chapter6_wlc_finite_band_source_response,
+)
+from chromonic.chapter6_wlc_source_contract import (
+    chapter6_wlc_ordered_source_contract_fingerprint,
 )
 
 
@@ -84,6 +83,9 @@ CHAPTER6_FINITE_BAND_CERTIFICATE_ID = (
 CHAPTER6_FINITE_BAND_PRECISION_BITS = 128
 CHAPTER6_FINITE_BAND_LENGTH_CUTOFF = 200
 CHAPTER6_FINITE_BAND_LOW_DIRECTION_INDICES = (0, 1, 2, 6)
+CHAPTER6_FIXED_MASS_RESPONSE_PSD_THEOREM_ID = (
+    "fixed-density-covariance-schur-complement-v1"
+)
 CHAPTER6_FINITE_BAND_CHECKPOINT = str(
     _ROOT / "tmp" / "chapter6_finite_band_source_v1.jsonl"
 )
@@ -101,6 +103,8 @@ CHAPTER6_FINITE_BAND_TAYLOR_ARTIFACT = str(
     / "chapter6-finite-band-source"
     / "chapter6_finite_band_cross_taylor_v2.jsonl.gz"
 )
+CHAPTER6_FINITE_BAND_EXPECTED_CANONICAL_SHA256 = ""
+CHAPTER6_FINITE_BAND_EXPECTED_GZIP_SHA256 = ""
 
 
 @dataclass(frozen=True)
@@ -122,6 +126,7 @@ class Chapter6WLCFiniteBandSourceResponseRow:
 @dataclass(frozen=True)
 class _AuthoritativeContext:
     source_fingerprint: str
+    physical_source_fingerprint: str
     legacy_source_fingerprint: str
     high_root: Any
     low_context: Any
@@ -131,10 +136,14 @@ class _AuthoritativeContext:
     weight_by_degree: dict[int, float]
     low_response_upper: float
     tail_response_upper: float
+    low_residual_upper: float
     high_residual_upper: float
     low_coordinate_radius: float
     high_working_radius: float
     exterior_cross_upper: float
+    fixed_mass_response_psd_certified: bool
+    same_operator_response_certified: bool
+    low_residual_energy_norm_certified: bool
     small_box_response_certified: bool
     exterior_cross_certified: bool
     tail_response_certified: bool
@@ -169,31 +178,28 @@ def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _source_fingerprint() -> str:
-    refinement = tuple(
-        asdict(config)
-        for config in stability_checker.CHAPTER6_WLC_STABILITY_REFINEMENT
+def _artifact_hashes_match(canonical: bytes, compressed: bytes) -> bool:
+    return bool(
+        _valid_hash(CHAPTER6_FINITE_BAND_EXPECTED_CANONICAL_SHA256)
+        and _valid_hash(CHAPTER6_FINITE_BAND_EXPECTED_GZIP_SHA256)
+        and _sha256(canonical)
+        == CHAPTER6_FINITE_BAND_EXPECTED_CANONICAL_SHA256
+        and _sha256(compressed)
+        == CHAPTER6_FINITE_BAND_EXPECTED_GZIP_SHA256
     )
+
+
+def _source_fingerprint() -> str:
     payload = {
-        "source_contract": "chapter6-authoritative-l200-ordered-v2",
-        "stability_refinement": refinement,
-        "source_contraction_refinement": list(
-            source_checker.CHAPTER6_SOURCE_CONTRACTION_REFINEMENT
+        "certificate_id": CHAPTER6_FINITE_BAND_CERTIFICATE_ID,
+        "physical_source_fingerprint": (
+            chapter6_wlc_ordered_source_contract_fingerprint()
         ),
-        "source_sobolev_refinement": list(
-            sobolev_checker.CHAPTER6_SOURCE_SOBOLEV_REFINEMENT
-        ),
-        "beta_stacking_energy": repr(
-            source_checker.CHAPTER6_SOURCE_CONTRACTION_BETA_STACKING_ENERGY
-        ),
-        "angular_excluded_scale": repr(
-            source_checker.CHAPTER6_SOURCE_CONTRACTION_ANGULAR_EXCLUDED_SCALE
-        ),
-        "maier_saupe_strength": repr(
-            source_checker.CHAPTER6_SOURCE_CONTRACTION_MAIER_SAUPE_STRENGTH
-        ),
-        "persistence_length": repr(
-            source_checker.CHAPTER6_SOURCE_CONTRACTION_PERSISTENCE_LENGTH
+        "finite_band_degrees": list(CHAPTER6_FINITE_BAND_DEGREES),
+        "precision_bits": CHAPTER6_FINITE_BAND_PRECISION_BITS,
+        "length_cutoff": CHAPTER6_FINITE_BAND_LENGTH_CUTOFF,
+        "low_direction_indices": list(
+            CHAPTER6_FINITE_BAND_LOW_DIRECTION_INDICES
         ),
         "low_coordinate_radius": repr(
             transport_checker.CHAPTER6_TRANSPORT_WORKING_RADIUS / 16.0
@@ -285,6 +291,11 @@ def _authoritative_context() -> _AuthoritativeContext:
     exterior_closed = bool(
         exterior_checker._failed_gate(exterior, expected_full=True) is None
     )
+    psd_theorem = evaluate_chapter6_fixed_mass_response_psd_theorem(
+        normalized_fixed_mass_hessian_identified=False,
+        energy_whitening_isometry_certified=False,
+        mass_susceptibility_positive=bool(cell.susceptibility_positive),
+    )
 
     basis = high_root.result.state.basis
     gaunts = mode_checker._restricted_high_gaunt_matrices(
@@ -306,6 +317,9 @@ def _authoritative_context() -> _AuthoritativeContext:
         raise RuntimeError("finite-band interaction weights must be positive")
     return _AuthoritativeContext(
         source_fingerprint=_source_fingerprint(),
+        physical_source_fingerprint=(
+            chapter6_wlc_ordered_source_contract_fingerprint()
+        ),
         legacy_source_fingerprint=_legacy_source_fingerprint(high_root),
         high_root=high_root,
         low_context=low_context,
@@ -315,12 +329,16 @@ def _authoritative_context() -> _AuthoritativeContext:
         weight_by_degree=dict(zip(CHAPTER6_FINITE_BAND_DEGREES, weights)),
         low_response_upper=low_response,
         tail_response_upper=neighborhood.contraction_ratio,
+        low_residual_upper=0.0,
         high_residual_upper=source.energy_residual_bound,
         low_coordinate_radius=radius,
         high_working_radius=(
             transport_checker.CHAPTER6_TRANSPORT_WORKING_RADIUS
         ),
         exterior_cross_upper=exterior.fixed_mass_cross_upper,
+        fixed_mass_response_psd_certified=psd_theorem.closed,
+        same_operator_response_certified=False,
+        low_residual_energy_norm_certified=False,
         small_box_response_certified=bool(cell.closed and tail_closed),
         exterior_cross_certified=exterior_closed,
         tail_response_certified=tail_closed,
@@ -424,10 +442,21 @@ def _record_matches(
     record: dict[str, Any],
     *,
     source_fingerprint: str,
+    expected_weight: float | None = None,
 ) -> bool:
     try:
         degree = record["degree"]
         components = tuple(record["low_cross_component_uppers"])
+        weight = float(record["interaction_weight"])
+        weight_matches = bool(
+            expected_weight is None
+            or math.isclose(
+                weight,
+                expected_weight,
+                rel_tol=1e-12,
+                abs_tol=0.0,
+            )
+        )
         return bool(
             record["certificate_id"]
             == CHAPTER6_FINITE_BAND_CERTIFICATE_ID
@@ -435,8 +464,9 @@ def _record_matches(
             and isinstance(degree, int)
             and not isinstance(degree, bool)
             and degree in CHAPTER6_FINITE_BAND_DEGREES
-            and math.isfinite(float(record["interaction_weight"]))
-            and float(record["interaction_weight"]) > 0.0
+            and math.isfinite(weight)
+            and weight > 0.0
+            and weight_matches
             and math.isfinite(float(record["diagonal_response_upper"]))
             and float(record["diagonal_response_upper"]) >= 0.0
             and len(components) == 4
@@ -458,15 +488,26 @@ def _records_by_degree(
     records: Iterable[dict[str, Any]],
     *,
     source_fingerprint: str,
+    expected_weight_by_degree: dict[int, float] | None = None,
     require_complete: bool,
 ) -> dict[int, dict[str, Any]]:
     accepted: dict[int, dict[str, Any]] = {}
     for record in records:
         if not isinstance(record, dict):
             raise ValueError("invalid record")
+        raw_degree = record.get("degree")
+        expected_weight = None
+        if expected_weight_by_degree is not None:
+            if (
+                not isinstance(raw_degree, int)
+                or isinstance(raw_degree, bool)
+            ):
+                raise ValueError("invalid or foreign record")
+            expected_weight = expected_weight_by_degree.get(raw_degree)
         if not _record_matches(
             record,
             source_fingerprint=source_fingerprint,
+            expected_weight=expected_weight,
         ):
             raise ValueError("invalid or foreign record")
         degree = int(record["degree"])
@@ -534,6 +575,7 @@ def _merge_checkpoint_records(
     *,
     source_fingerprint: str,
     legacy_source_fingerprint: str | None = None,
+    expected_weight_by_degree: dict[int, float] | None = None,
     require_complete: bool,
 ) -> dict[int, dict[str, Any]]:
     records: list[dict[str, Any]] = []
@@ -561,6 +603,7 @@ def _merge_checkpoint_records(
     return _records_by_degree(
         records,
         source_fingerprint=source_fingerprint,
+        expected_weight_by_degree=expected_weight_by_degree,
         require_complete=require_complete,
     )
 
@@ -606,21 +649,27 @@ def _build_row(
     compressed_artifact_sha256: str,
     low_response_upper: float,
     tail_response_upper: float,
+    low_residual_upper: float,
     high_residual_upper: float,
     low_coordinate_radius: float,
     high_working_radius: float,
     exterior_cross_upper: float,
     finite_band_cross_taylor_upper: float,
     finite_band_cross_taylor_certified: bool,
+    fixed_mass_response_psd_certified: bool,
+    same_operator_response_certified: bool,
+    low_residual_energy_norm_certified: bool,
     small_box_response_certified: bool,
     exterior_cross_certified: bool,
     tail_response_certified: bool,
     authoritative_source_evaluated: bool,
     artifact_verified: bool,
+    expected_weight_by_degree: dict[int, float],
 ) -> Chapter6WLCFiniteBandSourceResponseRow:
     accepted = _records_by_degree(
         records,
         source_fingerprint=source_fingerprint,
+        expected_weight_by_degree=expected_weight_by_degree,
         require_complete=True,
     )
     modal = tuple(
@@ -647,6 +696,7 @@ def _build_row(
         modal_responses=modal,
         low_response_upper=low_response_upper,
         tail_response_upper=tail_response_upper,
+        low_residual_upper=low_residual_upper,
         high_residual_upper=high_residual_upper,
         low_coordinate_radius=low_coordinate_radius,
         high_working_radius=high_working_radius,
@@ -654,6 +704,15 @@ def _build_row(
         finite_band_cross_taylor_upper=finite_band_cross_taylor_upper,
         finite_band_cross_taylor_certified=bool(
             finite_band_cross_taylor_certified and prerequisite
+        ),
+        fixed_mass_response_psd_certified=bool(
+            fixed_mass_response_psd_certified and prerequisite
+        ),
+        same_operator_response_certified=bool(
+            same_operator_response_certified and prerequisite
+        ),
+        low_residual_energy_norm_certified=bool(
+            low_residual_energy_norm_certified and prerequisite
         ),
         small_box_response_certified=bool(
             small_box_response_certified and prerequisite
@@ -721,17 +780,24 @@ def _evaluate_smoke_row() -> Chapter6WLCFiniteBandSourceResponseRow:
         compressed_artifact_sha256="0" * 64,
         low_response_upper=0.712663379440343,
         tail_response_upper=0.00437167343111419,
+        low_residual_upper=0.0,
         high_residual_upper=0.00396112993373436,
         low_coordinate_radius=0.0045 / 16.0,
         high_working_radius=0.0045,
         exterior_cross_upper=0.00708784626637902,
         finite_band_cross_taylor_upper=0.018,
         finite_band_cross_taylor_certified=False,
+        fixed_mass_response_psd_certified=False,
+        same_operator_response_certified=False,
+        low_residual_energy_norm_certified=False,
         small_box_response_certified=False,
         exterior_cross_certified=False,
         tail_response_certified=False,
         authoritative_source_evaluated=False,
         artifact_verified=False,
+        expected_weight_by_degree={
+            degree: 1e-4 for degree in CHAPTER6_FINITE_BAND_DEGREES
+        },
     )
 
 
@@ -778,7 +844,10 @@ def _evaluate_full_row(
         if line.strip()
     )
     canonical_replay = _canonical_stream(records)
-    artifact_verified = bool(canonical == canonical_replay)
+    artifact_verified = bool(
+        canonical == canonical_replay
+        and _artifact_hashes_match(canonical, compressed)
+    )
     return _build_row(
         records=records,
         source_fingerprint=context.source_fingerprint,
@@ -786,12 +855,22 @@ def _evaluate_full_row(
         compressed_artifact_sha256=_sha256(compressed),
         low_response_upper=context.low_response_upper,
         tail_response_upper=context.tail_response_upper,
+        low_residual_upper=context.low_residual_upper,
         high_residual_upper=context.high_residual_upper,
         low_coordinate_radius=context.low_coordinate_radius,
         high_working_radius=context.high_working_radius,
         exterior_cross_upper=context.exterior_cross_upper,
         finite_band_cross_taylor_upper=taylor.taylor_cross_upper,
         finite_band_cross_taylor_certified=taylor.closed,
+        fixed_mass_response_psd_certified=(
+            context.fixed_mass_response_psd_certified
+        ),
+        same_operator_response_certified=(
+            context.same_operator_response_certified
+        ),
+        low_residual_energy_norm_certified=(
+            context.low_residual_energy_norm_certified
+        ),
         small_box_response_certified=(
             context.small_box_response_certified
         ),
@@ -799,6 +878,7 @@ def _evaluate_full_row(
         tail_response_certified=context.tail_response_certified,
         authoritative_source_evaluated=True,
         artifact_verified=artifact_verified,
+        expected_weight_by_degree=context.weight_by_degree,
     )
 
 
@@ -814,6 +894,7 @@ def _build_artifact(
         (checkpoint,),
         source_fingerprint=context.source_fingerprint,
         legacy_source_fingerprint=context.legacy_source_fingerprint,
+        expected_weight_by_degree=context.weight_by_degree,
         require_complete=False,
     )
     for index, degree in enumerate(CHAPTER6_FINITE_BAND_DEGREES, start=1):
@@ -840,6 +921,8 @@ def _build_artifact(
         Path(artifact_path),
         accepted.values(),
     )
+    compressed = Path(artifact_path).read_bytes()
+    canonical = gzip.decompress(compressed)
     taylor = _authoritative_taylor_response(
         taylor_artifact_path,
         context=context,
@@ -851,19 +934,30 @@ def _build_artifact(
         compressed_artifact_sha256=compressed_hash,
         low_response_upper=context.low_response_upper,
         tail_response_upper=context.tail_response_upper,
+        low_residual_upper=context.low_residual_upper,
         high_residual_upper=context.high_residual_upper,
         low_coordinate_radius=context.low_coordinate_radius,
         high_working_radius=context.high_working_radius,
         exterior_cross_upper=context.exterior_cross_upper,
         finite_band_cross_taylor_upper=taylor.taylor_cross_upper,
         finite_band_cross_taylor_certified=taylor.closed,
+        fixed_mass_response_psd_certified=(
+            context.fixed_mass_response_psd_certified
+        ),
+        same_operator_response_certified=(
+            context.same_operator_response_certified
+        ),
+        low_residual_energy_norm_certified=(
+            context.low_residual_energy_norm_certified
+        ),
         small_box_response_certified=(
             context.small_box_response_certified
         ),
         exterior_cross_certified=context.exterior_cross_certified,
         tail_response_certified=context.tail_response_certified,
         authoritative_source_evaluated=True,
-        artifact_verified=True,
+        artifact_verified=_artifact_hashes_match(canonical, compressed),
+        expected_weight_by_degree=context.weight_by_degree,
     )
 
 
@@ -880,6 +974,7 @@ def _build_checkpoint_shard(
         (checkpoint,),
         source_fingerprint=context.source_fingerprint,
         legacy_source_fingerprint=context.legacy_source_fingerprint,
+        expected_weight_by_degree=context.weight_by_degree,
         require_complete=False,
     )
     for degree in selected:
@@ -923,12 +1018,15 @@ def _finalize_artifact(
         paths,
         source_fingerprint=context.source_fingerprint,
         legacy_source_fingerprint=context.legacy_source_fingerprint,
+        expected_weight_by_degree=context.weight_by_degree,
         require_complete=True,
     )
     canonical_hash, compressed_hash = _freeze_artifact(
         Path(artifact_path),
         accepted.values(),
     )
+    compressed = Path(artifact_path).read_bytes()
+    canonical = gzip.decompress(compressed)
     taylor = _authoritative_taylor_response(
         taylor_artifact_path,
         context=context,
@@ -940,19 +1038,30 @@ def _finalize_artifact(
         compressed_artifact_sha256=compressed_hash,
         low_response_upper=context.low_response_upper,
         tail_response_upper=context.tail_response_upper,
+        low_residual_upper=context.low_residual_upper,
         high_residual_upper=context.high_residual_upper,
         low_coordinate_radius=context.low_coordinate_radius,
         high_working_radius=context.high_working_radius,
         exterior_cross_upper=context.exterior_cross_upper,
         finite_band_cross_taylor_upper=taylor.taylor_cross_upper,
         finite_band_cross_taylor_certified=taylor.closed,
+        fixed_mass_response_psd_certified=(
+            context.fixed_mass_response_psd_certified
+        ),
+        same_operator_response_certified=(
+            context.same_operator_response_certified
+        ),
+        low_residual_energy_norm_certified=(
+            context.low_residual_energy_norm_certified
+        ),
         small_box_response_certified=(
             context.small_box_response_certified
         ),
         exterior_cross_certified=context.exterior_cross_certified,
         tail_response_certified=context.tail_response_certified,
         authoritative_source_evaluated=True,
-        artifact_verified=True,
+        artifact_verified=_artifact_hashes_match(canonical, compressed),
+        expected_weight_by_degree=context.weight_by_degree,
     )
 
 

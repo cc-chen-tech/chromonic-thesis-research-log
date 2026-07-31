@@ -7,10 +7,15 @@ import argparse
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 import gzip
+import hashlib
 import json
 import math
 from pathlib import Path
 from typing import Any
+
+from chromonic.chapter6_wlc_source_contract import (
+    chapter6_wlc_ordered_source_contract_fingerprint,
+)
 
 try:
     from scripts import check_chapter6_wlc_p10_support_hull_cover as p10_checker
@@ -37,10 +42,27 @@ CHAPTER6_P12_PLUS_ONE_HIGH_ARTIFACT = str(
     / "chapter6-p12-plus-one-high"
     / "chapter6_p12_plus_one_high_cover_v2.jsonl.gz"
 )
+CHAPTER6_P10_SUPPORT_HULL_RAW_SHA256 = (
+    "4b3e3e9a108a7ee83bc173dcfc44642c13fb28376bf3c47462b58debed630147"
+)
+CHAPTER6_P10_SUPPORT_HULL_GZIP_SHA256 = (
+    "452a2a41f80edf58c11c039bab8caf04cca9af5a0f15355098150e571213e93b"
+)
+CHAPTER6_P12_PLUS_ONE_HIGH_RAW_SHA256 = (
+    "624f3bf915b50bd761ed4b5df8f441b09df8385449f20db0654f8f33dbe89b04"
+)
+CHAPTER6_P12_PLUS_ONE_HIGH_GZIP_SHA256 = (
+    "2a770379c0ffd1e34b2bcc5e98cbbc1c96436ce5d7e6e085c0c5964ae7190c33"
+)
 
 
 @dataclass(frozen=True)
 class Chapter6WLCP10P12CompleteC1Row:
+    source_contract_fingerprint: str
+    p10_raw_sha256: str
+    p10_gzip_sha256: str
+    p12_raw_sha256: str
+    p12_gzip_sha256: str
     source_leaf_count: int
     enclosed_leaf_count: int
     failed_leaf_count: int
@@ -169,6 +191,13 @@ def _combine_records(
         and every_leaf
     )
     return Chapter6WLCP10P12CompleteC1Row(
+        source_contract_fingerprint=(
+            chapter6_wlc_ordered_source_contract_fingerprint()
+        ),
+        p10_raw_sha256=CHAPTER6_P10_SUPPORT_HULL_RAW_SHA256,
+        p10_gzip_sha256=CHAPTER6_P10_SUPPORT_HULL_GZIP_SHA256,
+        p12_raw_sha256=CHAPTER6_P12_PLUS_ONE_HIGH_RAW_SHA256,
+        p12_gzip_sha256=CHAPTER6_P12_PLUS_ONE_HIGH_GZIP_SHA256,
         source_leaf_count=len(source_tasks),
         enclosed_leaf_count=enclosed_count,
         failed_leaf_count=len(source_tasks) - enclosed_count,
@@ -222,6 +251,25 @@ def _evaluate_full_row(
     )
     if not source_closed:
         raise RuntimeError("the authoritative depth-5 source is not closed")
+    for path, expected_raw, expected_gzip in (
+        (
+            Path(p10_artifact_path),
+            CHAPTER6_P10_SUPPORT_HULL_RAW_SHA256,
+            CHAPTER6_P10_SUPPORT_HULL_GZIP_SHA256,
+        ),
+        (
+            Path(p12_artifact_path),
+            CHAPTER6_P12_PLUS_ONE_HIGH_RAW_SHA256,
+            CHAPTER6_P12_PLUS_ONE_HIGH_GZIP_SHA256,
+        ),
+    ):
+        compressed = path.read_bytes()
+        raw = gzip.decompress(compressed)
+        if (
+            hashlib.sha256(raw).hexdigest() != expected_raw
+            or hashlib.sha256(compressed).hexdigest() != expected_gzip
+        ):
+            raise ValueError("immutable C1 artifact hash mismatch")
     return _combine_records(
         source_tasks,
         p10_records=_read_records(Path(p10_artifact_path)),
@@ -232,7 +280,13 @@ def _evaluate_full_row(
 
 def _failed_gate(row: Chapter6WLCP10P12CompleteC1Row) -> str | None:
     if not (
-        row.authoritative_source_evaluated
+        row.source_contract_fingerprint
+        == chapter6_wlc_ordered_source_contract_fingerprint()
+        and row.p10_raw_sha256 == CHAPTER6_P10_SUPPORT_HULL_RAW_SHA256
+        and row.p10_gzip_sha256 == CHAPTER6_P10_SUPPORT_HULL_GZIP_SHA256
+        and row.p12_raw_sha256 == CHAPTER6_P12_PLUS_ONE_HIGH_RAW_SHA256
+        and row.p12_gzip_sha256 == CHAPTER6_P12_PLUS_ONE_HIGH_GZIP_SHA256
+        and row.authoritative_source_evaluated
         and row.source_leaf_count == 478
         and row.enclosed_leaf_count == 478
         and row.failed_leaf_count == 0
@@ -297,6 +351,10 @@ def main(
         )
     )
     failure = _failed_gate(row)
+    print(
+        "source_contract_fingerprint="
+        f"{row.source_contract_fingerprint}"
+    )
     print(f"source_leaf_count={row.source_leaf_count}")
     print(f"enclosed_leaf_count={row.enclosed_leaf_count}")
     print(f"failed_leaf_count={row.failed_leaf_count}")

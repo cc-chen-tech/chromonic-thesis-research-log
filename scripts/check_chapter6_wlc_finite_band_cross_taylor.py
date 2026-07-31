@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from decimal import Decimal, ROUND_CEILING, localcontext
 import gzip
 import json
 import math
@@ -71,6 +72,8 @@ CHAPTER6_FINITE_BAND_TAYLOR_ARTIFACT = str(
 CHAPTER6_FINITE_BAND_TAYLOR_CENTER_RADIUS = (
     transport_checker.CHAPTER6_TRANSPORT_WORKING_RADIUS / 16.0 / 2.0**20
 )
+CHAPTER6_FINITE_BAND_TAYLOR_EXPECTED_CANONICAL_SHA256 = ""
+CHAPTER6_FINITE_BAND_TAYLOR_EXPECTED_GZIP_SHA256 = ""
 
 
 @dataclass(frozen=True)
@@ -107,11 +110,20 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
 
 def _outward_l2(values: Iterable[float]) -> float:
     components = tuple(values)
-    squares = tuple(
-        math.nextafter(value * value, math.inf) for value in components
-    )
-    total = math.nextafter(math.fsum(squares), math.inf)
-    return math.nextafter(math.sqrt(total), math.inf)
+    with localcontext() as context:
+        context.prec = 100
+        context.rounding = ROUND_CEILING
+        norm = sum(
+            (
+                Decimal.from_float(value) ** 2
+                for value in components
+            ),
+            Decimal(0),
+        ).sqrt()
+    result = float(norm)
+    if Decimal.from_float(result) < norm:
+        result = math.nextafter(result, math.inf)
+    return result
 
 
 def _center_cell(context: Any) -> Any:
@@ -267,6 +279,10 @@ def _record_matches(
         return bool(
             record["certificate_id"] == CHAPTER6_FINITE_BAND_TAYLOR_ID
             and record["source_fingerprint"] == source_fingerprint
+            and all(
+                isinstance(degree, int) and not isinstance(degree, bool)
+                for degree in degrees
+            )
             and degrees in CHAPTER6_FINITE_BAND_TAYLOR_GROUPS
             and len(components) == 4
             and all(
@@ -349,6 +365,19 @@ def _freeze_artifact(
     return (
         source_checker._sha256(canonical),
         source_checker._sha256(compressed),
+    )
+
+
+def _artifact_hashes_match(canonical: bytes, compressed: bytes) -> bool:
+    return bool(
+        _valid_hash(
+            CHAPTER6_FINITE_BAND_TAYLOR_EXPECTED_CANONICAL_SHA256
+        )
+        and _valid_hash(CHAPTER6_FINITE_BAND_TAYLOR_EXPECTED_GZIP_SHA256)
+        and source_checker._sha256(canonical)
+        == CHAPTER6_FINITE_BAND_TAYLOR_EXPECTED_CANONICAL_SHA256
+        and source_checker._sha256(compressed)
+        == CHAPTER6_FINITE_BAND_TAYLOR_EXPECTED_GZIP_SHA256
     )
 
 
@@ -452,10 +481,12 @@ def _evaluate_smoke_row() -> Chapter6WLCFiniteBandCrossTaylorRow:
     )
 
 
-def _c1_row() -> Any:
+def _c1_row(*, expected_source_fingerprint: str) -> Any:
     row = c1_checker._evaluate_full_row()
     if c1_checker._failed_gate(row) is not None:
         raise RuntimeError("authoritative P10/P12 C1 certificate did not close")
+    if row.source_contract_fingerprint != expected_source_fingerprint:
+        raise RuntimeError("P10/P12 C1 source contract mismatch")
     return row
 
 
@@ -466,7 +497,9 @@ def _evaluate_full_row(
 ) -> Chapter6WLCFiniteBandCrossTaylorRow:
     if context is None:
         context = source_checker._authoritative_context()
-    c1 = _c1_row()
+    c1 = _c1_row(
+        expected_source_fingerprint=context.physical_source_fingerprint,
+    )
     path = Path(artifact_path)
     compressed = path.read_bytes()
     canonical = gzip.decompress(compressed)
@@ -475,7 +508,10 @@ def _evaluate_full_row(
         for line in canonical.decode("utf-8").splitlines()
         if line.strip()
     )
-    verified = canonical == _canonical_stream(records)
+    verified = bool(
+        canonical == _canonical_stream(records)
+        and _artifact_hashes_match(canonical, compressed)
+    )
     return _build_row(
         records=records,
         source_fingerprint=context.source_fingerprint,
@@ -523,7 +559,11 @@ def _build_artifact(
         Path(artifact_path),
         accepted.values(),
     )
-    c1 = _c1_row()
+    compressed = Path(artifact_path).read_bytes()
+    canonical = gzip.decompress(compressed)
+    c1 = _c1_row(
+        expected_source_fingerprint=context.physical_source_fingerprint,
+    )
     return _build_row(
         records=accepted.values(),
         source_fingerprint=context.source_fingerprint,
@@ -533,7 +573,7 @@ def _build_artifact(
         low_box_euclidean_radius=2.0 * context.low_coordinate_radius,
         fourth_tensor_certified=True,
         authoritative_source_evaluated=True,
-        artifact_verified=True,
+        artifact_verified=_artifact_hashes_match(canonical, compressed),
     )
 
 

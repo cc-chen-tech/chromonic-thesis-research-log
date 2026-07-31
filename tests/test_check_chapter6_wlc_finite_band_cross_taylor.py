@@ -54,7 +54,14 @@ def test_exact_group_records_build_closed_taylor_row():
 
 @pytest.mark.parametrize(
     "mutation",
-    ("missing", "duplicate", "foreign", "failed", "inconsistent"),
+    (
+        "missing",
+        "duplicate",
+        "foreign",
+        "failed",
+        "inconsistent",
+        "float-degree",
+    ),
 )
 def test_group_record_merge_rejects_invalid_rows(mutation):
     records = list(_records())
@@ -70,10 +77,15 @@ def test_group_record_merge_rejects_invalid_rows(mutation):
             "group_response_enclosed": False,
             "status": "chapter6_finite_band_taylor_group_open",
         }
-    else:
+    elif mutation == "inconsistent":
         records[-1] = {
             **records[-1],
             "center_cross_upper": 0.0,
+        }
+    else:
+        records[0] = {
+            **records[0],
+            "degrees": [10.0],
         }
 
     with pytest.raises(ValueError):
@@ -99,3 +111,36 @@ def test_smoke_row_keeps_certificate_and_global_claims_open():
     assert not row.response.continuum_source
     assert not row.response.continuum_coercivity
     assert not row.response.full_sphere
+
+
+def test_artifact_hashes_require_frozen_manifest(monkeypatch):
+    canonical = b'{"degrees":[10]}\n'
+    compressed = b"deterministic-gzip-bytes"
+
+    monkeypatch.setattr(
+        checker,
+        "CHAPTER6_FINITE_BAND_TAYLOR_EXPECTED_CANONICAL_SHA256",
+        "",
+    )
+    monkeypatch.setattr(
+        checker,
+        "CHAPTER6_FINITE_BAND_TAYLOR_EXPECTED_GZIP_SHA256",
+        "",
+    )
+    assert not checker._artifact_hashes_match(canonical, compressed)
+
+    monkeypatch.setattr(
+        checker,
+        "CHAPTER6_FINITE_BAND_TAYLOR_EXPECTED_CANONICAL_SHA256",
+        checker.source_checker._sha256(canonical),
+    )
+    monkeypatch.setattr(
+        checker,
+        "CHAPTER6_FINITE_BAND_TAYLOR_EXPECTED_GZIP_SHA256",
+        checker.source_checker._sha256(compressed),
+    )
+    assert checker._artifact_hashes_match(canonical, compressed)
+    assert not checker._artifact_hashes_match(
+        canonical,
+        compressed + b"tampered",
+    )

@@ -176,6 +176,26 @@ def test_full_evaluation_replays_both_artifacts_without_recomputation(
         "_verified_source_tasks",
         lambda _path: ((task,), True),
     )
+    monkeypatch.setattr(
+        checker,
+        "CHAPTER6_P10_SUPPORT_HULL_RAW_SHA256",
+        checker.hashlib.sha256(gzip.decompress(p10_artifact.read_bytes())).hexdigest(),
+    )
+    monkeypatch.setattr(
+        checker,
+        "CHAPTER6_P10_SUPPORT_HULL_GZIP_SHA256",
+        checker.hashlib.sha256(p10_artifact.read_bytes()).hexdigest(),
+    )
+    monkeypatch.setattr(
+        checker,
+        "CHAPTER6_P12_PLUS_ONE_HIGH_RAW_SHA256",
+        checker.hashlib.sha256(gzip.decompress(p12_artifact.read_bytes())).hexdigest(),
+    )
+    monkeypatch.setattr(
+        checker,
+        "CHAPTER6_P12_PLUS_ONE_HIGH_GZIP_SHA256",
+        checker.hashlib.sha256(p12_artifact.read_bytes()).hexdigest(),
+    )
 
     row = checker._evaluate_full_row(
         p10_artifact_path=str(p10_artifact),

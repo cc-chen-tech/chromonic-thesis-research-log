@@ -14,6 +14,67 @@ CHAPTER6_FINITE_BAND_DEGREES = tuple(range(10, 242, 2))
 
 
 @dataclass(frozen=True)
+class Chapter6FixedMassResponsePSDTheorem:
+    """PSD identity for eliminating one scalar mass multiplier."""
+
+    log_partition_covariance_psd: bool
+    scalar_density_constraint: bool
+    normalized_fixed_mass_hessian_identified: bool
+    energy_whitening_isometry_certified: bool
+    mass_susceptibility_positive: bool
+    fixed_mass_schur_complement_psd: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.log_partition_covariance_psd
+            and self.scalar_density_constraint
+            and self.normalized_fixed_mass_hessian_identified
+            and self.energy_whitening_isometry_certified
+            and self.mass_susceptibility_positive
+            and self.fixed_mass_schur_complement_psd
+            and self.status == "chapter6_fixed_mass_response_psd"
+        )
+
+
+def evaluate_chapter6_fixed_mass_response_psd_theorem(
+    *,
+    normalized_fixed_mass_hessian_identified: bool,
+    energy_whitening_isometry_certified: bool,
+    mass_susceptibility_positive: bool,
+) -> Chapter6FixedMassResponsePSDTheorem:
+    """Apply the covariance Schur-complement PSD identity."""
+
+    identified = _boolean(
+        normalized_fixed_mass_hessian_identified,
+        "normalized_fixed_mass_hessian_identified",
+    )
+    whitened = _boolean(
+        energy_whitening_isometry_certified,
+        "energy_whitening_isometry_certified",
+    )
+    positive = _boolean(
+        mass_susceptibility_positive,
+        "mass_susceptibility_positive",
+    )
+    schur = bool(identified and whitened and positive)
+    return Chapter6FixedMassResponsePSDTheorem(
+        log_partition_covariance_psd=True,
+        scalar_density_constraint=True,
+        normalized_fixed_mass_hessian_identified=identified,
+        energy_whitening_isometry_certified=whitened,
+        mass_susceptibility_positive=positive,
+        fixed_mass_schur_complement_psd=schur,
+        status=(
+            "chapter6_fixed_mass_response_psd"
+            if schur
+            else "chapter6_fixed_mass_response_psd_open"
+        ),
+    )
+
+
+@dataclass(frozen=True)
 class Chapter6WLCFiniteBandModalResponse:
     """Uniform response data for one whitened finite-band mode."""
 
@@ -53,6 +114,7 @@ class Chapter6WLCFiniteBandSourceResponse:
     finite_band_cross_response_upper: float
     exterior_cross_upper: float
     combined_cross_response_upper: float
+    low_residual_upper: float
     high_residual_upper: float
     low_coordinate_radius: float
     high_working_radius: float
@@ -61,6 +123,9 @@ class Chapter6WLCFiniteBandSourceResponse:
     low_correction_upper: float
     high_correction_upper: float
     exact_modal_degree_cover: bool
+    same_operator_response_certified: bool
+    low_residual_energy_norm_certified: bool
+    fixed_mass_response_psd_certified: bool
     positive_response_trace_bound_certified: bool
     orthogonal_cross_combination_certified: bool
     finite_band_diagonal_certified: bool
@@ -80,6 +145,9 @@ class Chapter6WLCFiniteBandSourceResponse:
             self.finite_band_degrees == CHAPTER6_FINITE_BAND_DEGREES
             and self.modal_record_count == len(CHAPTER6_FINITE_BAND_DEGREES)
             and self.exact_modal_degree_cover
+            and self.same_operator_response_certified
+            and self.low_residual_energy_norm_certified
+            and self.fixed_mass_response_psd_certified
             and self.positive_response_trace_bound_certified
             and self.orthogonal_cross_combination_certified
             and self.finite_band_diagonal_certified
@@ -173,15 +241,19 @@ def evaluate_chapter6_wlc_finite_band_source_response(
     modal_responses: object,
     low_response_upper: float,
     tail_response_upper: float,
+    low_residual_upper: float,
     high_residual_upper: float,
     low_coordinate_radius: float,
     high_working_radius: float,
     exterior_cross_upper: float,
     finite_band_cross_taylor_upper: float,
     finite_band_cross_taylor_certified: bool,
+    fixed_mass_response_psd_certified: bool,
     small_box_response_certified: bool,
     exterior_cross_certified: bool,
     tail_response_certified: bool,
+    same_operator_response_certified: bool,
+    low_residual_energy_norm_certified: bool,
     authoritative_source_evaluated: bool,
 ) -> Chapter6WLCFiniteBandSourceResponse:
     """Aggregate modal certificates into a fail-closed three-block budget."""
@@ -189,7 +261,14 @@ def evaluate_chapter6_wlc_finite_band_source_response(
     rows = _validated_modal_responses(modal_responses)
     low = _nonnegative_real(low_response_upper, "low_response_upper")
     tail = _nonnegative_real(tail_response_upper, "tail_response_upper")
-    residual = _positive_real(high_residual_upper, "high_residual_upper")
+    low_residual = _nonnegative_real(
+        low_residual_upper,
+        "low_residual_upper",
+    )
+    high_residual = _positive_real(
+        high_residual_upper,
+        "high_residual_upper",
+    )
     low_radius = _positive_real(
         low_coordinate_radius,
         "low_coordinate_radius",
@@ -207,6 +286,10 @@ def evaluate_chapter6_wlc_finite_band_source_response(
         finite_band_cross_taylor_certified,
         "finite_band_cross_taylor_certified",
     )
+    fixed_mass_psd = _boolean(
+        fixed_mass_response_psd_certified,
+        "fixed_mass_response_psd_certified",
+    )
     small_box = _boolean(
         small_box_response_certified,
         "small_box_response_certified",
@@ -218,6 +301,14 @@ def evaluate_chapter6_wlc_finite_band_source_response(
     tail_closed = _boolean(
         tail_response_certified,
         "tail_response_certified",
+    )
+    same_operator = _boolean(
+        same_operator_response_certified,
+        "same_operator_response_certified",
+    )
+    low_residual_closed = _boolean(
+        low_residual_energy_norm_certified,
+        "low_residual_energy_norm_certified",
     )
     authoritative = _boolean(
         authoritative_source_evaluated,
@@ -263,15 +354,20 @@ def evaluate_chapter6_wlc_finite_band_source_response(
             if determinant_decimal > 0:
                 determinant_lower = _float_lower(determinant_decimal)
                 context.rounding = ROUND_CEILING
-                residual_decimal = Decimal.from_float(residual)
+                low_residual_decimal = Decimal.from_float(low_residual)
+                high_residual_decimal = Decimal.from_float(high_residual)
                 low_correction = _float_upper(
-                    cross_decimal
-                    * residual_decimal
+                    (
+                        (one - high_decimal) * low_residual_decimal
+                        + cross_decimal * high_residual_decimal
+                    )
                     / determinant_decimal
                 )
                 high_correction = _float_upper(
-                    (one - low_decimal)
-                    * residual_decimal
+                    (
+                        cross_decimal * low_residual_decimal
+                        + (one - low_decimal) * high_residual_decimal
+                    )
                     / determinant_decimal
                 )
                 discriminant = (
@@ -288,10 +384,15 @@ def evaluate_chapter6_wlc_finite_band_source_response(
                 )
 
     prerequisites = bool(
-        small_box and exterior_closed and tail_closed and authoritative
+        small_box
+        and exterior_closed
+        and tail_closed
+        and same_operator
+        and low_residual_closed
+        and authoritative
     )
     finite_diagonal_closed = bool(
-        prerequisites and finite_diagonal < 1.0
+        prerequisites and fixed_mass_psd and finite_diagonal < 1.0
     )
     finite_cross_closed = bool(
         prerequisites
@@ -318,7 +419,8 @@ def evaluate_chapter6_wlc_finite_band_source_response(
         finite_band_cross_response_upper=finite_cross,
         exterior_cross_upper=exterior,
         combined_cross_response_upper=combined_cross,
-        high_residual_upper=residual,
+        low_residual_upper=low_residual,
+        high_residual_upper=high_residual,
         low_coordinate_radius=low_radius,
         high_working_radius=high_radius,
         schur_determinant_lower=determinant_lower,
@@ -326,7 +428,12 @@ def evaluate_chapter6_wlc_finite_band_source_response(
         low_correction_upper=low_correction,
         high_correction_upper=high_correction,
         exact_modal_degree_cover=True,
-        positive_response_trace_bound_certified=prerequisites,
+        same_operator_response_certified=same_operator,
+        low_residual_energy_norm_certified=low_residual_closed,
+        fixed_mass_response_psd_certified=fixed_mass_psd,
+        positive_response_trace_bound_certified=bool(
+            prerequisites and fixed_mass_psd
+        ),
         orthogonal_cross_combination_certified=prerequisites,
         finite_band_diagonal_certified=finite_diagonal_closed,
         finite_band_cross_certified=finite_cross_closed,
