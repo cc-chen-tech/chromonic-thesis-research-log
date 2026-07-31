@@ -76,6 +76,12 @@ class Chapter6ArbP246BoxCellTests(unittest.TestCase):
             float(result.lambda_domain_ball.upper()),
         )
         self.assertEqual(len(result.directional_jets), 15)
+        self.assertTrue(
+            all(
+                len(jet.generator_coefficient_blocks) == 5
+                for jet in result.directional_jets
+            )
+        )
         self.assertTrue(all(jet.closed for jet in result.directional_jets))
         self.assertTrue(
             all(
