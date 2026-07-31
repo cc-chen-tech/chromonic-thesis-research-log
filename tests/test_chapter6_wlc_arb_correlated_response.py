@@ -11,6 +11,7 @@ from chromonic.chapter6_wlc_arb_block_jet import (
 )
 from chromonic.chapter6_wlc_correlated_response import (
     evaluate_chapter6_arb_correlated_one_high_first_response,
+    evaluate_chapter6_arb_correlated_one_high_second_response,
     evaluate_chapter6_arb_correlated_one_high_center_tensor,
     evaluate_chapter6_arb_correlated_one_high_tensor,
     evaluate_chapter6_arb_correlated_one_high_jet,
@@ -131,6 +132,66 @@ def test_arb_correlated_one_high_first_response_requires_two_coefficients():
 
     with pytest.raises(ValueError, match="orders zero and one"):
         evaluate_chapter6_arb_correlated_one_high_first_response(
+            generator_coefficient_blocks=blocks,
+            high_direction_ball=_diagonal((arb("0.2"), arb(0)), arb_mat),
+            activity_ball=arb("0.8"),
+            molecular_density_ball=arb("2.3"),
+            spectral_gap_lower=0.7,
+            precision_bits=128,
+        )
+
+
+def test_arb_correlated_one_high_second_response_encloses_exact_derivative():
+    arb, arb_mat, _ = _load_flint()
+    common_slope = 0.1
+    high_slope = 0.2
+    activity = 0.8
+    density = 2.3
+    blocks = (
+        _diagonal((arb("-0.7"), arb("-1.4")), arb_mat),
+        _diagonal((arb(str(common_slope)), arb(0)), arb_mat),
+        _diagonal((arb(0), arb(0)), arb_mat),
+    )
+    high = _diagonal((arb(str(high_slope)), arb(0)), arb_mat)
+
+    result = evaluate_chapter6_arb_correlated_one_high_second_response(
+        generator_coefficient_blocks=blocks,
+        high_direction_ball=high,
+        activity_ball=arb(str(activity)),
+        molecular_density_ball=arb(str(density)),
+        spectral_gap_lower=0.7,
+        precision_bits=128,
+    )
+
+    transfer = math.exp(-0.7)
+    third_moment = (
+        transfer
+        * (1.0 + 4.0 * transfer + transfer**2)
+        / (1.0 - transfer) ** 4
+    )
+    exact = (
+        activity
+        * high_slope
+        * common_slope**2
+        * third_moment
+        / density
+    )
+    assert result.closed
+    assert result.normalized_one_high_second_derivative_ball.contains(exact)
+    assert result.infinite_length_sum_certified
+    assert result.high_multiplier_derivatives_required == 0
+    assert not result.fixed_mass_tensor_certified
+
+
+def test_arb_correlated_one_high_second_response_requires_three_coefficients():
+    arb, arb_mat, _ = _load_flint()
+    blocks = (
+        _diagonal((arb("-0.7"), arb("-1.4")), arb_mat),
+        _diagonal((arb("0.1"), arb(0)), arb_mat),
+    )
+
+    with pytest.raises(ValueError, match="orders zero through two"):
+        evaluate_chapter6_arb_correlated_one_high_second_response(
             generator_coefficient_blocks=blocks,
             high_direction_ball=_diagonal((arb("0.2"), arb(0)), arb_mat),
             activity_ball=arb("0.8"),
