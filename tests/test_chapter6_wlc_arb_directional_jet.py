@@ -71,6 +71,7 @@ class Chapter6ArbFixedMassDirectionalJetTests(unittest.TestCase):
         self.assertIsInstance(generic, Chapter6ArbFixedMassDirectionJet)
         self.assertTrue(generic.closed)
         self.assertEqual(generic.direction_coordinates, (1.0,))
+        self.assertEqual(len(generic.generator_coefficient_blocks), 5)
         expected_coefficients = (
             -1.3945950181675453,
             0.07432328002234928,

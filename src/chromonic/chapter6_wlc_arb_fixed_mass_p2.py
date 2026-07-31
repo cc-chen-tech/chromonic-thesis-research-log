@@ -160,6 +160,7 @@ class Chapter6ArbFixedMassDirectionJet:
     precision_bits: int
     spectral_gap_lower: float
     infinite_geometric_split_length: int
+    generator_coefficient_blocks: tuple[Any, ...]
     lambda0_domain_ball: Any
     lambda0_newton_image_ball: Any
     target_molecular_density_ball: Any
@@ -198,6 +199,7 @@ class Chapter6ArbFixedMassDirectionJet:
     def closed(self) -> bool:
         return bool(
             self.lambda0_interval_newton_enclosed
+            and len(self.generator_coefficient_blocks) == 5
             and self.base_mass_enclosed
             and self.susceptibility_positive
             and all(self.mass_residuals_enclosed)
@@ -1166,6 +1168,7 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
         precision_bits=precision,
         spectral_gap_lower=final_tail.spectral_gap_lower,
         infinite_geometric_split_length=geometric_split,
+        generator_coefficient_blocks=tuple(final_blocks),
         lambda0_domain_ball=lambda_domain,
         lambda0_newton_image_ball=lambda_newton_image,
         target_molecular_density_ball=target_ball,
