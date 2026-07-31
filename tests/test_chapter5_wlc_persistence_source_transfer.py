@@ -133,3 +133,31 @@ def test_persistence_predictor_budget_fails_closed_if_remote_charge_wins():
     assert not result.closed
     assert not result.predictor_residual_invariance_enclosed
     assert result.status == "chapter5_wlc_persistence_source_predictor_budget_open"
+
+
+def test_persistence_response_target_converts_slack_to_a_derivative_threshold():
+    budget = transfer_module.certify_chapter5_wlc_persistence_source_predictor_budget(
+        source_completion=_source_completion(),
+        represented_source_predictor=_source_predictor(),
+        remote_derivative=_remote_derivative(),
+    )
+    evaluator = getattr(
+        transfer_module,
+        "evaluate_chapter5_wlc_persistence_response_target",
+        None,
+    )
+    assert callable(evaluator), "the persistence response target is missing"
+    result = evaluator(
+        source_completion=_source_completion(),
+        predictor_budget=budget,
+    )
+
+    assert result.closed
+    assert result.allowable_majorant_entry_variation_lower > 0.0
+    assert result.required_majorant_derivative_upper > 0.0
+    assert result.required_majorant_derivative_upper <= (
+        result.allowable_majorant_entry_variation_lower
+        / result.log_persistence_half_width
+    )
+    assert not result.persistence_response_derivative_enclosed
+    assert not result.source_rectangle_transferred

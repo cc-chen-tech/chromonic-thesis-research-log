@@ -70,6 +70,39 @@ class Chapter5WLCPersistenceSourcePredictorBudget:
         )
 
 
+@dataclass(frozen=True)
+class Chapter5WLCPersistenceResponseTarget:
+    """Sufficient entrywise majorant variation allowed by source slack."""
+
+    log_persistence_half_width: float
+    low_radius: float
+    high_radius: float
+    low_slack_after_predictor: float
+    high_slack_after_predictor: float
+    allowable_majorant_entry_variation_lower: float
+    required_majorant_derivative_upper: float
+    predictor_budget_enclosed: bool
+    persistence_response_derivative_enclosed: bool
+    source_rectangle_transferred: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.log_persistence_half_width > 0.0
+            and self.low_radius > 0.0
+            and self.high_radius > 0.0
+            and self.low_slack_after_predictor > 0.0
+            and self.high_slack_after_predictor > 0.0
+            and self.allowable_majorant_entry_variation_lower > 0.0
+            and self.required_majorant_derivative_upper > 0.0
+            and self.predictor_budget_enclosed
+            and not self.persistence_response_derivative_enclosed
+            and not self.source_rectangle_transferred
+            and self.status == "chapter5_wlc_persistence_response_target_positive"
+        )
+
+
 def _upper(value: Decimal) -> float:
     return math.nextafter(float(value), math.inf)
 
@@ -178,5 +211,79 @@ def certify_chapter5_wlc_persistence_source_predictor_budget(
             "chapter5_wlc_persistence_source_predictor_budget_enclosed"
             if enclosed
             else "chapter5_wlc_persistence_source_predictor_budget_open"
+        ),
+    )
+
+
+def evaluate_chapter5_wlc_persistence_response_target(
+    *,
+    source_completion: Chapter5WLCSourceCompletionCertificate,
+    predictor_budget: Chapter5WLCPersistenceSourcePredictorBudget,
+) -> Chapter5WLCPersistenceResponseTarget:
+    """Convert remaining radii slack into a mixed-response target.
+
+    If every entry of the nonnegative two-block majorant grows by at most
+    ``epsilon``, each image component grows by at most
+    ``epsilon * (R_low + R_high)``.  The returned lower bound on admissible
+    ``epsilon`` is therefore sufficient for both invariance and contraction.
+    It is a target only; no persistence response derivative is asserted.
+    """
+
+    if not isinstance(source_completion, Chapter5WLCSourceCompletionCertificate):
+        raise TypeError("source_completion must be a typed source certificate")
+    if not source_completion.source_enclosed:
+        raise ValueError("source_completion must enclose the center source")
+    if not isinstance(
+        predictor_budget,
+        Chapter5WLCPersistenceSourcePredictorBudget,
+    ):
+        raise TypeError("predictor_budget must be typed")
+    if not predictor_budget.closed:
+        raise ValueError("predictor_budget must be closed")
+    radii = source_completion.radii_certificate
+    low_radius = float(radii.proposed_low_radius)
+    high_radius = float(radii.proposed_high_radius)
+    with localcontext() as context:
+        context.prec = 80
+        context.rounding = ROUND_FLOOR
+        radius_sum = (
+            Decimal.from_float(low_radius)
+            + Decimal.from_float(high_radius)
+        )
+        allowable = min(
+            Decimal.from_float(
+                predictor_budget.low_invariance_slack_after_predictor
+            ),
+            Decimal.from_float(
+                predictor_budget.high_invariance_slack_after_predictor
+            ),
+        ) / radius_sum
+        derivative_target = allowable / Decimal.from_float(
+            predictor_budget.log_persistence_half_width
+        )
+    allowable_lower = _lower(allowable)
+    derivative_lower = _lower(derivative_target)
+    positive = bool(allowable_lower > 0.0 and derivative_lower > 0.0)
+    return Chapter5WLCPersistenceResponseTarget(
+        log_persistence_half_width=(
+            predictor_budget.log_persistence_half_width
+        ),
+        low_radius=low_radius,
+        high_radius=high_radius,
+        low_slack_after_predictor=(
+            predictor_budget.low_invariance_slack_after_predictor
+        ),
+        high_slack_after_predictor=(
+            predictor_budget.high_invariance_slack_after_predictor
+        ),
+        allowable_majorant_entry_variation_lower=allowable_lower,
+        required_majorant_derivative_upper=derivative_lower,
+        predictor_budget_enclosed=True,
+        persistence_response_derivative_enclosed=False,
+        source_rectangle_transferred=False,
+        status=(
+            "chapter5_wlc_persistence_response_target_positive"
+            if positive
+            else "chapter5_wlc_persistence_response_target_open"
         ),
     )
