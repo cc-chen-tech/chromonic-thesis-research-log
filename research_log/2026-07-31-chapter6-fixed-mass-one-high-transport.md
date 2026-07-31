@@ -97,7 +97,8 @@ C = [[2,1,0],
      [0,1,2]].
 ```
 
-For every normalized exterior direction of degree at least `242`,
+For every exterior direction of degree at least `242`, normalized in
+multiplication-operator norm,
 
 ```text
 P_L V_h P_L = 0,
@@ -112,6 +113,10 @@ H = [[0,0,1],
      [0,0,1],
      [1,1,1]].
 ```
+
+This is the same operator-norm convention used by the frozen
+`L120/P242` principal-channel bound. It does not treat an unembedded
+coefficient-space norm as an operator norm.
 
 The base comparison matrix contains:
 

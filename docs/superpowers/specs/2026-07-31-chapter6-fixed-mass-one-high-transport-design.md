@@ -83,16 +83,19 @@ source-adjacent low-mode neighborhood, construct a Metzler comparison matrix
 4. the structured stationary-source angular tail;
 5. the exact rotational-diffusion bound on the infinite final shell.
 
-For a unit normalized high direction
+For a high direction normalized in multiplication-operator norm,
 
 ```text
 V_h = -G_242 / sqrt(2 * 242 + 1),
 ```
 
-the Legendre triangle rule makes the low-low block exactly zero. A block-norm
-matrix `H` retains the remaining allowed shell transitions. The constrained
-low direction is bounded by a block matrix `C` that includes the low
-generator direction and the certified first multiplier derivative.
+the Legendre triangle rule makes the low-low block exactly zero. The same
+selection zeros and unit block bounds hold for every operator-norm-one linear
+combination supported on `P242+`; this is the norm convention already used by
+the frozen principal-channel target. A block-norm matrix `H` retains the
+remaining allowed shell transitions. The constrained low direction is bounded
+by a block matrix `C` that includes the low generator direction and the
+certified first multiplier derivative.
 
 The block Dyson expansion implies that every endpoint path in the physical
 semigroup is dominated term by term by the corresponding path in
