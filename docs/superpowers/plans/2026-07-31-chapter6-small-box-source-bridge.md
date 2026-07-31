@@ -28,11 +28,11 @@
 - Consumes: scalar low/high response bounds, high residual, low-coordinate radius, exterior cross certificate, and optional center diagnostic.
 - Produces: `Chapter6WLCSmallBoxSourceBridge` and `evaluate_chapter6_wlc_small_box_source_bridge(...)`.
 
-- [ ] **Step 1: Write failing tests for target arithmetic and claim boundaries**
+- [x] **Step 1: Write failing tests for target arithmetic and claim boundaries**
 
 Test the authoritative-scale values, exterior-exhaustion rejection, diagnostic-only semantics, and every broad false flag.
 
-- [ ] **Step 2: Run the unit test and verify import failure**
+- [x] **Step 2: Run the unit test and verify import failure**
 
 Run:
 
@@ -43,17 +43,17 @@ PYTHONPATH=src:. .venv/bin/python -m pytest -q \
 
 Expected: fail because the module does not exist.
 
-- [ ] **Step 3: Implement the minimal algebra module**
+- [x] **Step 3: Implement the minimal algebra module**
 
 Use `evaluate_chapter6_componentwise_schur_target` for the total ceiling and
 100-digit `Decimal` arithmetic with downward binary64 conversion for
 `sqrt(b_total^2-b_exterior^2)`.
 
-- [ ] **Step 4: Run the unit test**
+- [x] **Step 4: Run the unit test**
 
 Expected: all Task 1 tests pass.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/chromonic/chapter6_wlc_small_box_source_bridge.py \
@@ -71,12 +71,12 @@ git commit -m "theory: derive small-box finite-band cross target"
 - Consumes: `_evaluate_l200_box`, `_quadratic_upper`, the PR #33 full-row evaluator, and the degree-200 fixed-density susceptibility diagnostic.
 - Produces: one authoritative row and a fail-closed CLI checker.
 
-- [ ] **Step 1: Write checker tests with injected rows**
+- [x] **Step 1: Write checker tests with injected rows**
 
 Cover the passing boundary row, non-authoritative input, failed small box,
 exhausted exterior target, and promoted continuum flags.
 
-- [ ] **Step 2: Run checker tests and verify import failure**
+- [x] **Step 2: Run checker tests and verify import failure**
 
 Run:
 
@@ -87,7 +87,7 @@ PYTHONPATH=src:. .venv/bin/python -m pytest -q \
 
 Expected: fail because the checker does not exist.
 
-- [ ] **Step 3: Implement smoke and full evaluators**
+- [x] **Step 3: Implement smoke and full evaluators**
 
 The full evaluator must:
 
@@ -99,11 +99,11 @@ The full evaluator must:
    Jacobian steps;
 6. pass only theorem inputs to the algebra module.
 
-- [ ] **Step 4: Run checker tests and smoke CLI**
+- [x] **Step 4: Run checker tests and smoke CLI**
 
 Expected: tests pass and smoke exits zero while all broad flags remain zero.
 
-- [ ] **Step 5: Run the authoritative checker**
+- [x] **Step 5: Run the authoritative checker**
 
 Run:
 
@@ -115,7 +115,7 @@ PYTHONPATH=src:. .venv/bin/python \
 Expected: small box closed, finite-band target positive, center diagnostic
 below the target, and `finite_band_cross_certified=0`.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add scripts/check_chapter6_wlc_small_box_source_bridge.py \
@@ -134,24 +134,24 @@ git commit -m "check: certify Chapter 6 small-box source bridge"
 - Consumes: authoritative checker output.
 - Produces: one bounded supporting claim and an explicit remaining finite-band theorem target.
 
-- [ ] **Step 1: Record the theorem and the non-theorem diagnostic**
+- [x] **Step 1: Record the theorem and the non-theorem diagnostic**
 
 State the small-box closure, revised cross target, finite-band remainder, and
 all false broad flags. Do not call the center finite-difference value a
 certificate.
 
-- [ ] **Step 2: Add one supporting claim to the ledger and manuscript**
+- [x] **Step 2: Add one supporting claim to the ledger and manuscript**
 
 Keep it in the Chapter 6 auxiliary-stability section. Do not change Chapter 5
 coexistence claims.
 
-- [ ] **Step 3: Run claim-boundary and paper tests**
+- [x] **Step 3: Run claim-boundary and paper tests**
 
 Run the relevant Chapter 6 and minimal-paper tests plus deterministic artifact
 audit. Record pre-existing Chapter 5 artifact drift without modifying those
 files.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add research_log/2026-07-31-chapter6-small-box-source-bridge.md \
@@ -169,11 +169,11 @@ git commit -m "docs: record small-box source bridge boundary"
 - Consumes: frozen feature SHA.
 - Produces: clean-checkout test/checker evidence and a draft PR only if every bounded gate passes.
 
-- [ ] **Step 1: Run focused tests and all affected authoritative checkers**
+- [x] **Step 1: Run focused tests and all affected authoritative checkers**
 
-- [ ] **Step 2: Run the complete Chapter 6 regression**
+- [x] **Step 2: Run the complete Chapter 6 regression**
 
-- [ ] **Step 3: Run paper/ledger build and `git diff --check`**
+- [x] **Step 3: Run paper/ledger build and `git diff --check`**
 
 - [ ] **Step 4: Re-run from a detached clean checkout at the frozen SHA**
 

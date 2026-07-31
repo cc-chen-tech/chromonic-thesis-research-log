@@ -175,3 +175,20 @@ The correct bounded statement is:
 PYTHONPATH=src:. .venv/bin/python \
   scripts/check_chapter6_wlc_small_box_source_bridge.py --mode full
 ```
+
+## Paper artifact audit
+
+The minimal-paper deterministic check reports pre-existing drift in
+
+```text
+data/fractionation.csv
+data/rigid-scaling.csv
+figures/figure2-fractionation.svg
+figures/figure3-rigid-scaling.svg
+```
+
+The identical command on a detached clean checkout of the parent
+`ee00017a079fe0a6a58801a721879e53a1c78759` reports the same four mismatches.
+They are therefore not introduced by this Chapter 6 package. The fast paper
+contract and local-link tests pass; the Chapter 5 generated artifacts are
+left unchanged for their owning workstream.
