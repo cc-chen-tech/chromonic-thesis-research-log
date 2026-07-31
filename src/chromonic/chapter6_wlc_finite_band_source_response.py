@@ -49,6 +49,7 @@ class Chapter6WLCFiniteBandSourceResponse:
     finite_band_diagonal_response_upper: float
     tail_response_upper: float
     combined_high_response_upper: float
+    direct_modal_cross_diagnostic_upper: float
     finite_band_cross_response_upper: float
     exterior_cross_upper: float
     combined_cross_response_upper: float
@@ -64,6 +65,7 @@ class Chapter6WLCFiniteBandSourceResponse:
     orthogonal_cross_combination_certified: bool
     finite_band_diagonal_certified: bool
     finite_band_cross_certified: bool
+    finite_band_cross_taylor_certified: bool
     zero_high_correction_base_three_block_budget_certified: bool
     nonzero_p10_base: bool
     nonzero_p12_plus_base: bool
@@ -82,6 +84,7 @@ class Chapter6WLCFiniteBandSourceResponse:
             and self.orthogonal_cross_combination_certified
             and self.finite_band_diagonal_certified
             and self.finite_band_cross_certified
+            and self.finite_band_cross_taylor_certified
             and self.zero_high_correction_base_three_block_budget_certified
             and not self.nonzero_p10_base
             and not self.nonzero_p12_plus_base
@@ -174,6 +177,8 @@ def evaluate_chapter6_wlc_finite_band_source_response(
     low_coordinate_radius: float,
     high_working_radius: float,
     exterior_cross_upper: float,
+    finite_band_cross_taylor_upper: float,
+    finite_band_cross_taylor_certified: bool,
     small_box_response_certified: bool,
     exterior_cross_certified: bool,
     tail_response_certified: bool,
@@ -193,6 +198,14 @@ def evaluate_chapter6_wlc_finite_band_source_response(
     exterior = _nonnegative_real(
         exterior_cross_upper,
         "exterior_cross_upper",
+    )
+    taylor_cross = _nonnegative_real(
+        finite_band_cross_taylor_upper,
+        "finite_band_cross_taylor_upper",
+    )
+    taylor_cross_closed = _boolean(
+        finite_band_cross_taylor_certified,
+        "finite_band_cross_taylor_certified",
     )
     small_box = _boolean(
         small_box_response_certified,
@@ -216,13 +229,14 @@ def evaluate_chapter6_wlc_finite_band_source_response(
     finite_diagonal = _outward_sum(
         tuple(row.diagonal_response_upper for row in rows)
     )
-    finite_cross = _outward_l2(
+    direct_modal_cross = _outward_l2(
         tuple(
             component
             for row in rows
             for component in row.low_cross_component_uppers
         )
     )
+    finite_cross = taylor_cross
     combined_high = _outward_sum((finite_diagonal, tail))
     combined_cross = _outward_l2((finite_cross, exterior))
 
@@ -280,7 +294,9 @@ def evaluate_chapter6_wlc_finite_band_source_response(
         prerequisites and finite_diagonal < 1.0
     )
     finite_cross_closed = bool(
-        prerequisites and math.isfinite(finite_cross)
+        prerequisites
+        and taylor_cross_closed
+        and math.isfinite(finite_cross)
     )
     budget = bool(
         finite_diagonal_closed
@@ -298,6 +314,7 @@ def evaluate_chapter6_wlc_finite_band_source_response(
         finite_band_diagonal_response_upper=finite_diagonal,
         tail_response_upper=tail,
         combined_high_response_upper=combined_high,
+        direct_modal_cross_diagnostic_upper=direct_modal_cross,
         finite_band_cross_response_upper=finite_cross,
         exterior_cross_upper=exterior,
         combined_cross_response_upper=combined_cross,
@@ -313,6 +330,9 @@ def evaluate_chapter6_wlc_finite_band_source_response(
         orthogonal_cross_combination_certified=prerequisites,
         finite_band_diagonal_certified=finite_diagonal_closed,
         finite_band_cross_certified=finite_cross_closed,
+        finite_band_cross_taylor_certified=bool(
+            prerequisites and taylor_cross_closed
+        ),
         zero_high_correction_base_three_block_budget_certified=budget,
         nonzero_p10_base=False,
         nonzero_p12_plus_base=False,

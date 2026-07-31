@@ -41,6 +41,8 @@ def _evaluate(rows=None, **overrides):
         "low_coordinate_radius": 0.0045 / 16,
         "high_working_radius": 0.0045,
         "exterior_cross_upper": 0.00708784626637902,
+        "finite_band_cross_taylor_upper": 0.018,
+        "finite_band_cross_taylor_certified": True,
         "small_box_response_certified": True,
         "exterior_cross_certified": True,
         "tail_response_certified": True,
@@ -58,6 +60,7 @@ def test_exact_modal_cover_closes_zero_high_base_three_block_budget():
     assert result.modal_record_count == 116
     assert result.finite_band_diagonal_response_upper >= 0.0082
     assert result.finite_band_cross_response_upper >= 0.018
+    assert result.direct_modal_cross_diagnostic_upper >= 0.018
     assert result.combined_high_response_upper >= (
         result.finite_band_diagonal_response_upper
         + result.tail_response_upper
@@ -114,13 +117,36 @@ def test_modal_cover_rejects_failed_record():
 
 
 def test_three_block_budget_fails_closed_when_response_is_too_large():
-    result = _evaluate(_modal_rows(diagonal_total=0.2, cross_total=0.08))
+    result = _evaluate(
+        _modal_rows(diagonal_total=0.2, cross_total=0.08),
+        finite_band_cross_taylor_upper=0.08,
+    )
 
     assert result.finite_band_diagonal_certified
     assert result.finite_band_cross_certified
     assert not result.zero_high_correction_base_three_block_budget_certified
     assert not result.closed
     assert not result.continuum_source
+
+
+def test_direct_modal_cross_is_diagnostic_not_the_schur_input():
+    result = _evaluate(
+        _modal_rows(cross_total=0.08),
+        finite_band_cross_taylor_upper=0.018,
+    )
+
+    assert result.direct_modal_cross_diagnostic_upper >= 0.08
+    assert result.finite_band_cross_response_upper >= 0.018
+    assert result.finite_band_cross_response_upper < 0.019
+    assert result.closed
+
+
+def test_taylor_cross_prerequisite_fails_closed():
+    result = _evaluate(finite_band_cross_taylor_certified=False)
+
+    assert not result.finite_band_cross_certified
+    assert not result.zero_high_correction_base_three_block_budget_certified
+    assert not result.closed
 
 
 def test_authoritative_prerequisites_fail_closed():

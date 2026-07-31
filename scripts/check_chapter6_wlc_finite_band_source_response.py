@@ -89,6 +89,13 @@ CHAPTER6_FINITE_BAND_ARTIFACT = str(
     / "chapter6-finite-band-source"
     / "chapter6_finite_band_source_v1.jsonl.gz"
 )
+CHAPTER6_FINITE_BAND_TAYLOR_ARTIFACT = str(
+    _ROOT
+    / "data"
+    / "processed"
+    / "chapter6-finite-band-source"
+    / "chapter6_finite_band_cross_taylor_v1.jsonl.gz"
+)
 
 
 @dataclass(frozen=True)
@@ -142,6 +149,10 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument(
         "--artifact",
         default=CHAPTER6_FINITE_BAND_ARTIFACT,
+    )
+    parser.add_argument(
+        "--taylor-artifact",
+        default=CHAPTER6_FINITE_BAND_TAYLOR_ARTIFACT,
     )
     parser.add_argument("--minimum-degree", type=int, default=10)
     parser.add_argument("--maximum-degree", type=int, default=240)
@@ -531,6 +542,8 @@ def _build_row(
     low_coordinate_radius: float,
     high_working_radius: float,
     exterior_cross_upper: float,
+    finite_band_cross_taylor_upper: float,
+    finite_band_cross_taylor_certified: bool,
     small_box_response_certified: bool,
     exterior_cross_certified: bool,
     tail_response_certified: bool,
@@ -570,6 +583,10 @@ def _build_row(
         low_coordinate_radius=low_coordinate_radius,
         high_working_radius=high_working_radius,
         exterior_cross_upper=exterior_cross_upper,
+        finite_band_cross_taylor_upper=finite_band_cross_taylor_upper,
+        finite_band_cross_taylor_certified=bool(
+            finite_band_cross_taylor_certified and prerequisite
+        ),
         small_box_response_certified=bool(
             small_box_response_certified and prerequisite
         ),
@@ -640,6 +657,8 @@ def _evaluate_smoke_row() -> Chapter6WLCFiniteBandSourceResponseRow:
         low_coordinate_radius=0.0045 / 16.0,
         high_working_radius=0.0045,
         exterior_cross_upper=0.00708784626637902,
+        finite_band_cross_taylor_upper=0.018,
+        finite_band_cross_taylor_certified=False,
         small_box_response_certified=False,
         exterior_cross_certified=False,
         tail_response_certified=False,
@@ -648,10 +667,40 @@ def _evaluate_smoke_row() -> Chapter6WLCFiniteBandSourceResponseRow:
     )
 
 
+def _authoritative_taylor_response(
+    artifact_path: str,
+    *,
+    context: _AuthoritativeContext,
+) -> Any:
+    try:
+        from scripts import (
+            check_chapter6_wlc_finite_band_cross_taylor as taylor_checker,
+        )
+    except ModuleNotFoundError:
+        import check_chapter6_wlc_finite_band_cross_taylor as taylor_checker
+
+    row = taylor_checker._evaluate_full_row(
+        artifact_path,
+        context=context,
+    )
+    failure = taylor_checker._failed_gate(row, expected_full=True)
+    if failure is not None:
+        raise RuntimeError(f"finite-band Taylor prerequisite failed: {failure}")
+    if row.source_fingerprint != context.source_fingerprint:
+        raise RuntimeError("finite-band Taylor source fingerprint mismatch")
+    return row.response
+
+
 def _evaluate_full_row(
     artifact_path: str = CHAPTER6_FINITE_BAND_ARTIFACT,
+    *,
+    taylor_artifact_path: str = CHAPTER6_FINITE_BAND_TAYLOR_ARTIFACT,
 ) -> Chapter6WLCFiniteBandSourceResponseRow:
     context = _authoritative_context()
+    taylor = _authoritative_taylor_response(
+        taylor_artifact_path,
+        context=context,
+    )
     path = Path(artifact_path)
     compressed = path.read_bytes()
     canonical = gzip.decompress(compressed)
@@ -673,6 +722,8 @@ def _evaluate_full_row(
         low_coordinate_radius=context.low_coordinate_radius,
         high_working_radius=context.high_working_radius,
         exterior_cross_upper=context.exterior_cross_upper,
+        finite_band_cross_taylor_upper=taylor.taylor_cross_upper,
+        finite_band_cross_taylor_certified=taylor.closed,
         small_box_response_certified=(
             context.small_box_response_certified
         ),
@@ -686,6 +737,8 @@ def _evaluate_full_row(
 def _build_artifact(
     checkpoint_path: str,
     artifact_path: str,
+    *,
+    taylor_artifact_path: str,
 ) -> Chapter6WLCFiniteBandSourceResponseRow:
     context = _authoritative_context()
     checkpoint = Path(checkpoint_path)
@@ -719,6 +772,10 @@ def _build_artifact(
         Path(artifact_path),
         accepted.values(),
     )
+    taylor = _authoritative_taylor_response(
+        taylor_artifact_path,
+        context=context,
+    )
     return _build_row(
         records=accepted.values(),
         source_fingerprint=context.source_fingerprint,
@@ -730,6 +787,8 @@ def _build_artifact(
         low_coordinate_radius=context.low_coordinate_radius,
         high_working_radius=context.high_working_radius,
         exterior_cross_upper=context.exterior_cross_upper,
+        finite_band_cross_taylor_upper=taylor.taylor_cross_upper,
+        finite_band_cross_taylor_certified=taylor.closed,
         small_box_response_certified=(
             context.small_box_response_certified
         ),
@@ -784,6 +843,8 @@ def _build_checkpoint_shard(
 def _finalize_artifact(
     checkpoint_paths: Iterable[str],
     artifact_path: str,
+    *,
+    taylor_artifact_path: str,
 ) -> Chapter6WLCFiniteBandSourceResponseRow:
     context = _authoritative_context()
     paths = tuple(Path(path) for path in checkpoint_paths)
@@ -798,6 +859,10 @@ def _finalize_artifact(
         Path(artifact_path),
         accepted.values(),
     )
+    taylor = _authoritative_taylor_response(
+        taylor_artifact_path,
+        context=context,
+    )
     return _build_row(
         records=accepted.values(),
         source_fingerprint=context.source_fingerprint,
@@ -809,6 +874,8 @@ def _finalize_artifact(
         low_coordinate_radius=context.low_coordinate_radius,
         high_working_radius=context.high_working_radius,
         exterior_cross_upper=context.exterior_cross_upper,
+        finite_band_cross_taylor_upper=taylor.taylor_cross_upper,
+        finite_band_cross_taylor_certified=taylor.closed,
         small_box_response_certified=(
             context.small_box_response_certified
         ),
@@ -935,7 +1002,11 @@ def main(
     elif arguments.mode == "build":
         if len(checkpoint_paths) != 1:
             raise ValueError("build accepts exactly one checkpoint")
-        row = _build_artifact(checkpoint_paths[0], arguments.artifact)
+        row = _build_artifact(
+            checkpoint_paths[0],
+            arguments.artifact,
+            taylor_artifact_path=arguments.taylor_artifact,
+        )
     elif arguments.mode == "build-shard":
         if len(checkpoint_paths) != 1:
             raise ValueError("build-shard accepts exactly one checkpoint")
@@ -954,9 +1025,16 @@ def main(
         )
         return 0
     elif arguments.mode == "finalize":
-        row = _finalize_artifact(checkpoint_paths, arguments.artifact)
+        row = _finalize_artifact(
+            checkpoint_paths,
+            arguments.artifact,
+            taylor_artifact_path=arguments.taylor_artifact,
+        )
     else:
-        row = _evaluate_full_row(arguments.artifact)
+        row = _evaluate_full_row(
+            arguments.artifact,
+            taylor_artifact_path=arguments.taylor_artifact,
+        )
     print(f"mode={arguments.mode}")
     _print_row(row)
     failure = _failed_gate(

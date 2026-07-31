@@ -68,6 +68,9 @@ CHAPTER6_FINITE_BAND_TAYLOR_ARTIFACT = str(
     / "chapter6-finite-band-source"
     / "chapter6_finite_band_cross_taylor_v1.jsonl.gz"
 )
+CHAPTER6_FINITE_BAND_TAYLOR_CENTER_RADIUS = (
+    transport_checker.CHAPTER6_TRANSPORT_WORKING_RADIUS / 16.0 / 2.0**20
+)
 
 
 @dataclass(frozen=True)
@@ -112,8 +115,9 @@ def _outward_l2(values: Iterable[float]) -> float:
 
 
 def _center_cell(context: Any) -> Any:
+    radius = CHAPTER6_FINITE_BAND_TAYLOR_CENTER_RADIUS
     return transport_checker._evaluate_l200_box(
-        coordinate_bounds=((0.0, 0.0),) * 4,
+        coordinate_bounds=((-radius, radius),) * 4,
         lambda_domain_radius=(
             transport_checker.CHAPTER6_TRANSPORT_SYMMETRIC_LAMBDA_RADIUS
         ),
@@ -437,8 +441,11 @@ def _c1_row() -> Any:
 
 def _evaluate_full_row(
     artifact_path: str = CHAPTER6_FINITE_BAND_TAYLOR_ARTIFACT,
+    *,
+    context: Any | None = None,
 ) -> Chapter6WLCFiniteBandCrossTaylorRow:
-    context = source_checker._authoritative_context()
+    if context is None:
+        context = source_checker._authoritative_context()
     c1 = _c1_row()
     path = Path(artifact_path)
     compressed = path.read_bytes()
