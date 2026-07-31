@@ -1,0 +1,116 @@
+{
+  "artifact_contracts": {
+    "p10_support_hull": {
+      "gzip_sha256": "452a2a41f80edf58c11c039bab8caf04cca9af5a0f15355098150e571213e93b",
+      "path": "data/processed/chapter6-p10-support-hull/chapter6_p10_support_hull_cover_v1.jsonl.gz",
+      "raw_sha256": "4b3e3e9a108a7ee83bc173dcfc44642c13fb28376bf3c47462b58debed630147"
+    },
+    "p12_plus_one_high": {
+      "gzip_sha256": "2a770379c0ffd1e34b2bcc5e98cbbc1c96436ce5d7e6e085c0c5964ae7190c33",
+      "path": "data/processed/chapter6-p12-plus-one-high/chapter6_p12_plus_one_high_cover_v2.jsonl.gz",
+      "raw_sha256": "624f3bf915b50bd761ed4b5df8f441b09df8385449f20db0654f8f33dbe89b04"
+    },
+    "p2468_source_cover": {
+      "energy_radius_hex": "0x1.93b358b939b54p-7",
+      "gzip_sha256": "2229027821602c2ef265b705ad143ea334455451f1e22300241957d64be9d42b",
+      "path": "data/processed/chapter6-p2468-depth5/chapter6_p2468_ball_multiplier_v2_checkpoint.jsonl.gz",
+      "raw_sha256": "716623da8c9c136e720820eb3adb72686b057094221ec2aeca07222c91395f19",
+      "retained_leaf_count": 478
+    }
+  },
+  "claim_boundary": {
+    "continuum_coercivity": false,
+    "continuum_source": false,
+    "full_sphere": false,
+    "nonzero_p10_base": false,
+    "nonzero_p12_plus_base": false,
+    "single_source_c1": false
+  },
+  "component_source_contract": {
+    "p10_support_hull": {
+      "angular_basis_maximum_degree": 120,
+      "source_state_recorded_in_artifact": false
+    },
+    "p12_plus_one_high": {
+      "angular_basis_maximum_degree": 120,
+      "source_state_recorded_in_artifact": false
+    },
+    "p2468_source_cover": {
+      "angular_basis_maximum_degree": 60,
+      "source_state_fingerprint": "6c481ee7548087770d4ad8507703c98d733c62a99c5da34f1b595e2e3297dc0f",
+      "source_state_recorded_in_manifest": true
+    },
+    "same_source_operator_certified": false
+  },
+  "coordinate_contract": {
+    "coordinate_normalization": "interaction-energy-whitened-v1",
+    "direction_formula": "-sqrt(w_l) times projected Gaunt(P_l)",
+    "low_degrees": [2, 4, 6, 8],
+    "response_normalization": "per-molecular-density",
+    "zero_high_base": true
+  },
+  "interaction_contract": {
+    "angular_excluded_scale_hex": "0x1.6666666666666p-1",
+    "degree_maximum": 240,
+    "degree_minimum": 2,
+    "degree_step": 2,
+    "formula": "w_l=-2*angular_excluded_scale*molecular_density*onsager_even_eigenvalue(l)",
+    "weights_encoding": "ordered-binary64-hex-json-v1",
+    "weights_sha256": "4e2915d1b9b1a110b595296f0eef0f044f0fc5e64891b56e7766b790da8c87d9"
+  },
+  "manifest_id": "chapter6-p10-p12-c1-provenance-v1",
+  "physical_parameters": {
+    "beta_hex": "0x1.0000000000000p+0",
+    "beta_stacking_energy_hex": "0x1.3333333333333p-2",
+    "maier_saupe_strength_hex": "0x1.999999999999ap-2",
+    "persistence_length_hex": "0x1.4000000000000p+3"
+  },
+  "schema_version": 1,
+  "source_state": {
+    "angular_basis_maximum_degree": 60,
+    "coordinate_normalization": "interaction-energy-whitened-v1",
+    "field_coefficients_encoding": "ordered-binary64-hex-json-v1",
+    "field_coefficients_hex": [
+      "-0x1.079ee836db1cap+0",
+      "-0x1.092ad15146248p-4",
+      "-0x1.7bcd84932adc6p-7",
+      "-0x1.2d05af3fcf080p-9",
+      "-0x1.d9ef819123f16p-12",
+      "-0x1.6590c2e03724bp-14",
+      "-0x1.0014ffeffcff3p-16",
+      "-0x1.5d12a63ba7e03p-19",
+      "-0x1.c891c471d0742p-22",
+      "-0x1.2169a081a4296p-24",
+      "-0x1.670f21f40e564p-27",
+      "-0x1.b746aae3b2b60p-30",
+      "-0x1.0a5e2f04afef2p-32",
+      "-0x1.413b8b3e7a767p-35",
+      "-0x1.81db85a118155p-38",
+      "-0x1.cdf8e1c0ce1e2p-41",
+      "-0x1.13ac7da9e69abp-43",
+      "-0x1.4785f83483728p-46",
+      "-0x1.7fd72cf549223p-49",
+      "-0x1.a1f321634cb66p-52",
+      "-0x1.cf7155324a9c8p-56",
+      "0x1.8e1206d45db63p-56",
+      "0x1.d66a4bf657607p-56",
+      "0x1.b091adeeabd2ep-56",
+      "0x1.7ccd0c32a277dp-56",
+      "0x1.4df190213f8fep-56",
+      "0x1.24e9138f9535ap-56",
+      "0x1.020da1ed1c57cp-56",
+      "0x1.c50d9e58bb45fp-57",
+      "0x1.8d0ea1cb209bcp-57"
+    ],
+    "field_degrees": [
+      2, 4, 6, 8, 10, 12, 14, 16, 18, 20,
+      22, 24, 26, 28, 30, 32, 34, 36, 38, 40,
+      42, 44, 46, 48, 50, 52, 54, 56, 58, 60
+    ],
+    "lambda_effective_hex": "0x1.e51d4af33ffd9p+0",
+    "low_degrees": [2, 4, 6, 8],
+    "molecular_density_hex": "0x1.5f7c6a149b82dp+1",
+    "state_fingerprint": "6c481ee7548087770d4ad8507703c98d733c62a99c5da34f1b595e2e3297dc0f",
+    "zero_high_base": true
+  }
+}

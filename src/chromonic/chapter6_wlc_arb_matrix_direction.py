@@ -37,6 +37,8 @@ class Chapter6ArbFixedMassMatrixDirectionJet:
     multiplier_coefficient_balls: tuple[Any, ...]
     multiplier_derivative_balls: tuple[Any, ...]
     substituted_mass_residual_balls: tuple[Any, ...]
+    normalized_second_derivative_ball: Any
+    normalized_third_derivative_ball: Any
     normalized_fourth_derivative_ball: Any
     mass_susceptibility_ball: Any
     mass_susceptibility_lower: float
@@ -72,6 +74,9 @@ class Chapter6ArbFixedMassMatrixDirectionJet:
             and all(self.mass_residuals_enclosed)
             and self.direction_matrix_interval_certified
             and self.fixed_mass_matrix_direction_jet_enclosed
+            and self.normalized_second_derivative_ball.is_finite()
+            and self.normalized_third_derivative_ball.is_finite()
+            and self.normalized_fourth_derivative_ball.is_finite()
             and self.infinite_length_sum_certified
             and not self.continuum_source_enclosed
             and not self.continuum_coercivity
@@ -354,19 +359,23 @@ def evaluate_chapter6_arb_fixed_mass_matrix_direction_jet(
             substituted_residuals.append(residual)
             residual_gates.append(bool(residual.contains(0)))
 
-        aggregate_fourth = (
-            final_mass.aggregate_coefficient_balls[4]
-            + _symmetric_tail_interval(
-                final_tail.aggregate_coefficient_tail_bounds[4],
-                arb,
+        normalized_responses = []
+        for order in range(2, 5):
+            aggregate = (
+                final_mass.aggregate_coefficient_balls[order]
+                + _symmetric_tail_interval(
+                    final_tail.aggregate_coefficient_tail_bounds[order],
+                    arb,
+                )
             )
-        )
-        transformed_fourth = (
-            aggregate_fourth
-            + target_ball * multiplier_coefficients[4]
-        )
-        normalized_fourth = (
-            math.factorial(4) * transformed_fourth / target_ball
+            transformed = (
+                aggregate + target_ball * multiplier_coefficients[order]
+            )
+            normalized_responses.append(
+                math.factorial(order) * transformed / target_ball
+            )
+        normalized_second, normalized_third, normalized_fourth = (
+            normalized_responses
         )
         base_enclosed = bool(base_residual.contains(0))
         susceptibility_positive = bool(float(susceptibility.lower()) > 0.0)
@@ -376,6 +385,8 @@ def evaluate_chapter6_arb_fixed_mass_matrix_direction_jet(
             and base_enclosed
             and susceptibility_positive
             and all(residual_gates)
+            and normalized_second.is_finite()
+            and normalized_third.is_finite()
             and normalized_fourth.is_finite()
         )
         multiplier_derivatives = tuple(
@@ -393,6 +404,8 @@ def evaluate_chapter6_arb_fixed_mass_matrix_direction_jet(
         multiplier_coefficient_balls=tuple(multiplier_coefficients),
         multiplier_derivative_balls=multiplier_derivatives,
         substituted_mass_residual_balls=tuple(substituted_residuals),
+        normalized_second_derivative_ball=normalized_second,
+        normalized_third_derivative_ball=normalized_third,
         normalized_fourth_derivative_ball=normalized_fourth,
         mass_susceptibility_ball=susceptibility,
         mass_susceptibility_lower=math.nextafter(
@@ -602,21 +615,27 @@ def evaluate_chapter6_arb_fixed_mass_matrix_direction_jet_from_base(
             substituted_residuals.append(residual)
             residual_gates.append(bool(residual.contains(0)))
 
-        aggregate_fourth = (
-            final_mass.aggregate_coefficient_balls[4]
-            + _symmetric_tail_interval(
-                final_tail.aggregate_coefficient_tail_bounds[4],
-                arb,
+        normalized_responses = []
+        for order in range(2, 5):
+            aggregate = (
+                final_mass.aggregate_coefficient_balls[order]
+                + _symmetric_tail_interval(
+                    final_tail.aggregate_coefficient_tail_bounds[order],
+                    arb,
+                )
             )
-        )
-        transformed_fourth = (
-            aggregate_fourth
-            + target_molecular_density_ball * multiplier_coefficients[4]
-        )
-        normalized_fourth = (
-            math.factorial(4)
-            * transformed_fourth
-            / target_molecular_density_ball
+            transformed = (
+                aggregate
+                + target_molecular_density_ball
+                * multiplier_coefficients[order]
+            )
+            normalized_responses.append(
+                math.factorial(order)
+                * transformed
+                / target_molecular_density_ball
+            )
+        normalized_second, normalized_third, normalized_fourth = (
+            normalized_responses
         )
         base_enclosed = bool(base_residual.contains(0))
         susceptibility_positive = bool(float(susceptibility.lower()) > 0.0)
@@ -625,6 +644,8 @@ def evaluate_chapter6_arb_fixed_mass_matrix_direction_jet_from_base(
             and base_enclosed
             and susceptibility_positive
             and all(residual_gates)
+            and normalized_second.is_finite()
+            and normalized_third.is_finite()
             and normalized_fourth.is_finite()
         )
         multiplier_derivatives = tuple(
@@ -642,6 +663,8 @@ def evaluate_chapter6_arb_fixed_mass_matrix_direction_jet_from_base(
         multiplier_coefficient_balls=tuple(multiplier_coefficients),
         multiplier_derivative_balls=multiplier_derivatives,
         substituted_mass_residual_balls=tuple(substituted_residuals),
+        normalized_second_derivative_ball=normalized_second,
+        normalized_third_derivative_ball=normalized_third,
         normalized_fourth_derivative_ball=normalized_fourth,
         mass_susceptibility_ball=susceptibility,
         mass_susceptibility_lower=math.nextafter(

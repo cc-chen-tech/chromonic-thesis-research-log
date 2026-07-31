@@ -1,5 +1,11 @@
 # Chapter 6 coexistence stability gate
 
+> **Provenance correction (2026-07-31).** The P10/P12 artifacts are not bound
+> to the L60 P2468 source operator: their workers use an unrecorded L120
+> continuation state. Artifact replay remains valid as a diagnostic, but the
+> finite coexistence-stability gate is open and cannot admit the Chapter 5
+> nematic endpoint yet.
+
 ## Question
 
 How does the completed P10/P12 C1 certificate enter the Chapter 5

@@ -1,0 +1,65 @@
+{
+  "certificate_id": "chapter6-finite-band-source-response-v1-l200-small-box",
+  "checkpoint_contracts": [
+    {
+      "degree_maximum": 134,
+      "degree_minimum": 10,
+      "record_count": 63,
+      "role": "low-shard",
+      "sha256": "95ba553a758c69f864fb841cd6f4e82f808a48adcdc4e332351a44652b1d0150"
+    },
+    {
+      "degree_maximum": 240,
+      "degree_minimum": 136,
+      "record_count": 53,
+      "role": "high-shard",
+      "sha256": "37a3f42c5a538b280ef08b6fd5bed0f59fc6cf04bdfa1cf2570248973425982f"
+    }
+  ],
+  "claim_boundary": {
+    "continuum_coercivity": false,
+    "continuum_source": false,
+    "finite_l200_linear_response": false,
+    "finite_l200_nonlinear_source": false,
+    "fixed_mass_response_psd": false,
+    "full_sphere": false,
+    "low_residual_energy_norm": false,
+    "nonzero_p10_base": false,
+    "nonzero_p12_plus_base": false,
+    "same_operator_response": false,
+    "same_source_taylor_cross": false
+  },
+  "computation_git_sha": "8b4ea860fb74ff62406b6c55fcd23025c777fa80",
+  "degree_contract": {
+    "count": 116,
+    "maximum": 240,
+    "minimum": 10,
+    "step": 2
+  },
+  "legacy_source_contract": {
+    "fingerprint_kind": "generator-binary64-bytes-platform-dependent-v1",
+    "source_fingerprints": [
+      "93a8a1ec4df34acaaac9c31868a7791dfc1f72956f06663a941bffc0d3782c57"
+    ]
+  },
+  "manifest_id": "chapter6-finite-band-source-provenance-v1",
+  "physical_parameters": {
+    "angular_excluded_scale_hex": "0x1.6666666666666p-1",
+    "beta_hex": "0x1.0000000000000p+0",
+    "beta_stacking_energy_hex": "0x1.3333333333333p-2",
+    "maier_saupe_strength_hex": "0x1.999999999999ap-2",
+    "persistence_length_hex": "0x1.4000000000000p+3"
+  },
+  "schema_version": 1,
+  "source_state": {
+    "canonical_modal_source_fingerprint": "a2caa820eac85e0289921f05094da82b4a328b0c3c77c782859bdea3264a7a37",
+    "coordinate_normalization": "interaction-energy-whitened-v1",
+    "field_coefficients_sha256": "9f03e470e1ce4ff630ce361e04a34443369ba4d3654670d7957356e4d9e8f8a7",
+    "lambda_effective_hex": "0x1.e51d4af33fe54p+0",
+    "molecular_density_hex": "0x1.5f7c6a149b82dp+1",
+    "snapshot_path": "data/processed/chapter6-finite-band-source/chapter6_l200_remote_source_state_v1.json",
+    "snapshot_sha256": "e522c7a47dc4f1a2a2def06df31c51cacf63fb38ecaf06c1274178768dc8c94d",
+    "source_state_fingerprint": "58ad5621527f9e4976c4579108d1bbc7c918255f0dea42c6363ea8297aefef80",
+    "zero_high_base": true
+  }
+}

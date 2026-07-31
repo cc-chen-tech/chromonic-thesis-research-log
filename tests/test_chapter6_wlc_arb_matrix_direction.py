@@ -52,6 +52,10 @@ def test_interval_matrix_direction_preserves_exact_scalar_fixed_mass_path():
     assert result.multiplier_derivative_balls[1].contains(-1.0)
     for derivative in result.multiplier_derivative_balls[2:]:
         assert derivative.contains(0.0)
+    assert result.normalized_second_derivative_ball.is_finite()
+    assert result.normalized_second_derivative_ball.contains(0.0)
+    assert result.normalized_third_derivative_ball.is_finite()
+    assert result.normalized_third_derivative_ball.contains(0.0)
     assert result.normalized_fourth_derivative_ball.contains(0.0)
     assert not result.continuum_source_enclosed
     assert not result.continuum_coercivity
@@ -84,4 +88,8 @@ def test_interval_base_generator_continues_the_fixed_mass_direction_path():
     )
     assert result.mass_susceptibility_lower > 0.0
     assert result.direction_matrix_interval_certified
+    assert result.normalized_second_derivative_ball.is_finite()
+    assert result.normalized_second_derivative_ball.contains(0.0)
+    assert result.normalized_third_derivative_ball.is_finite()
+    assert result.normalized_third_derivative_ball.contains(0.0)
     assert result.normalized_fourth_derivative_ball.contains(0.0)

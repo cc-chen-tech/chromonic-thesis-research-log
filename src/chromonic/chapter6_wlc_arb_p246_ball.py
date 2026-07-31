@@ -424,6 +424,7 @@ def _evaluate_box_direction_jet(
         precision_bits=precision_bits,
         spectral_gap_lower=final_tail.spectral_gap_lower,
         infinite_geometric_split_length=infinite_geometric_split_length,
+        generator_coefficient_blocks=tuple(final_blocks),
         lambda0_domain_ball=lambda_domain,
         lambda0_newton_image_ball=lambda_newton,
         target_molecular_density_ball=target_ball,

@@ -159,6 +159,44 @@ class Chapter6ArbCorrelatedOneHighFirstResponse:
 
 
 @dataclass(frozen=True)
+class Chapter6ArbCorrelatedOneHighSecondResponse:
+    """Arb enclosure of one high and two fixed-mass low derivatives."""
+
+    order: int
+    block_size: int
+    precision_bits: int
+    spectral_gap_lower: float
+    transfer_spectral_radius_upper_bound: float
+    normalized_one_high_second_derivative_ball: Any
+    maximum_output_radius: float
+    high_multiplier_derivatives_required: int
+    doubled_exponential_jet_enclosed: bool
+    aggregate_resolvent_series_enclosed: bool
+    infinite_length_sum_certified: bool
+    correlated_one_high_second_response_enclosed: bool
+    fixed_mass_tensor_certified: bool
+    continuum_source_enclosed: bool
+    continuum_coercivity: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.order == 2
+            and self.high_multiplier_derivatives_required == 0
+            and self.doubled_exponential_jet_enclosed
+            and self.aggregate_resolvent_series_enclosed
+            and self.infinite_length_sum_certified
+            and self.correlated_one_high_second_response_enclosed
+            and not self.fixed_mass_tensor_certified
+            and not self.continuum_source_enclosed
+            and not self.continuum_coercivity
+            and self.status
+            == "chapter6_arb_correlated_one_high_second_response_closed"
+        )
+
+
+@dataclass(frozen=True)
 class Chapter6ArbCorrelatedOneHighJet:
     """Arb enclosure of one high and three common fixed-mass derivatives."""
 
@@ -1266,6 +1304,171 @@ def evaluate_chapter6_arb_correlated_one_high_first_response(
             "chapter6_arb_correlated_one_high_first_response_closed"
             if enclosed
             else "chapter6_arb_correlated_one_high_first_response_not_closed"
+        ),
+    )
+
+
+def evaluate_chapter6_arb_correlated_one_high_second_response(
+    *,
+    generator_coefficient_blocks: object,
+    high_direction_ball: object,
+    activity_ball: object,
+    molecular_density_ball: object,
+    spectral_gap_lower: float,
+    precision_bits: int = 128,
+    output_row: int = 0,
+    output_column: int = 0,
+) -> Chapter6ArbCorrelatedOneHighSecondResponse:
+    """Enclose ``D_v^2 D_h F`` after summing every chain length."""
+
+    gap = _positive_real(spectral_gap_lower, "spectral_gap_lower")
+    if (
+        isinstance(precision_bits, bool)
+        or not isinstance(precision_bits, int)
+        or precision_bits < 64
+    ):
+        raise ValueError("precision_bits must be an integer of at least 64")
+    precision = int(precision_bits)
+    arb, arb_mat, ctx = _load_flint()
+    blocks = _validated_arb_coefficient_blocks(
+        generator_coefficient_blocks,
+        arb_mat,
+    )
+    if len(blocks) != 3:
+        raise ValueError(
+            "generator_coefficient_blocks must contain orders zero through two"
+        )
+    size = blocks[0].nrows()
+    for value, name in (
+        (output_row, "output_row"),
+        (output_column, "output_column"),
+    ):
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, int)
+            or not 0 <= value < size
+        ):
+            raise ValueError(f"{name} must index the coefficient matrix")
+    if (
+        not isinstance(high_direction_ball, arb_mat)
+        or high_direction_ball.nrows() != size
+        or high_direction_ball.ncols() != size
+    ):
+        raise ValueError(
+            "high_direction_ball must be an Arb matrix matching the blocks"
+        )
+    for value, name in (
+        (activity_ball, "activity_ball"),
+        (molecular_density_ball, "molecular_density_ball"),
+    ):
+        if (
+            not isinstance(value, arb)
+            or not value.is_finite()
+            or float(value.lower()) <= 0.0
+        ):
+            raise ValueError(f"{name} must be a finite positive Arb scalar")
+
+    previous = ctx.prec
+    try:
+        ctx.prec = precision
+        lifted_blocks = _arb_lift_one_high_blocks(
+            blocks,
+            high_direction_ball,
+            arb_mat,
+        )
+        exponential = evaluate_chapter6_arb_matrix_exponential_jet_balls(
+            lifted_blocks,
+            contour_length_ball=arb(1),
+            precision_bits=precision,
+        )
+        transfer = tuple(
+            _arb_extract_square_block(
+                coefficient,
+                row_offset=0,
+                column_offset=0,
+                size=size,
+                arb_mat=arb_mat,
+            )
+            for coefficient in exponential.coefficient_blocks
+        )
+        transfer_high = tuple(
+            _arb_extract_square_block(
+                coefficient,
+                row_offset=0,
+                column_offset=size,
+                size=size,
+                arb_mat=arb_mat,
+            )
+            for coefficient in exponential.coefficient_blocks
+        )
+        resolvent = _arb_resolvent_series(transfer, arb_mat)
+        correlated = _arb_matrix_series_product(
+            _arb_matrix_series_product(
+                resolvent,
+                transfer_high,
+                arb_mat,
+            ),
+            resolvent,
+            arb_mat,
+        )
+        derivative = (
+            math.factorial(2)
+            * activity_ball
+            * correlated[2][output_row, output_column]
+            / molecular_density_ball
+        )
+        certificate_matrices = (
+            *transfer,
+            *transfer_high,
+            *resolvent,
+            *correlated,
+        )
+        entries = tuple(
+            matrix[row, column]
+            for matrix in certificate_matrices
+            for row in range(size)
+            for column in range(size)
+        ) + (derivative,)
+        finite = bool(all(value.is_finite() for value in entries))
+        maximum_radius = max(float(value.rad()) for value in entries)
+    finally:
+        ctx.prec = previous
+
+    spectral_radius = math.nextafter(math.exp(-gap), math.inf)
+    infinite = bool(0.0 < spectral_radius < 1.0)
+    resolvent_closed = bool(
+        finite
+        and all(
+            coefficient.nrows() == size and coefficient.ncols() == size
+            for coefficient in resolvent
+        )
+    )
+    enclosed = bool(
+        exponential.closed
+        and resolvent_closed
+        and infinite
+        and derivative.is_finite()
+    )
+    return Chapter6ArbCorrelatedOneHighSecondResponse(
+        order=2,
+        block_size=size,
+        precision_bits=precision,
+        spectral_gap_lower=gap,
+        transfer_spectral_radius_upper_bound=spectral_radius,
+        normalized_one_high_second_derivative_ball=derivative,
+        maximum_output_radius=maximum_radius,
+        high_multiplier_derivatives_required=0,
+        doubled_exponential_jet_enclosed=exponential.closed,
+        aggregate_resolvent_series_enclosed=resolvent_closed,
+        infinite_length_sum_certified=infinite,
+        correlated_one_high_second_response_enclosed=enclosed,
+        fixed_mass_tensor_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status=(
+            "chapter6_arb_correlated_one_high_second_response_closed"
+            if enclosed
+            else "chapter6_arb_correlated_one_high_second_response_not_closed"
         ),
     )
 

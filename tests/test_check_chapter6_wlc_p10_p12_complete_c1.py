@@ -93,7 +93,7 @@ def _p12_record(
     }
 
 
-def test_exact_source_key_combination_closes_only_zero_high_base_c1():
+def test_exact_source_key_combination_keeps_single_source_c1_open():
     task = _task()
 
     row = checker._combine_records(
@@ -104,6 +104,15 @@ def test_exact_source_key_combination_closes_only_zero_high_base_c1():
     )
 
     assert row.source_leaf_count == row.enclosed_leaf_count == 1
+    assert row.provenance_manifest_verified
+    assert row.source_state_fingerprint == (
+        checker.chapter6_wlc_c1_source_state_fingerprint()
+    )
+    assert row.coordinate_normalization == "interaction-energy-whitened-v1"
+    assert row.source_energy_radius > 0.0
+    assert row.p10_p12_source_maximum_degree == 120
+    assert not row.p10_p12_source_state_recorded
+    assert not row.single_source_operator_certified
     assert row.failed_leaf_count == 0
     assert row.maximum_complete_c1_upper == checker._outward_l2(
         _p10_record(task)["complete_p10_frobenius_upper"],
@@ -176,18 +185,39 @@ def test_full_evaluation_replays_both_artifacts_without_recomputation(
         "_verified_source_tasks",
         lambda _path: ((task,), True),
     )
+    monkeypatch.setattr(
+        checker,
+        "CHAPTER6_P10_SUPPORT_HULL_RAW_SHA256",
+        checker.hashlib.sha256(gzip.decompress(p10_artifact.read_bytes())).hexdigest(),
+    )
+    monkeypatch.setattr(
+        checker,
+        "CHAPTER6_P10_SUPPORT_HULL_GZIP_SHA256",
+        checker.hashlib.sha256(p10_artifact.read_bytes()).hexdigest(),
+    )
+    monkeypatch.setattr(
+        checker,
+        "CHAPTER6_P12_PLUS_ONE_HIGH_RAW_SHA256",
+        checker.hashlib.sha256(gzip.decompress(p12_artifact.read_bytes())).hexdigest(),
+    )
+    monkeypatch.setattr(
+        checker,
+        "CHAPTER6_P12_PLUS_ONE_HIGH_GZIP_SHA256",
+        checker.hashlib.sha256(p12_artifact.read_bytes()).hexdigest(),
+    )
 
     row = checker._evaluate_full_row(
         p10_artifact_path=str(p10_artifact),
         p12_artifact_path=str(p12_artifact),
     )
 
-    assert row.authoritative_source_evaluated
+    assert not row.authoritative_source_evaluated
     assert row.source_keys_exactly_once
     assert row.enclosed_leaf_count == 1
+    assert row.provenance_manifest_verified
 
 
-def test_full_gate_requires_478_exact_keys_and_rejects_broad_claims():
+def test_full_audit_preserves_478_diagnostic_but_rejects_c1_promotion():
     tasks = tuple(
         _task(f"leaf-{index}", float(index * 8))
         for index in range(478)
@@ -200,7 +230,9 @@ def test_full_gate_requires_478_exact_keys_and_rejects_broad_claims():
     )
 
     assert checker._failed_gate(row) is None
-    assert row.full_p2468_ball_zero_high_base_c1_enclosed
+    assert row.mixed_source_diagnostic
+    assert not row.single_source_operator_certified
+    assert not row.full_p2468_ball_zero_high_base_c1_enclosed
     for field in (
         "nonzero_p10_base_enclosed",
         "nonzero_p12_plus_base_enclosed",
@@ -228,10 +260,14 @@ def test_cli_labels_the_narrow_claim_and_open_boundaries(capsys):
     assert checker.main([], evaluator=lambda: row) == 0
     output = capsys.readouterr().out
     assert "source_leaf_count=478" in output
-    assert "full_p2468_ball_zero_high_base_c1_enclosed=1" in output
+    assert "p10_p12_source_maximum_degree=120" in output
+    assert "p10_p12_source_state_recorded=0" in output
+    assert "single_source_operator_certified=0" in output
+    assert "mixed_source_diagnostic=1" in output
+    assert "full_p2468_ball_zero_high_base_c1_enclosed=0" in output
     assert "nonzero_p10_base_enclosed=0" in output
     assert "nonzero_p12_plus_base_enclosed=0" in output
     assert "continuum_source_enclosed=0" in output
     assert "continuum_coercivity=0" in output
     assert "full_sphere_enclosed=0" in output
-    assert "check=passed" in output
+    assert "single-source C1 remains open" in output
