@@ -236,6 +236,7 @@ def test_minimal_manuscript_contract_and_local_links():
     assert "| S3 |" in ledger
     assert "| S4 |" in ledger
     assert "| S5 |" in ledger
+    assert "| S6 |" in ledger
     assert "L60-to-L200 operator transport" in ledger
     assert "scalar PSD data" in ledger
     assert "principal-channel" in ledger
@@ -246,7 +247,9 @@ def test_minimal_manuscript_contract_and_local_links():
     )
     assert "symmetric radius-`0.0045` ball remains open" in normalized_manuscript
     assert "P242 principal-channel" in normalized_manuscript
-    assert "fixed-mass all-length one-high response remains open" in (
+    assert "fixed-mass P2468-to-P242+ cross upper" in normalized_manuscript
+    assert "complete fixed-mass, all-chain-length cross response" in ledger
+    assert "does not determine coordinate signs" in (
         normalized_manuscript
     )
 

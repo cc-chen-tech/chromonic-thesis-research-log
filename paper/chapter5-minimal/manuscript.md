@@ -335,11 +335,31 @@ resulting sharp necessary magnitude ceiling for the narrowest box coordinate
 is `b<=0.0211111`. A conditional harmonic-separation calculation misses this
 target at `L100/P202` but reaches `0.0185400` at `L120/P242`, so the strictly
 exterior P242 principal-channel propagation is no longer the limiting scalar
-budget. The fixed-mass all-length one-high response remains open, including
-its envelope-multiplier and transverse-semigroup terms; therefore the
-component signs, local transport, continuum source/coercivity, and phase
-selection remain unproved. See the
+budget. See the
 [componentwise Schur localization record](../../research_log/2026-07-31-chapter6-componentwise-schur-localization.md).
+
+A direct fixed-mass calculation closes the corresponding complete exterior
+cross response without adding the principal and projector bounds separately.
+The mass-matching multiplier is one-Lipschitz in operator norm. On the
+`P0...P60 / P62...P120 / P122+` shell split, P2468 directions connect only
+neighboring shells, while every normalized P242+ direction has exact zero
+low-low, low-buffer, and buffer-buffer blocks. A Metzler block majorant that
+also includes the radius-`0.0045` operator ball and the structured stationary
+source tail can therefore sum every chain length before taking absolute
+values. The authoritative Arb result is
+
+```text
+fixed-mass P2468-to-P242+ cross upper = 0.00708785
+sharp Schur magnitude ceiling         = 0.0211111
+margin                                = 0.0140232.
+```
+
+This closes the fixed-mass all-length response only for the strictly exterior
+P242+ sector. It does not determine coordinate signs, combine the intervening
+P10-P240 sector into one fixed-mass tensor, establish a nonzero high-mode
+base, solve the continuum source, or prove continuum coercivity, full-sphere
+stability, coexistence, or phase selection. See the
+[fixed-mass exterior transport record](../../research_log/2026-07-31-chapter6-fixed-mass-one-high-transport.md).
 
 ## 6. Claim Boundary and Open Problems
 
@@ -356,11 +376,11 @@ full-sphere theorem**, a **specific chromonic material prediction**, or
 first-order binodal continuously emerges from the isotropic spinodal.
 
 The next theoretical questions are a uniform nonlinear-binodal error estimate,
-a fixed-mass all-length one-high envelope-response bound that upgrades the
-conditional P242 principal-channel result, continuum angular control in the
-rigid limit, and only then the controlled addition of Chapter 6 finite-diameter
-or mean-field interactions. These are separate extensions, not assumptions
-hidden in the present result.
+the fixed-mass integration of the intervening P10-P240 sector with
+componentwise low-mode transport, a solved continuum angular source and
+coercivity estimate, and only then the controlled addition of Chapter 6
+finite-diameter or mean-field interactions. These are separate extensions,
+not assumptions hidden in the present result.
 
 ## References
 
