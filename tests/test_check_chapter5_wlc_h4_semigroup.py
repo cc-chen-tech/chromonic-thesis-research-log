@@ -13,6 +13,7 @@ def test_h4_semigroup_checker_accepts_center_tail_with_claim_boundary(capsys):
 
     assert result == 0
     output = capsys.readouterr().out
+    assert "semigroup_h2_prefactor_upper=" in output
     assert "semigroup_h4_envelope_enclosed=true" in output
     assert "source_center_remote_tail_enclosed=true" in output
     assert "numerical_high_residual_subordinate=true" in output

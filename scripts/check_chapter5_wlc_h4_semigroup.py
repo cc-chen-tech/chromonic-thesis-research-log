@@ -36,8 +36,11 @@ except ModuleNotFoundError:
 @dataclass(frozen=True)
 class Chapter5WLCH4SemigroupRow:
     tail_gap_lower: float
+    finite_h2_component_sum_upper: float
     finite_component_sum_upper: float
+    analytic_h2_component_tail_upper: float
     analytic_component_tail_upper: float
+    semigroup_h2_prefactor_upper: float
     semigroup_h4_prefactor_upper: float
     required_semigroup_h4_prefactor_upper: float
     population_h4_graph_norm_upper: float
@@ -121,9 +124,18 @@ def _evaluate_row(*, full: bool) -> Chapter5WLCH4SemigroupRow:
     )
     return Chapter5WLCH4SemigroupRow(
         tail_gap_lower=semigroup.tail_gap_lower,
+        finite_h2_component_sum_upper=(
+            semigroup.finite_h2_component_sum_upper
+        ),
         finite_component_sum_upper=semigroup.finite_component_sum_upper,
+        analytic_h2_component_tail_upper=(
+            semigroup.analytic_h2_component_tail_upper
+        ),
         analytic_component_tail_upper=(
             semigroup.analytic_component_tail_upper
+        ),
+        semigroup_h2_prefactor_upper=(
+            semigroup.semigroup_h2_prefactor_upper
         ),
         semigroup_h4_prefactor_upper=(
             semigroup.semigroup_h4_prefactor_upper
@@ -185,8 +197,11 @@ def _failed_gate(
 ) -> str | None:
     scalars = (
         row.tail_gap_lower,
+        row.finite_h2_component_sum_upper,
         row.finite_component_sum_upper,
+        row.analytic_h2_component_tail_upper,
         row.analytic_component_tail_upper,
+        row.semigroup_h2_prefactor_upper,
         row.semigroup_h4_prefactor_upper,
         row.required_semigroup_h4_prefactor_upper,
         row.population_h4_graph_norm_upper,
@@ -202,8 +217,13 @@ def _failed_gate(
         return "provenance"
     if not (
         row.tail_gap_lower > 0.0
+        and 20.0 < row.finite_h2_component_sum_upper < 40.0
         and 1200.0 < row.finite_component_sum_upper < 1220.0
+        and 0.0 < row.analytic_h2_component_tail_upper < 1.0
         and 0.0 < row.analytic_component_tail_upper < 10.0
+        and row.semigroup_h2_prefactor_upper < 40.0
+        and row.semigroup_h2_prefactor_upper
+        < row.semigroup_h4_prefactor_upper
         and row.semigroup_h4_prefactor_upper
         < row.required_semigroup_h4_prefactor_upper
         and row.population_h4_graph_norm_upper > 0.0
@@ -260,8 +280,11 @@ def main(
     print(f"mode={arguments.mode}")
     for name in (
         "tail_gap_lower",
+        "finite_h2_component_sum_upper",
         "finite_component_sum_upper",
+        "analytic_h2_component_tail_upper",
         "analytic_component_tail_upper",
+        "semigroup_h2_prefactor_upper",
         "semigroup_h4_prefactor_upper",
         "required_semigroup_h4_prefactor_upper",
         "population_h4_graph_norm_upper",
