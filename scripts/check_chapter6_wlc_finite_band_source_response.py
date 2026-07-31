@@ -71,10 +71,7 @@ from chromonic.chapter6_wlc_finite_band_source_response import (
     evaluate_chapter6_fixed_mass_response_psd_theorem,
     evaluate_chapter6_wlc_finite_band_source_response,
 )
-from chromonic.chapter6_wlc_source_contract import (
-    chapter6_wlc_ordered_source_contract_fingerprint,
-    chapter6_wlc_state_fingerprint,
-)
+from chromonic.chapter6_wlc_source_contract import chapter6_wlc_state_fingerprint
 
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -104,8 +101,31 @@ CHAPTER6_FINITE_BAND_TAYLOR_ARTIFACT = str(
     / "chapter6-finite-band-source"
     / "chapter6_finite_band_cross_taylor_v2.jsonl.gz"
 )
-CHAPTER6_FINITE_BAND_EXPECTED_CANONICAL_SHA256 = ""
-CHAPTER6_FINITE_BAND_EXPECTED_GZIP_SHA256 = ""
+CHAPTER6_FINITE_BAND_EXPECTED_CANONICAL_SHA256 = (
+    "1654f1c50253f089f5609942be7032d4611b327acd5e232a4ac6be3f05929fff"
+)
+CHAPTER6_FINITE_BAND_EXPECTED_GZIP_SHA256 = (
+    "8aa281ad64b8263b74bdc6147511a1760d95a23f95636f568bd116588f698d6a"
+)
+CHAPTER6_FINITE_BAND_PHYSICAL_CONTRACT = {
+    "beta_hex": "0x1.0000000000000p+0",
+    "beta_stacking_energy_hex": "0x1.3333333333333p-2",
+    "angular_excluded_scale_hex": "0x1.6666666666666p-1",
+    "maier_saupe_strength_hex": "0x1.999999999999ap-2",
+    "persistence_length_hex": "0x1.4000000000000p+3",
+    "fixed_molecular_density": True,
+    "axisymmetric_even_legendre_basis": True,
+}
+CHAPTER6_FINITE_BAND_PROVENANCE = (
+    _ROOT
+    / "data"
+    / "processed"
+    / "chapter6-finite-band-source"
+    / "chapter6_finite_band_source_provenance_v1.json"
+)
+CHAPTER6_FINITE_BAND_PROVENANCE_SHA256 = (
+    "c9c524f3fa8d066c11625f765c7a6585f84223e3a56406d1007de122b5ae6c1a"
+)
 
 
 @dataclass(frozen=True)
@@ -125,9 +145,48 @@ class Chapter6WLCFiniteBandSourceResponseRow:
 
 
 @dataclass(frozen=True)
+class Chapter6WLCFiniteBandModalArtifactRow:
+    source_state_fingerprint: str
+    source_fingerprint: str
+    canonical_stream_sha256: str
+    compressed_artifact_sha256: str
+    record_count: int
+    exact_source_keys: bool
+    provenance_verified: bool
+    canonical_replay_verified: bool
+    frozen_hashes_verified: bool
+    finite_l200_response_certified: bool
+    continuum_source: bool
+    continuum_coercivity: bool
+    full_sphere: bool
+    status: str
+
+    @property
+    def modal_evidence_closed(self) -> bool:
+        return bool(
+            _valid_hash(self.source_state_fingerprint)
+            and _valid_hash(self.source_fingerprint)
+            and _valid_hash(self.canonical_stream_sha256)
+            and _valid_hash(self.compressed_artifact_sha256)
+            and self.record_count == len(CHAPTER6_FINITE_BAND_DEGREES)
+            and self.exact_source_keys
+            and self.provenance_verified
+            and self.canonical_replay_verified
+            and not self.finite_l200_response_certified
+            and not self.continuum_source
+            and not self.continuum_coercivity
+            and not self.full_sphere
+            and self.status
+            in (
+                "chapter6_finite_band_modal_artifact_created",
+                "chapter6_finite_band_modal_artifact_frozen",
+            )
+        )
+
+
+@dataclass(frozen=True)
 class _AuthoritativeContext:
     source_fingerprint: str
-    physical_source_fingerprint: str
     source_state_fingerprint: str
     legacy_source_fingerprint: str
     high_root: Any
@@ -151,11 +210,26 @@ class _AuthoritativeContext:
     tail_response_certified: bool
 
 
+@dataclass(frozen=True)
+class _ModalArtifactContext:
+    source_state_fingerprint: str
+    source_fingerprint: str
+    weight_by_degree: dict[int, float]
+
+
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--mode",
-        choices=("smoke", "build", "build-shard", "finalize", "full"),
+        choices=(
+            "smoke",
+            "build",
+            "build-shard",
+            "finalize",
+            "finalize-modal",
+            "modal",
+            "full",
+        ),
         default="smoke",
     )
     parser.add_argument(
@@ -191,14 +265,101 @@ def _artifact_hashes_match(canonical: bytes, compressed: bytes) -> bool:
     )
 
 
+def _load_finite_band_provenance(
+    path: Path = CHAPTER6_FINITE_BAND_PROVENANCE,
+) -> dict[str, Any]:
+    payload = path.read_bytes()
+    if _sha256(payload) != CHAPTER6_FINITE_BAND_PROVENANCE_SHA256:
+        raise RuntimeError("finite-band provenance SHA256 mismatch")
+    manifest = json.loads(payload)
+    if not (
+        isinstance(manifest, dict)
+        and manifest.get("manifest_id")
+        == "chapter6-finite-band-source-provenance-v1"
+        and manifest.get("schema_version") == 1
+        and manifest.get("certificate_id")
+        == CHAPTER6_FINITE_BAND_CERTIFICATE_ID
+    ):
+        raise RuntimeError("finite-band provenance schema mismatch")
+    degree = manifest.get("degree_contract")
+    if not (
+        isinstance(degree, dict)
+        and degree.get("minimum") == 10
+        and degree.get("maximum") == 240
+        and degree.get("step") == 2
+        and degree.get("count") == len(CHAPTER6_FINITE_BAND_DEGREES)
+    ):
+        raise RuntimeError("finite-band provenance degree mismatch")
+    source = manifest.get("source_state")
+    if not (
+        isinstance(source, dict)
+        and _valid_hash(source.get("source_state_fingerprint", ""))
+        and _valid_hash(source.get("canonical_modal_source_fingerprint", ""))
+        and _valid_hash(source.get("field_coefficients_sha256", ""))
+        and _valid_hash(source.get("snapshot_sha256", ""))
+        and source.get("coordinate_normalization")
+        == "interaction-energy-whitened-v1"
+        and source.get("zero_high_base") is True
+    ):
+        raise RuntimeError("finite-band provenance source mismatch")
+    snapshot_path = _ROOT / str(source.get("snapshot_path", ""))
+    snapshot_payload = snapshot_path.read_bytes()
+    if _sha256(snapshot_payload) != source["snapshot_sha256"]:
+        raise RuntimeError("finite-band source snapshot SHA256 mismatch")
+    snapshot = json.loads(snapshot_payload)
+    snapshot_fingerprint = chapter6_wlc_state_fingerprint(
+        angular_basis_maximum_degree=snapshot["angular_basis_maximum_degree"],
+        molecular_density_hex=snapshot["molecular_density_hex"],
+        lambda_effective_hex=snapshot["lambda_effective_hex"],
+        field_coefficients_hex=snapshot["field_coefficients_hex"],
+    )
+    field_hash = _sha256(
+        json.dumps(
+            snapshot["field_coefficients_hex"],
+            separators=(",", ":"),
+        ).encode("ascii")
+    )
+    if not (
+        snapshot_fingerprint == source["source_state_fingerprint"]
+        and snapshot.get("source_state_fingerprint") == snapshot_fingerprint
+        and snapshot.get("molecular_density_hex")
+        == source.get("molecular_density_hex")
+        and snapshot.get("lambda_effective_hex")
+        == source.get("lambda_effective_hex")
+        and field_hash == source["field_coefficients_sha256"]
+    ):
+        raise RuntimeError("finite-band source snapshot mismatch")
+    legacy = manifest.get("legacy_source_contract")
+    legacy_fingerprints = (
+        legacy.get("source_fingerprints") if isinstance(legacy, dict) else None
+    )
+    if not (
+        isinstance(legacy_fingerprints, list)
+        and legacy_fingerprints
+        and all(_valid_hash(value) for value in legacy_fingerprints)
+    ):
+        raise RuntimeError("finite-band legacy provenance mismatch")
+    checkpoints = manifest.get("checkpoint_contracts")
+    if not (
+        isinstance(checkpoints, list)
+        and len(checkpoints) == 2
+        and sum(int(row.get("record_count", -1)) for row in checkpoints)
+        == len(CHAPTER6_FINITE_BAND_DEGREES)
+        and all(_valid_hash(row.get("sha256", "")) for row in checkpoints)
+    ):
+        raise RuntimeError("finite-band checkpoint provenance mismatch")
+    claims = manifest.get("claim_boundary")
+    if not isinstance(claims, dict) or not claims or any(claims.values()):
+        raise RuntimeError("finite-band broad claims must remain false")
+    return manifest
+
+
 def _source_fingerprint(source_state_fingerprint: str) -> str:
     if not _valid_hash(source_state_fingerprint):
         raise ValueError("source_state_fingerprint must be a SHA256 value")
     payload = {
         "certificate_id": CHAPTER6_FINITE_BAND_CERTIFICATE_ID,
-        "physical_source_fingerprint": (
-            chapter6_wlc_ordered_source_contract_fingerprint()
-        ),
+        "physical_contract": CHAPTER6_FINITE_BAND_PHYSICAL_CONTRACT,
         "source_state_fingerprint": source_state_fingerprint,
         "finite_band_degrees": list(CHAPTER6_FINITE_BAND_DEGREES),
         "precision_bits": CHAPTER6_FINITE_BAND_PRECISION_BITS,
@@ -335,9 +496,6 @@ def _authoritative_context() -> _AuthoritativeContext:
     )
     return _AuthoritativeContext(
         source_fingerprint=_source_fingerprint(source_state_fingerprint),
-        physical_source_fingerprint=(
-            chapter6_wlc_ordered_source_contract_fingerprint()
-        ),
         source_state_fingerprint=source_state_fingerprint,
         legacy_source_fingerprint=_legacy_source_fingerprint(high_root),
         high_root=high_root,
@@ -593,20 +751,33 @@ def _merge_checkpoint_records(
     paths: Iterable[Path],
     *,
     source_fingerprint: str,
-    legacy_source_fingerprint: str | None = None,
+    authorized_legacy_source_fingerprints: Iterable[str] = (),
+    authorized_legacy_checkpoint_sha256s: Iterable[str] = (),
     expected_weight_by_degree: dict[int, float] | None = None,
     require_complete: bool,
 ) -> dict[int, dict[str, Any]]:
+    legacy_fingerprints = frozenset(authorized_legacy_source_fingerprints)
+    legacy_checkpoint_hashes = frozenset(
+        authorized_legacy_checkpoint_sha256s
+    )
     records: list[dict[str, Any]] = []
     for path in paths:
-        for record in _read_jsonl(path):
+        path_records = _read_jsonl(path)
+        contains_legacy = any(
+            record.get("source_fingerprint") in legacy_fingerprints
+            for record in path_records
+        )
+        if contains_legacy and _sha256(path.read_bytes()) not in (
+            legacy_checkpoint_hashes
+        ):
+            raise ValueError("unauthorized legacy checkpoint")
+        for record in path_records:
             if record.get("source_fingerprint") == source_fingerprint:
                 records.append(record)
                 continue
+            legacy_source_fingerprint = record.get("source_fingerprint")
             if (
-                legacy_source_fingerprint is None
-                or record.get("source_fingerprint")
-                != legacy_source_fingerprint
+                legacy_source_fingerprint not in legacy_fingerprints
                 or not _record_matches(
                     record,
                     source_fingerprint=legacy_source_fingerprint,
@@ -658,6 +829,147 @@ def _freeze_artifact(
     temporary.replace(path)
     compressed = path.read_bytes()
     return _sha256(canonical), _sha256(compressed)
+
+
+def _authorized_modal_provenance() -> tuple[
+    _ModalArtifactContext,
+    tuple[str, ...],
+    tuple[str, ...],
+]:
+    manifest = _load_finite_band_provenance()
+    source = manifest["source_state"]
+    source_state_fingerprint = str(source["source_state_fingerprint"])
+    source_fingerprint = _source_fingerprint(source_state_fingerprint)
+    if source["canonical_modal_source_fingerprint"] != source_fingerprint:
+        raise RuntimeError("finite-band provenance source-state mismatch")
+    expected_physical = {
+        key: CHAPTER6_FINITE_BAND_PHYSICAL_CONTRACT[key]
+        for key in (
+            "beta_hex",
+            "beta_stacking_energy_hex",
+            "angular_excluded_scale_hex",
+            "maier_saupe_strength_hex",
+            "persistence_length_hex",
+        )
+    }
+    if manifest.get("physical_parameters") != expected_physical:
+        raise RuntimeError("finite-band physical provenance mismatch")
+    density = float.fromhex(source["molecular_density_hex"])
+    excluded = float.fromhex(expected_physical["angular_excluded_scale_hex"])
+    weights = {
+        degree: (
+            -2.0
+            * excluded
+            * density
+            * chapter6_onsager_even_eigenvalue_closed_form(degree)
+        )
+        for degree in CHAPTER6_FINITE_BAND_DEGREES
+    }
+    return (
+        _ModalArtifactContext(
+            source_state_fingerprint=source_state_fingerprint,
+            source_fingerprint=source_fingerprint,
+            weight_by_degree=weights,
+        ),
+        tuple(
+            manifest["legacy_source_contract"]["source_fingerprints"]
+        ),
+        tuple(row["sha256"] for row in manifest["checkpoint_contracts"]),
+    )
+
+
+def _modal_artifact_row(
+    *,
+    context: _AuthoritativeContext | _ModalArtifactContext,
+    records: Iterable[dict[str, Any]],
+    canonical: bytes,
+    compressed: bytes,
+    provenance_verified: bool,
+) -> Chapter6WLCFiniteBandModalArtifactRow:
+    accepted = _records_by_degree(
+        records,
+        source_fingerprint=context.source_fingerprint,
+        expected_weight_by_degree=context.weight_by_degree,
+        require_complete=True,
+    )
+    canonical_replay = _canonical_stream(accepted.values())
+    replay_verified = bool(
+        canonical == canonical_replay
+        and gzip.decompress(compressed) == canonical
+    )
+    frozen = bool(
+        replay_verified and _artifact_hashes_match(canonical, compressed)
+    )
+    return Chapter6WLCFiniteBandModalArtifactRow(
+        source_state_fingerprint=context.source_state_fingerprint,
+        source_fingerprint=context.source_fingerprint,
+        canonical_stream_sha256=_sha256(canonical),
+        compressed_artifact_sha256=_sha256(compressed),
+        record_count=len(accepted),
+        exact_source_keys=True,
+        provenance_verified=provenance_verified,
+        canonical_replay_verified=replay_verified,
+        frozen_hashes_verified=frozen,
+        finite_l200_response_certified=False,
+        continuum_source=False,
+        continuum_coercivity=False,
+        full_sphere=False,
+        status=(
+            "chapter6_finite_band_modal_artifact_frozen"
+            if frozen
+            else "chapter6_finite_band_modal_artifact_created"
+        ),
+    )
+
+
+def _finalize_modal_artifact(
+    checkpoint_paths: Iterable[str],
+    artifact_path: str,
+) -> Chapter6WLCFiniteBandModalArtifactRow:
+    context, legacy_fingerprints, checkpoint_hashes = (
+        _authorized_modal_provenance()
+    )
+    paths = tuple(Path(path) for path in checkpoint_paths)
+    if not paths:
+        raise ValueError("at least one checkpoint is required")
+    accepted = _merge_checkpoint_records(
+        paths,
+        source_fingerprint=context.source_fingerprint,
+        authorized_legacy_source_fingerprints=legacy_fingerprints,
+        authorized_legacy_checkpoint_sha256s=checkpoint_hashes,
+        expected_weight_by_degree=context.weight_by_degree,
+        require_complete=True,
+    )
+    _freeze_artifact(Path(artifact_path), accepted.values())
+    compressed = Path(artifact_path).read_bytes()
+    canonical = gzip.decompress(compressed)
+    return _modal_artifact_row(
+        context=context,
+        records=accepted.values(),
+        canonical=canonical,
+        compressed=compressed,
+        provenance_verified=True,
+    )
+
+
+def _replay_modal_artifact(
+    artifact_path: str,
+) -> Chapter6WLCFiniteBandModalArtifactRow:
+    context, _, _ = _authorized_modal_provenance()
+    compressed = Path(artifact_path).read_bytes()
+    canonical = gzip.decompress(compressed)
+    records = tuple(
+        json.loads(line)
+        for line in canonical.decode("utf-8").splitlines()
+        if line.strip()
+    )
+    return _modal_artifact_row(
+        context=context,
+        records=records,
+        canonical=canonical,
+        compressed=compressed,
+        provenance_verified=True,
+    )
 
 
 def _build_row(
@@ -912,7 +1224,6 @@ def _build_artifact(
     accepted = _merge_checkpoint_records(
         (checkpoint,),
         source_fingerprint=context.source_fingerprint,
-        legacy_source_fingerprint=context.legacy_source_fingerprint,
         expected_weight_by_degree=context.weight_by_degree,
         require_complete=False,
     )
@@ -992,7 +1303,6 @@ def _build_checkpoint_shard(
     accepted = _merge_checkpoint_records(
         (checkpoint,),
         source_fingerprint=context.source_fingerprint,
-        legacy_source_fingerprint=context.legacy_source_fingerprint,
         expected_weight_by_degree=context.weight_by_degree,
         require_complete=False,
     )
@@ -1036,7 +1346,6 @@ def _finalize_artifact(
     accepted = _merge_checkpoint_records(
         paths,
         source_fingerprint=context.source_fingerprint,
-        legacy_source_fingerprint=context.legacy_source_fingerprint,
         expected_weight_by_degree=context.weight_by_degree,
         require_complete=True,
     )
@@ -1214,6 +1523,31 @@ def _print_row(row: Chapter6WLCFiniteBandSourceResponseRow) -> None:
     print(f"full_sphere={int(response.full_sphere)}")
 
 
+def _print_modal_row(row: Chapter6WLCFiniteBandModalArtifactRow) -> None:
+    print(f"source_state_fingerprint={row.source_state_fingerprint}")
+    print(f"source_fingerprint={row.source_fingerprint}")
+    print(f"canonical_stream_sha256={row.canonical_stream_sha256}")
+    print(
+        "compressed_artifact_sha256="
+        f"{row.compressed_artifact_sha256}"
+    )
+    print(f"record_count={row.record_count}")
+    print(f"exact_source_keys={int(row.exact_source_keys)}")
+    print(f"provenance_verified={int(row.provenance_verified)}")
+    print(
+        "canonical_replay_verified="
+        f"{int(row.canonical_replay_verified)}"
+    )
+    print(f"frozen_hashes_verified={int(row.frozen_hashes_verified)}")
+    print(
+        "finite_l200_response_certified="
+        f"{int(row.finite_l200_response_certified)}"
+    )
+    print(f"continuum_source={int(row.continuum_source)}")
+    print(f"continuum_coercivity={int(row.continuum_coercivity)}")
+    print(f"full_sphere={int(row.full_sphere)}")
+
+
 def main(
     argv: Sequence[str] | None = None,
     evaluator: Callable[[], Chapter6WLCFiniteBandSourceResponseRow]
@@ -1250,6 +1584,37 @@ def main(
         print(
             "check=passed: exact-key shard checkpoint complete; "
             "no aggregate certificate promoted"
+        )
+        return 0
+    elif arguments.mode == "finalize-modal":
+        modal_row = _finalize_modal_artifact(
+            checkpoint_paths,
+            arguments.artifact,
+        )
+        print(f"mode={arguments.mode}")
+        _print_modal_row(modal_row)
+        if not modal_row.modal_evidence_closed:
+            print("check=failed:modal_artifact")
+            return 1
+        print(
+            "check=passed: exact finite L200 P10-P240 modal artifact "
+            "created; no PSD, Taylor, Schur, continuum, or full-sphere "
+            "claim promoted"
+        )
+        return 0
+    elif arguments.mode == "modal":
+        modal_row = _replay_modal_artifact(arguments.artifact)
+        print(f"mode={arguments.mode}")
+        _print_modal_row(modal_row)
+        if not (
+            modal_row.modal_evidence_closed
+            and modal_row.frozen_hashes_verified
+        ):
+            print("check=failed:modal_artifact_manifest")
+            return 1
+        print(
+            "check=passed: frozen finite L200 P10-P240 modal artifact "
+            "replayed; no stronger response claim promoted"
         )
         return 0
     elif arguments.mode == "finalize":

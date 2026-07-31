@@ -2,10 +2,10 @@
 
 ## Goal
 
-Certify the missing finite `P10` through `P240` diagonal and P2468 cross
-responses on the authoritative L200 small low-coordinate box, then state the
-result as one explicit input to a future nonzero-high-base continuum-source
-theorem.
+Audit the missing finite `P10` through `P240` modal responses on the
+authoritative L200 small low-coordinate box, and identify the additional
+same-source and fixed-mass identities required before those modal data can be
+promoted to a finite L200 response theorem.
 
 ## Scope
 
@@ -16,8 +16,8 @@ molecular density. It reuses:
   `0.0045 / 16`;
 - the all-length fixed-mass matrix-direction jet;
 - the all-length correlated one-high first-response identity;
-- the certified P242+ exterior cross response;
-- the continuum occupation response for the P242+ tail.
+- the certified P242+ exterior cross response and continuum occupation result
+  only as diagnostics, outside the finite L200 closure gate.
 
 It does not add angular orders to the physical model, launch another 478-leaf
 cover, or vary a nonzero P10/P12 perturbation base.
@@ -57,7 +57,7 @@ linear one-high response.
 
 ### 3. Certify each finite mode and combine afterward
 
-Selected for the diagonal response only. For each even degree `l` from 10
+Selected for the modal evidence only. For each even degree `l` from 10
 through 240:
 
 1. build the whitened interaction direction
@@ -67,14 +67,15 @@ through 240:
 3. retain the four direct correlated cross coefficients as diagnostics;
 4. write one exact-key checkpoint record.
 
-The diagonal bound is
+The candidate trace bound is
 
 ```text
 d_M <= sum_l upper(q_l)
 ```
 
-It uses positivity of the fixed-mass response and the trace bound on its
-largest eigenvalue.
+Promoting this sum to a diagonal operator bound requires a separately audited
+fixed-mass PSD identity and an energy-whitening isometry. Those two identities
+are not supplied by the per-mode records and therefore remain open.
 
 The direct interval cross route is not selected for the Schur input. A partial
 P10-P22 pilot already gave `0.0227035`; P10 alone gave `0.0212411` although
@@ -83,7 +84,8 @@ the low-correction radius.
 
 ### 4. Transport the cross block from the center by Taylor expansion
 
-Selected. Split the finite band into nine orthogonal support groups:
+Considered, but not closed. Split the finite band into nine orthogonal support
+groups:
 
 ```text
 P10, P12, P14, P16, P18-P20, P22-P30,
@@ -112,9 +114,16 @@ positive width. This tiny box contains the exact center, so its response is a
 valid enclosure of `b0`; the Taylor displacement radius remains measured from
 the exact center.
 
-The completed 478-leaf C1 artifact supplies `C4`, with authoritative upper
-`2098.76995175086`. This is the precise way the existing P10/P12 work enters
-the finite-band source route.
+The completed 478-leaf C1 artifact supplies an authoritative L60 value
+`C4 <= 2098.76995175086`. Its exact projected source-state fingerprint is
+`6c481ee7548087770d4ad8507703c98d733c62a99c5da34f1b595e2e3297dc0f`,
+whereas the L200 source used here has fingerprint
+`58ad5621527f9e4976c4579108d1bbc7c918255f0dea42c6363ea8297aefef80`
+on the remote computation host. A clean macOS reconstruction instead gives
+`27863b3c95d3dd10cee46b90288cdc79013e936ac3ab86661254017d2151b0f9`.
+Consequently this C4 value cannot currently close the L200 Taylor gate. A
+source-state/platform transport theorem or a direct same-state L200 C4
+recomputation is required.
 
 ## Artifact Contract
 
@@ -137,36 +146,37 @@ The merge rejects duplicate, missing, failed, foreign, or non-finite records.
 The compressed artifact and its uncompressed canonical JSONL stream receive
 SHA256 hashes.
 
-The source fingerprint hashes the frozen physical/source contract, not raw
-post-solve binary64 generator bytes. This makes clean replay independent of
-macOS/Linux last-bit solver drift. Checkpoints produced by the earlier
-platform-specific key are accepted only when their key equals the locally
-recomputed legacy key; each row is then revalidated and canonicalized to the
-frozen contract key before artifact creation. Arbitrary legacy keys remain
-foreign and fail closed.
+The source fingerprint binds the exact projected source state, including the
+angular cutoff and every binary64 field coefficient. Earlier checkpoints use
+a platform-dependent generator-byte key. Such rows may be migrated only when
+an immutable provenance manifest authorizes both the legacy key and the exact
+checkpoint byte hash, and an independent source-state reconstruction matches
+the current L200 fingerprint. A locally recomputed legacy key alone is not
+sufficient for cross-platform migration.
 
 A second artifact contains exactly the nine support groups. Every row records
 four center first responses, one reconstructed third-tensor Frobenius upper,
 and the exact source fingerprint. Its merge has the same fail-closed
 duplicate, missing, failed, and foreign-record rules.
 
-## Three-Block Assessment
+## Finite L200 Assessment
 
-After replaying both artifacts, the checker combines
+The strict theorem candidate uses only
 
 ```text
-d_high <= d_M + d_H
-b_total <= sqrt(b_Taylor^2 + b_LH^2).
+d_high <= d_M
+b_total <= b_LM.
 ```
 
-It recomputes the Schur determinant and the low/high correction radii using
-the authoritative L200 low response and residual. This is a necessary
-zero-high-correction-base source budget.
+The P242+ tail and exterior values are printed as diagnostics and do not enter
+the determinant, spectral radius, or correction bounds. The finite L200 gate
+also requires: the PSD/whitening identity, a low residual bound in the same
+energy norm, a same-operator response proof, and a same-source Taylor cross
+artifact. All four requirements are currently false.
 
-It is not yet a continuum-source theorem. The derivative bounds are uniform
-over the small P2468 box but not over the resulting nonzero `M` and `H`
-correction. A later Taylor/Krawczyk transport must keep the corrected point
-inside a neighborhood on which the same block bounds remain valid.
+Even after a finite linear response theorem closes, a nonlinear source theorem
+would still require a Taylor/Krawczyk transport that keeps the corrected point
+inside a neighborhood carrying the same bounds.
 
 ## Failure Semantics
 
@@ -175,25 +185,31 @@ The package fails closed if:
 - the L200 small box is not authoritative and closed;
 - any expected degree is missing or duplicated;
 - any modal diagonal or Taylor group response is non-finite or unenclosed;
-- the PSD trace, Taylor, or orthogonal aggregation does not replay outwardly;
+- the PSD trace, same-operator, residual-energy, Taylor, or orthogonal
+  aggregation does not replay outwardly;
 - the 478-leaf C1 artifact does not replay on the same authoritative source;
-- the combined three-block Schur determinant is nonpositive;
+- the finite L200 Schur determinant is nonpositive;
 - any nonzero-high-base, continuum-source, coercivity, or full-sphere flag is
   promoted.
 
 ## Claim Boundary
 
-Closed only if the authoritative artifact and assessment pass:
+Closed by the completed computation:
 
 ```text
-uniform small-box finite P10-P240 diagonal response = 1
-Taylor-transported P2468/P10-P240 cross response   = 1
-zero-high-correction-base three-block budget        = 1
+exact P10-P240 modal record coverage                = 1
+every recorded modal interval enclosure             = 1
 ```
 
 Still open:
 
 ```text
+fixed-mass PSD and whitening identity                = 0
+same-operator L200 response identity                 = 0
+low residual in the interaction-energy norm          = 0
+same-source L200 Taylor cross response                = 0
+finite L200 linear response theorem                  = 0
+finite L200 nonlinear source theorem                 = 0
 nonzero P10 perturbation base transport             = 0
 nonzero P12-or-higher perturbation base transport    = 0
 finite-band/tail derivative transport               = 0

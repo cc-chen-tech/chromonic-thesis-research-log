@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import gzip
 import json
 import math
+from types import SimpleNamespace
 
 import pytest
 
@@ -144,8 +146,50 @@ def test_source_contract_fingerprint_is_frozen_and_platform_independent():
 
     assert checker._source_fingerprint(l60) != checker._source_fingerprint(l200)
     assert checker._source_fingerprint(l60) == (
-        "9a4cf87ac1b1f56b281aaf014100cf245d6828cc5fc6d1b12666bbfcc45a3521"
+        "9762f16ea833ac4e261a15d356ad2e1f1c4d686b9b7e30a9bceb4c5eedbe450f"
     )
+
+
+def test_finite_band_provenance_authorizes_only_the_completed_shards():
+    manifest = checker._load_finite_band_provenance()
+
+    assert manifest["source_state"]["source_state_fingerprint"] == (
+        "58ad5621527f9e4976c4579108d1bbc7c918255f0dea42c6363ea8297aefef80"
+    )
+    assert sum(
+        row["record_count"] for row in manifest["checkpoint_contracts"]
+    ) == len(checker.CHAPTER6_FINITE_BAND_DEGREES)
+    assert not any(manifest["claim_boundary"].values())
+
+
+def test_modal_artifact_row_closes_only_exact_modal_evidence(tmp_path):
+    records = _records()
+    artifact = tmp_path / "modal.jsonl.gz"
+    checker._freeze_artifact(artifact, records)
+    compressed = artifact.read_bytes()
+    canonical = gzip.decompress(compressed)
+    context = SimpleNamespace(
+        source_state_fingerprint="b" * 64,
+        source_fingerprint="a" * 64,
+        weight_by_degree={
+            degree: 1e-4 for degree in checker.CHAPTER6_FINITE_BAND_DEGREES
+        },
+    )
+
+    row = checker._modal_artifact_row(
+        context=context,
+        records=records,
+        canonical=canonical,
+        compressed=compressed,
+        provenance_verified=True,
+    )
+
+    assert row.modal_evidence_closed
+    assert row.canonical_replay_verified
+    assert not row.finite_l200_response_certified
+    assert not row.continuum_source
+    assert not row.continuum_coercivity
+    assert not row.full_sphere
 
 
 def test_artifact_hashes_require_frozen_manifest(monkeypatch):
@@ -239,7 +283,10 @@ def test_checkpoint_merge_migrates_only_exact_platform_legacy_key(tmp_path):
     accepted = checker._merge_checkpoint_records(
         (path,),
         source_fingerprint="a" * 64,
-        legacy_source_fingerprint="d" * 64,
+        authorized_legacy_source_fingerprints=("d" * 64,),
+        authorized_legacy_checkpoint_sha256s=(
+            checker._sha256(path.read_bytes()),
+        ),
         require_complete=False,
     )
 
@@ -250,6 +297,18 @@ def test_checkpoint_merge_migrates_only_exact_platform_legacy_key(tmp_path):
         checker._merge_checkpoint_records(
             (path,),
             source_fingerprint="a" * 64,
-            legacy_source_fingerprint="e" * 64,
+            authorized_legacy_source_fingerprints=("e" * 64,),
+            authorized_legacy_checkpoint_sha256s=(
+                checker._sha256(path.read_bytes()),
+            ),
+            require_complete=False,
+        )
+
+    with pytest.raises(ValueError, match="unauthorized legacy checkpoint"):
+        checker._merge_checkpoint_records(
+            (path,),
+            source_fingerprint="a" * 64,
+            authorized_legacy_source_fingerprints=("d" * 64,),
+            authorized_legacy_checkpoint_sha256s=("e" * 64,),
             require_complete=False,
         )
