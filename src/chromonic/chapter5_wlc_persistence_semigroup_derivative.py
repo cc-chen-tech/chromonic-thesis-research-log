@@ -35,6 +35,7 @@ class Chapter5WLCPersistenceSemigroupDerivative:
 
     represented_maximum_degree: int
     first_remote_degree: int
+    first_unretained_degree: int
     precision_bits: int
     log_persistence_half_width: float
     derivative_spectral_component_count: int
@@ -51,6 +52,8 @@ class Chapter5WLCPersistenceSemigroupDerivative:
     normalized_population_h2_derivative_upper: float
     interaction_h2_ratio_upper: float
     remote_energy_derivative_upper: float
+    unretained_interaction_h2_ratio_upper: float
+    unretained_energy_derivative_upper: float
     required_remote_energy_derivative_upper: float
     exact_leading_direction_enclosed: bool
     spectral_remainder_enclosed: bool
@@ -75,6 +78,10 @@ class Chapter5WLCPersistenceSemigroupDerivative:
             and self.geometric_derivative_moment_upper > 0.0
             and self.normalized_population_h2_derivative_upper > 0.0
             and self.interaction_h2_ratio_upper > 0.0
+            and self.unretained_interaction_h2_ratio_upper
+            > self.interaction_h2_ratio_upper
+            and self.unretained_energy_derivative_upper
+            > self.remote_energy_derivative_upper
             and self.remote_energy_derivative_upper
             < self.required_remote_energy_derivative_upper
             and self.exact_leading_direction_enclosed
@@ -486,10 +493,27 @@ def certify_chapter5_wlc_center_persistence_semigroup_derivative(
         math.sqrt(ratio) * population_derivative,
         math.inf,
     )
+    first_unretained = semigroup.source_maximum_degree + 2
+    unretained_laplacian = first_unretained * (first_unretained + 1)
+    unretained_onsager = -chapter6_onsager_even_eigenvalue_closed_form(
+        first_unretained
+    )
+    unretained_ratio = math.nextafter(
+        2.0
+        * density
+        * unretained_onsager
+        / unretained_laplacian**2,
+        math.inf,
+    )
+    unretained_energy = math.nextafter(
+        math.sqrt(unretained_ratio) * population_derivative,
+        math.inf,
+    )
     enclosed = bool(energy < required)
     return Chapter5WLCPersistenceSemigroupDerivative(
         represented_maximum_degree=represented,
         first_remote_degree=first_remote,
+        first_unretained_degree=first_unretained,
         precision_bits=precision,
         log_persistence_half_width=half_width,
         derivative_spectral_component_count=(
@@ -510,6 +534,8 @@ def certify_chapter5_wlc_center_persistence_semigroup_derivative(
         normalized_population_h2_derivative_upper=population_derivative,
         interaction_h2_ratio_upper=ratio,
         remote_energy_derivative_upper=energy,
+        unretained_interaction_h2_ratio_upper=unretained_ratio,
+        unretained_energy_derivative_upper=unretained_energy,
         required_remote_energy_derivative_upper=required,
         exact_leading_direction_enclosed=True,
         spectral_remainder_enclosed=True,
