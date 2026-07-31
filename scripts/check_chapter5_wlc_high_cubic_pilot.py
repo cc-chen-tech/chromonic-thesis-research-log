@@ -15,6 +15,11 @@ import time
 from types import SimpleNamespace
 
 try:
+    from scripts.chapter5_continuum_checkpoint_bundle import (
+        BUNDLE_DIRECTORY,
+        REQUIRED_ARTIFACT_FILENAMES,
+        load_chapter5_continuum_checkpoint_bundle,
+    )
     from scripts import check_chapter5_wlc_source_sobolev as source_checker
     from scripts import check_chapter5_wlc_arb_low_ball_tube as low_ball_checker
     from scripts import check_chapter6_wlc_arb_p2468_box as box_checker
@@ -26,12 +31,16 @@ try:
         check_chapter6_wlc_p10_p14_matched_l120_p122 as matched_checker,
     )
     from scripts.run_chapter5_wlc_quartic_directions_l400 import (
-        DEFAULT_SOURCE_CACHE,
         _load_source_cache,
         _source_signature,
         load_chapter5_wlc_quartic_runner_state,
     )
 except ModuleNotFoundError:
+    from chapter5_continuum_checkpoint_bundle import (  # type: ignore[no-redef]
+        BUNDLE_DIRECTORY,
+        REQUIRED_ARTIFACT_FILENAMES,
+        load_chapter5_continuum_checkpoint_bundle,
+    )
     import check_chapter5_wlc_source_sobolev as source_checker
     import check_chapter5_wlc_arb_low_ball_tube as low_ball_checker
     import check_chapter6_wlc_arb_p2468_box as box_checker
@@ -39,11 +48,22 @@ except ModuleNotFoundError:
     import run_chapter5_wlc_low_hessian_directions_l400 as low_hessian_runner
     import check_chapter6_wlc_p10_p14_matched_l120_p122 as matched_checker
     from run_chapter5_wlc_quartic_directions_l400 import (
-        DEFAULT_SOURCE_CACHE,
         _load_source_cache,
         _source_signature,
         load_chapter5_wlc_quartic_runner_state,
     )
+
+
+DEFAULT_SOURCE_CACHE = (
+    BUNDLE_DIRECTORY / REQUIRED_ARTIFACT_FILENAMES["source_l400"]
+)
+DEFAULT_LOW_HESSIAN_CHECKPOINT = (
+    BUNDLE_DIRECTORY / REQUIRED_ARTIFACT_FILENAMES["low_hessian_l400"]
+)
+DEFAULT_DENSITY_TUBE_LOW_HESSIAN_CHECKPOINT = (
+    BUNDLE_DIRECTORY
+    / REQUIRED_ARTIFACT_FILENAMES["low_hessian_density_tube_l400"]
+)
 
 import numpy as np
 from chromonic.chapter5_wlc import even_legendre_wlc_basis
@@ -57,6 +77,10 @@ from chromonic.chapter5_wlc_high_tail_targets import (
 )
 from chromonic.chapter5_wlc_high_block_trace import (
     certify_chapter5_wlc_high_block_trace,
+)
+from chromonic.chapter5_wlc_high_multiplier_gradient import (
+    Chapter5WLCHighMultiplierGradientTrace,
+    certify_chapter5_wlc_high_multiplier_gradient_trace,
 )
 from chromonic.chapter5_wlc_low_hessian_reconstruction import (
     bound_chapter5_wlc_symmetric_hessian_spectral_norm,
@@ -153,6 +177,8 @@ class Chapter5WLCHighCubicPilotRow:
     source_high_residual_upper: float
     source_low_radius: float
     source_high_radius: float
+    low_cubic_response_upper: float
+    low_quartic_response_upper: float
     source_total_variation_upper: float
     source_low_invariance_slack_lower: float
     source_high_invariance_slack_lower: float
@@ -244,6 +270,7 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
 def _chapter5_l400_projected_context():
     """Load the authoritative L400 source and retain its exact L60 block."""
 
+    load_chapter5_continuum_checkpoint_bundle()
     source = _load_source_cache(Path(DEFAULT_SOURCE_CACHE))
     dimension = CHAPTER5_HIGH_CUBIC_MAXIMUM_ANGULAR_DEGREE // 2 + 1
     generator = np.asarray(
@@ -506,10 +533,12 @@ def _certified_center_low_response(
     if not math.isfinite(target_density_radius) or target_density_radius < 0.0:
         raise ValueError("target_density_radius must be finite and nonnegative")
     checkpoint = (
-        low_hessian_runner.DEFAULT_DENSITY_TUBE_CHECKPOINT
+        DEFAULT_DENSITY_TUBE_LOW_HESSIAN_CHECKPOINT
         if target_density_radius > 0.0
-        else low_hessian_runner.DEFAULT_CHECKPOINT
+        else DEFAULT_LOW_HESSIAN_CHECKPOINT
     )
+    if checkpoint.parent == BUNDLE_DIRECTORY:
+        load_chapter5_continuum_checkpoint_bundle()
     payload = json.loads(checkpoint.read_text(encoding="utf-8"))
     design = low_hessian_runner.chapter5_wlc_symmetric_hessian_direction_design()
     if target_density_radius > 0.0:
@@ -556,6 +585,155 @@ def _certified_center_low_response(
         and spectral.strict_contraction
     )
     return float(spectral.operator_norm_upper), closed
+
+
+@lru_cache(maxsize=None)
+def evaluate_chapter5_wlc_high_multiplier_gradient_trace_evidence(
+    target_density_radius: float = 0.0,
+) -> Chapter5WLCHighMultiplierGradientTrace:
+    """Enclose the complete P10+ multiplier gradient on one product tube.
+
+    The already certified two-high Schur jets split the positive direct
+    response into its fixed-mass part and the removed multiplier correction.
+    For every normalized high direction that correction is
+
+    ``chi * |D_h lambda|^2``.
+
+    Explicit P10--P120 corrections are summed with their interaction weights.
+    The marked projection-exterior correction controls every remaining even
+    degree at once.  No degree-by-degree extrapolation is used.
+    """
+
+    radius = float(target_density_radius)
+    if not math.isfinite(radius) or radius < 0.0:
+        raise ValueError(
+            "target_density_radius must be finite and nonnegative"
+        )
+    evidence = evaluate_chapter5_wlc_source_rectangle_comparison_evidence(
+        radius
+    )
+    if not evidence.closed:
+        raise ValueError("source rectangle comparison evidence must close")
+    cell = evidence.correlated_cell
+    hull = evidence.high_hull
+    context = evidence.context
+    arb, _, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = CHAPTER5_HIGH_CUBIC_PRECISION_BITS
+        quartic = evaluate_chapter6_arb_p2468_correlated_two_high_cell(
+            cell,
+            first_high_direction_ball=hull.normalized_direction_ball,
+            second_high_direction_ball=hull.normalized_direction_ball,
+        )
+        high_diagonal_jets = tuple(
+            evaluate_chapter6_arb_correlated_two_high_second_jet(
+                common_generator_coefficient_blocks=(
+                    cell.correlated_common_generator_block_families[0]
+                ),
+                first_high_direction_ball=direction,
+                second_high_direction_ball=direction,
+                activity_ball=cell.activity_ball,
+                molecular_density_ball=cell.target_molecular_density_ball,
+                spectral_gap_lower=cell.spectral_gap_lower,
+                precision_bits=CHAPTER5_HIGH_CUBIC_PRECISION_BITS,
+                certified_mass_susceptibility_ball=(
+                    cell.susceptibility_ball
+                    / cell.target_molecular_density_ball
+                ),
+            )
+            for direction in hull.normalized_direction_balls
+        )
+    finally:
+        ctx.prec = previous
+
+    common_families = []
+    for path in cell.directional_jets:
+        multiplier_one = math.nextafter(
+            float(abs(path.multiplier_coefficient_balls[1]).upper()),
+            math.inf,
+        )
+        multiplier_two = math.nextafter(
+            float(abs(path.multiplier_coefficient_balls[2]).upper()),
+            math.inf,
+        )
+        order_one = np.ones((3, 3), dtype=float)
+        order_one[np.diag_indices(3)] += multiplier_one
+        order_two = np.eye(3, dtype=float) * multiplier_two
+        common_families.append((order_one, order_two))
+    projection = (
+        evaluate_chapter6_arb_marked_block_projection_exterior_two_high_quadratic_tensor(
+            base_comparison_matrix=evidence.base_comparison_matrix,
+            common_taylor_block_norm_families=tuple(common_families),
+            first_high_block_norm_matrix=np.ones((3, 3), dtype=float),
+            second_high_block_norm_matrix=np.ones((3, 3), dtype=float),
+            endpoint_block_index=0,
+            activity_prefactor=context.activity_prefactor,
+            molecular_density=context.target_molecular_density,
+            projected_jets=quartic.directional_jets,
+            frame=chapter6_p2468_anchored_quadratic_frame(),
+            precision_bits=CHAPTER5_HIGH_CUBIC_PRECISION_BITS,
+        )
+    )
+    correction_uppers = tuple(
+        math.nextafter(
+            float(
+                abs(
+                    jet.direct_two_high_series[0]
+                    - jet.fixed_mass_two_high_series[0]
+                ).upper()
+            ),
+            math.inf,
+        )
+        for jet in high_diagonal_jets
+    )
+    weight_uppers = tuple(
+        math.nextafter(
+            math.nextafter(
+                2.0 * context.target_molecular_density,
+                math.inf,
+            )
+            * math.nextafter(
+                (2.0 * degree + 1.0)
+                * -chapter6_onsager_even_eigenvalue_closed_form(degree),
+                math.inf,
+            ),
+            math.inf,
+        )
+        for degree in evidence.high_degrees
+    )
+    projection_correction = math.nextafter(
+        max(
+            jet.schur_correction_base_response_upper
+            for jet in projection.directional_jets
+        ),
+        math.inf,
+    )
+    susceptibility_lower = math.nextafter(
+        float(
+            (
+                cell.susceptibility_ball
+                / cell.target_molecular_density_ball
+            ).lower()
+        ),
+        0.0,
+    )
+    return certify_chapter5_wlc_high_multiplier_gradient_trace(
+        high_degrees=evidence.high_degrees,
+        normalized_schur_correction_uppers=correction_uppers,
+        generator_weight_square_uppers=weight_uppers,
+        total_weight_square_sum_upper=(
+            evidence.high_tail_targets.high_generator_square_sum_upper
+        ),
+        projection_tail_normalized_correction_upper=projection_correction,
+        mass_susceptibility_lower=susceptibility_lower,
+        every_explicit_correction_enclosed=bool(
+            len(high_diagonal_jets) == len(evidence.high_degrees)
+            and all(jet.closed for jet in high_diagonal_jets)
+        ),
+        total_weight_tail_enclosed=evidence.high_tail_targets.closed,
+        projection_tail_enclosed=projection.closed,
+    )
 
 
 def _reconstruct_source_tail(source):
@@ -1103,6 +1281,10 @@ def _evaluate_full_row() -> Chapter5WLCHighCubicPilotRow:
         source_high_residual_upper=high_residual,
         source_low_radius=source_completion.low_radius,
         source_high_radius=source_completion.high_radius,
+        low_cubic_response_upper=low_ball.center_cubic_frobenius_upper,
+        low_quartic_response_upper=(
+            low_ball.maximum_selected_budget_value
+        ),
         source_total_variation_upper=(
             source_completion.total_low_block_variation_bound
         ),
@@ -1214,6 +1396,8 @@ def _evaluate_smoke_row() -> Chapter5WLCHighCubicPilotRow:
         source_high_residual_upper=0.0011068427,
         source_low_radius=source_completion.low_radius,
         source_high_radius=source_completion.high_radius,
+        low_cubic_response_upper=2.15062450208,
+        low_quartic_response_upper=39957.8916935803,
         source_total_variation_upper=(
             source_completion.total_low_block_variation_bound
         ),
@@ -1289,6 +1473,8 @@ def _failed_gate(
         row.source_high_residual_upper,
         row.source_low_radius,
         row.source_high_radius,
+        row.low_cubic_response_upper,
+        row.low_quartic_response_upper,
         row.source_total_variation_upper,
         row.source_weighted_contraction_upper,
         row.allowable_one_high_cubic_upper,

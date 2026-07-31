@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Sequence
+import json
 from pathlib import Path
 
 from chromonic.chapter5_wlc_arb_low_ball import (
@@ -16,29 +17,45 @@ from chromonic.chapter5_wlc_quartic_reconstruction import (
 )
 
 try:
+    from scripts.chapter5_continuum_checkpoint_bundle import (
+        BUNDLE_DIRECTORY,
+        REQUIRED_ARTIFACT_FILENAMES,
+        load_chapter5_continuum_checkpoint_bundle,
+    )
     from scripts.check_chapter5_wlc_arb_p2_l400 import WORKING_ENERGY_RADIUS
     from scripts.run_chapter5_wlc_quartic_directions_l400 import (
-        DEFAULT_CHECKPOINT,
-        DEFAULT_SOURCE_CACHE,
-        EXACT_INFINITE_CHECKPOINT,
         _load_source_cache,
         _quartic_source_signature,
         load_chapter5_wlc_quartic_runner_state,
         reconstruct_legacy_multiplier_predictor_from_runner_state,
     )
 except ModuleNotFoundError:  # Direct execution sets sys.path[0] to scripts/.
+    from chapter5_continuum_checkpoint_bundle import (  # type: ignore[no-redef]
+        BUNDLE_DIRECTORY,
+        REQUIRED_ARTIFACT_FILENAMES,
+        load_chapter5_continuum_checkpoint_bundle,
+    )
     from check_chapter5_wlc_arb_p2_l400 import (  # type: ignore[no-redef]
         WORKING_ENERGY_RADIUS,
     )
     from run_chapter5_wlc_quartic_directions_l400 import (  # type: ignore[no-redef]
-        DEFAULT_CHECKPOINT,
-        DEFAULT_SOURCE_CACHE,
-        EXACT_INFINITE_CHECKPOINT,
         _load_source_cache,
         _quartic_source_signature,
         load_chapter5_wlc_quartic_runner_state,
         reconstruct_legacy_multiplier_predictor_from_runner_state,
     )
+
+
+DEFAULT_SOURCE_CACHE = (
+    BUNDLE_DIRECTORY / REQUIRED_ARTIFACT_FILENAMES["source_l400"]
+)
+DEFAULT_CHECKPOINT = (
+    BUNDLE_DIRECTORY / REQUIRED_ARTIFACT_FILENAMES["quartic_l400"]
+)
+EXACT_INFINITE_CHECKPOINT = (
+    BUNDLE_DIRECTORY
+    / REQUIRED_ARTIFACT_FILENAMES["quartic_l400_exact_infinite"]
+)
 
 
 def load_chapter5_wlc_arb_low_ball_context_from_artifacts(
@@ -54,6 +71,12 @@ def load_chapter5_wlc_arb_low_ball_context_from_artifacts(
     checkpoint = Path(quartic_checkpoint_path)
     if exact_infinite_length and checkpoint == DEFAULT_CHECKPOINT:
         checkpoint = EXACT_INFINITE_CHECKPOINT
+    if Path(source_cache_path) == DEFAULT_SOURCE_CACHE and checkpoint in {
+        DEFAULT_CHECKPOINT,
+        EXACT_INFINITE_CHECKPOINT,
+    }:
+        load_chapter5_continuum_checkpoint_bundle()
+    payload = json.loads(checkpoint.read_text(encoding="utf-8"))
     design = chapter5_wlc_quartic_direction_design()
     state = load_chapter5_wlc_quartic_runner_state(
         checkpoint_path=checkpoint,
@@ -62,6 +85,7 @@ def load_chapter5_wlc_arb_low_ball_context_from_artifacts(
             exact_infinite_length=exact_infinite_length,
         ),
         directions=design.directions,
+        runtime_versions=payload.get("runtime_versions"),
         require_complete=True,
         require_multiplier_coefficients=True,
     )

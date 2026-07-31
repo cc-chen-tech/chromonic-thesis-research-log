@@ -7,6 +7,14 @@ from chromonic.chapter5_wlc import even_legendre_wlc_basis
 from scripts import check_chapter5_wlc_source_density_interval as checker
 
 
+def test_density_interval_is_wide_enough_for_the_joint_root_image():
+    assert checker.TARGET_DENSITY_RADIUS >= 3e-6
+    assert (
+        checker.EVIDENCE_DENSITY_RADIUS
+        > checker.TARGET_DENSITY_RADIUS
+    )
+
+
 def test_density_interval_checker_smoke_is_partial_and_fail_closed(capsys):
     assert checker.main(["--mode", "smoke"]) == 0
 
@@ -15,6 +23,8 @@ def test_density_interval_checker_smoke_is_partial_and_fail_closed(capsys):
     assert "correlated_high_comparison_enclosed=true" in output
     assert "combined_low_response_uniform=false" in output
     assert "complete_high_response_uniform=false" in output
+    assert "mass_target_density_correction_enclosed=false" in output
+    assert "stationary_source_density_derivative_enclosed=false" in output
     assert "density_parameterized_source_tube=false" in output
     assert "check=passed:" in output
 
@@ -47,6 +57,8 @@ def test_density_interval_checker_accepts_source_tube_promotion(capsys):
         authoritative_source_evaluated=True,
         combined_low_response_uniform=True,
         complete_high_response_uniform=True,
+        mass_target_density_correction_enclosed=True,
+        stationary_source_density_derivative_enclosed=True,
         density_parameterized_source_tube=True,
         source_tube_certificate=SimpleNamespace(closed=True),
         status="chapter5_wlc_source_density_interval_tube_enclosed",
@@ -56,6 +68,8 @@ def test_density_interval_checker_accepts_source_tube_promotion(capsys):
     output = capsys.readouterr().out
     assert "combined_low_response_uniform=true" in output
     assert "complete_high_response_uniform=true" in output
+    assert "mass_target_density_correction_enclosed=true" in output
+    assert "stationary_source_density_derivative_enclosed=true" in output
     assert "density_parameterized_source_tube=true" in output
 
 

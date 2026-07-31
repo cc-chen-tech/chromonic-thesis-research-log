@@ -188,22 +188,33 @@ yet been transferred: the field coefficients, multiplier, eigencomponent
 enclosures, and their derivatives still need one uniform product-rectangle
 certificate before the thermodynamic derivative and joint-root steps.
 
-The remaining represented P22--P400 band has binary64 interaction-energy
-norm `5.58085e-8` (numerical upper with arithmetic allowance
-`5.58949e-8`).  Adding it linearly to the rigorous remote tail gives the
+The remaining represented P22--P400 band now has the finite-Galerkin Arb
+interaction-energy enclosure
+
+```text
+5.58084117371580e-8
+    <= E_(P22--P400,L400)
+    <= 5.58084117559938e-8.
+```
+
+The same calculation encloses the finite molecular density by
+`[2.36551345753993,2.36551345753996]`, and the trace/Frechet and direct
+resolvent identities differ by at most `2.57685e-14`.  Adding the rigorous
+finite-Galerkin upper bound linearly to the rigorous remote tail gives the
 candidate complete center residual
 
 ```text
-6.32560e-7 < 6.95016e-7,
+6.32473e-7 < 6.95016e-7,
 ```
 
-leaving `6.24563e-8` below the multiplier precision ceiling.  This shows that
-the new center tail is sharp enough for the existing two-block Neumann
-majorant.  It is not yet consumed as a rigorous multiplier certificate:
-P22--P400 still needs a finite-band interval enclosure tied to the same exact
-generator.  Until that small premise is closed,
-`represented_interval_enclosed` and `multiplier_precision_sufficient` remain
-false.
+leaving a positive numerical margin below the multiplier precision ceiling.
+This closes the arithmetic and finite-Galerkin premise, but it is not yet
+consumed as a rigorous multiplier certificate: the exact infinite-generator
+P22--P400 response must still be transferred from the L400 Galerkin
+enclosure.  At this intermediate finite-Galerkin stage,
+`represented_interval_enclosed` and `multiplier_precision_sufficient`
+therefore remained false; the spectral follow-up below closes the exact
+center versions of those premises.
 
 ## Claim boundary
 
@@ -219,10 +230,12 @@ Established:
 - the sufficient semigroup threshold `C_4 < 1328.956`;
 - the exact-center all-time semigroup bound `C_4<=1210.529`;
 - the exact-center P402+ energy residual bound `5.767e-7`.
-- the numerical complete-residual audit `6.326e-7`, below the multiplier
-  ceiling but still awaiting a P22--P400 interval enclosure.
+- the finite-Galerkin Arb enclosure
+  `E_(P22--P400,L400)<=5.58084117560e-8`;
+- the candidate complete-residual audit `6.325e-7`, below the multiplier
+  ceiling but still awaiting the infinite-generator Galerkin transfer.
 
-Not established:
+Not established at the intermediate H4-only stage:
 
 ```text
 remote_h2_tail_enclosed=false
@@ -236,9 +249,65 @@ joint_interval_newton=false
 continuous_coexistence_root_certified=false
 ```
 
-The next proof must use WLC diffusion or the finite-band P20 generator to
-enclose the all-degree H2 norm.  Finite decay ratios are not acceptable as a
-replacement.
+The next proof at that stage had to use WLC diffusion and the finite-band P20 generator to
+bound the difference between the exact infinite P22--P400 response and its
+L400 Galerkin enclosure.  Finite decay ratios or agreement between two
+cutoffs are not acceptable replacements.
+
+## Follow-up: exact represented spectrum and center multiplier closure
+
+The finite-Galerkin premise above is now superseded by a direct
+infinite-operator estimate.  The first ten isolated eigencomponents of the
+P20 generator leave at most
+
+```text
+||P_remainder 1||_2^2 <= 3.82888583595225e-14
+```
+
+of the constant source beyond the leading subspace.  Every remaining
+eigenvalue of `A-lambda` is at most `-21.9216883720617`.  Writing the annealed
+population kernel as
+
+```text
+K = integral_0^1 exp((1-s)B) z z^T exp(sB) ds,
+z = (I-exp(B))^(-1) 1,
+```
+
+separates it into ten leading components, leading/remainder cross terms, and
+a remainder/remainder term.  The exact source-projection complement and
+spectral gap give one nuclear-norm bound for every term containing a
+remainder index.  Exact Onsager weights then yield
+
+```text
+leading trial P22--P400 energy       5.58083431457644e-8
+leading eigenpair correction        3.04440660159464e-10
+all remaining spectral components   7.94267877461420e-9
+exact infinite P22--P400 upper       6.40554625805381e-8
+exact P402+ upper                    5.73550321762008e-7.
+```
+
+Including the retained P10--P20 residual and the P2--P8 low block gives
+
+```text
+low residual upper                  3.10572316308301e-8
+complete P10+ residual upper        6.47402213782913e-7.
+```
+
+Feeding those two directed bounds into the pre-existing S24 positive
+two-block majorant gives
+
+```text
+low displacement upper              3.83834473100685e-7
+high displacement upper             7.38747067725356e-7
+mass-multiplier error upper          9.63773334848020e-7
+available P20 multiplier slack       9.78177369992394e-7.
+```
+
+Thus the exact continuous-angular stationary source at the baseline center,
+including its mass multiplier, is enclosed in the declared local S24/P20
+structure.  This is a center theorem.  It does not yet enclose density
+derivatives, reduced-free-energy/pressure derivatives, or the joint
+coexistence root.
 
 ## Reproduction
 
@@ -247,9 +316,26 @@ PYTHONWARNINGS=error PYTHONPATH=src:. \
   /Users/luicy/AI/thesis/.worktrees/chapter5-analytic-binodal/.venv/bin/python \
   scripts/check_chapter5_wlc_p20_relative_tail.py --mode full
 
+PYTHONWARNINGS=error PYTHONPATH=src:. \
+  /Users/luicy/AI/thesis/.worktrees/chapter5-analytic-binodal/.venv/bin/python \
+  scripts/check_chapter5_wlc_arb_represented_tail.py --mode full
+
+PYTHONWARNINGS=error PYTHONPATH=src:. \
+  /Users/luicy/AI/thesis/.worktrees/chapter5-analytic-binodal/.venv/bin/python \
+  scripts/check_chapter5_wlc_spectral_represented_tail.py --mode full
+
+PYTHONWARNINGS=error PYTHONPATH=src:. \
+  /Users/luicy/AI/thesis/.worktrees/chapter5-analytic-binodal/.venv/bin/python \
+  scripts/check_chapter5_wlc_center_multiplier_transfer.py --mode full
+
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTHONWARNINGS=error PYTHONPATH=src:. \
   /Users/luicy/AI/thesis/.worktrees/chapter5-analytic-binodal/.venv/bin/python \
   -m pytest -q \
   tests/test_chapter5_wlc_p20_relative_tail.py \
-  tests/test_check_chapter5_wlc_p20_relative_tail.py
+  tests/test_check_chapter5_wlc_p20_relative_tail.py \
+  tests/test_chapter5_wlc_arb_represented_tail.py \
+  tests/test_check_chapter5_wlc_arb_represented_tail.py \
+  tests/test_chapter5_wlc_spectral_represented_tail.py \
+  tests/test_check_chapter5_wlc_spectral_represented_tail.py \
+  tests/test_check_chapter5_wlc_center_multiplier_transfer.py
 ```

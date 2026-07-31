@@ -98,6 +98,10 @@ closes a high-mode interface, not the fine source-multiplier transfer.
 
 ## Source invariance budget
 
+The formula in this original audit omitted the moving right-hand side of the
+mass constraint.  It is retained here as provenance only and is superseded
+by the mass-target-corrected identity near the end of this record.
+
 In interaction-energy coordinates the source map obeys the componentwise
 estimate
 
@@ -112,7 +116,10 @@ half-width `1e-6`, the resulting low and high image charges are respectively
 below `1e-6` and `1e-7`, while both original invariance slacks exceed
 `3e-4`.
 
-This algebra has ample margin, but it is only conditional until the mass
+This original algebra had ample margin, but it was incomplete even after the
+listed conditional inputs because it omitted the mass-target term.  The
+corrected production calculation is recorded below.  Independently, the
+original calculation was only conditional until the mass
 Newton and response bounds are enclosed uniformly over the same density
 interval.  The production certificate therefore remains fail closed unless
 both independent interval gates are present.
@@ -140,6 +147,11 @@ Phi(rho,x) = s Phi(rho_0,sx),
 s = sqrt(rho/rho_0),
 D Phi(rho,x) = (rho/rho_0) D Phi(rho_0,sx).
 ```
+
+This scaling is valid for the field argument at a fixed mass target.  It
+does not by itself differentiate the physical path whose mass target also
+equals `rho`; the missing target derivative is supplied by equation (2)
+below.
 
 The scaled low/high source radii remain inside the tensor domain, so the
 fixed-density high response transfers with only the outward factor
@@ -306,11 +318,11 @@ The authoritative warnings-as-errors replay reports
 
 ```text
 uniform low multiplier Lipschitz       1.14987441983843
-uniform high multiplier Lipschitz      0.707159345330349
-multiplier tail upper                  0.00257273502204187
+uniform high multiplier Lipschitz      0.0233684080221946
+multiplier tail upper                  0.00141370938330455
 reduced-free-energy tail upper         8.62138137202877e-6
 common-tangent tail upper              8.62138137202877e-6
-pressure tail upper                    0.00609446306325994
+pressure tail upper                    0.00335277125194928
 thermodynamic_tail_transfer            true
 joint_interval_newton                  false
 continuous_coexistence_root_certified  false.
@@ -365,3 +377,229 @@ The immediate next steps are:
 4. rerun Krawczyk on the joined `(L,T)` residual.
 
 No claim about a continuous-angular coexistence root is made before step 4.
+
+## Moving-mass correction to the density source tube
+
+The first density-tube derivation differentiated the square-root field
+weight but inadvertently held the right-hand side of the mass constraint
+fixed.  That is not the physical coexistence derivative: when the nematic
+density changes from `rho` to `rho+d rho`, the target molecular density in
+the mass equation changes by the same amount.
+
+Let `x` be the interaction-energy source, `B=D_x Phi` the fixed-mass source
+response, and `a=D_x lambda` the fixed-mass multiplier gradient.  Eliminating
+the mass multiplier before differentiating gives the exact identity
+
+```text
+partial_rho Phi
+  = (Phi + B x)/(2 rho) + (a-x)/rho.                 (2)
+```
+
+The first term is the old square-root scaling contribution.  The second is
+the moving-mass-target contribution.  It follows by differentiating
+`M(s x,lambda)=rho`, with `s=sqrt(rho/rho_0)`, and using
+`a=-M_x/M_lambda`.  Equation (2) is also equivalent to the mixed-derivative
+identity
+
+```text
+(partial_lambda Phi)/M_lambda = (a-x)/rho.
+```
+
+At the finite P20 coexistence center, an independent Schur-complement
+derivative gives
+
+```text
+uncorrected map-derivative L2 defect    5.55999580316e-2
+corrected map-derivative L2 defect      2.01e-16
+||d_rho x_(P2...P8)||                   0.887517587
+||d_rho x_(P10...P20)||                 0.0113697762
+lambda_N,eff'                           1.14298308164
+lambda_N,phys'                         -0.427813245157
+lambda_I,phys'                         -1.74094359141
+reduced common-tangent determinant      0.293401956700.
+```
+
+The nonzero determinant is a finite-center diagnostic, not yet the
+continuous-angle root theorem.  The production source-tube constructor now
+fails closed unless uniform low/high multiplier-gradient bounds accompany
+the mass interval Newton and response evidence.  It then charges the
+additional `(a-x)/rho` term through the same directed two-block
+preconditioner.  A second directed solve of `(I-M)u<=q` records a norm
+envelope for the derivative of the stationary source.  Signed thermodynamic
+derivative transfer and the joint Krawczyk step remain separate gates.
+
+The authoritative warnings-as-errors replay gives
+
+```text
+low multiplier-gradient upper              1.14987441983843
+high multiplier-gradient upper             0.707159345330349
+low moving-mass correction upper            0.909335433106974
+high moving-mass correction upper           0.300852603008198
+low stationary-source derivative upper      4.14039014061641
+high stationary-source derivative upper     1.04593673579632
+mass-target density correction enclosed     true
+stationary density derivative enclosed      true
+density-parameterized source tube           true.
+```
+
+The last two derivative bounds deliberately use only block norms and are far
+wider than the signed P20-center values.  They establish differentiability
+and a safe narrow-tube displacement budget, but they do not preserve the
+sign of `lambda_N,phys'`.  The next step must combine the signed retained-low
+matrix with the small P20-relative source displacement and treat the high
+block only as an error term.
+
+## Follow-up: complete high multiplier trace and signed derivative transfer
+
+The generic high-gradient norm above is no longer the controlling estimate.
+At fixed mass, the response before and after eliminating the scalar mass
+multiplier differs by the positive rank-one Schur correction
+
+```text
+C_direct - C_fixed = chi a a^T,
+```
+
+where `a=D_x lambda` and `chi` is the mass susceptibility.  The Arb
+two-high jets already contain this correction.  Summing its diagonal entries
+for P10--P120 and enclosing every remaining even degree with the marked
+projection-exterior certificate gives, over the complete density--source
+product rectangle,
+
+```text
+explicit correction trace upper        0.00259820606182436
+projection correction trace upper      0.0000509753166536684
+complete correction trace upper        0.00264918137847803
+normalized susceptibility lower        4.85124758630991
+complete high multiplier gradient      0.0233684080221946.
+```
+
+This is a summed high-space estimate, not an extrapolation from the last
+computed angular degree.  Substituting it into the moving-mass identity
+sharpens the density-tube replay to
+
+```text
+low moving-mass correction upper        0.909335433106975
+high moving-mass correction upper       0.011785893295914
+low stationary-source derivative upper  3.98752943382045
+high stationary-source derivative upper 0.719197990860172.
+```
+
+For the sign calculation, the P20 retained response is first transformed
+correctly into interaction-energy coordinates.  The low L400 Hessian
+interval, the complete high-gradient trace, and the positive two-block
+majorant then enclose the difference between the finite P20 source derivative
+and the continuous one.  The production replay gives
+
+```text
+low derivative displacement upper       0.143255451862988
+high derivative displacement upper      0.236597824964551
+nematic physical derivative upper       -0.149991526286844
+isotropic physical derivative interval  [-1.74094371643407,
+                                          -1.74094346660678]
+endpoint density-gap lower               0.393932676009524
+reduced Jacobian determinant lower       0.102866366391747.
+```
+
+Thus the two physical multiplier derivatives keep their negative signs and
+the reduced common-tangent Jacobian is nondegenerate throughout the stated
+overlap box.  This closes the thermodynamic derivative-transfer gate.  It
+does **not** close the joint interval-Newton gate: the complete residual image
+still has to be enclosed and shown to map strictly inside one common box.
+
+Reproduce with warnings promoted to errors:
+
+```bash
+PYTHONWARNINGS=error PYTHONPATH=src:. \
+  /Users/luicy/AI/thesis/.worktrees/chapter5-analytic-binodal/.venv/bin/python \
+  scripts/check_chapter5_wlc_signed_thermodynamic_derivative.py --mode full
+```
+
+## Follow-up: local continuous common-tangent root at `l_p=10`
+
+The density tube was first enlarged from radius `1e-6` to `4e-6` around the
+nematic endpoint.  Rather than reusing a density-specific low-Hessian
+checkpoint, the low response is transported analytically with density from
+the source-completion cell.  The full replay gives
+
+```text
+retained-low multiplier gradient upper     1.14987551526587
+complete-high multiplier gradient upper    0.0233692254366037
+low moving-mass correction upper            0.909337087874085
+high moving-mass correction upper           0.0117862542966569
+low stationary-source derivative upper      3.98753629894302
+high stationary-source derivative upper     0.719199568840131
+density-parameterized source tube            true.
+```
+
+A first attempt to make the signed derivative uniform charged the entire S24
+source rectangle to the retained low response.  It produced a positive
+nematic derivative upper bound near `0.089` and therefore failed closed.  The
+repair does not shrink that rectangle heuristically.  It uses the already
+certified C3/C4 response coefficients, the actual root-box displacement, the
+P20-to-L400 offset, and the stationary-source density derivative to localize
+the low-response variation to the tube used by the root theorem.  The
+resulting two-sided derivative enclosure is
+
+```text
+mu_N'                              [-0.627949943357313,
+                                    -0.228151365548734]
+mu_I'                              [-1.74094371643407,
+                                    -1.74094346660678]
+rho_N-rho_I                         >= 0.393929576009523
+reduced Jacobian determinant        >= 0.156468287611813.
+```
+
+The residual seed is evaluated independently at degree 400 with Arb.  A
+scalar fixed-mass interval Newton step encloses the mass multiplier and gives
+
+```text
+multiplier residual                [8.16876879825e-9,
+                                    8.16877328177e-9]
+pressure residual                  [-1.76335996310e-8,
+                                    -1.76335790478e-8]
+common-tangent residual            [1.68973304872e-9,
+                                    1.68976423768e-9].
+```
+
+The much smaller last interval is not a pressure-only cancellation.  It is
+the exact triangular thermodynamic residual
+
+```text
+T=(Pi_I-Pi_N)+rho_N(mu_I-mu_N),
+```
+
+which is the reduced-free-energy common tangent.  The center source
+displacement and the density tube enlarge that seed to the complete
+continuous residual image.  A directed two-dimensional Krawczyk calculation
+on the box
+
+```text
+rho_I = 1.97157890061595 +/- 1e-6
+rho_N = 2.36551347662548 +/- 4e-6
+```
+
+then returns
+
+```text
+multiplier correction upper             5.67284645889422e-7
+reduced-free-energy correction upper    1.76581801071675e-12
+Krawczyk isotropic radius ratio          0.00250735678923251
+Krawczyk nematic radius ratio            0.800627813408198
+joint interval Newton                    true
+continuous coexistence root certified   true.
+```
+
+Both Krawczyk ratios are strictly below one.  The result therefore proves
+existence and uniqueness of one axisymmetric continuous-angular I/N
+coexistence root inside this declared local box at `l_p=10`.  It does not
+prove uniqueness outside the box, persistence in `l_p`, full-sphere
+coercivity, finite-wavevector stability, or absence of disconnected
+competing phases.
+
+Reproduce with warnings promoted to errors:
+
+```bash
+PYTHONWARNINGS=error PYTHONPATH=src:. \
+  /Users/luicy/AI/thesis/.worktrees/chapter5-analytic-binodal/.venv/bin/python \
+  scripts/check_chapter5_wlc_continuum_common_tangent_root.py --mode full
+```

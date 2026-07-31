@@ -33,6 +33,11 @@ from chromonic.chapter6_wlc_arb_p2468_ball import (
 )
 
 try:
+    from scripts.chapter5_continuum_checkpoint_bundle import (
+        BUNDLE_DIRECTORY,
+        REQUIRED_ARTIFACT_FILENAMES,
+        load_chapter5_continuum_checkpoint_bundle,
+    )
     from scripts.check_chapter5_wlc_arb_low_ball import (
         load_chapter5_wlc_arb_low_ball_context_from_artifacts,
     )
@@ -41,6 +46,11 @@ try:
         WORKING_ENERGY_RADIUS,
     )
 except ModuleNotFoundError:  # Direct execution sets sys.path[0] to scripts/.
+    from chapter5_continuum_checkpoint_bundle import (  # type: ignore[no-redef]
+        BUNDLE_DIRECTORY,
+        REQUIRED_ARTIFACT_FILENAMES,
+        load_chapter5_continuum_checkpoint_bundle,
+    )
     from check_chapter5_wlc_arb_low_ball import (  # type: ignore[no-redef]
         load_chapter5_wlc_arb_low_ball_context_from_artifacts,
     )
@@ -60,8 +70,8 @@ CHAPTER5_LOW_BALL_CENTER_CUBIC_FROBENIUS_UPPER = 2.15062450208
 CHAPTER5_LOW_BALL_CERTIFICATE_ID = (
     "chapter5-low-ball-l400-signed-projection-v1"
 )
-CHAPTER5_LOW_BALL_DEFAULT_CHECKPOINT = (
-    ".chapter5-checkpoints/l400-low-ball-atlas.jsonl"
+CHAPTER5_LOW_BALL_DEFAULT_CHECKPOINT = str(
+    BUNDLE_DIRECTORY / REQUIRED_ARTIFACT_FILENAMES["low_ball_atlas"]
 )
 
 
@@ -560,6 +570,8 @@ def _evaluate_full_report(
 ) -> Chapter5WLCArbLowBallTubeReport:
     if not exact_infinite_length:
         raise ValueError("the production projected atlas requires exact length")
+    if checkpoint_path == CHAPTER5_LOW_BALL_DEFAULT_CHECKPOINT:
+        load_chapter5_continuum_checkpoint_bundle()
     if lambda_domain_radius != CHAPTER5_LOW_BALL_LAMBDA_DOMAIN_RADIUS:
         raise ValueError(
             "lambda_domain_radius must match the certificate identifier"

@@ -216,7 +216,9 @@ def _evaluate_full_row() -> Chapter5WLCContinuumMultiplierBudgetRow:
     root_box = finite_root.root_box_enclosure
     lambda_center = float(root_box.center[-1])
     lambda_radius = float(root_box.radii[-1])
-    low_affine, low_remainder, low_total = _low_multiplier_bounds()
+    low_affine = density_row.low_mass_multiplier_affine_norm
+    low_remainder = density_row.low_mass_multiplier_remainder_upper
+    low_total = density_row.low_mass_multiplier_gradient_upper
     budget = evaluate_chapter5_wlc_continuum_multiplier_precision_budget(
         source_lambda=float(comparison.source.lambda_effective),
         finite_lambda_interval=(
@@ -229,7 +231,9 @@ def _evaluate_full_row() -> Chapter5WLCContinuumMultiplierBudgetRow:
         ),
         proposed_source_radii=radii.proposed_radius_vector,
         low_multiplier_lipschitz=low_total,
-        high_generator_lipschitz=_high_generator_lipschitz(comparison),
+        high_generator_lipschitz=(
+            density_row.high_mass_multiplier_gradient_upper
+        ),
     )
     return _row_from_budget(
         budget,

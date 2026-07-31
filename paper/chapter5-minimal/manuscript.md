@@ -160,6 +160,39 @@ existence or uniqueness theorem.  The derivation and independent numerical
 identity check are recorded in the
 [finite-amplitude common-tangent record](../../research_log/2026-07-18-chapter5-wlc-infinite-common-tangent.md).
 
+### One continuous-angular common-tangent root at `l_p=10`
+
+For the baseline axisymmetric model, the finite-dimensional reduction can be
+connected to the continuous angular stationary source without replacing the
+thermodynamic equations by a pressure-only test.  We use the equivalent
+two-component residual
+
+```text
+R_mu = mu_I-mu_N,
+R_T  = (Pi_I-Pi_N)+rho_N R_mu.
+```
+
+The second component is the reduced-free-energy common-tangent residual.  The
+change of variables from `(R_mu,Pi_I-Pi_N)` to `(R_mu,R_T)` is triangular
+with determinant one, so it does not add or remove roots.
+
+An Arb enclosure of the degree-400 thermodynamic seed, the independently
+enclosed P20-to-continuum stationary-source displacement, and signed
+continuous derivative bounds give a directed Krawczyk inclusion in the box
+centred at
+
+```text
+(rho_I,rho_N)=(1.97157890061595,2.36551347662548)
+```
+
+with radii `(1e-6,4e-6)`.  The two normalized Krawczyk image radii are below
+`0.002508` and `0.800628`, respectively.  Both are strictly below one.
+Consequently the complete axisymmetric continuous-angular residual has one
+and only one zero in this stated box.  This theorem is local and specific to
+`l_p=10`; it does not assert that no disconnected coexistence root exists
+elsewhere, that the branch persists for every `l_p`, or that full-sphere and
+spatially modulated competitors are stable.
+
 ### Parent composition on a solved tie line
 
 The parent molecular density is not an additional endpoint condition in this
@@ -807,9 +840,12 @@ reduction under stated nondegeneracy conditions, the exact-in-length spectral fr
 normalizable enrichment found at nine converged coexistence endpoints, and a
 controlled high-rigidity exponent balance supported over a finite numerical
 window.  We additionally claim numerical pointwise nondegeneracy of the full
-coexistence Jacobian at those nine endpoints.  The corresponding local
-existence-and-uniqueness theorem is conditional on an exact root and a
-nonsingular Jacobian.
+coexistence Jacobian at those nine endpoints.  At the baseline `l_p=10`
+endpoint, we further claim a directed-rounding local
+existence-and-uniqueness theorem for one axisymmetric continuous-angular
+common-tangent root in the explicit density box stated above.  The general
+finite-modal implicit-function statement at the other endpoints remains
+conditional on an exact root and a nonsingular Jacobian.
 
 We do **not** claim a **uniform nonlinear binodal theorem**, **uniqueness for
 every persistence length**, **converged rigid-limit prefactors**, a **continuum
@@ -820,10 +856,11 @@ first-order binodal continuously emerges from the isotropic spinodal.
 The attempted uniform local atlas and bounded-domain branch enumeration have
 instead produced a reproducible no-go boundary: geometric overlap and
 multistart are not substitutes for quantitative IFT radii and rigorous
-spectral interval extensions.  The next theoretical questions are continuum
-angular control in the rigid limit and the controlled addition of spatially
-modulated competitors. These are separate extensions, not assumptions hidden
-in the present result.
+spectral interval extensions.  The next coexistence question is to make the
+baseline continuous root uniform over a nonzero persistence-length interval;
+the separate stability questions are continuum full-sphere angular control
+and the controlled addition of spatially modulated competitors.  These are
+extensions, not assumptions hidden in the present local theorem.
 
 ## References
 

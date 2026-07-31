@@ -184,10 +184,20 @@ bound does not fit the old P20 multiplier box.  The follow-up joint
 thermodynamic ledger now transfers the multiplier, reduced free energy, and
 pressure together and proves the exact determinant-one equivalence between
 the `(multiplier,pressure)` and `(multiplier,common tangent)` residual pairs.
-This closes thermodynamic value transfer only.  The derivative envelope,
-joint interval Newton step, and continuous-angular coexistence root remain
-open; the next calculation must compare P20 against the genuine `P22+` tail
-rather than charging already retained `P10--P20` modes twice.
+The subsequent signed-derivative ledger uses a complete high-mode
+mass-multiplier trace and the mass-target-corrected source derivative.  On the
+declared overlap box it preserves negative physical multiplier derivatives in
+both phases and gives a strictly positive lower bound for the reduced
+common-tangent Jacobian determinant.  Thus both thermodynamic values and first
+derivatives now transfer.  A final directed-rounding Krawczyk calculation
+combines those derivative bounds with an Arb-enclosed L400 thermodynamic seed
+and the P20-to-continuum stationary-source displacement.  For the baseline
+`l_p=10` axisymmetric model it proves that the complete continuous-angular
+common-tangent residual has exactly one root in the local density box centred
+at `(1.97157890061595,2.36551347662548)` with radii `(1e-6,4e-6)`.  This is a
+local existence-and-uniqueness theorem for one coexistence root.  It is not a
+persistence-length continuation, a global branch-uniqueness result, a
+full-sphere theorem, or a competing-phase exclusion.
 
 ## Artifact Ownership
 

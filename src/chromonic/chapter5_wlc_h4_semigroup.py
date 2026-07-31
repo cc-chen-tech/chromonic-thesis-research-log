@@ -16,7 +16,7 @@ continuous coexistence root.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import Decimal, ROUND_CEILING, localcontext
+from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR, localcontext
 from fractions import Fraction
 from functools import lru_cache
 import math
@@ -44,6 +44,7 @@ class Chapter5WLCH4SpectralComponentBound:
     spectral_separation_lower: float
     residual_norm_upper: float
     residual_image_norm_upper: float
+    trial_projection_lower: float
     trial_projection_upper: float
     trial_h4_graph_norm_upper: float
     eigenvector_l2_error_upper: float
@@ -72,6 +73,8 @@ class Chapter5WLCH4SemigroupEnvelope:
     low_high_cross_norm_upper: float
     high_block_spectral_upper: float
     tail_gap_lower: float
+    remainder_spectral_gap_lower: float
+    source_projection_remainder_upper: float
     components: tuple[Chapter5WLCH4SpectralComponentBound, ...]
     finite_component_sum_upper: float
     generator_fifth_source_norm_upper: float
@@ -102,6 +105,8 @@ class Chapter5WLCH4SemigroupEnvelope:
             and self.first_tail_degree == 2 * self.spectral_component_count
             and self.precision_bits >= 96
             and self.tail_gap_lower > 0.0
+            and self.remainder_spectral_gap_lower > self.tail_gap_lower
+            and 0.0 <= self.source_projection_remainder_upper < 1.0
             and len(self.components) == self.spectral_component_count
             and all(component.isolated for component in self.components)
             and self.exact_gaunt_enclosed
@@ -722,6 +727,13 @@ def certify_chapter5_wlc_h4_center_semigroup(
             for index, weight in enumerate(weights):
                 weighted[index, 0] = trial[index, 0] * arb(int(weight))
             trial_h4 = _arb_vector_norm_upper(weighted)
+            trial_projection_lower = max(
+                0.0,
+                math.nextafter(
+                    float(abs(trial[0, 0]).lower()),
+                    -math.inf,
+                ),
+            )
             trial_projection = _arb_abs_upper(trial[0, 0])
             eigen_projection = math.nextafter(
                 trial_projection + l2_error,
@@ -741,6 +753,7 @@ def certify_chapter5_wlc_h4_center_semigroup(
                     spectral_separation_lower=separation,
                     residual_norm_upper=residual_norm,
                     residual_image_norm_upper=residual_image_norm,
+                    trial_projection_lower=trial_projection_lower,
                     trial_projection_upper=trial_projection,
                     trial_h4_graph_norm_upper=trial_h4,
                     eigenvector_l2_error_upper=l2_error,
@@ -784,8 +797,35 @@ def certify_chapter5_wlc_h4_center_semigroup(
         multiplier - full_uppers[0],
         -math.inf,
     )
+    remainder_gap = math.nextafter(
+        multiplier - full_uppers[component_count],
+        -math.inf,
+    )
+    with localcontext() as projection_context:
+        projection_context.prec = 80
+        projection_context.rounding = ROUND_FLOOR
+        captured_projection = sum(
+            Decimal.from_float(
+                max(
+                    0.0,
+                    component.trial_projection_lower
+                    - component.eigenvector_l2_error_upper,
+                )
+            )
+            ** 2
+            for component in components
+        )
+        projection_remainder_decimal = (
+            Decimal(1) - captured_projection
+        )
+    projection_remainder = math.nextafter(
+        max(0.0, float(projection_remainder_decimal)),
+        math.inf,
+    )
     enclosed = bool(
         tail_gap > 0.0
+        and remainder_gap > tail_gap
+        and projection_remainder < 1.0
         and prefactor < required
         and all(component.isolated for component in components)
     )
@@ -804,6 +844,8 @@ def certify_chapter5_wlc_h4_center_semigroup(
         low_high_cross_norm_upper=cross_upper,
         high_block_spectral_upper=high_upper,
         tail_gap_lower=tail_gap,
+        remainder_spectral_gap_lower=remainder_gap,
+        source_projection_remainder_upper=projection_remainder,
         components=tuple(components),
         finite_component_sum_upper=finite_sum,
         generator_fifth_source_norm_upper=moment_norm,

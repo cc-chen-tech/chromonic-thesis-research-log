@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 import math
 
 from chromonic.chapter5_wlc_continuum_thermodynamics import (
@@ -14,15 +15,11 @@ from chromonic.chapter5_wlc_continuum_thermodynamics import (
 )
 
 try:
-    from scripts import (
-        check_chapter5_wlc_continuum_multiplier_budget as multiplier_checker,
-    )
     from scripts import check_chapter5_wlc_high_cubic_pilot as source_checker
     from scripts import (
         check_chapter5_wlc_source_density_interval as density_checker,
     )
 except ModuleNotFoundError:
-    import check_chapter5_wlc_continuum_multiplier_budget as multiplier_checker
     import check_chapter5_wlc_high_cubic_pilot as source_checker
     import check_chapter5_wlc_source_density_interval as density_checker
 
@@ -107,6 +104,7 @@ def _evaluate_smoke_row() -> Chapter5WLCContinuumThermodynamicTransferRow:
     )
 
 
+@lru_cache(maxsize=1)
 def _evaluate_full_row() -> Chapter5WLCContinuumThermodynamicTransferRow:
     density_row = density_checker._evaluate_full_row()
     source_tube = density_row.source_tube_certificate
@@ -119,8 +117,9 @@ def _evaluate_full_row() -> Chapter5WLCContinuumThermodynamicTransferRow:
     )
     if not comparison.closed:
         raise ValueError("source rectangle comparison is open")
-    low_affine, low_remainder, _ = multiplier_checker._low_multiplier_bounds()
-    high_lipschitz = multiplier_checker._high_generator_lipschitz(comparison)
+    low_affine = density_row.low_mass_multiplier_affine_norm
+    low_remainder = density_row.low_mass_multiplier_remainder_upper
+    high_lipschitz = density_row.high_mass_multiplier_gradient_upper
     evidence = Chapter5WLCDensityMultiplierLipschitzEvidence(
         density_interval=source_tube.density_interval,
         source_signature=comparison.source_signature,

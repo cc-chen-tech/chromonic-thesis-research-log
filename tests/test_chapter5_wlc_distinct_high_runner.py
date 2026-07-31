@@ -203,3 +203,43 @@ def test_single_high_tensor_loader_rejects_complete_open_checkpoint():
             high_weight=4.0,
             high_degree=14,
         )
+
+
+def test_single_high_tensor_loader_replays_declared_checkpoint_runtime(
+    tmp_path,
+):
+    checkpoint = tmp_path / "multihigh.json"
+    runtime = {
+        "python": "3.9.6",
+        "numpy": "2.0.2",
+        "python_flint": "0.6.0",
+    }
+    checkpoint.write_text(
+        json.dumps({"runtime_versions": runtime}),
+        encoding="utf-8",
+    )
+    open_result = SimpleNamespace(lower=-1.0, upper=1.0, jet_closed=False)
+
+    with (
+        patch.object(
+            runner,
+            "_known_tensor_enclosures",
+            return_value=(SimpleNamespace(), SimpleNamespace()),
+        ),
+        patch.object(
+            runner,
+            "load_chapter5_wlc_quartic_runner_state",
+            return_value=SimpleNamespace(results=(open_result,) * 15),
+        ) as loader,
+        pytest.raises(RuntimeError, match="jet_closed"),
+    ):
+        runner._single_high_tensors(
+            source=_source(),
+            high_gaunt=np.eye(2),
+            high_weight=4.0,
+            high_degree=14,
+            checkpoint_path=checkpoint,
+        )
+
+    assert loader.call_args.kwargs["checkpoint_path"] == checkpoint
+    assert loader.call_args.kwargs["runtime_versions"] == runtime

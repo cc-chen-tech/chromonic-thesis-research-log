@@ -35,6 +35,14 @@ def test_baseline_h4_center_semigroup_closes_below_the_tail_target():
     assert result.high_energy_tail_enclosed
     assert result.semigroup_h4_prefactor_upper < 1328.95589227248
     assert result.analytic_component_tail_upper < 10.0
+    assert result.remainder_spectral_gap_lower > 8.0
+    assert 0.0 < result.source_projection_remainder_upper < 1e-12
+    assert all(
+        0.0
+        <= component.trial_projection_lower
+        <= component.trial_projection_upper
+        for component in result.components
+    )
     assert not result.source_rectangle_transferred
     assert not result.continuous_coexistence_root_certified
 

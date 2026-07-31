@@ -1,0 +1,131 @@
+{
+  "artifacts": [
+    {
+      "filename": "chapter5-wlc-source-l400.npz",
+      "producer_command": "run_chapter5_wlc_quartic_directions_l400.py --source-cache <path>",
+      "producer_commit": "72e894535395cc0a7ccdac9613bf6abc3c78b053",
+      "role": "source_l400",
+      "sha256": "9119ad12812c2997f9da6596731b53b9f3f26492e800a4b5177f472a69f74ff4",
+      "size_bytes": 1519947,
+      "source_data_signature": "29117930dca121996003f70c1820aaafe7d4459eca138b32889936290c6e1ff5"
+    },
+    {
+      "filename": "chapter5-wlc-quartic-l400-v3.json",
+      "producer_command": "run_chapter5_wlc_quartic_directions_l400.py",
+      "producer_commit": "5390843caf83d95c5430a1602ad05cd31288f811",
+      "role": "quartic_l400",
+      "sha256": "e91c43c507e655ee87dc983fd8fbf12ae8a1f891c020436af8b9a14346bda6ae",
+      "size_bytes": 21822,
+      "source_signature": "11f017b67d7dae4443aa87fecb6aff8f0038df7aca68270679e5f2c7e677c0ad"
+    },
+    {
+      "filename": "chapter5-wlc-quartic-l400-exact-infinite.json",
+      "producer_command": "run_chapter5_wlc_quartic_directions_l400.py --exact-infinite-length",
+      "producer_commit": "eb3c5d1ac4bd43db9289754c4c95660d4965432e",
+      "role": "quartic_l400_exact_infinite",
+      "sha256": "f11e6be474216247ac9fdb7be90460ddedb6dd4a0c215c479dcbb0a8045d49c2",
+      "size_bytes": 21819,
+      "source_signature": "be65aba2b81e2722ec0cf4fac6a944cdfc50dac78c9acbdc77303f06df8114ca"
+    },
+    {
+      "filename": "chapter5-wlc-low-hessian-l400.json",
+      "producer_command": "run_chapter5_wlc_low_hessian_directions_l400.py",
+      "producer_commit": "93c5ba27eb1997a974ebc3cb07f8418aeb4d190a",
+      "role": "low_hessian_l400",
+      "sha256": "e3c523bc6e82e4126a655154dbc76dbba3276f9ef9e50914926d5f600d795845",
+      "size_bytes": 2642,
+      "source_signature": "ebfc843e3f48c3cd7404aea8ff57aa5b112b9f1dd72d1014870b24b9334bd887"
+    },
+    {
+      "filename": "chapter5-wlc-low-hessian-density-tube-l400.json",
+      "producer_command": "run_chapter5_wlc_low_hessian_directions_l400.py --target-density-radius 0.000005",
+      "producer_commit": "1498fa8652ad41e11b5d462916ffdcfff56a4ccd",
+      "role": "low_hessian_density_tube_l400",
+      "sha256": "f7169d867ee8baa7c809cdf93dc1d8829c8aff97affe146a0c38b355698fa567",
+      "size_bytes": 2645,
+      "source_signature": "a5d03e7d82d4af779acc790d804732c9a2a5eeb96aa0c58a34a32e98af31dacb"
+    },
+    {
+      "filename": "l400-low-ball-atlas.jsonl",
+      "producer_command": "check_chapter5_wlc_arb_low_ball_tube.py --mode full --exact-infinite-length --initial-counts 3,3,3,3 --maximum-depth 2 --workers 4",
+      "producer_commit": "94af7c0aa225949da1eb3aecd6d81c74188b86c4",
+      "record_count": 81,
+      "role": "low_ball_atlas",
+      "sha256": "ac0430de0c205d7d9f3f8474e67370165f3a184268e77e62d036955fd6fe6c64",
+      "size_bytes": 67106
+    },
+    {
+      "filename": "chapter5-wlc-multihigh-p14-l400-exact-infinite.json",
+      "producer_command": "run_chapter5_wlc_multihigh_directions_l400.py --high-degree 14 --exact-infinite-length",
+      "producer_commit": "6769c628e3f5e32294d1b2c2c9b33049f095ce8e",
+      "role": "multihigh_p14_l400_exact_infinite",
+      "sha256": "8a083f97434b3a1e30c7cc2d381736ea54b311a6934fbef1e06b83d27ddbc983",
+      "size_bytes": 3995,
+      "source_signature": "bd1de21bd14445494af3fbe8af09e7d188b57f50a3089a1dcd599cc36400e0a6"
+    },
+    {
+      "filename": "chapter5-wlc-multihigh-p16-l400-exact-infinite.json",
+      "producer_command": "run_chapter5_wlc_multihigh_directions_l400.py --high-degree 16 --exact-infinite-length",
+      "producer_commit": "83a2b689de147a6460506971c16ee7b9438e9dc8",
+      "role": "multihigh_p16_l400_exact_infinite",
+      "sha256": "ba06503a421028dae0f192947abb6a340f933cc5221618f12909cbe102f79690",
+      "size_bytes": 3988,
+      "source_signature": "db96a22e596295970874fa6776151361c7f0f151abcd515645b15bd8a9d8f773"
+    },
+    {
+      "filename": "chapter5-wlc-distinct-p14-p16-l400-exact-infinite.json",
+      "producer_command": "run_chapter5_wlc_distinct_high_directions_l400.py --first-high-degree 14 --second-high-degree 16",
+      "producer_commit": "30e2196cb00e75d6a357710549358f603ea5af97",
+      "role": "distinct_p14_p16_l400_exact_infinite",
+      "sha256": "2853efb502e7b216f548018c2721e3a29de63a04a02c9aea0892214c9fd6fcc7",
+      "size_bytes": 5688,
+      "source_signature": "aaac91ac1677609caa9208d699a002564551f004168806cf5324aee09ac74e64"
+    },
+    {
+      "filename": "chapter5-wlc-distinct-high-gaunts-l400.npz",
+      "producer_command": "python-flint-0.6.0 pinned NumPy generation of even_legendre_gaunt_slice for degrees 14 and 16",
+      "producer_commit": "1498fa8652ad41e11b5d462916ffdcfff56a4ccd",
+      "role": "distinct_high_gaunts_l400",
+      "sha256": "c0aebdad23d4ba91707a9b70bd07da468314f879122b150d3758dcf54a2ac6cd",
+      "size_bytes": 590921
+    },
+    {
+      "filename": "chapter5-wlc-one-high-p14-l400.json",
+      "producer_command": "run_chapter5_wlc_one_high_p10_directions_l400.py --high-degree 14",
+      "producer_commit": "6769c628e3f5e32294d1b2c2c9b33049f095ce8e",
+      "role": "one_high_p14_l400",
+      "sha256": "91a0edd76cb80c0c4d38b727b0718a7cc9ad66a7a508bc9a41630df05a6cb7ff",
+      "size_bytes": 5034,
+      "source_signature": "e109d94b9a0b947a6cc136d1aa4b23ea65ea3dfce3a02780f1224cd08afa21e0"
+    },
+    {
+      "filename": "chapter5-wlc-one-high-p16-l400.json",
+      "producer_command": "run_chapter5_wlc_one_high_p10_directions_l400.py --high-degree 16",
+      "producer_commit": "83a2b689de147a6460506971c16ee7b9438e9dc8",
+      "role": "one_high_p16_l400",
+      "sha256": "29a5aa8f4015b888f1975dac0e9c6343ba017668aeea6c2513c1a6e8b77ff404",
+      "size_bytes": 5054,
+      "source_signature": "4d9f1cba6081e38f31c1efd4989a2b3deae7dc56520f00d533146a4b34c88ff8"
+    }
+  ],
+  "bundle_id": "chapter5-continuum-root-lp10-v1",
+  "claim_boundaries": {
+    "continuum_branch_tube_certified": false,
+    "continuum_coercivity": false,
+    "global_uniqueness_certified": false,
+    "persistence_interval_certified": false
+  },
+  "generation_runtime": {
+    "numpy": "2.0.2",
+    "python": "3.9.6",
+    "python_flint": "0.6.0"
+  },
+  "runtime_provenance": [
+    "research_log/2026-07-24-chapter5-wlc-quartic-runner.md",
+    "research_log/2026-07-25-chapter5-wlc-quartic-runner.md",
+    "research_log/2026-07-26-chapter5-wlc-low-hessian-production.md",
+    "research_log/2026-07-26-chapter5-wlc-l400-low-ball-atlas.md",
+    "research_log/2026-07-31-chapter5-continuum-root-repro-bundle.md"
+  ],
+  "schema_version": 1
+}

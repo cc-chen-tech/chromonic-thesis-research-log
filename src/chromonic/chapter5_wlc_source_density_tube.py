@@ -15,16 +15,34 @@ from chromonic.chapter5_wlc_source_completion import (
 
 
 @dataclass(frozen=True)
+class Chapter5WLCMassTargetScalingIdentity:
+    """Audit the density derivative after eliminating the mass multiplier."""
+
+    molecular_density: float
+    source_dimension: int
+    field_scaling_derivative_norm: float
+    mass_target_correction_norm: float
+    corrected_derivative_norm: float
+    uncorrected_identity_defect: float
+    corrected_identity_defect: float
+    mass_target_scaling_identity_closed: bool
+    status: str
+
+
+@dataclass(frozen=True)
 class Chapter5WLCDensityIntervalResponseEvidence:
     """Typed response evidence over one density/source product rectangle."""
 
     center_molecular_density: float
     density_half_width: float
     evidence_signature: str
+    low_mass_multiplier_gradient_upper: float
+    high_mass_multiplier_gradient_upper: float
     density_interval_mass_newton_enclosed: bool
     center_low_response_enclosed: bool
     combined_low_response_uniform: bool
     high_response_uniform: bool
+    mass_target_density_correction_enclosed: bool
     status: str
 
     @property
@@ -41,6 +59,10 @@ class Chapter5WLCDensityIntervalResponseEvidence:
                 character in "0123456789abcdef"
                 for character in self.evidence_signature
             )
+            and math.isfinite(self.low_mass_multiplier_gradient_upper)
+            and self.low_mass_multiplier_gradient_upper > 0.0
+            and math.isfinite(self.high_mass_multiplier_gradient_upper)
+            and self.high_mass_multiplier_gradient_upper > 0.0
             and all(
                 isinstance(flag, (bool, np.bool_))
                 for flag in (
@@ -48,12 +70,14 @@ class Chapter5WLCDensityIntervalResponseEvidence:
                     self.center_low_response_enclosed,
                     self.combined_low_response_uniform,
                     self.high_response_uniform,
+                    self.mass_target_density_correction_enclosed,
                 )
             )
             and self.density_interval_mass_newton_enclosed
             and self.center_low_response_enclosed
             and self.combined_low_response_uniform
             and self.high_response_uniform
+            and self.mass_target_density_correction_enclosed
             and self.status
             == "chapter5_wlc_density_interval_response_enclosed"
         )
@@ -157,6 +181,8 @@ class Chapter5WLCSourceDensityTubeCertificate:
     center_high_energy_norm: float
     absolute_low_energy_bound: float
     absolute_high_energy_bound: float
+    low_mass_target_correction_upper: float
+    high_mass_target_correction_upper: float
     low_density_derivative_bound: float
     high_density_derivative_bound: float
     low_density_image_charge: float
@@ -171,6 +197,7 @@ class Chapter5WLCSourceDensityTubeCertificate:
     density_response_evidence: Chapter5WLCDensityIntervalResponseEvidence
     density_interval_mass_newton_enclosed: bool
     response_uniform_over_density_interval: bool
+    mass_target_density_correction_enclosed: bool
     scaled_rectangle_inside_tensor_domain: bool
     density_parameterized_source_tube: bool
     continuum_goldstone_quotient: bool
@@ -187,16 +214,48 @@ class Chapter5WLCSourceDensityTubeCertificate:
             < self.density_interval[1]
             and self.low_density_image_charge >= 0.0
             and self.high_density_image_charge >= 0.0
+            and self.low_mass_target_correction_upper >= 0.0
+            and self.high_mass_target_correction_upper >= 0.0
             and self.low_invariance_slack_after_density > 0.0
             and self.high_invariance_slack_after_density > 0.0
             and self.density_interval_mass_newton_enclosed
             and self.response_uniform_over_density_interval
+            and self.mass_target_density_correction_enclosed
             and self.scaled_rectangle_inside_tensor_domain
             and self.density_parameterized_source_tube
             and not self.continuum_goldstone_quotient
             and not self.continuum_coercivity
             and self.status
             == "chapter5_wlc_source_density_tube_certified"
+        )
+
+
+@dataclass(frozen=True)
+class Chapter5WLCStationarySourceDensityDerivative:
+    """Norm envelope for the derivative of the stationary continuum source."""
+
+    density_interval: tuple[float, float]
+    preconditioned_low_charge_upper: float
+    high_charge_upper: float
+    majorant_determinant_lower: float
+    low_stationary_derivative_upper: float
+    high_stationary_derivative_upper: float
+    stationary_density_derivative_enclosed: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.density_interval[0] > 0.0
+            and self.density_interval[0] < self.density_interval[1]
+            and self.preconditioned_low_charge_upper >= 0.0
+            and self.high_charge_upper >= 0.0
+            and self.majorant_determinant_lower > 0.0
+            and self.low_stationary_derivative_upper >= 0.0
+            and self.high_stationary_derivative_upper >= 0.0
+            and self.stationary_density_derivative_enclosed
+            and self.status
+            == "chapter5_wlc_stationary_source_density_derivative_enclosed"
         )
 
 
@@ -232,6 +291,146 @@ def _upper(value: Decimal) -> float:
 
 def _lower(value: Decimal) -> float:
     return math.nextafter(float(value), -math.inf)
+
+
+def evaluate_chapter5_wlc_mass_target_scaling_identity(
+    *,
+    molecular_density: float,
+    source_coordinates: object,
+    fixed_mass_response: object,
+    fixed_mass_multiplier_gradient: object,
+    independently_differentiated_source: object,
+    tolerance: float = 1e-12,
+) -> Chapter5WLCMassTargetScalingIdentity:
+    """Check the exact density-scaling identity with a moving mass target.
+
+    Write the fixed-mass source map in interaction-energy coordinates as
+    ``Phi(rho,x)`` and let ``a=D_x lambda``.  Differentiating the mass
+    equation ``M(rho,x,lambda)=rho`` as well as the square-root field scaling
+    gives
+
+    ``partial_rho Phi = (Phi + D_x Phi x)/(2 rho) + (a-x)/rho``.
+
+    The final term is absent only when the target molecular density is held
+    fixed, which is not the physical coexistence derivative.
+    """
+
+    density = _positive(molecular_density, "molecular_density")
+    tol = _positive(tolerance, "tolerance")
+    source = np.asarray(source_coordinates, dtype=float)
+    response = np.asarray(fixed_mass_response, dtype=float)
+    gradient = np.asarray(fixed_mass_multiplier_gradient, dtype=float)
+    derivative = np.asarray(
+        independently_differentiated_source,
+        dtype=float,
+    )
+    if (
+        source.ndim != 1
+        or source.size == 0
+        or response.shape != (source.size, source.size)
+        or gradient.shape != source.shape
+        or derivative.shape != source.shape
+        or np.any(~np.isfinite(source))
+        or np.any(~np.isfinite(response))
+        or np.any(~np.isfinite(gradient))
+        or np.any(~np.isfinite(derivative))
+    ):
+        raise ValueError("mass-target scaling arrays must be finite and aligned")
+    scaling = (source + response @ source) / (2.0 * density)
+    correction = (gradient - source) / density
+    corrected = scaling + correction
+    uncorrected_defect = float(np.linalg.norm(derivative - scaling))
+    corrected_defect = float(np.linalg.norm(derivative - corrected))
+    closed = bool(corrected_defect <= tol)
+    return Chapter5WLCMassTargetScalingIdentity(
+        molecular_density=density,
+        source_dimension=int(source.size),
+        field_scaling_derivative_norm=float(np.linalg.norm(scaling)),
+        mass_target_correction_norm=float(np.linalg.norm(correction)),
+        corrected_derivative_norm=float(np.linalg.norm(corrected)),
+        uncorrected_identity_defect=uncorrected_defect,
+        corrected_identity_defect=corrected_defect,
+        mass_target_scaling_identity_closed=closed,
+        status=(
+            "chapter5_wlc_mass_target_scaling_identity_closed"
+            if closed
+            else "chapter5_wlc_mass_target_scaling_identity_open"
+        ),
+    )
+
+
+def certify_chapter5_wlc_stationary_source_density_derivative(
+    source_density_tube: Chapter5WLCSourceDensityTubeCertificate,
+) -> Chapter5WLCStationarySourceDensityDerivative:
+    """Solve the two-block positive majorant for ``d x_*/d rho``.
+
+    The source-tube certificate bounds the density derivative of the
+    *preconditioned map* by ``q`` and its field derivative by the nonnegative
+    matrix ``M``.  Differentiating the fixed-point equation gives
+
+    ``u <= q + M u``.
+
+    Directed inversion of the two-by-two M-matrix ``I-M`` therefore encloses
+    the low/high norms of the stationary-source derivative.
+    """
+
+    if not isinstance(
+        source_density_tube,
+        Chapter5WLCSourceDensityTubeCertificate,
+    ):
+        raise TypeError("source_density_tube must be a typed certificate")
+    if not source_density_tube.closed:
+        raise ValueError("source_density_tube must be closed")
+    matrix = np.asarray(
+        source_density_tube
+        .source_completion
+        .radii_certificate
+        .majorant_matrix,
+        dtype=float,
+    )
+    if (
+        matrix.shape != (2, 2)
+        or np.any(~np.isfinite(matrix))
+        or np.any(matrix < 0.0)
+    ):
+        raise ValueError("source majorant matrix must be finite and nonnegative")
+    with localcontext() as context:
+        context.prec = 80
+        context.rounding = ROUND_FLOOR
+        one = Decimal(1)
+        m00 = Decimal.from_float(float(matrix[0, 0]))
+        m01 = Decimal.from_float(float(matrix[0, 1]))
+        m10 = Decimal.from_float(float(matrix[1, 0]))
+        m11 = Decimal.from_float(float(matrix[1, 1]))
+        determinant = (one - m00) * (one - m11) - m01 * m10
+        determinant_lower = _lower(determinant)
+        if determinant_lower <= 0.0:
+            raise ValueError("source derivative majorant is not invertible")
+        context.rounding = ROUND_CEILING
+        q0 = Decimal.from_float(
+            source_density_tube.low_density_derivative_bound
+        )
+        q1 = Decimal.from_float(
+            source_density_tube.high_density_derivative_bound
+        )
+        low = ((one - m11) * q0 + m01 * q1) / determinant
+        high = (m10 * q0 + (one - m00) * q1) / determinant
+    return Chapter5WLCStationarySourceDensityDerivative(
+        density_interval=source_density_tube.density_interval,
+        preconditioned_low_charge_upper=(
+            source_density_tube.low_density_derivative_bound
+        ),
+        high_charge_upper=(
+            source_density_tube.high_density_derivative_bound
+        ),
+        majorant_determinant_lower=determinant_lower,
+        low_stationary_derivative_upper=_upper(low),
+        high_stationary_derivative_upper=_upper(high),
+        stationary_density_derivative_enclosed=True,
+        status=(
+            "chapter5_wlc_stationary_source_density_derivative_enclosed"
+        ),
+    )
 
 
 def certify_chapter5_wlc_density_low_response_transfer(
@@ -462,10 +661,18 @@ def certify_chapter5_wlc_source_density_tube(
     """Charge density variation against the existing source invariance slack.
 
     In interaction-energy coordinates the Onsager weight is proportional to
-    density.  If ``Phi_rho`` is the fixed-mass source map, differentiation of
-    the square-root weight gives
+    density.  Both that weight and the target of the mass constraint vary
+    when the physical density varies.  If ``a = D_x lambda`` is the
+    fixed-mass multiplier gradient, the exact mass-elimination identity is
 
-    ``|d_rho Phi| <= (|Phi| + |D Phi| |x|)/(2 rho)``.
+    ``partial_rho Phi = (Phi + D Phi x)/(2 rho) + (a-x)/rho``.
+
+    The second term is essential: omitting it differentiates the field
+    scaling while incorrectly holding the target molecular density fixed.
+    The typed response evidence supplies uniform low/high bounds on ``a``.
+    Consequently
+
+    ``|(a-x)/rho| <= (|a|+|x|)/rho_lower``.
 
     The certified low/high response blocks and their positive cross-block
     majorant turn this identity into the two component bounds below.  This
@@ -519,6 +726,9 @@ def certify_chapter5_wlc_source_density_tube(
         density_response_evidence.combined_low_response_uniform
         and density_response_evidence.high_response_uniform
     )
+    mass_target_correction = bool(
+        density_response_evidence.mass_target_density_correction_enclosed
+    )
     radii = source_completion.radii_certificate
     slacks = np.asarray(radii.invariance_slacks, dtype=float)
     if slacks.shape != (2,) or np.any(~np.isfinite(slacks)):
@@ -543,7 +753,7 @@ def certify_chapter5_wlc_source_density_tube(
         cross = Decimal.from_float(radii.cross_block_bound)
         inverse = Decimal.from_float(radii.low_inverse_norm_bound)
         two_rho_lower = Decimal(2) * rho_lower
-        low_derivative = (
+        low_scaling_derivative = (
             inverse
             * (
                 (Decimal(1) + low_on_ball) * low_absolute
@@ -551,10 +761,26 @@ def certify_chapter5_wlc_source_density_tube(
             )
             / two_rho_lower
         )
-        high_derivative = (
+        high_scaling_derivative = (
             cross * low_absolute
             + (Decimal(1) + high_on_ball) * high_absolute
         ) / two_rho_lower
+        low_mass_target = (
+            Decimal.from_float(
+                density_response_evidence.low_mass_multiplier_gradient_upper
+            )
+            + low_absolute
+        ) / rho_lower
+        high_mass_target = (
+            Decimal.from_float(
+                density_response_evidence.high_mass_multiplier_gradient_upper
+            )
+            + high_absolute
+        ) / rho_lower
+        low_derivative = (
+            low_scaling_derivative + inverse * low_mass_target
+        )
+        high_derivative = high_scaling_derivative + high_mass_target
         low_charge = delta * low_derivative
         high_charge = delta * high_derivative
         lower_ratio = (rho_lower / rho).sqrt()
@@ -576,6 +802,8 @@ def certify_chapter5_wlc_source_density_tube(
     )
     low_absolute_float = _upper(low_absolute)
     high_absolute_float = _upper(high_absolute)
+    low_mass_target_float = _upper(low_mass_target)
+    high_mass_target_float = _upper(high_mass_target)
     low_derivative_float = _upper(low_derivative)
     high_derivative_float = _upper(high_derivative)
     low_charge_float = _upper(low_charge)
@@ -593,6 +821,7 @@ def certify_chapter5_wlc_source_density_tube(
         density_response_evidence.closed
         and mass_newton
         and response_uniform
+        and mass_target_correction
         and inside_domain
         and low_slack_after_float > 0.0
         and high_slack_after_float > 0.0
@@ -606,6 +835,8 @@ def certify_chapter5_wlc_source_density_tube(
         center_high_energy_norm=high_center,
         absolute_low_energy_bound=low_absolute_float,
         absolute_high_energy_bound=high_absolute_float,
+        low_mass_target_correction_upper=low_mass_target_float,
+        high_mass_target_correction_upper=high_mass_target_float,
         low_density_derivative_bound=low_derivative_float,
         high_density_derivative_bound=high_derivative_float,
         low_density_image_charge=low_charge_float,
@@ -620,6 +851,7 @@ def certify_chapter5_wlc_source_density_tube(
         density_response_evidence=density_response_evidence,
         density_interval_mass_newton_enclosed=mass_newton,
         response_uniform_over_density_interval=response_uniform,
+        mass_target_density_correction_enclosed=mass_target_correction,
         scaled_rectangle_inside_tensor_domain=inside_domain,
         density_parameterized_source_tube=certified,
         continuum_goldstone_quotient=False,
