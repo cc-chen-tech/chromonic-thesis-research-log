@@ -29,12 +29,12 @@
 - Consumes: the aggregate and multiplier coefficient balls already computed through order four.
 - Produces: `normalized_second_derivative_ball` and `normalized_third_derivative_ball` on `Chapter6ArbFixedMassMatrixDirectionJet`.
 
-- [ ] **Step 1: Write failing scalar-path tests**
+- [x] **Step 1: Write failing scalar-path tests**
 
 Assert that both lower derivative balls exist, are finite, and contain zero on
 the exactly affine scalar fixed-mass path for both public evaluators.
 
-- [ ] **Step 2: Run the focused test and verify failure**
+- [x] **Step 2: Run the focused test and verify failure**
 
 Run:
 
@@ -45,13 +45,13 @@ PYTHONPATH=src:. /Users/luicy/AI/thesis/chromonic-thesis-research-log/.venv/bin/
 
 Expected: fail because the dataclass does not expose the two fields.
 
-- [ ] **Step 3: Compute and return the lower derivatives**
+- [x] **Step 3: Compute and return the lower derivatives**
 
 For orders two and three, add the aggregate coefficient and
 `rho * lambda_order`, multiply by the factorial, divide by the target density,
 and include finiteness in the enclosure gate.
 
-- [ ] **Step 4: Run the focused test**
+- [x] **Step 4: Run the focused test**
 
 Expected: all matrix-direction tests pass.
 
