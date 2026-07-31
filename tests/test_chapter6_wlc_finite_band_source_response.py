@@ -1,0 +1,133 @@
+from __future__ import annotations
+
+import math
+
+import pytest
+
+from chromonic.chapter6_wlc_finite_band_source_response import (
+    Chapter6WLCFiniteBandModalResponse,
+    evaluate_chapter6_wlc_finite_band_source_response,
+)
+
+
+EXPECTED_DEGREES = tuple(range(10, 242, 2))
+
+
+def _modal_rows(
+    *,
+    diagonal_total: float = 0.0082,
+    cross_total: float = 0.018,
+) -> tuple[Chapter6WLCFiniteBandModalResponse, ...]:
+    diagonal = diagonal_total / len(EXPECTED_DEGREES)
+    component = cross_total / math.sqrt(4 * len(EXPECTED_DEGREES))
+    return tuple(
+        Chapter6WLCFiniteBandModalResponse(
+            degree=degree,
+            diagonal_response_upper=diagonal,
+            low_cross_component_uppers=(component,) * 4,
+            modal_response_enclosed=True,
+            status="chapter6_finite_band_modal_response_enclosed",
+        )
+        for degree in EXPECTED_DEGREES
+    )
+
+
+def _evaluate(rows=None, **overrides):
+    arguments = {
+        "modal_responses": _modal_rows() if rows is None else rows,
+        "low_response_upper": 0.712663379440343,
+        "tail_response_upper": 0.00437167343111419,
+        "high_residual_upper": 0.00396112993373436,
+        "low_coordinate_radius": 0.0045 / 16,
+        "high_working_radius": 0.0045,
+        "exterior_cross_upper": 0.00708784626637902,
+        "small_box_response_certified": True,
+        "exterior_cross_certified": True,
+        "tail_response_certified": True,
+        "authoritative_source_evaluated": True,
+    }
+    arguments.update(overrides)
+    return evaluate_chapter6_wlc_finite_band_source_response(**arguments)
+
+
+def test_exact_modal_cover_closes_zero_high_base_three_block_budget():
+    result = _evaluate()
+
+    assert result.closed
+    assert result.finite_band_degrees == EXPECTED_DEGREES
+    assert result.modal_record_count == 116
+    assert result.finite_band_diagonal_response_upper >= 0.0082
+    assert result.finite_band_cross_response_upper >= 0.018
+    assert result.combined_high_response_upper >= (
+        result.finite_band_diagonal_response_upper
+        + result.tail_response_upper
+    )
+    assert result.combined_cross_response_upper >= math.hypot(
+        result.finite_band_cross_response_upper,
+        result.exterior_cross_upper,
+    )
+    assert result.low_correction_upper <= result.low_coordinate_radius
+    assert result.high_correction_upper <= result.high_working_radius
+    assert result.finite_band_diagonal_certified
+    assert result.finite_band_cross_certified
+    assert result.zero_high_correction_base_three_block_budget_certified
+    assert not result.nonzero_p10_base
+    assert not result.nonzero_p12_plus_base
+    assert not result.continuum_source
+    assert not result.continuum_coercivity
+    assert not result.full_sphere
+
+
+@pytest.mark.parametrize("mutation", ("missing", "duplicate", "foreign"))
+def test_modal_cover_rejects_nonexact_degree_keys(mutation):
+    rows = list(_modal_rows())
+    if mutation == "missing":
+        rows.pop()
+    elif mutation == "duplicate":
+        rows[-1] = rows[0]
+    else:
+        rows[-1] = Chapter6WLCFiniteBandModalResponse(
+            degree=242,
+            diagonal_response_upper=1e-6,
+            low_cross_component_uppers=(1e-6,) * 4,
+            modal_response_enclosed=True,
+            status="chapter6_finite_band_modal_response_enclosed",
+        )
+
+    with pytest.raises(ValueError, match="degree"):
+        _evaluate(tuple(rows))
+
+
+def test_modal_cover_rejects_failed_record():
+    rows = list(_modal_rows())
+    row = rows[4]
+    rows[4] = Chapter6WLCFiniteBandModalResponse(
+        degree=row.degree,
+        diagonal_response_upper=row.diagonal_response_upper,
+        low_cross_component_uppers=row.low_cross_component_uppers,
+        modal_response_enclosed=False,
+        status="chapter6_finite_band_modal_response_open",
+    )
+
+    with pytest.raises(ValueError, match="enclosed"):
+        _evaluate(tuple(rows))
+
+
+def test_three_block_budget_fails_closed_when_response_is_too_large():
+    result = _evaluate(_modal_rows(diagonal_total=0.2, cross_total=0.08))
+
+    assert result.finite_band_diagonal_certified
+    assert result.finite_band_cross_certified
+    assert not result.zero_high_correction_base_three_block_budget_certified
+    assert not result.closed
+    assert not result.continuum_source
+
+
+def test_authoritative_prerequisites_fail_closed():
+    result = _evaluate(authoritative_source_evaluated=False)
+
+    assert not result.finite_band_diagonal_certified
+    assert not result.finite_band_cross_certified
+    assert not result.zero_high_correction_base_three_block_budget_certified
+    assert not result.closed
+    assert not result.continuum_source

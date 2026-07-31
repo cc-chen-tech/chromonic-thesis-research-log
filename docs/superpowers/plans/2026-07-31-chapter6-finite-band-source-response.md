@@ -73,13 +73,13 @@ git commit -m "theory: expose fixed-mass matrix response jets"
 - Consumes: exactly one modal record for every even degree P10-P240 plus the low-box, exterior, occupation, and residual bounds.
 - Produces: `Chapter6WLCFiniteBandSourceResponse` and `evaluate_chapter6_wlc_finite_band_source_response(...)`.
 
-- [ ] **Step 1: Write failing coverage and arithmetic tests**
+- [x] **Step 1: Write failing coverage and arithmetic tests**
 
 Cover exact 116-degree acceptance, duplicate/missing/foreign rejection,
 outward trace and Frobenius aggregation, positive three-block Schur closure,
 and every broad false flag.
 
-- [ ] **Step 2: Run the unit test and verify import failure**
+- [x] **Step 2: Run the unit test and verify import failure**
 
 Run:
 
@@ -90,14 +90,14 @@ PYTHONPATH=src:. /Users/luicy/AI/thesis/chromonic-thesis-research-log/.venv/bin/
 
 Expected: fail because the module does not exist.
 
-- [ ] **Step 3: Implement the pure aggregation module**
+- [x] **Step 3: Implement the pure aggregation module**
 
 Use outward binary64 operations for the modal trace, cross Frobenius norm,
 orthogonal exterior combination, Schur determinant, and correction bounds.
 Require the finite response to be below one and all source prerequisites to be
 authoritative.
 
-- [ ] **Step 4: Run the unit test**
+- [x] **Step 4: Run the unit test**
 
 Expected: all aggregation tests pass.
 
