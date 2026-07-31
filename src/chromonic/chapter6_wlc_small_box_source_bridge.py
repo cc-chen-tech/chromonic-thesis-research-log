@@ -26,14 +26,14 @@ class Chapter6WLCSmallBoxSourceBridge:
     total_cross_ceiling: float
     exterior_cross_upper: float
     finite_band_cross_target: float
-    center_finite_band_cross_diagnostic: float
-    center_diagnostic_margin: float
+    center_p10_p200_cross_diagnostic: float
+    center_p10_p200_diagnostic_margin: float
     small_box_response_certified: bool
     exterior_cross_certified: bool
     authoritative_source_evaluated: bool
     orthogonal_sector_reduction_certified: bool
     finite_band_target_derived: bool
-    center_diagnostic_below_target: bool
+    center_p10_p200_diagnostic_below_target: bool
     finite_band_cross_certified: bool
     localized_transport_certified: bool
     nonzero_p10_base: bool
@@ -55,17 +55,17 @@ class Chapter6WLCSmallBoxSourceBridge:
             and 0.0
             < self.finite_band_cross_target
             < self.total_cross_ceiling
-            and self.center_diagnostic_margin
+            and self.center_p10_p200_diagnostic_margin
             == (
                 self.finite_band_cross_target
-                - self.center_finite_band_cross_diagnostic
+                - self.center_p10_p200_cross_diagnostic
             )
             and self.small_box_response_certified
             and self.exterior_cross_certified
             and self.authoritative_source_evaluated
             and self.orthogonal_sector_reduction_certified
             and self.finite_band_target_derived
-            and self.center_diagnostic_below_target
+            and self.center_p10_p200_diagnostic_below_target
             and not self.finite_band_cross_certified
             and not self.localized_transport_certified
             and not self.nonzero_p10_base
@@ -143,7 +143,7 @@ def evaluate_chapter6_wlc_small_box_source_bridge(
     low_coordinate_radius: float,
     low_dimension: int,
     exterior_cross_upper: float,
-    center_finite_band_cross_diagnostic: float,
+    center_p10_p200_cross_diagnostic: float,
     small_box_response_certified: bool,
     exterior_cross_certified: bool,
     authoritative_source_evaluated: bool,
@@ -162,8 +162,8 @@ def evaluate_chapter6_wlc_small_box_source_bridge(
         "exterior_cross_upper",
     )
     diagnostic = _nonnegative_real(
-        center_finite_band_cross_diagnostic,
-        "center_finite_band_cross_diagnostic",
+        center_p10_p200_cross_diagnostic,
+        "center_p10_p200_cross_diagnostic",
     )
     small_box = _boolean(
         small_box_response_certified,
@@ -206,14 +206,14 @@ def evaluate_chapter6_wlc_small_box_source_bridge(
         total_cross_ceiling=total,
         exterior_cross_upper=exterior,
         finite_band_cross_target=finite_band,
-        center_finite_band_cross_diagnostic=diagnostic,
-        center_diagnostic_margin=margin,
+        center_p10_p200_cross_diagnostic=diagnostic,
+        center_p10_p200_diagnostic_margin=margin,
         small_box_response_certified=small_box,
         exterior_cross_certified=exterior_closed,
         authoritative_source_evaluated=authoritative,
         orthogonal_sector_reduction_certified=True,
         finite_band_target_derived=target_derived,
-        center_diagnostic_below_target=diagnostic_below,
+        center_p10_p200_diagnostic_below_target=diagnostic_below,
         finite_band_cross_certified=False,
         localized_transport_certified=False,
         nonzero_p10_base=False,

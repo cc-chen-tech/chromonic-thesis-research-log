@@ -25,7 +25,7 @@ def _bridge():
         low_coordinate_radius=LOW_COORDINATE_RADIUS,
         low_dimension=4,
         exterior_cross_upper=EXTERIOR_CROSS,
-        center_finite_band_cross_diagnostic=(
+        center_p10_p200_cross_diagnostic=(
             CENTER_FINITE_BAND_DIAGNOSTIC
         ),
         small_box_response_certified=True,
@@ -46,17 +46,17 @@ def test_small_box_bridge_derives_the_finite_band_cross_target() -> None:
         0.019004499442662692,
         rel=2e-15,
     )
-    assert result.center_finite_band_cross_diagnostic == pytest.approx(
+    assert result.center_p10_p200_cross_diagnostic == pytest.approx(
         CENTER_FINITE_BAND_DIAGNOSTIC,
     )
-    assert result.center_diagnostic_margin == pytest.approx(
+    assert result.center_p10_p200_diagnostic_margin == pytest.approx(
         0.0011057262475566987,
         rel=2e-15,
     )
     assert result.small_box_response_certified
     assert result.exterior_cross_certified
     assert result.finite_band_target_derived
-    assert result.center_diagnostic_below_target
+    assert result.center_p10_p200_diagnostic_below_target
 
 
 def test_small_box_bridge_rejects_an_exterior_bound_that_exhausts_target() -> None:
@@ -68,7 +68,7 @@ def test_small_box_bridge_rejects_an_exterior_bound_that_exhausts_target() -> No
             low_coordinate_radius=LOW_COORDINATE_RADIUS,
             low_dimension=4,
             exterior_cross_upper=0.021,
-            center_finite_band_cross_diagnostic=0.0,
+            center_p10_p200_cross_diagnostic=0.0,
             small_box_response_certified=True,
             exterior_cross_certified=True,
             authoritative_source_evaluated=True,
@@ -78,7 +78,7 @@ def test_small_box_bridge_rejects_an_exterior_bound_that_exhausts_target() -> No
 def test_center_cross_is_diagnostic_only() -> None:
     result = _bridge()
 
-    assert result.center_diagnostic_below_target
+    assert result.center_p10_p200_diagnostic_below_target
     assert not result.finite_band_cross_certified
     assert not result.localized_transport_certified
     assert not result.continuum_source
@@ -122,7 +122,7 @@ def test_small_box_bridge_rejects_invalid_inputs(updates, error) -> None:
         "low_coordinate_radius": LOW_COORDINATE_RADIUS,
         "low_dimension": 4,
         "exterior_cross_upper": EXTERIOR_CROSS,
-        "center_finite_band_cross_diagnostic": (
+        "center_p10_p200_cross_diagnostic": (
             CENTER_FINITE_BAND_DIAGNOSTIC
         ),
         "small_box_response_certified": True,
