@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal, ROUND_CEILING, localcontext
 import hashlib
 import itertools
 import json
@@ -348,5 +349,168 @@ def validate_chapter6_l200_same_source_work_keys(
             "chapter6_l200_same_source_work_contract_closed"
             if closed
             else "chapter6_l200_same_source_work_contract_open"
+        ),
+    )
+
+
+@dataclass(frozen=True)
+class Chapter6L200SameSourceResponseRecord:
+    work_key: Chapter6L200SameSourceWorkKey
+    group_cross_upper: float
+    base_cell_enclosed: bool
+    group_response_enclosed: bool
+
+
+@dataclass(frozen=True)
+class Chapter6L200SameSourceCrossCover:
+    source_state_fingerprint: str
+    operator_fingerprint: str
+    low_box_radius: float
+    finite_band_cross_target: float
+    record_count: int
+    orthant_cross_uppers: tuple[float, ...]
+    uniform_finite_band_cross_upper: float
+    exact_work_key_cover: bool
+    every_base_cell_enclosed: bool
+    every_group_response_enclosed: bool
+    finite_band_cross_certified: bool
+    finite_l200_response_certified: bool
+    nonzero_high_base: bool
+    continuum_source: bool
+    continuum_coercivity: bool
+    full_sphere: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            _valid_sha256(self.source_state_fingerprint)
+            and _valid_sha256(self.operator_fingerprint)
+            and self.low_box_radius > 0.0
+            and self.finite_band_cross_target > 0.0
+            and self.record_count
+            == 16 * len(CHAPTER6_FINITE_BAND_TAYLOR_GROUPS)
+            and len(self.orthant_cross_uppers) == 16
+            and self.uniform_finite_band_cross_upper
+            < self.finite_band_cross_target
+            and self.exact_work_key_cover
+            and self.every_base_cell_enclosed
+            and self.every_group_response_enclosed
+            and self.finite_band_cross_certified
+            and not self.finite_l200_response_certified
+            and not self.nonzero_high_base
+            and not self.continuum_source
+            and not self.continuum_coercivity
+            and not self.full_sphere
+            and self.status
+            == "chapter6_l200_same_source_cross_cover_closed"
+        )
+
+
+def _outward_l2(values: Sequence[float]) -> float:
+    checked = []
+    for value in values:
+        if isinstance(value, bool) or not isinstance(value, Real):
+            raise TypeError("group cross bounds must be real scalars")
+        scalar = float(value)
+        if not math.isfinite(scalar) or scalar < 0.0:
+            raise ValueError("group cross bounds must be finite and nonnegative")
+        checked.append(scalar)
+    with localcontext() as context:
+        context.prec = 100
+        context.rounding = ROUND_CEILING
+        norm = sum(
+            (Decimal.from_float(value) ** 2 for value in checked),
+            Decimal(0),
+        ).sqrt()
+    result = float(norm)
+    if Decimal.from_float(result) < norm:
+        result = math.nextafter(result, math.inf)
+    return result
+
+
+def evaluate_chapter6_l200_same_source_cross_cover(
+    records: Sequence[Chapter6L200SameSourceResponseRecord],
+    *,
+    source_state_fingerprint: str,
+    operator_fingerprint: str,
+    low_box_radius: float,
+    finite_band_cross_target: float,
+) -> Chapter6L200SameSourceCrossCover:
+    """Combine nine orthogonal support bounds uniformly over 16 orthants."""
+
+    source = _require_sha256(
+        source_state_fingerprint,
+        "source_state_fingerprint",
+    )
+    operator = _require_sha256(operator_fingerprint, "operator_fingerprint")
+    radius = _positive_radius(low_box_radius)
+    if (
+        isinstance(finite_band_cross_target, bool)
+        or not isinstance(finite_band_cross_target, Real)
+    ):
+        raise TypeError("finite_band_cross_target must be a positive real scalar")
+    target = float(finite_band_cross_target)
+    if not math.isfinite(target) or target <= 0.0:
+        raise ValueError("finite_band_cross_target must be positive and finite")
+    rows = tuple(records)
+    if any(
+        not isinstance(row, Chapter6L200SameSourceResponseRecord)
+        for row in rows
+    ):
+        raise TypeError("every response record must have the response type")
+    work_contract = validate_chapter6_l200_same_source_work_keys(
+        tuple(row.work_key for row in rows),
+        source_state_fingerprint=source,
+        operator_fingerprint=operator,
+        low_box_radius=radius,
+    )
+    every_cell = bool(
+        rows and all(row.base_cell_enclosed is True for row in rows)
+    )
+    every_response = bool(
+        rows and all(row.group_response_enclosed is True for row in rows)
+    )
+    orthant_uppers: tuple[float, ...] = ()
+    uniform = math.inf
+    if work_contract.closed:
+        by_pair = {row.work_key.key: row for row in rows}
+        orthant_uppers = tuple(
+            _outward_l2(
+                tuple(
+                    by_pair[(f"{orthant:04b}", tuple(group))].group_cross_upper
+                    for group in CHAPTER6_FINITE_BAND_TAYLOR_GROUPS
+                )
+            )
+            for orthant in range(16)
+        )
+        uniform = max(orthant_uppers)
+    certified = bool(
+        work_contract.closed
+        and every_cell
+        and every_response
+        and uniform < target
+    )
+    return Chapter6L200SameSourceCrossCover(
+        source_state_fingerprint=source,
+        operator_fingerprint=operator,
+        low_box_radius=radius,
+        finite_band_cross_target=target,
+        record_count=len(rows),
+        orthant_cross_uppers=orthant_uppers,
+        uniform_finite_band_cross_upper=uniform,
+        exact_work_key_cover=work_contract.closed,
+        every_base_cell_enclosed=every_cell,
+        every_group_response_enclosed=every_response,
+        finite_band_cross_certified=certified,
+        finite_l200_response_certified=False,
+        nonzero_high_base=False,
+        continuum_source=False,
+        continuum_coercivity=False,
+        full_sphere=False,
+        status=(
+            "chapter6_l200_same_source_cross_cover_closed"
+            if certified
+            else "chapter6_l200_same_source_cross_cover_open"
         ),
     )

@@ -4,10 +4,12 @@ from chromonic.chapter6_wlc_finite_band_cross_taylor import (
     CHAPTER6_FINITE_BAND_TAYLOR_GROUPS,
 )
 from chromonic.chapter6_wlc_l200_same_source_contract import (
+    Chapter6L200SameSourceResponseRecord,
     Chapter6L200SameSourceWorkKey,
     chapter6_l200_operator_fingerprint,
     chapter6_l200_same_source_work_keys,
     chapter6_l200_small_box_orthants,
+    evaluate_chapter6_l200_same_source_cross_cover,
     validate_chapter6_l200_same_source_work_keys,
 )
 
@@ -140,3 +142,57 @@ def test_same_source_work_contract_fails_closed_on_key_drift(mutation) -> None:
 
     assert not contract.closed
     assert contract.status == "chapter6_l200_same_source_work_contract_open"
+
+
+def _response_records(group_cross_upper=0.001):
+    operator = _operator_fingerprint()
+    return tuple(
+        Chapter6L200SameSourceResponseRecord(
+            work_key=key,
+            group_cross_upper=group_cross_upper,
+            base_cell_enclosed=True,
+            group_response_enclosed=True,
+        )
+        for key in chapter6_l200_same_source_work_keys(
+            source_state_fingerprint=STATE,
+            operator_fingerprint=operator,
+            low_box_radius=0.00028125,
+        )
+    )
+
+
+def test_same_source_cross_cover_combines_nine_orthogonal_groups() -> None:
+    operator = _operator_fingerprint()
+    cover = evaluate_chapter6_l200_same_source_cross_cover(
+        _response_records(),
+        source_state_fingerprint=STATE,
+        operator_fingerprint=operator,
+        low_box_radius=0.00028125,
+        finite_band_cross_target=0.0190044994426627,
+    )
+
+    assert cover.closed
+    assert cover.record_count == 144
+    assert cover.orthant_cross_uppers == pytest.approx((0.003,) * 16)
+    assert cover.uniform_finite_band_cross_upper == pytest.approx(0.003)
+    assert cover.finite_band_cross_certified
+    assert not cover.finite_l200_response_certified
+    assert not cover.nonzero_high_base
+    assert not cover.continuum_source
+    assert not cover.continuum_coercivity
+    assert not cover.full_sphere
+
+
+def test_same_source_cross_cover_fails_closed_above_target() -> None:
+    operator = _operator_fingerprint()
+    cover = evaluate_chapter6_l200_same_source_cross_cover(
+        _response_records(group_cross_upper=0.01),
+        source_state_fingerprint=STATE,
+        operator_fingerprint=operator,
+        low_box_radius=0.00028125,
+        finite_band_cross_target=0.0190044994426627,
+    )
+
+    assert cover.uniform_finite_band_cross_upper > cover.finite_band_cross_target
+    assert not cover.closed
+    assert not cover.finite_band_cross_certified
