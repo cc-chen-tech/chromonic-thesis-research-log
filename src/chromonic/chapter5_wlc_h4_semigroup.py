@@ -22,6 +22,7 @@ from functools import lru_cache
 import hashlib
 import math
 from numbers import Integral, Real
+from typing import Optional
 
 import numpy as np
 
@@ -153,6 +154,61 @@ class Chapter5WLCH4SemigroupEnvelope:
 
 
 @dataclass(frozen=True)
+class Chapter5WLCH4AffineSemigroupEnvelope:
+    """H4 semigroup enclosure on one affine log-persistence box.
+
+    The operator box deliberately forgets correlations between the affine
+    field, persistence length, and mass multiplier.  It therefore encloses
+    the requested affine segment, but remains only an operator-level input:
+    neither the nonlinear source rectangle nor a coexistence branch tube is
+    certified here.
+    """
+
+    baseline_persistence_length: float
+    log_persistence_half_width: float
+    persistence_length_interval: tuple[float, float]
+    lambda_effective_interval: tuple[float, float]
+    field_coefficient_radii: np.ndarray
+    interval_semigroup: Chapter5WLCH4SemigroupEnvelope
+    uniform_tail_gap_lower: float
+    uniform_semigroup_h2_prefactor_upper: float
+    uniform_semigroup_h4_prefactor_upper: float
+    affine_operator_interval_enclosed: bool
+    source_rectangle_transferred: bool
+    continuum_branch_tube_certified: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        persistence_lower, persistence_upper = self.persistence_length_interval
+        lambda_lower, lambda_upper = self.lambda_effective_interval
+        return bool(
+            self.baseline_persistence_length > 0.0
+            and self.log_persistence_half_width > 0.0
+            and 0.0 < persistence_lower
+            < self.baseline_persistence_length
+            < persistence_upper
+            and lambda_lower < lambda_upper
+            and self.field_coefficient_radii.ndim == 1
+            and len(self.field_coefficient_radii) > 0
+            and np.all(np.isfinite(self.field_coefficient_radii))
+            and np.all(self.field_coefficient_radii >= 0.0)
+            and self.interval_semigroup.closed
+            and self.uniform_tail_gap_lower
+            == self.interval_semigroup.tail_gap_lower
+            and self.uniform_semigroup_h2_prefactor_upper
+            == self.interval_semigroup.semigroup_h2_prefactor_upper
+            and self.uniform_semigroup_h4_prefactor_upper
+            == self.interval_semigroup.semigroup_h4_prefactor_upper
+            and self.affine_operator_interval_enclosed
+            and not self.source_rectangle_transferred
+            and not self.continuum_branch_tube_certified
+            and self.status
+            == "chapter5_wlc_h4_affine_operator_interval_enclosed"
+        )
+
+
+@dataclass(frozen=True)
 class Chapter5WLCP20H4RemoteTailCertificate:
     """P402+ interaction tail closed at the exact finite P20 center."""
 
@@ -257,13 +313,24 @@ def _exact_generator(
     persistence_length: float,
     arb: object,
     arb_mat: object,
+    field_coefficient_radii: Optional[np.ndarray] = None,
+    persistence_length_radius: float = 0.0,
 ) -> object:
     dimension = maximum_degree // 2 + 1
     generator = arb_mat(dimension, dimension)  # type: ignore[operator]
-    persistence = chapter6_enclose_binary64(persistence_length)
+    persistence = chapter6_enclose_binary64(persistence_length) + arb(  # type: ignore[operator]
+        "0",
+        repr(math.nextafter(persistence_length_radius, math.inf)),
+    )
+    radii = (
+        np.zeros_like(field_coefficients)
+        if field_coefficient_radii is None
+        else field_coefficient_radii
+    )
     fields = tuple(
         chapter6_enclose_binary64(float(value))
-        for value in field_coefficients
+        + arb("0", repr(math.nextafter(float(radius), math.inf)))  # type: ignore[operator]
+        for value, radius in zip(field_coefficients, radii)
     )
     for row in range(dimension):
         row_degree = 2 * row
@@ -581,6 +648,9 @@ def certify_chapter5_wlc_h4_center_semigroup(
     exact_generator_maximum_degree: int = 100,
     summation_terminal_degree: int = 2000,
     precision_bits: int = 128,
+    _field_coefficient_radii: Optional[object] = None,
+    _persistence_length_radius: float = 0.0,
+    _lambda_effective_radius: float = 0.0,
 ) -> Chapter5WLCH4SemigroupEnvelope:
     """Certify ``||exp[s(A-lambda)]1||_H4 <= C exp(-tau s)``."""
 
@@ -620,15 +690,44 @@ def certify_chapter5_wlc_h4_center_semigroup(
         raise ValueError("precision_bits must be an integer of at least 96")
     precision = int(precision_bits)
     persistence = _positive_real(persistence_length, "persistence_length")
+    if _field_coefficient_radii is None:
+        field_radii = np.zeros_like(field)
+    else:
+        field_radii = np.asarray(_field_coefficient_radii, dtype=float)
+        if (
+            field_radii.shape != field.shape
+            or np.any(~np.isfinite(field_radii))
+            or np.any(field_radii < 0.0)
+        ):
+            raise ValueError(
+                "_field_coefficient_radii must be matching finite "
+                "nonnegative radii"
+            )
+    persistence_radius = float(_persistence_length_radius)
+    if (
+        not math.isfinite(persistence_radius)
+        or persistence_radius < 0.0
+        or persistence_radius >= persistence
+    ):
+        raise ValueError(
+            "_persistence_length_radius must be finite, nonnegative, "
+            "and smaller than persistence_length"
+        )
     multiplier = float(lambda_effective)
     if not math.isfinite(multiplier):
         raise ValueError("lambda_effective must be finite")
+    multiplier_radius = float(_lambda_effective_radius)
+    if not math.isfinite(multiplier_radius) or multiplier_radius < 0.0:
+        raise ValueError(
+            "_lambda_effective_radius must be finite and nonnegative"
+        )
     required = _positive_real(
         required_semigroup_h4_prefactor_upper,
         "required_semigroup_h4_prefactor_upper",
     )
 
-    w0, w1, w2 = _field_derivative_bounds(field)
+    field_absolute_upper = np.abs(field) + field_radii
+    w0, w1, w2 = _field_derivative_bounds(field_absolute_upper)
     embeddings = evaluate_chapter5_wlc_h4_product_algebra_bound()
     arb, arb_mat, ctx = _load_flint()
     previous = ctx.prec
@@ -640,6 +739,8 @@ def certify_chapter5_wlc_h4_center_semigroup(
             persistence_length=persistence,
             arb=arb,
             arb_mat=arb_mat,
+            field_coefficient_radii=field_radii,
+            persistence_length_radius=persistence_radius,
         )
         finite = _arb_submatrix(
             generator,
@@ -674,7 +775,7 @@ def certify_chapter5_wlc_h4_center_semigroup(
         )
         cross_upper = _induced_norm_upper(cross)
         next_degree = ritz_degree + 2
-        diffusion = 1.0 / (2.0 * persistence)
+        diffusion = 1.0 / (2.0 * (persistence + persistence_radius))
         high_upper = math.nextafter(
             -diffusion * next_degree * (next_degree + 1) + w0,
             math.inf,
@@ -1001,11 +1102,11 @@ def certify_chapter5_wlc_h4_center_semigroup(
         math.inf,
     )
     tail_gap = math.nextafter(
-        multiplier - full_uppers[0],
+        multiplier - multiplier_radius - full_uppers[0],
         -math.inf,
     )
     remainder_gap = math.nextafter(
-        multiplier - full_uppers[component_count],
+        multiplier - multiplier_radius - full_uppers[component_count],
         -math.inf,
     )
     with localcontext() as projection_context:
@@ -1083,6 +1184,132 @@ def certify_chapter5_wlc_h4_center_semigroup(
         ),
     )
     return result
+
+
+def certify_chapter5_wlc_h4_affine_semigroup(
+    *,
+    field_coefficients: object,
+    field_log_persistence_tangent: object,
+    persistence_length: float,
+    lambda_effective: float,
+    lambda_log_persistence_tangent: float,
+    log_persistence_half_width: float,
+    lambda_remainder_radius: float,
+    required_semigroup_h4_prefactor_upper: float,
+    ritz_maximum_degree: int = 40,
+    spectral_component_count: int = 6,
+    exact_generator_maximum_degree: int = 100,
+    summation_terminal_degree: int = 2000,
+    precision_bits: int = 128,
+) -> Chapter5WLCH4AffineSemigroupEnvelope:
+    """Enclose the H4 semigroup over an affine log-persistence segment.
+
+    The affine predictors are converted to an independent product box before
+    the Arb spectral calculation.  This loses correlation but is rigorous and
+    intentionally does not assert nonlinear source or coexistence transfer.
+    """
+
+    field = np.asarray(field_coefficients, dtype=float)
+    tangent = np.asarray(field_log_persistence_tangent, dtype=float)
+    if (
+        field.ndim != 1
+        or len(field) == 0
+        or tangent.shape != field.shape
+        or np.any(~np.isfinite(field))
+        or np.any(~np.isfinite(tangent))
+    ):
+        raise ValueError(
+            "field coefficients and tangent must be matching finite vectors"
+        )
+    persistence = _positive_real(persistence_length, "persistence_length")
+    half_width = _positive_real(
+        log_persistence_half_width,
+        "log_persistence_half_width",
+    )
+    multiplier = float(lambda_effective)
+    multiplier_tangent = float(lambda_log_persistence_tangent)
+    multiplier_remainder = float(lambda_remainder_radius)
+    if not math.isfinite(multiplier):
+        raise ValueError("lambda_effective must be finite")
+    if not math.isfinite(multiplier_tangent):
+        raise ValueError("lambda_log_persistence_tangent must be finite")
+    if not math.isfinite(multiplier_remainder) or multiplier_remainder < 0.0:
+        raise ValueError(
+            "lambda_remainder_radius must be finite and nonnegative"
+        )
+
+    persistence_lower = math.nextafter(
+        persistence * math.exp(-half_width),
+        -math.inf,
+    )
+    persistence_upper = math.nextafter(
+        persistence * math.exp(half_width),
+        math.inf,
+    )
+    persistence_radius = math.nextafter(
+        max(
+            persistence - persistence_lower,
+            persistence_upper - persistence,
+        ),
+        math.inf,
+    )
+    field_radii = np.nextafter(
+        np.abs(tangent) * half_width,
+        np.full_like(field, math.inf),
+    )
+    field_radii.setflags(write=False)
+    multiplier_radius = math.nextafter(
+        abs(multiplier_tangent) * half_width + multiplier_remainder,
+        math.inf,
+    )
+    lambda_interval = (
+        math.nextafter(multiplier - multiplier_radius, -math.inf),
+        math.nextafter(multiplier + multiplier_radius, math.inf),
+    )
+
+    interval_semigroup = certify_chapter5_wlc_h4_center_semigroup(
+        field_coefficients=field,
+        persistence_length=persistence,
+        lambda_effective=multiplier,
+        required_semigroup_h4_prefactor_upper=(
+            required_semigroup_h4_prefactor_upper
+        ),
+        ritz_maximum_degree=ritz_maximum_degree,
+        spectral_component_count=spectral_component_count,
+        exact_generator_maximum_degree=exact_generator_maximum_degree,
+        summation_terminal_degree=summation_terminal_degree,
+        precision_bits=precision_bits,
+        _field_coefficient_radii=field_radii,
+        _persistence_length_radius=persistence_radius,
+        _lambda_effective_radius=multiplier_radius,
+    )
+    enclosed = bool(interval_semigroup.closed)
+    return Chapter5WLCH4AffineSemigroupEnvelope(
+        baseline_persistence_length=persistence,
+        log_persistence_half_width=half_width,
+        persistence_length_interval=(
+            persistence_lower,
+            persistence_upper,
+        ),
+        lambda_effective_interval=lambda_interval,
+        field_coefficient_radii=field_radii,
+        interval_semigroup=interval_semigroup,
+        uniform_tail_gap_lower=interval_semigroup.tail_gap_lower,
+        uniform_semigroup_h2_prefactor_upper=(
+            interval_semigroup.semigroup_h2_prefactor_upper
+        ),
+        uniform_semigroup_h4_prefactor_upper=(
+            interval_semigroup.semigroup_h4_prefactor_upper
+        ),
+        affine_operator_interval_enclosed=enclosed,
+        source_rectangle_transferred=False,
+        continuum_branch_tube_certified=False,
+        status=(
+            "chapter5_wlc_h4_affine_operator_interval_enclosed"
+            if enclosed
+            else "chapter5_wlc_h4_affine_operator_interval_not_enclosed"
+        ),
+    )
 
 
 def certify_chapter5_wlc_p20_h4_center_remote_tail(
