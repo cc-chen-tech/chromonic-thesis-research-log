@@ -137,6 +137,14 @@ The merge rejects duplicate, missing, failed, foreign, or non-finite records.
 The compressed artifact and its uncompressed canonical JSONL stream receive
 SHA256 hashes.
 
+The source fingerprint hashes the frozen physical/source contract, not raw
+post-solve binary64 generator bytes. This makes clean replay independent of
+macOS/Linux last-bit solver drift. Checkpoints produced by the earlier
+platform-specific key are accepted only when their key equals the locally
+recomputed legacy key; each row is then revalidated and canonicalized to the
+frozen contract key before artifact creation. Arbitrary legacy keys remain
+foreign and fail closed.
+
 A second artifact contains exactly the nine support groups. Every row records
 four center first responses, one reconstructed third-tensor Frobenius upper,
 and the exact source fingerprint. Its merge has the same fail-closed

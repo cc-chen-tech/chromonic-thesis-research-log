@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 import gzip
 import hashlib
 import json
@@ -31,6 +31,10 @@ try:
     from scripts import check_chapter6_wlc_p10_correlated_box as mode_checker
     from scripts import check_chapter6_wlc_source_contraction as source_checker
     from scripts import check_chapter6_wlc_source_sobolev as sobolev_checker
+    from scripts import (
+        check_chapter6_spherical_wlc_axisymmetric_stability
+        as stability_checker,
+    )
 except ModuleNotFoundError:
     import check_chapter6_wlc_arb_p2468_box as box_checker
     import check_chapter6_wlc_arb_p246_center as center_checker
@@ -39,6 +43,7 @@ except ModuleNotFoundError:
     import check_chapter6_wlc_p10_correlated_box as mode_checker
     import check_chapter6_wlc_source_contraction as source_checker
     import check_chapter6_wlc_source_sobolev as sobolev_checker
+    import check_chapter6_spherical_wlc_axisymmetric_stability as stability_checker
 
 from chromonic.chapter6_terminal_theorem import (
     chapter6_onsager_even_eigenvalue_closed_form,
@@ -117,6 +122,7 @@ class Chapter6WLCFiniteBandSourceResponseRow:
 @dataclass(frozen=True)
 class _AuthoritativeContext:
     source_fingerprint: str
+    legacy_source_fingerprint: str
     high_root: Any
     low_context: Any
     high_data: Any
@@ -163,7 +169,48 @@ def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _source_fingerprint(high_root: Any) -> str:
+def _source_fingerprint() -> str:
+    refinement = tuple(
+        asdict(config)
+        for config in stability_checker.CHAPTER6_WLC_STABILITY_REFINEMENT
+    )
+    payload = {
+        "source_contract": "chapter6-authoritative-l200-ordered-v2",
+        "stability_refinement": refinement,
+        "source_contraction_refinement": list(
+            source_checker.CHAPTER6_SOURCE_CONTRACTION_REFINEMENT
+        ),
+        "source_sobolev_refinement": list(
+            sobolev_checker.CHAPTER6_SOURCE_SOBOLEV_REFINEMENT
+        ),
+        "beta_stacking_energy": repr(
+            source_checker.CHAPTER6_SOURCE_CONTRACTION_BETA_STACKING_ENERGY
+        ),
+        "angular_excluded_scale": repr(
+            source_checker.CHAPTER6_SOURCE_CONTRACTION_ANGULAR_EXCLUDED_SCALE
+        ),
+        "maier_saupe_strength": repr(
+            source_checker.CHAPTER6_SOURCE_CONTRACTION_MAIER_SAUPE_STRENGTH
+        ),
+        "persistence_length": repr(
+            source_checker.CHAPTER6_SOURCE_CONTRACTION_PERSISTENCE_LENGTH
+        ),
+        "low_coordinate_radius": repr(
+            transport_checker.CHAPTER6_TRANSPORT_WORKING_RADIUS / 16.0
+        ),
+        "lambda_domain_radius": repr(
+            transport_checker.CHAPTER6_TRANSPORT_SYMMETRIC_LAMBDA_RADIUS
+        ),
+    }
+    encoded = json.dumps(
+        payload,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("ascii")
+    return _sha256(encoded)
+
+
+def _legacy_source_fingerprint(high_root: Any) -> str:
     state = high_root.result.state
     generator = np.asarray(
         state.propagator.generator,
@@ -258,7 +305,8 @@ def _authoritative_context() -> _AuthoritativeContext:
     if any(not math.isfinite(weight) or weight <= 0.0 for weight in weights):
         raise RuntimeError("finite-band interaction weights must be positive")
     return _AuthoritativeContext(
-        source_fingerprint=_source_fingerprint(high_root),
+        source_fingerprint=_source_fingerprint(),
+        legacy_source_fingerprint=_legacy_source_fingerprint(high_root),
         high_root=high_root,
         low_context=low_context,
         high_data=high_data,
@@ -485,11 +533,31 @@ def _merge_checkpoint_records(
     paths: Iterable[Path],
     *,
     source_fingerprint: str,
+    legacy_source_fingerprint: str | None = None,
     require_complete: bool,
 ) -> dict[int, dict[str, Any]]:
     records: list[dict[str, Any]] = []
     for path in paths:
-        records.extend(_read_jsonl(path))
+        for record in _read_jsonl(path):
+            if record.get("source_fingerprint") == source_fingerprint:
+                records.append(record)
+                continue
+            if (
+                legacy_source_fingerprint is None
+                or record.get("source_fingerprint")
+                != legacy_source_fingerprint
+                or not _record_matches(
+                    record,
+                    source_fingerprint=legacy_source_fingerprint,
+                )
+            ):
+                raise ValueError("invalid or foreign record")
+            records.append(
+                {
+                    **record,
+                    "source_fingerprint": source_fingerprint,
+                }
+            )
     return _records_by_degree(
         records,
         source_fingerprint=source_fingerprint,
@@ -742,10 +810,10 @@ def _build_artifact(
 ) -> Chapter6WLCFiniteBandSourceResponseRow:
     context = _authoritative_context()
     checkpoint = Path(checkpoint_path)
-    existing = _read_jsonl(checkpoint)
-    accepted = _records_by_degree(
-        existing,
+    accepted = _merge_checkpoint_records(
+        (checkpoint,),
         source_fingerprint=context.source_fingerprint,
+        legacy_source_fingerprint=context.legacy_source_fingerprint,
         require_complete=False,
     )
     for index, degree in enumerate(CHAPTER6_FINITE_BAND_DEGREES, start=1):
@@ -811,6 +879,7 @@ def _build_checkpoint_shard(
     accepted = _merge_checkpoint_records(
         (checkpoint,),
         source_fingerprint=context.source_fingerprint,
+        legacy_source_fingerprint=context.legacy_source_fingerprint,
         require_complete=False,
     )
     for degree in selected:
@@ -853,6 +922,7 @@ def _finalize_artifact(
     accepted = _merge_checkpoint_records(
         paths,
         source_fingerprint=context.source_fingerprint,
+        legacy_source_fingerprint=context.legacy_source_fingerprint,
         require_complete=True,
     )
     canonical_hash, compressed_hash = _freeze_artifact(

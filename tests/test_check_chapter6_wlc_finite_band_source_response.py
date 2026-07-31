@@ -123,6 +123,12 @@ def test_plain_jsonl_checkpoint_can_be_resumed(tmp_path):
     assert checker._read_jsonl(path) == records
 
 
+def test_source_contract_fingerprint_is_frozen_and_platform_independent():
+    assert checker._source_fingerprint() == (
+        "6e73056687dd39f8a20c830e5c390e5bc984adc01601304278562beb1fae4432"
+    )
+
+
 def test_selected_degrees_require_an_even_inclusive_range():
     assert checker._selected_degrees(30, 36) == (30, 32, 34, 36)
 
@@ -167,5 +173,31 @@ def test_checkpoint_merge_rejects_duplicate_exact_key(tmp_path):
         checker._merge_checkpoint_records(
             (first, second),
             source_fingerprint="a" * 64,
+            require_complete=False,
+        )
+
+
+def test_checkpoint_merge_migrates_only_exact_platform_legacy_key(tmp_path):
+    record = {
+        **_records(source_fingerprint="d" * 64)[0],
+    }
+    path = tmp_path / "legacy.jsonl"
+    path.write_text(json.dumps(record) + "\n", encoding="utf-8")
+
+    accepted = checker._merge_checkpoint_records(
+        (path,),
+        source_fingerprint="a" * 64,
+        legacy_source_fingerprint="d" * 64,
+        require_complete=False,
+    )
+
+    assert accepted[10]["source_fingerprint"] == "a" * 64
+    assert "legacy_source_fingerprint" not in accepted[10]
+
+    with pytest.raises(ValueError, match="foreign"):
+        checker._merge_checkpoint_records(
+            (path,),
+            source_fingerprint="a" * 64,
+            legacy_source_fingerprint="e" * 64,
             require_complete=False,
         )
