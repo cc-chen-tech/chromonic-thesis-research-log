@@ -228,6 +228,7 @@ class Chapter5WLCSourceRectangleComparisonEvidence:
     activity_prefactor: float
     molecular_density: float
     target_density_radius: float
+    log_persistence_half_width: float
     target_density_interval: tuple[float, float]
     source_low_radius: float
     source_high_radius: float
@@ -249,6 +250,7 @@ class Chapter5WLCSourceRectangleComparisonEvidence:
             and self.activity_prefactor > 0.0
             and self.molecular_density > 0.0
             and self.target_density_radius >= 0.0
+            and self.log_persistence_half_width >= 0.0
             and self.target_density_interval[0] > 0.0
             and self.target_density_interval[0]
             <= self.molecular_density
@@ -375,9 +377,37 @@ def _chapter5_l400_projected_context():
     return source, basis, context, fake_root, source_tail_linf
 
 
-@lru_cache(maxsize=4)
+def _chapter5_persistence_generator_entrywise_radii(
+    *,
+    dimension: int,
+    persistence_length: float,
+    log_persistence_half_width: float,
+) -> np.ndarray:
+    """Return the exact diagonal diffusion displacement on ``|log lp|<=h``."""
+
+    if isinstance(dimension, bool) or int(dimension) != dimension or dimension <= 0:
+        raise ValueError("dimension must be a positive integer")
+    persistence = float(persistence_length)
+    half_width = float(log_persistence_half_width)
+    if not math.isfinite(persistence) or persistence <= 0.0:
+        raise ValueError("persistence_length must be positive")
+    if not math.isfinite(half_width) or half_width < 0.0:
+        raise ValueError("log_persistence_half_width must be nonnegative")
+    result = np.zeros((int(dimension), int(dimension)), dtype=float)
+    relative = math.expm1(half_width)
+    for index in range(int(dimension)):
+        degree = 2 * index
+        result[index, index] = math.nextafter(
+            degree * (degree + 1) / (2.0 * persistence) * relative,
+            math.inf,
+        ) if degree else 0.0
+    return result
+
+
+@lru_cache(maxsize=8)
 def evaluate_chapter5_wlc_source_rectangle_comparison_evidence(
     target_density_radius: float = 0.0,
+    log_persistence_half_width: float = 0.0,
 ) -> Chapter5WLCSourceRectangleComparisonEvidence:
     """Reconstruct the one authoritative S24 source/comparison object."""
 
@@ -394,6 +424,14 @@ def evaluate_chapter5_wlc_source_rectangle_comparison_evidence(
     if radius >= context.target_molecular_density:
         raise ValueError(
             "target_density_radius must be smaller than the source density"
+        )
+    persistence_half_width = float(log_persistence_half_width)
+    if (
+        not math.isfinite(persistence_half_width)
+        or persistence_half_width < 0.0
+    ):
+        raise ValueError(
+            "log_persistence_half_width must be finite and nonnegative"
         )
     density_upper = math.nextafter(
         context.target_molecular_density + radius,
@@ -442,6 +480,15 @@ def evaluate_chapter5_wlc_source_rectangle_comparison_evidence(
             for row in range(hull.normalized_direction_ball.nrows())
         ],
         dtype=float,
+    )
+    persistence_radii = _chapter5_persistence_generator_entrywise_radii(
+        dimension=high_base_entrywise_radius.shape[0],
+        persistence_length=10.0,
+        log_persistence_half_width=persistence_half_width,
+    )
+    high_base_entrywise_radius = np.nextafter(
+        high_base_entrywise_radius + persistence_radii,
+        np.full_like(high_base_entrywise_radius, math.inf),
     )
     high_base_norm_uncertainty = math.nextafter(
         CHAPTER5_HIGH_CUBIC_HIGH_BASE_RADIUS * math.sqrt(square_sum),
@@ -509,6 +556,7 @@ def evaluate_chapter5_wlc_source_rectangle_comparison_evidence(
         activity_prefactor=context.activity_prefactor,
         molecular_density=context.target_molecular_density,
         target_density_radius=radius,
+        log_persistence_half_width=persistence_half_width,
         target_density_interval=(
             math.nextafter(
                 context.target_molecular_density - radius,
@@ -733,6 +781,137 @@ def evaluate_chapter5_wlc_high_multiplier_gradient_trace_evidence(
         ),
         total_weight_tail_enclosed=evidence.high_tail_targets.closed,
         projection_tail_enclosed=projection.closed,
+    )
+
+
+@lru_cache(maxsize=4)
+def evaluate_chapter5_wlc_persistence_high_response_trace_evidence(
+    *,
+    target_density_radius: float,
+    log_persistence_half_width: float,
+):
+    """Enclose the complete P10+ response on a structured persistence box."""
+
+    radius = float(target_density_radius)
+    half_width = float(log_persistence_half_width)
+    if not math.isfinite(radius) or radius < 0.0:
+        raise ValueError("target_density_radius must be finite and nonnegative")
+    if not math.isfinite(half_width) or half_width < 0.0:
+        raise ValueError(
+            "log_persistence_half_width must be finite and nonnegative"
+        )
+    evidence = evaluate_chapter5_wlc_source_rectangle_comparison_evidence(
+        radius,
+        half_width,
+    )
+    if not evidence.closed:
+        raise ValueError("persistence source comparison evidence must close")
+    cell = evidence.correlated_cell
+    hull = evidence.high_hull
+    context = evidence.context
+    _, _, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = CHAPTER5_HIGH_CUBIC_PRECISION_BITS
+        quartic = evaluate_chapter6_arb_p2468_correlated_two_high_cell(
+            cell,
+            first_high_direction_ball=hull.normalized_direction_ball,
+            second_high_direction_ball=hull.normalized_direction_ball,
+        )
+        high_diagonal_jets = tuple(
+            evaluate_chapter6_arb_correlated_two_high_second_jet(
+                common_generator_coefficient_blocks=(
+                    cell.correlated_common_generator_block_families[0]
+                ),
+                first_high_direction_ball=direction,
+                second_high_direction_ball=direction,
+                activity_ball=cell.activity_ball,
+                molecular_density_ball=cell.target_molecular_density_ball,
+                spectral_gap_lower=cell.spectral_gap_lower,
+                precision_bits=CHAPTER5_HIGH_CUBIC_PRECISION_BITS,
+                certified_mass_susceptibility_ball=(
+                    cell.susceptibility_ball
+                    / cell.target_molecular_density_ball
+                ),
+            )
+            for direction in hull.normalized_direction_balls
+        )
+    finally:
+        ctx.prec = previous
+
+    common_families = []
+    for path in cell.directional_jets:
+        multiplier_one = math.nextafter(
+            float(abs(path.multiplier_coefficient_balls[1]).upper()),
+            math.inf,
+        )
+        multiplier_two = math.nextafter(
+            float(abs(path.multiplier_coefficient_balls[2]).upper()),
+            math.inf,
+        )
+        order_one = np.ones((3, 3), dtype=float)
+        order_one[np.diag_indices(3)] += multiplier_one
+        order_two = np.eye(3, dtype=float) * multiplier_two
+        common_families.append((order_one, order_two))
+    projection = (
+        evaluate_chapter6_arb_marked_block_projection_exterior_two_high_quadratic_tensor(
+            base_comparison_matrix=evidence.base_comparison_matrix,
+            common_taylor_block_norm_families=tuple(common_families),
+            first_high_block_norm_matrix=np.ones((3, 3), dtype=float),
+            second_high_block_norm_matrix=np.ones((3, 3), dtype=float),
+            endpoint_block_index=0,
+            activity_prefactor=context.activity_prefactor,
+            molecular_density=evidence.target_density_interval[1],
+            projected_jets=quartic.directional_jets,
+            frame=chapter6_p2468_anchored_quadratic_frame(),
+            precision_bits=CHAPTER5_HIGH_CUBIC_PRECISION_BITS,
+        )
+    )
+    responses = tuple(
+        math.nextafter(
+            float(abs(jet.fixed_mass_two_high_series[0]).upper()),
+            math.inf,
+        )
+        for jet in high_diagonal_jets
+    )
+    density_upper = evidence.target_density_interval[1]
+    weights = tuple(
+        math.nextafter(
+            math.nextafter(2.0 * density_upper, math.inf)
+            * math.nextafter(
+                (2.0 * degree + 1.0)
+                * -chapter6_onsager_even_eigenvalue_closed_form(degree),
+                math.inf,
+            ),
+            math.inf,
+        )
+        for degree in evidence.high_degrees
+    )
+    projection_response = math.nextafter(
+        projection.maximum_base_response_exterior_upper,
+        math.inf,
+    )
+    return certify_chapter5_wlc_high_block_trace(
+        high_degrees=evidence.high_degrees,
+        normalized_diagonal_response_uppers=responses,
+        generator_weight_square_uppers=weights,
+        total_weight_square_sum_upper=(
+            evidence.high_tail_targets.high_generator_square_sum_upper
+        ),
+        projection_tail_normalized_response_upper=projection_response,
+        every_explicit_diagonal_enclosed=bool(
+            len(high_diagonal_jets) == len(evidence.high_degrees)
+            and all(jet.closed for jet in high_diagonal_jets)
+        ),
+        total_weight_tail_enclosed=evidence.high_tail_targets.closed,
+        projection_tail_enclosed=projection.closed,
+        positive_fixed_mass_response_certified=bool(
+            all(
+                jet.fixed_mass_schur_complement_enclosed
+                and float(jet.mass_susceptibility_ball.lower()) > 0.0
+                for jet in high_diagonal_jets
+            )
+        ),
     )
 
 
