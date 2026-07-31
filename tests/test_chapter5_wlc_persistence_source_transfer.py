@@ -14,6 +14,9 @@ from chromonic.chapter5_wlc_persistence_semigroup_derivative import (
 from chromonic.chapter5_wlc_source_completion import (
     certify_chapter5_wlc_source_completion,
 )
+from chromonic.chapter5_wlc_high_block_trace import (
+    certify_chapter5_wlc_high_block_trace,
+)
 from chromonic.chapter6_wlc_arb_block_jet import _load_flint
 from chromonic.chapter6_wlc_arb_p2468_box import (
     Chapter6ArbP2468CorrelatedBoxCell,
@@ -243,3 +246,114 @@ def test_structured_low_response_cell_fails_closed_above_its_budget():
 
     assert not result.closed
     assert not result.structured_persistence_low_response_enclosed
+
+
+def test_persistence_nonlinear_tensor_transfer_preserves_every_enclosure():
+    evaluator = getattr(
+        transfer_module,
+        "certify_chapter5_wlc_persistence_nonlinear_tensor_transfer",
+        None,
+    )
+    assert callable(evaluator), "the persistence nonlinear transfer is missing"
+    result = evaluator(
+        log_persistence_half_width=1e-5,
+        low_cubic_response_upper=3.0,
+        low_quartic_response_upper=1000.0,
+        one_high_cubic_response_upper=50.0,
+        one_high_quartic_response_upper=2000.0,
+        two_high_quartic_response_upper=1000.0,
+        low_cubic_enclosed=True,
+        low_quartic_enclosed=True,
+        one_high_cubic_enclosed=True,
+        one_high_quartic_enclosed=True,
+        two_high_quartic_enclosed=True,
+    )
+
+    assert result.closed
+    assert result.persistence_nonlinear_tensors_enclosed
+    assert not result.source_rectangle_transferred
+    assert not result.continuum_branch_tube_certified
+
+
+def test_persistence_nonlinear_tensor_transfer_fails_closed_if_one_is_open():
+    result = (
+        transfer_module.certify_chapter5_wlc_persistence_nonlinear_tensor_transfer(
+            log_persistence_half_width=1e-5,
+            low_cubic_response_upper=3.0,
+            low_quartic_response_upper=1000.0,
+            one_high_cubic_response_upper=50.0,
+            one_high_quartic_response_upper=2000.0,
+            two_high_quartic_response_upper=1000.0,
+            low_cubic_enclosed=True,
+            low_quartic_enclosed=True,
+            one_high_cubic_enclosed=False,
+            one_high_quartic_enclosed=True,
+            two_high_quartic_enclosed=True,
+        )
+    )
+
+    assert not result.closed
+    assert not result.persistence_nonlinear_tensors_enclosed
+    assert result.status == "chapter5_wlc_persistence_nonlinear_tensors_open"
+
+
+def test_persistence_source_rectangle_requires_every_uniform_component():
+    predictor_budget = (
+        transfer_module.certify_chapter5_wlc_persistence_source_predictor_budget(
+            source_completion=_source_completion(),
+            represented_source_predictor=_source_predictor(),
+            remote_derivative=_remote_derivative(),
+        )
+    )
+    low_response = transfer_module.certify_chapter5_wlc_persistence_low_response_transfer(
+        correlated_response_cell=_quadratic_response_cell(),
+        baseline_center_low_response_upper=0.19,
+        required_response_variation_upper=0.02,
+    )
+    nonlinear = (
+        transfer_module.certify_chapter5_wlc_persistence_nonlinear_tensor_transfer(
+            log_persistence_half_width=1e-5,
+            low_cubic_response_upper=3.0,
+            low_quartic_response_upper=1000.0,
+            one_high_cubic_response_upper=50.0,
+            one_high_quartic_response_upper=2000.0,
+            two_high_quartic_response_upper=1000.0,
+            low_cubic_enclosed=True,
+            low_quartic_enclosed=True,
+            one_high_cubic_enclosed=True,
+            one_high_quartic_enclosed=True,
+            two_high_quartic_enclosed=True,
+        )
+    )
+    high_response = certify_chapter5_wlc_high_block_trace(
+        high_degrees=(10,),
+        normalized_diagonal_response_uppers=(0.1,),
+        generator_weight_square_uppers=(0.01,),
+        total_weight_square_sum_upper=0.02,
+        projection_tail_normalized_response_upper=0.1,
+        every_explicit_diagonal_enclosed=True,
+        total_weight_tail_enclosed=True,
+        projection_tail_enclosed=True,
+        positive_fixed_mass_response_certified=True,
+    )
+    evaluator = getattr(
+        transfer_module,
+        "certify_chapter5_wlc_persistence_source_rectangle",
+        None,
+    )
+    assert callable(evaluator), "the persistence source rectangle gate is missing"
+    result = evaluator(
+        baseline_persistence_length=10.0,
+        source_completion=_source_completion(),
+        predictor_budget=predictor_budget,
+        low_response_transfer=low_response,
+        high_response_transfer=high_response,
+        nonlinear_tensor_transfer=nonlinear,
+    )
+
+    assert result.closed
+    assert result.persistence_length_interval[0] < 10.0
+    assert result.persistence_length_interval[1] > 10.0
+    assert result.source_rectangle_transferred
+    assert not result.thermodynamic_transfer_enclosed
+    assert not result.continuum_branch_tube_certified

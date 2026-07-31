@@ -23,6 +23,9 @@ from chromonic.chapter5_wlc_source_completion import (
     Chapter5WLCSourceCompletionCertificate,
 )
 from chromonic.chapter5_wlc_h4_semigroup import _arb_abs_upper
+from chromonic.chapter5_wlc_high_block_trace import (
+    Chapter5WLCHighBlockTraceCertificate,
+)
 from chromonic.chapter6_wlc_arb_p2468_box import (
     Chapter6ArbP2468CorrelatedBoxCell,
 )
@@ -141,6 +144,81 @@ class Chapter5WLCPersistenceLowResponseTransfer:
             and not self.source_rectangle_transferred
             and self.status
             == "chapter5_wlc_persistence_low_response_enclosed"
+        )
+
+
+@dataclass(frozen=True)
+class Chapter5WLCPersistenceNonlinearTensorTransfer:
+    """Uniform nonlinear source-tensor bounds on a persistence box."""
+
+    log_persistence_half_width: float
+    low_cubic_response_upper: float
+    low_quartic_response_upper: float
+    one_high_cubic_response_upper: float
+    one_high_quartic_response_upper: float
+    two_high_quartic_response_upper: float
+    low_cubic_enclosed: bool
+    low_quartic_enclosed: bool
+    one_high_cubic_enclosed: bool
+    one_high_quartic_enclosed: bool
+    two_high_quartic_enclosed: bool
+    persistence_nonlinear_tensors_enclosed: bool
+    source_rectangle_transferred: bool
+    continuum_branch_tube_certified: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.log_persistence_half_width > 0.0
+            and self.low_cubic_enclosed
+            and self.low_quartic_enclosed
+            and self.one_high_cubic_enclosed
+            and self.one_high_quartic_enclosed
+            and self.two_high_quartic_enclosed
+            and self.persistence_nonlinear_tensors_enclosed
+            and not self.source_rectangle_transferred
+            and not self.continuum_branch_tube_certified
+            and self.status
+            == "chapter5_wlc_persistence_nonlinear_tensors_enclosed"
+        )
+
+
+@dataclass(frozen=True)
+class Chapter5WLCPersistenceSourceRectangle:
+    """Uniform locally unique stationary source on a persistence interval."""
+
+    baseline_persistence_length: float
+    log_persistence_half_width: float
+    persistence_length_interval: tuple[float, float]
+    source_completion: Chapter5WLCSourceCompletionCertificate
+    predictor_residual_invariance_enclosed: bool
+    structured_persistence_low_response_enclosed: bool
+    high_response_transferred: bool
+    persistence_nonlinear_tensors_enclosed: bool
+    source_rectangle_transferred: bool
+    thermodynamic_transfer_enclosed: bool
+    continuum_branch_tube_certified: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        lower, upper = self.persistence_length_interval
+        return bool(
+            self.baseline_persistence_length > 0.0
+            and self.log_persistence_half_width > 0.0
+            and 0.0 < lower < self.baseline_persistence_length < upper
+            and self.source_completion.source_enclosed
+            and self.source_completion.locally_unique
+            and self.predictor_residual_invariance_enclosed
+            and self.structured_persistence_low_response_enclosed
+            and self.high_response_transferred
+            and self.persistence_nonlinear_tensors_enclosed
+            and self.source_rectangle_transferred
+            and not self.thermodynamic_transfer_enclosed
+            and not self.continuum_branch_tube_certified
+            and self.status
+            == "chapter5_wlc_persistence_source_rectangle_transferred"
         )
 
 
@@ -398,5 +476,152 @@ def certify_chapter5_wlc_persistence_low_response_transfer(
             "chapter5_wlc_persistence_low_response_enclosed"
             if enclosed
             else "chapter5_wlc_persistence_low_response_open"
+        ),
+    )
+
+
+def certify_chapter5_wlc_persistence_nonlinear_tensor_transfer(
+    *,
+    log_persistence_half_width: float,
+    low_cubic_response_upper: float,
+    low_quartic_response_upper: float,
+    one_high_cubic_response_upper: float,
+    one_high_quartic_response_upper: float,
+    two_high_quartic_response_upper: float,
+    low_cubic_enclosed: bool,
+    low_quartic_enclosed: bool,
+    one_high_cubic_enclosed: bool,
+    one_high_quartic_enclosed: bool,
+    two_high_quartic_enclosed: bool,
+) -> Chapter5WLCPersistenceNonlinearTensorTransfer:
+    """Combine five independently enclosed nonlinear tensor sectors.
+
+    This gate is deliberately narrower than a source-rectangle theorem.  It
+    certifies only that the tensor bounds used by the source majorant remain
+    below their declared budgets on a nonzero persistence interval.
+    """
+
+    half_width = float(log_persistence_half_width)
+    bounds = tuple(
+        float(value)
+        for value in (
+            low_cubic_response_upper,
+            low_quartic_response_upper,
+            one_high_cubic_response_upper,
+            one_high_quartic_response_upper,
+            two_high_quartic_response_upper,
+        )
+    )
+    if not math.isfinite(half_width) or half_width <= 0.0:
+        raise ValueError("log_persistence_half_width must be positive")
+    if any(not math.isfinite(value) or value < 0.0 for value in bounds):
+        raise ValueError("every nonlinear response bound must be nonnegative")
+    evidence = tuple(
+        bool(value)
+        for value in (
+            low_cubic_enclosed,
+            low_quartic_enclosed,
+            one_high_cubic_enclosed,
+            one_high_quartic_enclosed,
+            two_high_quartic_enclosed,
+        )
+    )
+    enclosed = bool(all(evidence))
+    return Chapter5WLCPersistenceNonlinearTensorTransfer(
+        log_persistence_half_width=half_width,
+        low_cubic_response_upper=bounds[0],
+        low_quartic_response_upper=bounds[1],
+        one_high_cubic_response_upper=bounds[2],
+        one_high_quartic_response_upper=bounds[3],
+        two_high_quartic_response_upper=bounds[4],
+        low_cubic_enclosed=evidence[0],
+        low_quartic_enclosed=evidence[1],
+        one_high_cubic_enclosed=evidence[2],
+        one_high_quartic_enclosed=evidence[3],
+        two_high_quartic_enclosed=evidence[4],
+        persistence_nonlinear_tensors_enclosed=enclosed,
+        source_rectangle_transferred=False,
+        continuum_branch_tube_certified=False,
+        status=(
+            "chapter5_wlc_persistence_nonlinear_tensors_enclosed"
+            if enclosed
+            else "chapter5_wlc_persistence_nonlinear_tensors_open"
+        ),
+    )
+
+
+def certify_chapter5_wlc_persistence_source_rectangle(
+    *,
+    baseline_persistence_length: float,
+    source_completion: Chapter5WLCSourceCompletionCertificate,
+    predictor_budget: Chapter5WLCPersistenceSourcePredictorBudget,
+    low_response_transfer: Chapter5WLCPersistenceLowResponseTransfer,
+    high_response_transfer: Chapter5WLCHighBlockTraceCertificate,
+    nonlinear_tensor_transfer: Chapter5WLCPersistenceNonlinearTensorTransfer,
+) -> Chapter5WLCPersistenceSourceRectangle:
+    """Promote only a fully uniform stationary-source product rectangle."""
+
+    baseline = float(baseline_persistence_length)
+    if not math.isfinite(baseline) or baseline <= 0.0:
+        raise ValueError("baseline_persistence_length must be positive")
+    if not isinstance(source_completion, Chapter5WLCSourceCompletionCertificate):
+        raise TypeError("source_completion must be typed")
+    if not isinstance(
+        predictor_budget,
+        Chapter5WLCPersistenceSourcePredictorBudget,
+    ):
+        raise TypeError("predictor_budget must be typed")
+    if not isinstance(
+        low_response_transfer,
+        Chapter5WLCPersistenceLowResponseTransfer,
+    ):
+        raise TypeError("low_response_transfer must be typed")
+    if not isinstance(
+        high_response_transfer,
+        Chapter5WLCHighBlockTraceCertificate,
+    ):
+        raise TypeError("high_response_transfer must be typed")
+    if not isinstance(
+        nonlinear_tensor_transfer,
+        Chapter5WLCPersistenceNonlinearTensorTransfer,
+    ):
+        raise TypeError("nonlinear_tensor_transfer must be typed")
+    half_width = predictor_budget.log_persistence_half_width
+    if nonlinear_tensor_transfer.log_persistence_half_width != half_width:
+        raise ValueError("persistence intervals must match exactly")
+    all_closed = bool(
+        source_completion.source_enclosed
+        and source_completion.locally_unique
+        and predictor_budget.closed
+        and low_response_transfer.closed
+        and high_response_transfer.closed
+        and nonlinear_tensor_transfer.closed
+    )
+    interval = (
+        math.nextafter(baseline * math.exp(-half_width), -math.inf),
+        math.nextafter(baseline * math.exp(half_width), math.inf),
+    )
+    return Chapter5WLCPersistenceSourceRectangle(
+        baseline_persistence_length=baseline,
+        log_persistence_half_width=half_width,
+        persistence_length_interval=interval,
+        source_completion=source_completion,
+        predictor_residual_invariance_enclosed=(
+            predictor_budget.predictor_residual_invariance_enclosed
+        ),
+        structured_persistence_low_response_enclosed=(
+            low_response_transfer.structured_persistence_low_response_enclosed
+        ),
+        high_response_transferred=high_response_transfer.closed,
+        persistence_nonlinear_tensors_enclosed=(
+            nonlinear_tensor_transfer.persistence_nonlinear_tensors_enclosed
+        ),
+        source_rectangle_transferred=all_closed,
+        thermodynamic_transfer_enclosed=False,
+        continuum_branch_tube_certified=False,
+        status=(
+            "chapter5_wlc_persistence_source_rectangle_transferred"
+            if all_closed
+            else "chapter5_wlc_persistence_source_rectangle_open"
         ),
     )

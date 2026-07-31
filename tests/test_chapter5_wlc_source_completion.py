@@ -83,3 +83,31 @@ def test_source_completion_reports_open_radii_budget():
 
     assert not result.algebraic_radii_closed
     assert not result.source_enclosed
+
+
+def test_source_completion_separates_variation_domain_from_root_radii():
+    arguments = _arguments()
+    arguments.update(
+        tensor_domain_low_radius=0.0013,
+        tensor_domain_high_radius=0.0016,
+        variation_low_radius=0.0012,
+        variation_high_radius=0.0015,
+    )
+
+    result = certify_chapter5_wlc_source_completion(**arguments)
+
+    expected_low = (
+        2.15062450208 * 0.0012
+        + 0.5 * 39957.8916935803 * 0.0012**2
+    )
+    expected_high = (
+        20.0 * 0.0015
+        + 2105.5 * 0.0012 * 0.0015
+        + 0.5 * 867.0 * 0.0015**2
+    )
+    assert result.variation_low_radius == 0.0012
+    assert result.variation_high_radius == 0.0015
+    assert result.low_mode_variation_bound == pytest.approx(expected_low)
+    assert result.high_induced_variation_bound == pytest.approx(expected_high)
+    assert result.radii_certificate.proposed_low_radius == 0.0010
+    assert result.radii_certificate.proposed_high_radius == 0.00145
