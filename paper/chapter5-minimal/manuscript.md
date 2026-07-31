@@ -361,6 +361,22 @@ base, solve the continuum source, or prove continuum coercivity, full-sphere
 stability, coexistence, or phase selection. See the
 [fixed-mass exterior transport record](../../research_log/2026-07-31-chapter6-fixed-mass-one-high-transport.md).
 
+The Schur-forced smaller symmetric box can be certified directly at `L200`.
+On the four-coordinate box of radius `0.0045/16=0.00028125`, interval
+evaluation gives a uniform low-response upper `0.712663`. With the
+slice-neighborhood high response and source residual, the revised sharp cross
+ceiling is `0.0202832`. Orthogonally removing the certified P242+ exterior
+upper `0.00708785` leaves the downward-rounded finite P10-P240 target
+`0.0190045`. Three center finite-difference evaluations through P200 give the
+stable diagnostic `0.0178988`, below the target by `0.00110573`.
+
+The last comparison is deliberately not promoted to a theorem: it is a center
+P10-P200 diagnostic, not a uniform P10-P240 interval bound, and it does not
+show that the source correction enters the small box. Thus finite-band
+transport, nonzero P10/P12+ bases, continuum source/coercivity, full-sphere
+stability, coexistence, and phase selection remain open. See the
+[small-box source-bridge record](../../research_log/2026-07-31-chapter6-small-box-source-bridge.md).
+
 ## 6. Claim Boundary and Open Problems
 
 Within the fixed model, we claim the exact isotropic susceptibility and
