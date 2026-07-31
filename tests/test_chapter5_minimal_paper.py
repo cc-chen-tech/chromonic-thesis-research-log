@@ -235,12 +235,20 @@ def test_minimal_manuscript_contract_and_local_links():
     assert "conditional scalar Schur budget" in manuscript
     assert "| S3 |" in ledger
     assert "| S4 |" in ledger
+    assert "| S5 |" in ledger
     assert "L60-to-L200 operator transport" in ledger
+    assert "scalar PSD data" in ledger
+    assert "principal-channel" in ledger
+    assert "fixed-mass all-length" in ledger
     assert "preselected source-localized test box" in normalized_manuscript
     assert "componentwise correction localization remains open" in (
         normalized_manuscript
     )
     assert "symmetric radius-`0.0045` ball remains open" in normalized_manuscript
+    assert "P242 principal-channel" in normalized_manuscript
+    assert "fixed-mass all-length one-high response remains open" in (
+        normalized_manuscript
+    )
 
     forbidden = (
         "uniform nonlinear binodal theorem",

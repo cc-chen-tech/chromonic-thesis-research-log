@@ -328,6 +328,19 @@ high-mode base, continuum source or coercivity, full-sphere, or coexistence
 claim follows. See the
 [L60-L200 transport record](../../research_log/2026-07-31-chapter6-l60-l200-low-tensor-transport.md).
 
+Scalar positive-semidefinite block data cannot close that last step: for any
+unit vector in the four-dimensional low space, a compatible PSD response can
+be constructed whose low Schur correction points in that direction. The
+resulting sharp necessary magnitude ceiling for the narrowest box coordinate
+is `b<=0.0211111`. A conditional harmonic-separation calculation misses this
+target at `L100/P202` but reaches `0.0185400` at `L120/P242`, so the strictly
+exterior P242 principal-channel propagation is no longer the limiting scalar
+budget. The fixed-mass all-length one-high response remains open, including
+its envelope-multiplier and transverse-semigroup terms; therefore the
+component signs, local transport, continuum source/coercivity, and phase
+selection remain unproved. See the
+[componentwise Schur localization record](../../research_log/2026-07-31-chapter6-componentwise-schur-localization.md).
+
 ## 6. Claim Boundary and Open Problems
 
 Within the fixed model, we claim the exact isotropic susceptibility and
@@ -343,11 +356,11 @@ full-sphere theorem**, a **specific chromonic material prediction**, or
 first-order binodal continuously emerges from the isotropic spinodal.
 
 The next theoretical questions are a uniform nonlinear-binodal error estimate,
-a componentwise correction-localization or non-Cartesian ball enclosure that
-upgrades the local L60-to-L200 check, continuum angular control in the rigid
-limit, and only then the controlled addition of Chapter 6 finite-diameter or
-mean-field interactions. These are separate extensions, not assumptions hidden
-in the present result.
+a fixed-mass all-length one-high envelope-response bound that upgrades the
+conditional P242 principal-channel result, continuum angular control in the
+rigid limit, and only then the controlled addition of Chapter 6 finite-diameter
+or mean-field interactions. These are separate extensions, not assumptions
+hidden in the present result.
 
 ## References
 
