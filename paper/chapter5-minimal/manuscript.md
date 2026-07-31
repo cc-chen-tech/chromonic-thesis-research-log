@@ -299,12 +299,13 @@ supporting finite-modal local-stability check only. It is not part of the three
 central propositions and does not establish a continuum or global Chapter 6
 phase-selection theorem. See the [Chapter 6 stability record](../../research_log/2026-07-14-chapter6-wlc-axisymmetric-stability.md).
 
-As a stronger truncation check, the certified P2468 low-mode ball also passes
-the complete exactly-one-high P10/P12+ response gate on all 478 source leaves.
-This rules out one specific false-stability mechanism at zero high-mode base
-coordinate. It does not establish nonzero high-mode bases, continuum
-coercivity, full-sphere stability, coexistence chemical potentials, or pressure
-equality. See the [P10/P12 C1 record](../../research_log/2026-07-28-chapter6-p10-p12-complete-c1.md).
+The frozen P2468, P10, and P12+ artifacts replay all 478 geometric source
+keys and retain a favorable numerical mixed fourth-order margin. A provenance
+audit, however, found that the P2468 leaves use an L60 source while the P10
+and P12+ workers use an unrecorded L120 continuation state. The replay is
+therefore a mixed-source diagnostic, not a C1 stability certificate, and it
+does not rule out false stability. See the corrected
+[P10/P12 C1 record](../../research_log/2026-07-28-chapter6-p10-p12-complete-c1.md).
 
 On the smaller zero-high-base P2468 slice, exact all-length Arb second and
 third directional jets and the audited 478-leaf fourth-tensor artifact also

@@ -1,5 +1,10 @@
 # Chapter 6 Coexistence Stability Gate Design
 
+> **Audit correction (2026-07-31).** The old P2468/P10/P12 package is
+> mixed-source (L60 low-cover cells and unrecorded L120 P10/P12 responses).
+> This design remains the intended Chapter 5 interface, but its C1 input is
+> currently open and must be rebuilt on one frozen source operator.
+
 ## Goal
 
 Connect the completed P10/P12 C1 certificate to the Chapter 5 annealed-WLC

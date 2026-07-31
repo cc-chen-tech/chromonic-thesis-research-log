@@ -150,6 +150,7 @@ def test_artifact_hashes_require_frozen_manifest(monkeypatch):
 def test_c1_remainder_rejects_a_different_projected_source(monkeypatch):
     row = SimpleNamespace(
         source_state_fingerprint="6" * 64,
+        single_source_operator_certified=True,
         coordinate_normalization="interaction-energy-whitened-v1",
         source_energy_radius=0.02,
     )
@@ -157,6 +158,18 @@ def test_c1_remainder_rejects_a_different_projected_source(monkeypatch):
     monkeypatch.setattr(checker.c1_checker, "_failed_gate", lambda _row: None)
 
     with pytest.raises(RuntimeError, match="source-state mismatch"):
+        checker._c1_row(
+            expected_source_state_fingerprint="2" * 64,
+            required_energy_radius=0.001,
+        )
+
+
+def test_c1_remainder_rejects_mixed_source_artifacts(monkeypatch):
+    row = SimpleNamespace(single_source_operator_certified=False)
+    monkeypatch.setattr(checker.c1_checker, "_evaluate_full_row", lambda: row)
+    monkeypatch.setattr(checker.c1_checker, "_failed_gate", lambda _row: None)
+
+    with pytest.raises(RuntimeError, match="not a single-source"):
         checker._c1_row(
             expected_source_state_fingerprint="2" * 64,
             required_energy_radius=0.001,

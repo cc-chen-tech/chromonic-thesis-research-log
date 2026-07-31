@@ -17,7 +17,7 @@ CHAPTER6_WLC_C1_PROVENANCE_MANIFEST = (
     / "chapter6_p10_p12_c1_provenance_v1.json"
 )
 CHAPTER6_WLC_C1_PROVENANCE_MANIFEST_SHA256 = (
-    "f746398e5828786ccd41681b675945055d28d9a53816c53cb1b2ec6469e22e43"
+    "cd3a80a234b538eda3b19119351683735585a657253b1abce357c4947dfe4a04"
 )
 
 
@@ -121,6 +121,36 @@ def load_chapter6_wlc_c1_provenance_manifest(
     )
     if source.get("state_fingerprint") != expected_state:
         raise RuntimeError("Chapter 6 C1 source-state fingerprint mismatch")
+    components = manifest.get("component_source_contract")
+    if not (
+        isinstance(components, dict)
+        and components.get("same_source_operator_certified") is False
+        and components.get("p2468_source_cover", {}).get(
+            "angular_basis_maximum_degree"
+        )
+        == 60
+        and components.get("p2468_source_cover", {}).get(
+            "source_state_fingerprint"
+        )
+        == expected_state
+        and components.get("p10_support_hull", {}).get(
+            "angular_basis_maximum_degree"
+        )
+        == 120
+        and components.get("p10_support_hull", {}).get(
+            "source_state_recorded_in_artifact"
+        )
+        is False
+        and components.get("p12_plus_one_high", {}).get(
+            "angular_basis_maximum_degree"
+        )
+        == 120
+        and components.get("p12_plus_one_high", {}).get(
+            "source_state_recorded_in_artifact"
+        )
+        is False
+    ):
+        raise RuntimeError("Chapter 6 C1 component-source boundary mismatch")
 
     artifacts = manifest.get("artifact_contracts")
     if not isinstance(artifacts, dict):
@@ -155,10 +185,21 @@ def chapter6_wlc_c1_provenance_fingerprint() -> str:
 
 
 def chapter6_wlc_c1_source_state_fingerprint() -> str:
-    """Return the exact L60 source-state identity recorded by C1."""
+    """Return the exact L60 state recorded by the P2468 source cover."""
 
     manifest = load_chapter6_wlc_c1_provenance_manifest()
     return str(manifest["source_state"]["state_fingerprint"])
+
+
+def chapter6_wlc_c1_single_source_certified() -> bool:
+    """Return whether all C1 component artifacts bind one source operator."""
+
+    manifest = load_chapter6_wlc_c1_provenance_manifest()
+    return bool(
+        manifest["component_source_contract"][
+            "same_source_operator_certified"
+        ]
+    )
 
 
 def chapter6_wlc_ordered_source_contract_fingerprint() -> str:

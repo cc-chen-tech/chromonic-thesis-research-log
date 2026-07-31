@@ -114,16 +114,18 @@ positive width. This tiny box contains the exact center, so its response is a
 valid enclosure of `b0`; the Taylor displacement radius remains measured from
 the exact center.
 
-The completed 478-leaf C1 artifact supplies an authoritative L60 value
-`C4 <= 2098.76995175086`. Its exact projected source-state fingerprint is
-`6c481ee7548087770d4ad8507703c98d733c62a99c5da34f1b595e2e3297dc0f`,
-whereas the L200 source used here has fingerprint
+The completed 478-leaf artifacts supply a numerical diagnostic
+`C4 <= 2098.76995175086`, but not an authoritative single-source value. The
+P2468 leaf cover uses the L60 source-state fingerprint
+`6c481ee7548087770d4ad8507703c98d733c62a99c5da34f1b595e2e3297dc0f`;
+the P10/P12 workers use an L120 continuation state that was not recorded in
+their artifacts. The L200 source used here has fingerprint
 `58ad5621527f9e4976c4579108d1bbc7c918255f0dea42c6363ea8297aefef80`
 on the remote computation host. A clean macOS reconstruction instead gives
 `27863b3c95d3dd10cee46b90288cdc79013e936ac3ab86661254017d2151b0f9`.
-Consequently this C4 value cannot currently close the L200 Taylor gate. A
-source-state/platform transport theorem or a direct same-state L200 C4
-recomputation is required.
+Consequently this C4 value cannot close even a single-source L60/L120 gate,
+let alone the L200 Taylor gate. A direct same-state L200 C4 recomputation is
+the preferred repair.
 
 ## Artifact Contract
 

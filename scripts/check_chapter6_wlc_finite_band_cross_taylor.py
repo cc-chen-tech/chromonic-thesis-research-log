@@ -488,7 +488,9 @@ def _c1_row(
 ) -> Any:
     row = c1_checker._evaluate_full_row()
     if c1_checker._failed_gate(row) is not None:
-        raise RuntimeError("authoritative P10/P12 C1 certificate did not close")
+        raise RuntimeError("P10/P12 C1 provenance audit did not close")
+    if not row.single_source_operator_certified:
+        raise RuntimeError("P10/P12 C1 is not a single-source certificate")
     if row.source_state_fingerprint != expected_source_state_fingerprint:
         raise RuntimeError("P10/P12 C1 source-state mismatch")
     if not (

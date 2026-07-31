@@ -1,5 +1,12 @@
 # Chapter 6 complete P10+P12 exactly-one-high response
 
+> **Provenance correction (2026-07-31).** The numerical 478/478 replay below
+> combines L60 P2468 leaf cells with P10/P12 responses evaluated from the last
+> L120 projection-refinement root. The response artifacts do not record that
+> exact source state. The combined value is therefore a mixed-source
+> diagnostic, not a C1 certificate; the corresponding theorem flag is now
+> fail closed.
+
 ## Question
 
 Can the exactly-one-high angular response omitted from a P2468 low-mode

@@ -23,7 +23,24 @@
     "continuum_source": false,
     "full_sphere": false,
     "nonzero_p10_base": false,
-    "nonzero_p12_plus_base": false
+    "nonzero_p12_plus_base": false,
+    "single_source_c1": false
+  },
+  "component_source_contract": {
+    "p10_support_hull": {
+      "angular_basis_maximum_degree": 120,
+      "source_state_recorded_in_artifact": false
+    },
+    "p12_plus_one_high": {
+      "angular_basis_maximum_degree": 120,
+      "source_state_recorded_in_artifact": false
+    },
+    "p2468_source_cover": {
+      "angular_basis_maximum_degree": 60,
+      "source_state_fingerprint": "6c481ee7548087770d4ad8507703c98d733c62a99c5da34f1b595e2e3297dc0f",
+      "source_state_recorded_in_manifest": true
+    },
+    "same_source_operator_certified": false
   },
   "coordinate_contract": {
     "coordinate_normalization": "interaction-energy-whitened-v1",

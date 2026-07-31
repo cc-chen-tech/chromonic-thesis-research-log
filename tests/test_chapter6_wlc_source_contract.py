@@ -17,6 +17,13 @@ def test_c1_manifest_is_immutable_and_binds_the_l60_state():
     assert contract.chapter6_wlc_ordered_source_contract_fingerprint() == (
         contract.chapter6_wlc_c1_provenance_fingerprint()
     )
+    assert not contract.chapter6_wlc_c1_single_source_certified()
+    assert manifest["component_source_contract"]["p2468_source_cover"][
+        "angular_basis_maximum_degree"
+    ] == 60
+    assert manifest["component_source_contract"]["p10_support_hull"][
+        "angular_basis_maximum_degree"
+    ] == 120
 
 
 def test_c1_manifest_rejects_byte_or_field_tampering(tmp_path):

@@ -39,14 +39,16 @@ recomputed the platform-independent projected-state fingerprint:
 ```text
 remote L200 modal state = 58ad5621527f9e4976c4579108d1bbc7c918255f0dea42c6363ea8297aefef80
 clean local L200 state  = 27863b3c95d3dd10cee46b90288cdc79013e936ac3ab86661254017d2151b0f9
-existing L60 C1 state  = 6c481ee7548087770d4ad8507703c98d733c62a99c5da34f1b595e2e3297dc0f
+P2468 L60 leaf source = 6c481ee7548087770d4ad8507703c98d733c62a99c5da34f1b595e2e3297dc0f
 ```
 
 The two L200 solves have the same molecular density, but their exact
-multiplier/field states differ at binary64 level. The L60 C1 state is also a
-different angular projection. Therefore neither the L60 fourth-order C1 bound
-nor the remote modal artifact is currently a same-source response certificate
-for the clean local L200 solve.
+multiplier/field states differ at binary64 level. A later audit also found that
+the P10/P12 workers use an L120 continuation root whose source fingerprint was
+not recorded in either artifact, while the 478-leaf P2468 cover uses L60.
+Therefore the old combined C1 value is a mixed-source diagnostic. Neither it
+nor the remote modal artifact is a same-source response certificate for the
+clean local L200 solve.
 
 The immutable provenance manifest binds the remote source snapshot, the two
 raw checkpoint hashes, the legacy key, the computation commit, the physical
@@ -71,6 +73,7 @@ fixed-mass PSD and energy-whitening identity      = 0
 same-operator response identity                   = 0
 low residual in the interaction-energy norm       = 0
 same-source L200 Taylor cross response             = 0
+single-source P2468/P10/P12 C1                     = 0
 finite L200 linear response theorem                = 0
 finite L200 nonlinear source theorem               = 0
 nonzero P10 base                                   = 0

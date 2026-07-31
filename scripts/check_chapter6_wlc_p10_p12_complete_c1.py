@@ -15,6 +15,7 @@ from typing import Any
 
 from chromonic.chapter6_wlc_source_contract import (
     chapter6_wlc_c1_provenance_fingerprint,
+    chapter6_wlc_c1_single_source_certified,
     chapter6_wlc_c1_source_state_fingerprint,
     chapter6_wlc_ordered_source_contract_fingerprint,
     load_chapter6_wlc_c1_provenance_manifest,
@@ -63,6 +64,9 @@ CHAPTER6_P12_PLUS_ONE_HIGH_GZIP_SHA256 = (
 class Chapter6WLCP10P12CompleteC1Row:
     source_contract_fingerprint: str
     source_state_fingerprint: str
+    p10_p12_source_maximum_degree: int
+    p10_p12_source_state_recorded: bool
+    single_source_operator_certified: bool
     provenance_manifest_verified: bool
     coordinate_normalization: str
     source_energy_radius: float
@@ -83,6 +87,7 @@ class Chapter6WLCP10P12CompleteC1Row:
     authoritative_source_evaluated: bool
     source_keys_exactly_once: bool
     every_zero_high_base_c1_leaf_enclosed: bool
+    mixed_source_diagnostic: bool
     full_p2468_ball_zero_high_base_c1_enclosed: bool
     nonzero_p10_base_enclosed: bool
     nonzero_p12_plus_base_enclosed: bool
@@ -193,16 +198,48 @@ def _combine_records(
     maximum = max(diagnostics, key=lambda item: item["complete"])
     enclosed_count = sum(bool(item["enclosed"]) for item in diagnostics)
     every_leaf = enclosed_count == len(source_tasks)
+    single_source = chapter6_wlc_c1_single_source_certified()
+    component_sources = manifest["component_source_contract"]
+    p10_maximum = int(
+        component_sources["p10_support_hull"][
+            "angular_basis_maximum_degree"
+        ]
+    )
+    p12_maximum = int(
+        component_sources["p12_plus_one_high"][
+            "angular_basis_maximum_degree"
+        ]
+    )
+    if p10_maximum != p12_maximum:
+        raise RuntimeError("P10 and P12 source truncations do not match")
+    p10_p12_source_recorded = bool(
+        component_sources["p10_support_hull"][
+            "source_state_recorded_in_artifact"
+        ]
+        and component_sources["p12_plus_one_high"][
+            "source_state_recorded_in_artifact"
+        ]
+    )
+    mixed_source_diagnostic = bool(
+        authoritative
+        and len(source_tasks) == 478
+        and every_leaf
+        and not single_source
+    )
     full_ball = bool(
         authoritative
         and len(source_tasks) == 478
         and every_leaf
+        and single_source
     )
     return Chapter6WLCP10P12CompleteC1Row(
         source_contract_fingerprint=(
             chapter6_wlc_c1_provenance_fingerprint()
         ),
         source_state_fingerprint=chapter6_wlc_c1_source_state_fingerprint(),
+        p10_p12_source_maximum_degree=p10_maximum,
+        p10_p12_source_state_recorded=p10_p12_source_recorded,
+        single_source_operator_certified=single_source,
         provenance_manifest_verified=True,
         coordinate_normalization=str(
             manifest["coordinate_contract"]["coordinate_normalization"]
@@ -236,9 +273,10 @@ def _combine_records(
         minimum_projected_spectral_gap_lower=min(
             float(item["gap"]) for item in diagnostics
         ),
-        authoritative_source_evaluated=authoritative,
+        authoritative_source_evaluated=bool(authoritative and single_source),
         source_keys_exactly_once=True,
         every_zero_high_base_c1_leaf_enclosed=every_leaf,
+        mixed_source_diagnostic=mixed_source_diagnostic,
         full_p2468_ball_zero_high_base_c1_enclosed=full_ball,
         nonzero_p10_base_enclosed=False,
         nonzero_p12_plus_base_enclosed=False,
@@ -248,7 +286,11 @@ def _combine_records(
         status=(
             "chapter6_p10_p12_complete_c1_closed"
             if full_ball
-            else "chapter6_p10_p12_complete_c1_partial"
+            else (
+                "chapter6_p10_p12_complete_c1_mixed_source_open"
+                if mixed_source_diagnostic
+                else "chapter6_p10_p12_complete_c1_partial"
+            )
         ),
     )
 
@@ -302,6 +344,9 @@ def _failed_gate(row: Chapter6WLCP10P12CompleteC1Row) -> str | None:
         == chapter6_wlc_ordered_source_contract_fingerprint()
         and row.source_state_fingerprint
         == chapter6_wlc_c1_source_state_fingerprint()
+        and row.p10_p12_source_maximum_degree == 120
+        and not row.p10_p12_source_state_recorded
+        and not row.single_source_operator_certified
         and row.provenance_manifest_verified
         and row.coordinate_normalization
         == "interaction-energy-whitened-v1"
@@ -310,7 +355,7 @@ def _failed_gate(row: Chapter6WLCP10P12CompleteC1Row) -> str | None:
         and row.p10_gzip_sha256 == CHAPTER6_P10_SUPPORT_HULL_GZIP_SHA256
         and row.p12_raw_sha256 == CHAPTER6_P12_PLUS_ONE_HIGH_RAW_SHA256
         and row.p12_gzip_sha256 == CHAPTER6_P12_PLUS_ONE_HIGH_GZIP_SHA256
-        and row.authoritative_source_evaluated
+        and not row.authoritative_source_evaluated
         and row.source_leaf_count == 478
         and row.enclosed_leaf_count == 478
         and row.failed_leaf_count == 0
@@ -332,8 +377,10 @@ def _failed_gate(row: Chapter6WLCP10P12CompleteC1Row) -> str | None:
         == row.mixed_fourth_target / row.maximum_complete_c1_upper
         and row.minimum_target_margin_factor > 1.0
         and row.every_zero_high_base_c1_leaf_enclosed
-        and row.full_p2468_ball_zero_high_base_c1_enclosed
-        and row.status == "chapter6_p10_p12_complete_c1_closed"
+        and row.mixed_source_diagnostic
+        and not row.full_p2468_ball_zero_high_base_c1_enclosed
+        and row.status
+        == "chapter6_p10_p12_complete_c1_mixed_source_open"
     ):
         return "c1_budget"
     if not (
@@ -381,6 +428,18 @@ def main(
     )
     print(f"source_state_fingerprint={row.source_state_fingerprint}")
     print(
+        "p10_p12_source_maximum_degree="
+        f"{row.p10_p12_source_maximum_degree}"
+    )
+    print(
+        "p10_p12_source_state_recorded="
+        f"{int(row.p10_p12_source_state_recorded)}"
+    )
+    print(
+        "single_source_operator_certified="
+        f"{int(row.single_source_operator_certified)}"
+    )
+    print(
         "provenance_manifest_verified="
         f"{int(row.provenance_manifest_verified)}"
     )
@@ -409,6 +468,7 @@ def main(
         "full_p2468_ball_zero_high_base_c1_enclosed="
         f"{int(row.full_p2468_ball_zero_high_base_c1_enclosed)}"
     )
+    print(f"mixed_source_diagnostic={int(row.mixed_source_diagnostic)}")
     print(f"nonzero_p10_base_enclosed={int(row.nonzero_p10_base_enclosed)}")
     print(
         "nonzero_p12_plus_base_enclosed="
@@ -419,9 +479,12 @@ def main(
     print(f"full_sphere_enclosed={int(row.full_sphere_enclosed)}")
     if failure is not None:
         print(f"first_failed_gate={failure}")
-        print("check=failed: P10+P12 zero-high-base C1 did not close")
+        print("check=failed: P10+P12 provenance audit is inconsistent")
         return 1
-    print("check=passed: P10+P12 zero-high-base C1 enclosed")
+    print(
+        "check=passed: P10+P12 artifacts replayed as a mixed-source "
+        "diagnostic; single-source C1 remains open"
+    )
     return 0
 
 
