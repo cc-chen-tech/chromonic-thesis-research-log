@@ -73,6 +73,7 @@ from chromonic.chapter6_wlc_finite_band_source_response import (
 )
 from chromonic.chapter6_wlc_source_contract import (
     chapter6_wlc_ordered_source_contract_fingerprint,
+    chapter6_wlc_state_fingerprint,
 )
 
 
@@ -127,6 +128,7 @@ class Chapter6WLCFiniteBandSourceResponseRow:
 class _AuthoritativeContext:
     source_fingerprint: str
     physical_source_fingerprint: str
+    source_state_fingerprint: str
     legacy_source_fingerprint: str
     high_root: Any
     low_context: Any
@@ -189,12 +191,15 @@ def _artifact_hashes_match(canonical: bytes, compressed: bytes) -> bool:
     )
 
 
-def _source_fingerprint() -> str:
+def _source_fingerprint(source_state_fingerprint: str) -> str:
+    if not _valid_hash(source_state_fingerprint):
+        raise ValueError("source_state_fingerprint must be a SHA256 value")
     payload = {
         "certificate_id": CHAPTER6_FINITE_BAND_CERTIFICATE_ID,
         "physical_source_fingerprint": (
             chapter6_wlc_ordered_source_contract_fingerprint()
         ),
+        "source_state_fingerprint": source_state_fingerprint,
         "finite_band_degrees": list(CHAPTER6_FINITE_BAND_DEGREES),
         "precision_bits": CHAPTER6_FINITE_BAND_PRECISION_BITS,
         "length_cutoff": CHAPTER6_FINITE_BAND_LENGTH_CUTOFF,
@@ -315,11 +320,25 @@ def _authoritative_context() -> _AuthoritativeContext:
     )
     if any(not math.isfinite(weight) or weight <= 0.0 for weight in weights):
         raise RuntimeError("finite-band interaction weights must be positive")
+    state = high_root.result.state
+    source_state_fingerprint = chapter6_wlc_state_fingerprint(
+        angular_basis_maximum_degree=int(state.basis.maximum_degree),
+        molecular_density_hex=float(
+            state.target_molecular_density
+        ).hex(),
+        lambda_effective_hex=float(
+            high_root.result.lambda_effective
+        ).hex(),
+        field_coefficients_hex=tuple(
+            float(value).hex() for value in state.field_coefficients
+        ),
+    )
     return _AuthoritativeContext(
-        source_fingerprint=_source_fingerprint(),
+        source_fingerprint=_source_fingerprint(source_state_fingerprint),
         physical_source_fingerprint=(
             chapter6_wlc_ordered_source_contract_fingerprint()
         ),
+        source_state_fingerprint=source_state_fingerprint,
         legacy_source_fingerprint=_legacy_source_fingerprint(high_root),
         high_root=high_root,
         low_context=low_context,
@@ -1257,8 +1276,9 @@ def main(
         print("check=passed: smoke structure only; no certificate evaluated")
     else:
         print(
-            "check=passed: finite P10-P240 response and zero-high-base "
-            "three-block budget certified; continuum transport remains open"
+            "check=passed: finite L200 P10-P240 response certified at the "
+            "zero-high base; tail, continuum, and full-sphere transport "
+            "remain open"
         )
     return 0
 

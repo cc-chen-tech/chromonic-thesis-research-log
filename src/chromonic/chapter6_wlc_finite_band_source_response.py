@@ -1,4 +1,4 @@
-"""Finite-band response bounds for the Chapter 6 continuum-source route."""
+"""Finite L200 response bounds for the Chapter 6 source audit."""
 
 from __future__ import annotations
 
@@ -102,7 +102,11 @@ class Chapter6WLCFiniteBandModalResponse:
 
 @dataclass(frozen=True)
 class Chapter6WLCFiniteBandSourceResponse:
-    """Zero-high-correction-base three-block source assessment."""
+    """Zero-high-base finite L200 source assessment.
+
+    The recorded tail and exterior values are diagnostics and never enter the
+    finite L200 closure gates.
+    """
 
     finite_band_degrees: tuple[int, ...]
     modal_record_count: int
@@ -260,7 +264,7 @@ def evaluate_chapter6_wlc_finite_band_source_response(
     low_residual_energy_norm_certified: bool,
     authoritative_source_evaluated: bool,
 ) -> Chapter6WLCFiniteBandSourceResponse:
-    """Aggregate modal certificates into a fail-closed three-block budget."""
+    """Aggregate modal certificates into a fail-closed finite L200 budget."""
 
     rows = _validated_modal_responses(modal_responses)
     low = _nonnegative_real(low_response_upper, "low_response_upper")

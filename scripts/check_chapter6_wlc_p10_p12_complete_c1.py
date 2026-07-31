@@ -14,7 +14,10 @@ from pathlib import Path
 from typing import Any
 
 from chromonic.chapter6_wlc_source_contract import (
+    chapter6_wlc_c1_provenance_fingerprint,
+    chapter6_wlc_c1_source_state_fingerprint,
     chapter6_wlc_ordered_source_contract_fingerprint,
+    load_chapter6_wlc_c1_provenance_manifest,
 )
 
 try:
@@ -59,6 +62,10 @@ CHAPTER6_P12_PLUS_ONE_HIGH_GZIP_SHA256 = (
 @dataclass(frozen=True)
 class Chapter6WLCP10P12CompleteC1Row:
     source_contract_fingerprint: str
+    source_state_fingerprint: str
+    provenance_manifest_verified: bool
+    coordinate_normalization: str
+    source_energy_radius: float
     p10_raw_sha256: str
     p10_gzip_sha256: str
     p12_raw_sha256: str
@@ -137,6 +144,7 @@ def _combine_records(
     p12_records: Iterable[dict[str, Any]],
     authoritative: bool,
 ) -> Chapter6WLCP10P12CompleteC1Row:
+    manifest = load_chapter6_wlc_c1_provenance_manifest()
     if not source_tasks:
         raise ValueError("source tasks must be nonempty")
     p10_by_key = _records_by_key(
@@ -192,7 +200,17 @@ def _combine_records(
     )
     return Chapter6WLCP10P12CompleteC1Row(
         source_contract_fingerprint=(
-            chapter6_wlc_ordered_source_contract_fingerprint()
+            chapter6_wlc_c1_provenance_fingerprint()
+        ),
+        source_state_fingerprint=chapter6_wlc_c1_source_state_fingerprint(),
+        provenance_manifest_verified=True,
+        coordinate_normalization=str(
+            manifest["coordinate_contract"]["coordinate_normalization"]
+        ),
+        source_energy_radius=float.fromhex(
+            manifest["artifact_contracts"]["p2468_source_cover"][
+                "energy_radius_hex"
+            ]
         ),
         p10_raw_sha256=CHAPTER6_P10_SUPPORT_HULL_RAW_SHA256,
         p10_gzip_sha256=CHAPTER6_P10_SUPPORT_HULL_GZIP_SHA256,
@@ -282,6 +300,12 @@ def _failed_gate(row: Chapter6WLCP10P12CompleteC1Row) -> str | None:
     if not (
         row.source_contract_fingerprint
         == chapter6_wlc_ordered_source_contract_fingerprint()
+        and row.source_state_fingerprint
+        == chapter6_wlc_c1_source_state_fingerprint()
+        and row.provenance_manifest_verified
+        and row.coordinate_normalization
+        == "interaction-energy-whitened-v1"
+        and row.source_energy_radius > 0.0
         and row.p10_raw_sha256 == CHAPTER6_P10_SUPPORT_HULL_RAW_SHA256
         and row.p10_gzip_sha256 == CHAPTER6_P10_SUPPORT_HULL_GZIP_SHA256
         and row.p12_raw_sha256 == CHAPTER6_P12_PLUS_ONE_HIGH_RAW_SHA256
@@ -355,6 +379,13 @@ def main(
         "source_contract_fingerprint="
         f"{row.source_contract_fingerprint}"
     )
+    print(f"source_state_fingerprint={row.source_state_fingerprint}")
+    print(
+        "provenance_manifest_verified="
+        f"{int(row.provenance_manifest_verified)}"
+    )
+    print(f"coordinate_normalization={row.coordinate_normalization}")
+    print(f"source_energy_radius={row.source_energy_radius:.15g}")
     print(f"source_leaf_count={row.source_leaf_count}")
     print(f"enclosed_leaf_count={row.enclosed_leaf_count}")
     print(f"failed_leaf_count={row.failed_leaf_count}")

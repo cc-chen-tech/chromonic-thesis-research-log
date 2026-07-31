@@ -1,51 +1,167 @@
-"""Frozen physical-source identity shared by Chapter 6 certificates."""
+"""Immutable provenance and source-state identities for Chapter 6."""
 
 from __future__ import annotations
 
 import hashlib
 import json
-from types import MappingProxyType
+from pathlib import Path
+from typing import Any, Sequence
 
 
-CHAPTER6_WLC_ORDERED_SOURCE_CONTRACT = MappingProxyType(
-    {
-        "contract_id": "chapter6-authoritative-ordered-source-v1",
-        "stability_refinement": (
-            (4, 20, 48, "1.66925449", "2.26104370"),
-            (8, 24, 64, "1.62590866", "2.72734998"),
-            (12, 32, 96, "1.62546316", "2.74598459"),
-        ),
-        "shifted_continuation_degrees": (
-            12,
-            16,
-            20,
-            24,
-            32,
-            40,
-            48,
-            60,
-        ),
-        "source_contraction_refinement": (60, 80, 100, 120),
-        "source_sobolev_refinement": (80, 120, 160, 200),
-        "beta": "1.0",
-        "beta_stacking_energy": "0.3",
-        "angular_excluded_scale": "0.7",
-        "maier_saupe_strength": "0.4",
-        "persistence_length": "10.0",
-        "root_tolerance": "1e-11",
-        "maximum_iterations": 100,
-        "finite_difference_step": "1e-5",
-        "ordered_branch_required": True,
-    }
+_ROOT = Path(__file__).resolve().parents[2]
+CHAPTER6_WLC_C1_PROVENANCE_MANIFEST = (
+    _ROOT
+    / "data"
+    / "processed"
+    / "chapter6-p10-p12-c1"
+    / "chapter6_p10_p12_c1_provenance_v1.json"
+)
+CHAPTER6_WLC_C1_PROVENANCE_MANIFEST_SHA256 = (
+    "f746398e5828786ccd41681b675945055d28d9a53816c53cb1b2ec6469e22e43"
 )
 
 
-def chapter6_wlc_ordered_source_contract_fingerprint() -> str:
-    """Return the platform-independent SHA256 of the physical source."""
+def _sha256(payload: bytes) -> str:
+    return hashlib.sha256(payload).hexdigest()
 
+
+def _valid_sha256(value: object) -> bool:
+    return bool(
+        isinstance(value, str)
+        and len(value) == 64
+        and all(character in "0123456789abcdef" for character in value)
+    )
+
+
+def _canonical_sha256(payload: object) -> str:
     encoded = json.dumps(
-        dict(CHAPTER6_WLC_ORDERED_SOURCE_CONTRACT),
+        payload,
         sort_keys=True,
         separators=(",", ":"),
     ).encode("ascii")
-    return hashlib.sha256(encoded).hexdigest()
+    return _sha256(encoded)
+
+
+def chapter6_wlc_state_fingerprint(
+    *,
+    angular_basis_maximum_degree: int,
+    molecular_density_hex: str,
+    lambda_effective_hex: str,
+    field_coefficients_hex: Sequence[str],
+) -> str:
+    """Hash one exact binary64 projected source state and its coordinates."""
+
+    maximum = angular_basis_maximum_degree
+    fields = tuple(field_coefficients_hex)
+    if (
+        isinstance(maximum, bool)
+        or not isinstance(maximum, int)
+        or maximum < 8
+        or maximum % 2
+        or len(fields) != maximum // 2
+    ):
+        raise ValueError("source state must contain P2 through P_L exactly")
+    for value, name in (
+        (molecular_density_hex, "molecular_density_hex"),
+        (lambda_effective_hex, "lambda_effective_hex"),
+    ):
+        if not isinstance(value, str):
+            raise TypeError(f"{name} must be a binary64 hexadecimal string")
+        parsed = float.fromhex(value)
+        if not parsed == parsed or abs(parsed) == float("inf"):
+            raise ValueError(f"{name} must be finite")
+    if any(
+        not isinstance(value, str)
+        or not float.fromhex(value) == float.fromhex(value)
+        or abs(float.fromhex(value)) == float("inf")
+        for value in fields
+    ):
+        raise ValueError("field coefficients must be finite binary64 hex")
+    payload = {
+        "angular_basis_maximum_degree": maximum,
+        "molecular_density_hex": molecular_density_hex,
+        "lambda_effective_hex": lambda_effective_hex,
+        "field_degrees": list(range(2, maximum + 2, 2)),
+        "field_coefficients_hex": list(fields),
+        "coordinate_normalization": "interaction-energy-whitened-v1",
+        "low_degrees": [2, 4, 6, 8],
+        "zero_high_base": True,
+    }
+    return _canonical_sha256(payload)
+
+
+def load_chapter6_wlc_c1_provenance_manifest(
+    path: Path | str = CHAPTER6_WLC_C1_PROVENANCE_MANIFEST,
+) -> dict[str, Any]:
+    """Load the frozen C1 manifest and reject any byte or schema drift."""
+
+    payload = Path(path).read_bytes()
+    if _sha256(payload) != CHAPTER6_WLC_C1_PROVENANCE_MANIFEST_SHA256:
+        raise RuntimeError("Chapter 6 C1 provenance manifest SHA256 mismatch")
+    manifest = json.loads(payload)
+    if not isinstance(manifest, dict):
+        raise RuntimeError("Chapter 6 C1 provenance manifest must be an object")
+    if not (
+        manifest.get("manifest_id")
+        == "chapter6-p10-p12-c1-provenance-v1"
+        and manifest.get("schema_version") == 1
+    ):
+        raise RuntimeError("Chapter 6 C1 provenance schema mismatch")
+
+    source = manifest.get("source_state")
+    if not isinstance(source, dict):
+        raise RuntimeError("Chapter 6 C1 source state is missing")
+    expected_state = chapter6_wlc_state_fingerprint(
+        angular_basis_maximum_degree=source.get(
+            "angular_basis_maximum_degree"
+        ),
+        molecular_density_hex=source.get("molecular_density_hex"),
+        lambda_effective_hex=source.get("lambda_effective_hex"),
+        field_coefficients_hex=source.get("field_coefficients_hex", ()),
+    )
+    if source.get("state_fingerprint") != expected_state:
+        raise RuntimeError("Chapter 6 C1 source-state fingerprint mismatch")
+
+    artifacts = manifest.get("artifact_contracts")
+    if not isinstance(artifacts, dict):
+        raise RuntimeError("Chapter 6 C1 artifact contracts are missing")
+    for name in (
+        "p2468_source_cover",
+        "p10_support_hull",
+        "p12_plus_one_high",
+    ):
+        artifact = artifacts.get(name)
+        if not isinstance(artifact, dict) or not all(
+            _valid_sha256(artifact.get(key))
+            for key in ("raw_sha256", "gzip_sha256")
+        ):
+            raise RuntimeError(f"Chapter 6 C1 {name} hashes are invalid")
+
+    interaction = manifest.get("interaction_contract")
+    if not isinstance(interaction, dict) or not _valid_sha256(
+        interaction.get("weights_sha256")
+    ):
+        raise RuntimeError("Chapter 6 C1 interaction contract is invalid")
+    claims = manifest.get("claim_boundary")
+    if not isinstance(claims, dict) or any(claims.values()):
+        raise RuntimeError("Chapter 6 C1 broad claims must remain false")
+    return manifest
+
+
+def chapter6_wlc_c1_provenance_fingerprint() -> str:
+    """Return the canonical fingerprint read from the immutable manifest."""
+
+    return _canonical_sha256(load_chapter6_wlc_c1_provenance_manifest())
+
+
+def chapter6_wlc_c1_source_state_fingerprint() -> str:
+    """Return the exact L60 source-state identity recorded by C1."""
+
+    manifest = load_chapter6_wlc_c1_provenance_manifest()
+    return str(manifest["source_state"]["state_fingerprint"])
+
+
+def chapter6_wlc_ordered_source_contract_fingerprint() -> str:
+    """Compatibility alias for the immutable C1 provenance fingerprint."""
+
+    return chapter6_wlc_c1_provenance_fingerprint()

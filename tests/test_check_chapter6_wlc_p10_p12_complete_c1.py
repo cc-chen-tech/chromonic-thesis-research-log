@@ -104,6 +104,12 @@ def test_exact_source_key_combination_closes_only_zero_high_base_c1():
     )
 
     assert row.source_leaf_count == row.enclosed_leaf_count == 1
+    assert row.provenance_manifest_verified
+    assert row.source_state_fingerprint == (
+        checker.chapter6_wlc_c1_source_state_fingerprint()
+    )
+    assert row.coordinate_normalization == "interaction-energy-whitened-v1"
+    assert row.source_energy_radius > 0.0
     assert row.failed_leaf_count == 0
     assert row.maximum_complete_c1_upper == checker._outward_l2(
         _p10_record(task)["complete_p10_frobenius_upper"],
@@ -205,6 +211,7 @@ def test_full_evaluation_replays_both_artifacts_without_recomputation(
     assert row.authoritative_source_evaluated
     assert row.source_keys_exactly_once
     assert row.enclosed_leaf_count == 1
+    assert row.provenance_manifest_verified
 
 
 def test_full_gate_requires_478_exact_keys_and_rejects_broad_claims():

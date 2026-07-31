@@ -481,12 +481,21 @@ def _evaluate_smoke_row() -> Chapter6WLCFiniteBandCrossTaylorRow:
     )
 
 
-def _c1_row(*, expected_source_fingerprint: str) -> Any:
+def _c1_row(
+    *,
+    expected_source_state_fingerprint: str,
+    required_energy_radius: float,
+) -> Any:
     row = c1_checker._evaluate_full_row()
     if c1_checker._failed_gate(row) is not None:
         raise RuntimeError("authoritative P10/P12 C1 certificate did not close")
-    if row.source_contract_fingerprint != expected_source_fingerprint:
-        raise RuntimeError("P10/P12 C1 source contract mismatch")
+    if row.source_state_fingerprint != expected_source_state_fingerprint:
+        raise RuntimeError("P10/P12 C1 source-state mismatch")
+    if not (
+        row.coordinate_normalization == "interaction-energy-whitened-v1"
+        and 0.0 < required_energy_radius <= row.source_energy_radius
+    ):
+        raise RuntimeError("P10/P12 C1 coordinate or radius mismatch")
     return row
 
 
@@ -498,7 +507,8 @@ def _evaluate_full_row(
     if context is None:
         context = source_checker._authoritative_context()
     c1 = _c1_row(
-        expected_source_fingerprint=context.physical_source_fingerprint,
+        expected_source_state_fingerprint=context.source_state_fingerprint,
+        required_energy_radius=2.0 * context.low_coordinate_radius,
     )
     path = Path(artifact_path)
     compressed = path.read_bytes()
@@ -562,7 +572,8 @@ def _build_artifact(
     compressed = Path(artifact_path).read_bytes()
     canonical = gzip.decompress(compressed)
     c1 = _c1_row(
-        expected_source_fingerprint=context.physical_source_fingerprint,
+        expected_source_state_fingerprint=context.source_state_fingerprint,
+        required_energy_radius=2.0 * context.low_coordinate_radius,
     )
     return _build_row(
         records=accepted.values(),

@@ -139,8 +139,12 @@ def test_plain_jsonl_checkpoint_can_be_resumed(tmp_path):
 
 
 def test_source_contract_fingerprint_is_frozen_and_platform_independent():
-    assert checker._source_fingerprint() == (
-        "6b8a078c003af6e35de745bd7257541c9657a851b9078e0124b7b06add2c0313"
+    l60 = "6c481ee7548087770d4ad8507703c98d733c62a99c5da34f1b595e2e3297dc0f"
+    l200 = "b" * 64
+
+    assert checker._source_fingerprint(l60) != checker._source_fingerprint(l200)
+    assert checker._source_fingerprint(l60) == (
+        "9a4cf87ac1b1f56b281aaf014100cf245d6828cc5fc6d1b12666bbfcc45a3521"
     )
 
 
