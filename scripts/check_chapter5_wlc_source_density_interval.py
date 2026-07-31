@@ -220,21 +220,20 @@ def _evaluate_full_row() -> Chapter5WLCSourceDensityIntervalRow:
         ),
         math.inf,
     )
-    high_multiplier_gradient = math.nextafter(
-        math.sqrt(
-            float(
-                comparison
-                .high_tail_targets
-                .high_generator_square_sum_upper
-            )
-        ),
-        math.inf,
+    high_multiplier_trace = (
+        source_checker
+        .evaluate_chapter5_wlc_high_multiplier_gradient_trace_evidence(
+            EVIDENCE_DENSITY_RADIUS
+        )
+    )
+    high_multiplier_gradient = (
+        high_multiplier_trace.high_multiplier_gradient_upper
     )
     mass_target_correction_enclosed = bool(
         multiplier_cell.closed
         and math.isfinite(low_multiplier_gradient)
         and low_multiplier_gradient > 0.0
-        and comparison.high_tail_targets.closed
+        and high_multiplier_trace.closed
         and math.isfinite(high_multiplier_gradient)
         and high_multiplier_gradient > 0.0
     )

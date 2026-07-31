@@ -58,6 +58,10 @@ from chromonic.chapter5_wlc_high_tail_targets import (
 from chromonic.chapter5_wlc_high_block_trace import (
     certify_chapter5_wlc_high_block_trace,
 )
+from chromonic.chapter5_wlc_high_multiplier_gradient import (
+    Chapter5WLCHighMultiplierGradientTrace,
+    certify_chapter5_wlc_high_multiplier_gradient_trace,
+)
 from chromonic.chapter5_wlc_low_hessian_reconstruction import (
     bound_chapter5_wlc_symmetric_hessian_spectral_norm,
     reconstruct_chapter5_wlc_symmetric_hessian_intervals,
@@ -556,6 +560,155 @@ def _certified_center_low_response(
         and spectral.strict_contraction
     )
     return float(spectral.operator_norm_upper), closed
+
+
+@lru_cache(maxsize=None)
+def evaluate_chapter5_wlc_high_multiplier_gradient_trace_evidence(
+    target_density_radius: float = 0.0,
+) -> Chapter5WLCHighMultiplierGradientTrace:
+    """Enclose the complete P10+ multiplier gradient on one product tube.
+
+    The already certified two-high Schur jets split the positive direct
+    response into its fixed-mass part and the removed multiplier correction.
+    For every normalized high direction that correction is
+
+    ``chi * |D_h lambda|^2``.
+
+    Explicit P10--P120 corrections are summed with their interaction weights.
+    The marked projection-exterior correction controls every remaining even
+    degree at once.  No degree-by-degree extrapolation is used.
+    """
+
+    radius = float(target_density_radius)
+    if not math.isfinite(radius) or radius < 0.0:
+        raise ValueError(
+            "target_density_radius must be finite and nonnegative"
+        )
+    evidence = evaluate_chapter5_wlc_source_rectangle_comparison_evidence(
+        radius
+    )
+    if not evidence.closed:
+        raise ValueError("source rectangle comparison evidence must close")
+    cell = evidence.correlated_cell
+    hull = evidence.high_hull
+    context = evidence.context
+    arb, _, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = CHAPTER5_HIGH_CUBIC_PRECISION_BITS
+        quartic = evaluate_chapter6_arb_p2468_correlated_two_high_cell(
+            cell,
+            first_high_direction_ball=hull.normalized_direction_ball,
+            second_high_direction_ball=hull.normalized_direction_ball,
+        )
+        high_diagonal_jets = tuple(
+            evaluate_chapter6_arb_correlated_two_high_second_jet(
+                common_generator_coefficient_blocks=(
+                    cell.correlated_common_generator_block_families[0]
+                ),
+                first_high_direction_ball=direction,
+                second_high_direction_ball=direction,
+                activity_ball=cell.activity_ball,
+                molecular_density_ball=cell.target_molecular_density_ball,
+                spectral_gap_lower=cell.spectral_gap_lower,
+                precision_bits=CHAPTER5_HIGH_CUBIC_PRECISION_BITS,
+                certified_mass_susceptibility_ball=(
+                    cell.susceptibility_ball
+                    / cell.target_molecular_density_ball
+                ),
+            )
+            for direction in hull.normalized_direction_balls
+        )
+    finally:
+        ctx.prec = previous
+
+    common_families = []
+    for path in cell.directional_jets:
+        multiplier_one = math.nextafter(
+            float(abs(path.multiplier_coefficient_balls[1]).upper()),
+            math.inf,
+        )
+        multiplier_two = math.nextafter(
+            float(abs(path.multiplier_coefficient_balls[2]).upper()),
+            math.inf,
+        )
+        order_one = np.ones((3, 3), dtype=float)
+        order_one[np.diag_indices(3)] += multiplier_one
+        order_two = np.eye(3, dtype=float) * multiplier_two
+        common_families.append((order_one, order_two))
+    projection = (
+        evaluate_chapter6_arb_marked_block_projection_exterior_two_high_quadratic_tensor(
+            base_comparison_matrix=evidence.base_comparison_matrix,
+            common_taylor_block_norm_families=tuple(common_families),
+            first_high_block_norm_matrix=np.ones((3, 3), dtype=float),
+            second_high_block_norm_matrix=np.ones((3, 3), dtype=float),
+            endpoint_block_index=0,
+            activity_prefactor=context.activity_prefactor,
+            molecular_density=context.target_molecular_density,
+            projected_jets=quartic.directional_jets,
+            frame=chapter6_p2468_anchored_quadratic_frame(),
+            precision_bits=CHAPTER5_HIGH_CUBIC_PRECISION_BITS,
+        )
+    )
+    correction_uppers = tuple(
+        math.nextafter(
+            float(
+                abs(
+                    jet.direct_two_high_series[0]
+                    - jet.fixed_mass_two_high_series[0]
+                ).upper()
+            ),
+            math.inf,
+        )
+        for jet in high_diagonal_jets
+    )
+    weight_uppers = tuple(
+        math.nextafter(
+            math.nextafter(
+                2.0 * context.target_molecular_density,
+                math.inf,
+            )
+            * math.nextafter(
+                (2.0 * degree + 1.0)
+                * -chapter6_onsager_even_eigenvalue_closed_form(degree),
+                math.inf,
+            ),
+            math.inf,
+        )
+        for degree in evidence.high_degrees
+    )
+    projection_correction = math.nextafter(
+        max(
+            jet.schur_correction_base_response_upper
+            for jet in projection.directional_jets
+        ),
+        math.inf,
+    )
+    susceptibility_lower = math.nextafter(
+        float(
+            (
+                cell.susceptibility_ball
+                / cell.target_molecular_density_ball
+            ).lower()
+        ),
+        0.0,
+    )
+    return certify_chapter5_wlc_high_multiplier_gradient_trace(
+        high_degrees=evidence.high_degrees,
+        normalized_schur_correction_uppers=correction_uppers,
+        generator_weight_square_uppers=weight_uppers,
+        total_weight_square_sum_upper=(
+            evidence.high_tail_targets.high_generator_square_sum_upper
+        ),
+        projection_tail_normalized_correction_upper=projection_correction,
+        mass_susceptibility_lower=susceptibility_lower,
+        every_explicit_correction_enclosed=bool(
+            len(high_diagonal_jets) == len(evidence.high_degrees)
+            and all(jet.closed for jet in high_diagonal_jets)
+        ),
+        total_weight_tail_enclosed=evidence.high_tail_targets.closed,
+        projection_tail_enclosed=projection.closed,
+    )
 
 
 def _reconstruct_source_tail(source):

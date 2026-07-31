@@ -318,11 +318,11 @@ The authoritative warnings-as-errors replay reports
 
 ```text
 uniform low multiplier Lipschitz       1.14987441983843
-uniform high multiplier Lipschitz      0.707159345330349
-multiplier tail upper                  0.00257273502204187
+uniform high multiplier Lipschitz      0.0233684080221946
+multiplier tail upper                  0.00141370938330455
 reduced-free-energy tail upper         8.62138137202877e-6
 common-tangent tail upper              8.62138137202877e-6
-pressure tail upper                    0.00609446306325994
+pressure tail upper                    0.00335277125194928
 thermodynamic_tail_transfer            true
 joint_interval_newton                  false
 continuous_coexistence_root_certified  false.
@@ -448,3 +448,68 @@ and a safe narrow-tube displacement budget, but they do not preserve the
 sign of `lambda_N,phys'`.  The next step must combine the signed retained-low
 matrix with the small P20-relative source displacement and treat the high
 block only as an error term.
+
+## Follow-up: complete high multiplier trace and signed derivative transfer
+
+The generic high-gradient norm above is no longer the controlling estimate.
+At fixed mass, the response before and after eliminating the scalar mass
+multiplier differs by the positive rank-one Schur correction
+
+```text
+C_direct - C_fixed = chi a a^T,
+```
+
+where `a=D_x lambda` and `chi` is the mass susceptibility.  The Arb
+two-high jets already contain this correction.  Summing its diagonal entries
+for P10--P120 and enclosing every remaining even degree with the marked
+projection-exterior certificate gives, over the complete density--source
+product rectangle,
+
+```text
+explicit correction trace upper        0.00259820606182436
+projection correction trace upper      0.0000509753166536684
+complete correction trace upper        0.00264918137847803
+normalized susceptibility lower        4.85124758630991
+complete high multiplier gradient      0.0233684080221946.
+```
+
+This is a summed high-space estimate, not an extrapolation from the last
+computed angular degree.  Substituting it into the moving-mass identity
+sharpens the density-tube replay to
+
+```text
+low moving-mass correction upper        0.909335433106975
+high moving-mass correction upper       0.011785893295914
+low stationary-source derivative upper  3.98752943382045
+high stationary-source derivative upper 0.719197990860172.
+```
+
+For the sign calculation, the P20 retained response is first transformed
+correctly into interaction-energy coordinates.  The low L400 Hessian
+interval, the complete high-gradient trace, and the positive two-block
+majorant then enclose the difference between the finite P20 source derivative
+and the continuous one.  The production replay gives
+
+```text
+low derivative displacement upper       0.143255451862988
+high derivative displacement upper      0.236597824964551
+nematic physical derivative upper       -0.149991526286844
+isotropic physical derivative interval  [-1.74094371643407,
+                                          -1.74094346660678]
+endpoint density-gap lower               0.393932676009524
+reduced Jacobian determinant lower       0.102866366391747.
+```
+
+Thus the two physical multiplier derivatives keep their negative signs and
+the reduced common-tangent Jacobian is nondegenerate throughout the stated
+overlap box.  This closes the thermodynamic derivative-transfer gate.  It
+does **not** close the joint interval-Newton gate: the complete residual image
+still has to be enclosed and shown to map strictly inside one common box.
+
+Reproduce with warnings promoted to errors:
+
+```bash
+PYTHONWARNINGS=error PYTHONPATH=src:. \
+  /Users/luicy/AI/thesis/.worktrees/chapter5-analytic-binodal/.venv/bin/python \
+  scripts/check_chapter5_wlc_signed_thermodynamic_derivative.py --mode full
+```
