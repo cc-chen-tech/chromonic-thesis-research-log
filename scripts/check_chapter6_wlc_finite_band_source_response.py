@@ -1144,13 +1144,15 @@ def _print_row(row: Chapter6WLCFiniteBandSourceResponseRow) -> None:
         f"{int(response.finite_band_cross_taylor_certified)}"
     )
     print(
-        "combined_high_response_upper="
+        "finite_l200_high_response_upper="
         f"{response.combined_high_response_upper:.15g}"
     )
     print(
-        "combined_cross_response_upper="
+        "finite_l200_cross_response_upper="
         f"{response.combined_cross_response_upper:.15g}"
     )
+    print(f"tail_response_diagnostic={response.tail_response_upper:.15g}")
+    print(f"exterior_cross_diagnostic={response.exterior_cross_upper:.15g}")
     print(
         "low_correction_upper="
         f"{response.low_correction_upper:.15g}"
@@ -1160,8 +1162,28 @@ def _print_row(row: Chapter6WLCFiniteBandSourceResponseRow) -> None:
         f"{response.high_correction_upper:.15g}"
     )
     print(
-        "zero_high_correction_base_three_block_budget_certified="
-        f"{int(response.zero_high_correction_base_three_block_budget_certified)}"
+        "finite_l200_response_certified="
+        f"{int(response.finite_l200_response_certified)}"
+    )
+    print(
+        "finite_l200_linear_schur_certified="
+        f"{int(response.finite_l200_linear_schur_certified)}"
+    )
+    print(
+        "finite_l200_nonlinear_source_certified="
+        f"{int(response.finite_l200_nonlinear_source_certified)}"
+    )
+    print(
+        "same_operator_response_certified="
+        f"{int(response.same_operator_response_certified)}"
+    )
+    print(
+        "low_residual_energy_norm_certified="
+        f"{int(response.low_residual_energy_norm_certified)}"
+    )
+    print(
+        "fixed_mass_response_psd_certified="
+        f"{int(response.fixed_mass_response_psd_certified)}"
     )
     print(f"nonzero_p10_base={int(response.nonzero_p10_base)}")
     print(

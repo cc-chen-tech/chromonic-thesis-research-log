@@ -83,7 +83,7 @@ def _evaluate(rows=None, **overrides):
     return evaluate_chapter6_wlc_finite_band_source_response(**arguments)
 
 
-def test_exact_modal_cover_closes_zero_high_base_three_block_budget():
+def test_exact_modal_cover_closes_finite_l200_linear_schur_budget():
     result = _evaluate()
 
     assert result.closed
@@ -92,19 +92,13 @@ def test_exact_modal_cover_closes_zero_high_base_three_block_budget():
     assert result.finite_band_diagonal_response_upper >= 0.0082
     assert result.finite_band_cross_response_upper >= 0.018
     assert result.direct_modal_cross_diagnostic_upper >= 0.018
-    assert result.combined_high_response_upper >= (
-        result.finite_band_diagonal_response_upper
-        + result.tail_response_upper
-    )
-    assert result.combined_cross_response_upper >= math.hypot(
-        result.finite_band_cross_response_upper,
-        result.exterior_cross_upper,
-    )
     assert result.low_correction_upper <= result.low_coordinate_radius
     assert result.high_correction_upper <= result.high_working_radius
     assert result.finite_band_diagonal_certified
     assert result.finite_band_cross_certified
-    assert result.zero_high_correction_base_three_block_budget_certified
+    assert result.finite_l200_response_certified
+    assert result.finite_l200_linear_schur_certified
+    assert not result.finite_l200_nonlinear_source_certified
     assert not result.nonzero_p10_base
     assert not result.nonzero_p12_plus_base
     assert not result.continuum_source
@@ -155,7 +149,7 @@ def test_three_block_budget_fails_closed_when_response_is_too_large():
 
     assert result.finite_band_diagonal_certified
     assert result.finite_band_cross_certified
-    assert not result.zero_high_correction_base_three_block_budget_certified
+    assert not result.finite_l200_linear_schur_certified
     assert not result.closed
     assert not result.continuum_source
 
@@ -176,7 +170,8 @@ def test_taylor_cross_prerequisite_fails_closed():
     result = _evaluate(finite_band_cross_taylor_certified=False)
 
     assert not result.finite_band_cross_certified
-    assert not result.zero_high_correction_base_three_block_budget_certified
+    assert not result.finite_l200_response_certified
+    assert not result.finite_l200_linear_schur_certified
     assert not result.closed
 
 
@@ -189,16 +184,20 @@ def test_trace_bound_requires_fixed_mass_psd_theorem():
 
 
 @pytest.mark.parametrize(
-    "override",
+    ("override", "response_closed"),
     (
-        {"same_operator_response_certified": False},
-        {"low_residual_energy_norm_certified": False},
+        ({"same_operator_response_certified": False}, False),
+        ({"low_residual_energy_norm_certified": False}, True),
     ),
 )
-def test_schur_budget_requires_same_operator_and_energy_residual(override):
+def test_schur_budget_requires_same_operator_and_energy_residual(
+    override,
+    response_closed,
+):
     result = _evaluate(**override)
 
-    assert not result.zero_high_correction_base_three_block_budget_certified
+    assert result.finite_l200_response_certified is response_closed
+    assert not result.finite_l200_linear_schur_certified
     assert not result.closed
 
 
@@ -210,11 +209,29 @@ def test_schur_corrections_include_both_residual_blocks():
     assert with_low.high_correction_upper > without_low.high_correction_upper
 
 
+def test_continuum_tail_and_exterior_are_diagnostics_only():
+    baseline = _evaluate(
+        tail_response_upper=0.0,
+        exterior_cross_upper=0.0,
+    )
+    changed = _evaluate(
+        tail_response_upper=0.9,
+        exterior_cross_upper=10.0,
+    )
+
+    assert changed.schur_determinant_lower == baseline.schur_determinant_lower
+    assert changed.spectral_radius_upper == baseline.spectral_radius_upper
+    assert changed.low_correction_upper == baseline.low_correction_upper
+    assert changed.high_correction_upper == baseline.high_correction_upper
+    assert changed.finite_l200_linear_schur_certified
+
+
 def test_authoritative_prerequisites_fail_closed():
     result = _evaluate(authoritative_source_evaluated=False)
 
     assert not result.finite_band_diagonal_certified
     assert not result.finite_band_cross_certified
-    assert not result.zero_high_correction_base_three_block_budget_certified
+    assert not result.finite_l200_response_certified
+    assert not result.finite_l200_linear_schur_certified
     assert not result.closed
     assert not result.continuum_source

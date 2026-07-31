@@ -131,7 +131,9 @@ class Chapter6WLCFiniteBandSourceResponse:
     finite_band_diagonal_certified: bool
     finite_band_cross_certified: bool
     finite_band_cross_taylor_certified: bool
-    zero_high_correction_base_three_block_budget_certified: bool
+    finite_l200_response_certified: bool
+    finite_l200_linear_schur_certified: bool
+    finite_l200_nonlinear_source_certified: bool
     nonzero_p10_base: bool
     nonzero_p12_plus_base: bool
     continuum_source: bool
@@ -153,14 +155,16 @@ class Chapter6WLCFiniteBandSourceResponse:
             and self.finite_band_diagonal_certified
             and self.finite_band_cross_certified
             and self.finite_band_cross_taylor_certified
-            and self.zero_high_correction_base_three_block_budget_certified
+            and self.finite_l200_response_certified
+            and self.finite_l200_linear_schur_certified
+            and not self.finite_l200_nonlinear_source_certified
             and not self.nonzero_p10_base
             and not self.nonzero_p12_plus_base
             and not self.continuum_source
             and not self.continuum_coercivity
             and not self.full_sphere
             and self.status
-            == "chapter6_finite_band_source_response_closed"
+            == "chapter6_l200_finite_linear_response_closed"
         )
 
 
@@ -314,8 +318,8 @@ def evaluate_chapter6_wlc_finite_band_source_response(
         authoritative_source_evaluated,
         "authoritative_source_evaluated",
     )
-    if low >= 1.0 or tail >= 1.0:
-        raise ValueError("response bounds must be strictly below one")
+    if low >= 1.0:
+        raise ValueError("the L200 low response must be strictly below one")
 
     finite_diagonal = _outward_sum(
         tuple(row.diagonal_response_upper for row in rows)
@@ -328,18 +332,17 @@ def evaluate_chapter6_wlc_finite_band_source_response(
         )
     )
     finite_cross = taylor_cross
-    combined_high = _outward_sum((finite_diagonal, tail))
-    combined_cross = _outward_l2((finite_cross, exterior))
+    combined_high = finite_diagonal
+    combined_cross = finite_cross
 
     determinant_lower = -math.inf
     spectral_upper = math.inf
     low_correction = math.inf
     high_correction = math.inf
-    psd_closed = bool(
-        combined_high < 1.0
-        and combined_cross * combined_cross <= low * combined_high
+    schur_arithmetic_available = bool(
+        combined_high < 1.0 and math.isfinite(combined_cross)
     )
-    if psd_closed:
+    if schur_arithmetic_available:
         with localcontext() as context:
             context.prec = 100
             context.rounding = ROUND_FLOOR
@@ -383,26 +386,27 @@ def evaluate_chapter6_wlc_finite_band_source_response(
                     / Decimal(2)
                 )
 
-    prerequisites = bool(
+    response_prerequisites = bool(
         small_box
-        and exterior_closed
-        and tail_closed
         and same_operator
-        and low_residual_closed
         and authoritative
     )
     finite_diagonal_closed = bool(
-        prerequisites and fixed_mass_psd and finite_diagonal < 1.0
+        response_prerequisites
+        and fixed_mass_psd
+        and finite_diagonal < 1.0
     )
     finite_cross_closed = bool(
-        prerequisites
+        response_prerequisites
         and taylor_cross_closed
         and math.isfinite(finite_cross)
     )
-    budget = bool(
-        finite_diagonal_closed
-        and finite_cross_closed
-        and psd_closed
+    finite_response = bool(
+        finite_diagonal_closed and finite_cross_closed
+    )
+    linear_schur = bool(
+        finite_response
+        and low_residual_closed
         and determinant_lower > 0.0
         and spectral_upper < 1.0
         and low_correction <= low_radius
@@ -432,23 +436,25 @@ def evaluate_chapter6_wlc_finite_band_source_response(
         low_residual_energy_norm_certified=low_residual_closed,
         fixed_mass_response_psd_certified=fixed_mass_psd,
         positive_response_trace_bound_certified=bool(
-            prerequisites and fixed_mass_psd
+            response_prerequisites and fixed_mass_psd
         ),
-        orthogonal_cross_combination_certified=prerequisites,
+        orthogonal_cross_combination_certified=response_prerequisites,
         finite_band_diagonal_certified=finite_diagonal_closed,
         finite_band_cross_certified=finite_cross_closed,
         finite_band_cross_taylor_certified=bool(
-            prerequisites and taylor_cross_closed
+            response_prerequisites and taylor_cross_closed
         ),
-        zero_high_correction_base_three_block_budget_certified=budget,
+        finite_l200_response_certified=finite_response,
+        finite_l200_linear_schur_certified=linear_schur,
+        finite_l200_nonlinear_source_certified=False,
         nonzero_p10_base=False,
         nonzero_p12_plus_base=False,
         continuum_source=False,
         continuum_coercivity=False,
         full_sphere=False,
         status=(
-            "chapter6_finite_band_source_response_closed"
-            if budget
-            else "chapter6_finite_band_source_response_open"
+            "chapter6_l200_finite_linear_response_closed"
+            if linear_schur
+            else "chapter6_l200_finite_linear_response_open"
         ),
     )
