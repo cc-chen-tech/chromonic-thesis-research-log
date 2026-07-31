@@ -15,6 +15,11 @@ import time
 from types import SimpleNamespace
 
 try:
+    from scripts.chapter5_continuum_checkpoint_bundle import (
+        BUNDLE_DIRECTORY,
+        REQUIRED_ARTIFACT_FILENAMES,
+        load_chapter5_continuum_checkpoint_bundle,
+    )
     from scripts import check_chapter5_wlc_source_sobolev as source_checker
     from scripts import check_chapter5_wlc_arb_low_ball_tube as low_ball_checker
     from scripts import check_chapter6_wlc_arb_p2468_box as box_checker
@@ -26,12 +31,16 @@ try:
         check_chapter6_wlc_p10_p14_matched_l120_p122 as matched_checker,
     )
     from scripts.run_chapter5_wlc_quartic_directions_l400 import (
-        DEFAULT_SOURCE_CACHE,
         _load_source_cache,
         _source_signature,
         load_chapter5_wlc_quartic_runner_state,
     )
 except ModuleNotFoundError:
+    from chapter5_continuum_checkpoint_bundle import (  # type: ignore[no-redef]
+        BUNDLE_DIRECTORY,
+        REQUIRED_ARTIFACT_FILENAMES,
+        load_chapter5_continuum_checkpoint_bundle,
+    )
     import check_chapter5_wlc_source_sobolev as source_checker
     import check_chapter5_wlc_arb_low_ball_tube as low_ball_checker
     import check_chapter6_wlc_arb_p2468_box as box_checker
@@ -39,11 +48,22 @@ except ModuleNotFoundError:
     import run_chapter5_wlc_low_hessian_directions_l400 as low_hessian_runner
     import check_chapter6_wlc_p10_p14_matched_l120_p122 as matched_checker
     from run_chapter5_wlc_quartic_directions_l400 import (
-        DEFAULT_SOURCE_CACHE,
         _load_source_cache,
         _source_signature,
         load_chapter5_wlc_quartic_runner_state,
     )
+
+
+DEFAULT_SOURCE_CACHE = (
+    BUNDLE_DIRECTORY / REQUIRED_ARTIFACT_FILENAMES["source_l400"]
+)
+DEFAULT_LOW_HESSIAN_CHECKPOINT = (
+    BUNDLE_DIRECTORY / REQUIRED_ARTIFACT_FILENAMES["low_hessian_l400"]
+)
+DEFAULT_DENSITY_TUBE_LOW_HESSIAN_CHECKPOINT = (
+    BUNDLE_DIRECTORY
+    / REQUIRED_ARTIFACT_FILENAMES["low_hessian_density_tube_l400"]
+)
 
 import numpy as np
 from chromonic.chapter5_wlc import even_legendre_wlc_basis
@@ -250,6 +270,7 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
 def _chapter5_l400_projected_context():
     """Load the authoritative L400 source and retain its exact L60 block."""
 
+    load_chapter5_continuum_checkpoint_bundle()
     source = _load_source_cache(Path(DEFAULT_SOURCE_CACHE))
     dimension = CHAPTER5_HIGH_CUBIC_MAXIMUM_ANGULAR_DEGREE // 2 + 1
     generator = np.asarray(
@@ -512,10 +533,12 @@ def _certified_center_low_response(
     if not math.isfinite(target_density_radius) or target_density_radius < 0.0:
         raise ValueError("target_density_radius must be finite and nonnegative")
     checkpoint = (
-        low_hessian_runner.DEFAULT_DENSITY_TUBE_CHECKPOINT
+        DEFAULT_DENSITY_TUBE_LOW_HESSIAN_CHECKPOINT
         if target_density_radius > 0.0
-        else low_hessian_runner.DEFAULT_CHECKPOINT
+        else DEFAULT_LOW_HESSIAN_CHECKPOINT
     )
+    if checkpoint.parent == BUNDLE_DIRECTORY:
+        load_chapter5_continuum_checkpoint_bundle()
     payload = json.loads(checkpoint.read_text(encoding="utf-8"))
     design = low_hessian_runner.chapter5_wlc_symmetric_hessian_direction_design()
     if target_density_radius > 0.0:

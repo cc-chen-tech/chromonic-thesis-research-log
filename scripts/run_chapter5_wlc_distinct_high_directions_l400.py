@@ -222,6 +222,9 @@ def _single_high_tensors(
     high_gaunt: np.ndarray,
     high_weight: float,
     high_degree: int,
+    checkpoint_path: Path | None = None,
+    low_checkpoint_path: Path | None = None,
+    one_high_checkpoint_path: Path | None = None,
 ):
     low, one_high = _known_tensor_enclosures(
         source=source,
@@ -229,13 +232,23 @@ def _single_high_tensors(
         high_weight=high_weight,
         high_degree=high_degree,
         exact_infinite_length=True,
+        low_checkpoint_path=low_checkpoint_path,
+        one_high_checkpoint_path=one_high_checkpoint_path,
     )
     design = chapter5_wlc_multihigh_direction_design()
-    state = load_chapter5_wlc_quartic_runner_state(
-        checkpoint_path=_multihigh_checkpoint(
+    if checkpoint_path is None:
+        checkpoint = _multihigh_checkpoint(
             high_degree,
             exact_infinite_length=True,
-        ),
+        )
+        runtime_versions = None
+    else:
+        checkpoint = Path(checkpoint_path)
+        runtime_versions = json.loads(
+            checkpoint.read_text(encoding="utf-8")
+        ).get("runtime_versions")
+    state = load_chapter5_wlc_quartic_runner_state(
+        checkpoint_path=checkpoint,
         source_signature=_multihigh_source_signature(
             source,
             high_gaunt,
@@ -244,6 +257,7 @@ def _single_high_tensors(
             exact_infinite_length=True,
         ),
         directions=design.directions,
+        runtime_versions=runtime_versions,
         require_complete=True,
     )
     if any(
@@ -277,18 +291,29 @@ def _known_tensors(
     second_gaunt: np.ndarray,
     second_weight: float,
     second_high_degree: int,
+    first_checkpoint_path: Path | None = None,
+    second_checkpoint_path: Path | None = None,
+    low_checkpoint_path: Path | None = None,
+    first_one_high_checkpoint_path: Path | None = None,
+    second_one_high_checkpoint_path: Path | None = None,
 ):
     low, first_one, first_multi = _single_high_tensors(
         source=source,
         high_gaunt=first_gaunt,
         high_weight=first_weight,
         high_degree=first_high_degree,
+        checkpoint_path=first_checkpoint_path,
+        low_checkpoint_path=low_checkpoint_path,
+        one_high_checkpoint_path=first_one_high_checkpoint_path,
     )
     second_low, second_one, second_multi = _single_high_tensors(
         source=source,
         high_gaunt=second_gaunt,
         high_weight=second_weight,
         high_degree=second_high_degree,
+        checkpoint_path=second_checkpoint_path,
+        low_checkpoint_path=low_checkpoint_path,
+        one_high_checkpoint_path=second_one_high_checkpoint_path,
     )
     if low.coefficient_intervals != second_low.coefficient_intervals:
         raise RuntimeError("single-high tensors do not share the same low tensor")

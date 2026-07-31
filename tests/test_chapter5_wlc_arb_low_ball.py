@@ -1,4 +1,5 @@
 from dataclasses import replace
+import json
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -378,6 +379,69 @@ def test_chapter5_low_ball_context_loads_only_matching_complete_artifacts(
     assert context.target_molecular_density == source.molecular_density
     assert context.source_lambda == source.lambda_effective
     assert context.physical_energy_radius == 0.002
+
+
+def test_chapter5_low_ball_context_replays_checkpoint_generation_runtime(
+    tmp_path,
+):
+    dimension = 201
+    source = Chapter5WLCQuarticSourceData(
+        generator=np.eye(dimension),
+        gaunt_top4=np.stack(
+            [np.eye(dimension) * (index + 1) for index in range(4)]
+        ),
+        interaction_weights=np.array([1.0, 0.5, 0.25, 0.125]),
+        lambda_effective=1.3,
+        molecular_density=2.365,
+        spectral_gap_lower=0.2,
+        root_max_abs_residual=1e-12,
+    )
+    source_path = tmp_path / "source.npz"
+    checkpoint_path = tmp_path / "checkpoint.json"
+    _save_source_cache(source_path, source)
+    design = chapter5_wlc_quartic_direction_design()
+
+    def evaluator(index, direction):
+        value = sum(
+            (axis + 1) * component
+            for axis, component in enumerate(direction)
+        )
+        return {
+            "lower": value - 0.01,
+            "upper": value + 0.01,
+            "multiplier_coefficient_intervals": [
+                [value / order - 0.01, value / order + 0.01]
+                for order in range(1, 5)
+            ],
+            "jet_closed": True,
+            "elapsed_seconds": float(index),
+        }
+
+    run_direction_jobs(
+        checkpoint_path=checkpoint_path,
+        source_signature=_quartic_source_signature(source),
+        directions=design.directions,
+        evaluator=evaluator,
+        require_multiplier_coefficients=True,
+    )
+    payload = json.loads(checkpoint_path.read_text(encoding="utf-8"))
+    payload["runtime_versions"] = {
+        "python": "3.9.6",
+        "numpy": "2.0.2",
+        "python_flint": "0.6.0",
+    }
+    checkpoint_path.write_text(
+        json.dumps(payload, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+
+    context = load_chapter5_wlc_arb_low_ball_context_from_artifacts(
+        source_cache_path=source_path,
+        quartic_checkpoint_path=checkpoint_path,
+        physical_energy_radius=0.002,
+    )
+
+    assert context.closed
 
 
 def test_chapter5_low_ball_context_binds_exact_multiplier_checkpoint(
