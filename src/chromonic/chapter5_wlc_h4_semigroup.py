@@ -209,6 +209,58 @@ class Chapter5WLCH4AffineSemigroupEnvelope:
 
 
 @dataclass(frozen=True)
+class Chapter5WLCH4AffineSemigroupFieldTail:
+    """Duhamel transfer of a fixed high-degree field tail."""
+
+    affine_semigroup: Chapter5WLCH4AffineSemigroupEnvelope
+    first_tail_degree: int
+    tail_field_coefficient_count: int
+    tail_field_value_linf_upper: float
+    tail_field_gradient_linf_upper: float
+    tail_field_laplacian_linf_upper: float
+    tail_field_h4_norm_upper: float
+    h2_multiplication_norm_upper: float
+    h4_multiplication_norm_upper: float
+    h2_gap_charge_upper: float
+    h4_gap_charge_upper: float
+    uniform_tail_gap_lower: float
+    uniform_semigroup_h2_prefactor_upper: float
+    uniform_semigroup_h4_prefactor_upper: float
+    full_field_linf_upper: float
+    fixed_high_field_tail_transferred: bool
+    source_rectangle_transferred: bool
+    continuum_branch_tube_certified: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.affine_semigroup.closed
+            and self.first_tail_degree
+            == self.affine_semigroup.interval_semigroup.source_maximum_degree + 2
+            and self.tail_field_coefficient_count > 0
+            and self.tail_field_h4_norm_upper > 0.0
+            and self.h2_multiplication_norm_upper > 0.0
+            and self.h4_multiplication_norm_upper > 0.0
+            and self.h2_gap_charge_upper > 0.0
+            and self.h4_gap_charge_upper > 0.0
+            and 0.0 < self.uniform_tail_gap_lower
+            < self.affine_semigroup.uniform_tail_gap_lower
+            and self.uniform_semigroup_h2_prefactor_upper
+            == self.affine_semigroup.uniform_semigroup_h2_prefactor_upper
+            and self.uniform_semigroup_h4_prefactor_upper
+            == self.affine_semigroup.uniform_semigroup_h4_prefactor_upper
+            and self.full_field_linf_upper
+            >= self.affine_semigroup.interval_semigroup.field_linf_upper
+            and self.fixed_high_field_tail_transferred
+            and not self.source_rectangle_transferred
+            and not self.continuum_branch_tube_certified
+            and self.status
+            == "chapter5_wlc_h4_affine_field_tail_transferred"
+        )
+
+
+@dataclass(frozen=True)
 class Chapter5WLCP20H4RemoteTailCertificate:
     """P402+ interaction tail closed at the exact finite P20 center."""
 
@@ -1374,6 +1426,157 @@ def certify_chapter5_wlc_h4_affine_semigroup(
             "chapter5_wlc_h4_affine_operator_interval_enclosed"
             if enclosed
             else "chapter5_wlc_h4_affine_operator_interval_not_enclosed"
+        ),
+    )
+
+
+def certify_chapter5_wlc_h4_affine_semigroup_field_tail(
+    *,
+    affine_semigroup: Chapter5WLCH4AffineSemigroupEnvelope,
+    first_tail_degree: int,
+    tail_field_coefficients: object,
+) -> Chapter5WLCH4AffineSemigroupFieldTail:
+    """Transfer an affine finite-band envelope across a fixed field tail.
+
+    The axisymmetric coefficient convention is the orthonormal basis
+    ``sqrt(2l+1) P_l`` with normalized spherical measure, hence
+
+    ``||V||_H4^2 = sum_l |v_l|^2 (1+l(l+1))^4``.
+
+    The H4 multiplication charge uses the existing full-sphere product
+    algebra.  On H2, the product rule gives the conservative multiplier
+    bound ``2||V||inf + 2||grad V||inf + ||Delta V||inf``.  Duhamel and
+    Gronwall preserve the semigroup prefactors and subtract ``C epsilon``
+    from the exponential decay rate.
+    """
+
+    if not isinstance(
+        affine_semigroup,
+        Chapter5WLCH4AffineSemigroupEnvelope,
+    ):
+        raise TypeError("affine_semigroup must be typed")
+    if not affine_semigroup.closed:
+        raise ValueError("affine_semigroup must be closed")
+    if (
+        isinstance(first_tail_degree, bool)
+        or not isinstance(first_tail_degree, Integral)
+    ):
+        raise TypeError("first_tail_degree must be an even integer")
+    first_degree = int(first_tail_degree)
+    expected = affine_semigroup.interval_semigroup.source_maximum_degree + 2
+    if first_degree != expected or first_degree % 2:
+        raise ValueError("first_tail_degree must immediately follow the base field")
+    coefficients = np.asarray(tail_field_coefficients, dtype=float)
+    if (
+        coefficients.ndim != 1
+        or len(coefficients) == 0
+        or np.any(~np.isfinite(coefficients))
+    ):
+        raise ValueError("tail_field_coefficients must be a finite vector")
+    degrees = np.arange(
+        first_degree,
+        first_degree + 2 * len(coefficients),
+        2,
+        dtype=int,
+    )
+    laplacians = degrees.astype(float) * (degrees.astype(float) + 1.0)
+    absolute = np.abs(coefficients)
+    pointwise_scales = absolute * np.sqrt(2.0 * degrees + 1.0)
+    value_linf = math.nextafter(
+        math.fsum(pointwise_scales.tolist()),
+        math.inf,
+    )
+    gradient_linf = math.nextafter(
+        math.fsum((0.5 * pointwise_scales * laplacians).tolist()),
+        math.inf,
+    )
+    laplacian_linf = math.nextafter(
+        math.fsum((pointwise_scales * laplacians).tolist()),
+        math.inf,
+    )
+    with localcontext() as context:
+        context.prec = 80
+        context.rounding = ROUND_CEILING
+        h4_squared = Decimal(0)
+        for coefficient, degree, laplacian in zip(
+            coefficients,
+            degrees,
+            laplacians,
+        ):
+            coefficient_decimal = Decimal.from_float(abs(float(coefficient)))
+            graph = Decimal(1) + Decimal.from_float(float(laplacian))
+            h4_squared += (
+                coefficient_decimal
+                * coefficient_decimal
+                * graph**4
+            )
+        h4_norm_decimal = h4_squared.sqrt()
+        h2_multiplier_decimal = (
+            Decimal(2) * Decimal.from_float(value_linf)
+            + Decimal(2) * Decimal.from_float(gradient_linf)
+            + Decimal.from_float(laplacian_linf)
+        )
+        algebra = evaluate_chapter5_wlc_h4_product_algebra_bound()
+        h4_multiplier_decimal = (
+            Decimal.from_float(algebra.product_constant_upper)
+            * h4_norm_decimal
+        )
+        h2_charge_decimal = (
+            Decimal.from_float(
+                affine_semigroup.uniform_semigroup_h2_prefactor_upper
+            )
+            * h2_multiplier_decimal
+        )
+        h4_charge_decimal = (
+            Decimal.from_float(
+                affine_semigroup.uniform_semigroup_h4_prefactor_upper
+            )
+            * h4_multiplier_decimal
+        )
+        maximum_charge = max(h2_charge_decimal, h4_charge_decimal)
+        context.rounding = ROUND_FLOOR
+        gap_decimal = (
+            Decimal.from_float(affine_semigroup.uniform_tail_gap_lower)
+            - maximum_charge
+        )
+
+    h4_norm = math.nextafter(float(h4_norm_decimal), math.inf)
+    h2_multiplier = math.nextafter(float(h2_multiplier_decimal), math.inf)
+    h4_multiplier = math.nextafter(float(h4_multiplier_decimal), math.inf)
+    h2_charge = math.nextafter(float(h2_charge_decimal), math.inf)
+    h4_charge = math.nextafter(float(h4_charge_decimal), math.inf)
+    gap = math.nextafter(float(gap_decimal), -math.inf)
+    transferred = bool(gap > 0.0 and algebra.closed)
+    return Chapter5WLCH4AffineSemigroupFieldTail(
+        affine_semigroup=affine_semigroup,
+        first_tail_degree=first_degree,
+        tail_field_coefficient_count=len(coefficients),
+        tail_field_value_linf_upper=value_linf,
+        tail_field_gradient_linf_upper=gradient_linf,
+        tail_field_laplacian_linf_upper=laplacian_linf,
+        tail_field_h4_norm_upper=h4_norm,
+        h2_multiplication_norm_upper=h2_multiplier,
+        h4_multiplication_norm_upper=h4_multiplier,
+        h2_gap_charge_upper=h2_charge,
+        h4_gap_charge_upper=h4_charge,
+        uniform_tail_gap_lower=gap,
+        uniform_semigroup_h2_prefactor_upper=(
+            affine_semigroup.uniform_semigroup_h2_prefactor_upper
+        ),
+        uniform_semigroup_h4_prefactor_upper=(
+            affine_semigroup.uniform_semigroup_h4_prefactor_upper
+        ),
+        full_field_linf_upper=math.nextafter(
+            affine_semigroup.interval_semigroup.field_linf_upper + value_linf,
+            math.inf,
+        ),
+        fixed_high_field_tail_transferred=transferred,
+        source_rectangle_transferred=False,
+        continuum_branch_tube_certified=False,
+        status=(
+            "chapter5_wlc_h4_affine_field_tail_transferred"
+            if transferred
+            else "chapter5_wlc_h4_affine_field_tail_open"
         ),
     )
 

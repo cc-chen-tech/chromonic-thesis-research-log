@@ -3,6 +3,7 @@ import pytest
 
 from chromonic.chapter5_wlc_h4_semigroup import (
     certify_chapter5_wlc_h4_affine_semigroup,
+    certify_chapter5_wlc_h4_affine_semigroup_field_tail,
 )
 from chromonic import chapter5_wlc_persistence_semigroup_derivative as derivative_module
 
@@ -78,3 +79,18 @@ def test_affine_persistence_tail_rejects_a_density_interval_crossing_zero():
             molecular_density=1e-7,
             nematic_density_log_persistence_tangent=-1.0,
         )
+
+
+def test_affine_persistence_tail_consumes_the_fixed_field_tail_gap():
+    base = _affine_semigroup()
+    tail = certify_chapter5_wlc_h4_affine_semigroup_field_tail(
+        affine_semigroup=base,
+        first_tail_degree=6,
+        tail_field_coefficients=np.asarray([1e-10, -1e-11]),
+    )
+
+    result = _evaluate(affine_semigroup=tail)
+
+    assert result.closed
+    assert result.uniform_tail_gap_lower == tail.uniform_tail_gap_lower
+    assert result.uniform_tail_gap_lower < base.uniform_tail_gap_lower

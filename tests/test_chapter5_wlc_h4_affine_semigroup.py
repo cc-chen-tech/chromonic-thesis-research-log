@@ -78,3 +78,40 @@ def test_affine_semigroup_rejects_a_misaligned_field_tangent():
 def test_affine_semigroup_rejects_misaligned_field_remainder_radii():
     with pytest.raises(ValueError, match="matching finite nonnegative radii"):
         _evaluate(field_remainder_radii=np.asarray([1e-6]))
+
+
+def test_affine_semigroup_transfers_a_fixed_high_field_tail_by_gronwall():
+    evaluator = getattr(
+        semigroup_module,
+        "certify_chapter5_wlc_h4_affine_semigroup_field_tail",
+        None,
+    )
+    assert callable(evaluator), "the fixed high-field tail transfer is missing"
+    base = _evaluate()
+    result = evaluator(
+        affine_semigroup=base,
+        first_tail_degree=6,
+        tail_field_coefficients=np.asarray([1e-10, -1e-11]),
+    )
+
+    assert result.closed
+    assert result.first_tail_degree == 6
+    assert result.tail_field_h4_norm_upper > 0.0
+    assert result.h2_multiplication_norm_upper > 0.0
+    assert result.h4_multiplication_norm_upper > 0.0
+    assert 0.0 < result.uniform_tail_gap_lower < base.uniform_tail_gap_lower
+    assert result.fixed_high_field_tail_transferred
+    assert not result.source_rectangle_transferred
+
+
+def test_affine_field_tail_uses_orthonormal_legendre_coefficients():
+    coefficient = 1e-10
+    result = semigroup_module.certify_chapter5_wlc_h4_affine_semigroup_field_tail(
+        affine_semigroup=_evaluate(),
+        first_tail_degree=6,
+        tail_field_coefficients=np.asarray([coefficient]),
+    )
+
+    graph = 1.0 + 6.0 * 7.0
+    assert result.tail_field_h4_norm_upper >= coefficient * graph**2
+    assert result.tail_field_value_linf_upper >= coefficient * math.sqrt(13.0)

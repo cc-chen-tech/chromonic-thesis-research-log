@@ -11,6 +11,7 @@ import numpy as np
 
 from chromonic.chapter5_wlc_h4_semigroup import (
     Chapter5WLCH4AffineSemigroupEnvelope,
+    Chapter5WLCH4AffineSemigroupFieldTail,
     Chapter5WLCH4SemigroupEnvelope,
     _arb_abs_upper,
     _arb_column,
@@ -604,7 +605,10 @@ def certify_chapter5_wlc_center_persistence_semigroup_derivative(
 
 def certify_chapter5_wlc_affine_persistence_semigroup_derivative(
     *,
-    affine_semigroup: Chapter5WLCH4AffineSemigroupEnvelope,
+    affine_semigroup: (
+        Chapter5WLCH4AffineSemigroupEnvelope
+        | Chapter5WLCH4AffineSemigroupFieldTail
+    ),
     field_log_persistence_tangent: object,
     lambda_log_persistence_tangent: float,
     molecular_density: float,
@@ -628,14 +632,22 @@ def certify_chapter5_wlc_affine_persistence_semigroup_derivative(
 
     if not isinstance(
         affine_semigroup,
-        Chapter5WLCH4AffineSemigroupEnvelope,
+        (
+            Chapter5WLCH4AffineSemigroupEnvelope,
+            Chapter5WLCH4AffineSemigroupFieldTail,
+        ),
     ):
         raise TypeError("affine_semigroup must be a typed affine envelope")
     if not affine_semigroup.closed:
         raise ValueError("affine_semigroup must be closed")
+    base_affine = (
+        affine_semigroup.affine_semigroup
+        if isinstance(affine_semigroup, Chapter5WLCH4AffineSemigroupFieldTail)
+        else affine_semigroup
+    )
     tangent = np.asarray(field_log_persistence_tangent, dtype=float)
     expected_modes = (
-        affine_semigroup.interval_semigroup.source_maximum_degree // 2
+        base_affine.interval_semigroup.source_maximum_degree // 2
     )
     if (
         tangent.shape != (expected_modes,)
@@ -659,7 +671,7 @@ def certify_chapter5_wlc_affine_persistence_semigroup_derivative(
         "required_remote_energy_derivative_upper",
     )
 
-    half_width = affine_semigroup.log_persistence_half_width
+    half_width = base_affine.log_persistence_half_width
     density_radius = math.nextafter(
         abs(density_tangent) * half_width + density_remainder,
         math.inf,
@@ -673,7 +685,7 @@ def certify_chapter5_wlc_affine_persistence_semigroup_derivative(
         raise ValueError("density interval crosses zero")
 
     persistence_lower, persistence_upper = (
-        affine_semigroup.persistence_length_interval
+        base_affine.persistence_length_interval
     )
     diffusion_maximum = math.nextafter(
         1.0 / (2.0 * persistence_lower),
@@ -694,10 +706,14 @@ def certify_chapter5_wlc_affine_persistence_semigroup_derivative(
         + abs(lambda_tangent),
         math.inf,
     )
-    interval_source = affine_semigroup.interval_semigroup
+    interval_source = base_affine.interval_semigroup
+    field_linf_upper = (
+        affine_semigroup.full_field_linf_upper
+        if isinstance(affine_semigroup, Chapter5WLCH4AffineSemigroupFieldTail)
+        else interval_source.field_linf_upper
+    )
     h2_operator = math.nextafter(
-        2.0
-        + 2.0 * interval_source.field_linf_upper / diffusion_minimum,
+        2.0 + 2.0 * field_linf_upper / diffusion_minimum,
         math.inf,
     )
     derivative_prefactor = math.nextafter(
