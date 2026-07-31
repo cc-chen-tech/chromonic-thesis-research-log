@@ -2,11 +2,30 @@ from __future__ import annotations
 
 from dataclasses import replace
 import gzip
+import hashlib
 import json
 
 import pytest
 
 from scripts import check_chapter6_wlc_all_degree_c34_cover as checker
+
+
+def _checkpoint_record(*, run_fingerprint="current-run"):
+    bounds = ((-1.0, 0.0),) * 4
+    return {
+        "certificate_id": checker.CHAPTER6_ALL_DEGREE_C34_COVER_CERTIFICATE_ID,
+        "run_fingerprint": run_fingerprint,
+        "leaf_id": "leaf",
+        "depth": 0,
+        "bounds": bounds,
+        "bounds_key": checker._bounds_key(bounds),
+        "precision_bits": (
+            checker.cell_checker.CHAPTER6_ALL_DEGREE_C34_CELL_PRECISION_BITS
+        ),
+        "checkpoint_schema_version": (
+            checker.CHAPTER6_ALL_DEGREE_C34_COVER_CHECKPOINT_SCHEMA_VERSION
+        ),
+    }
 
 
 def test_all_degree_c34_checkpoint_rejects_stale_run_fingerprint(tmp_path):
@@ -32,6 +51,117 @@ def test_all_degree_c34_checkpoint_rejects_stale_run_fingerprint(tmp_path):
         checkpoint,
         run_fingerprint="current-run",
     ) == {}
+
+
+def test_resumable_checkpoint_rejects_compressed_artifact(tmp_path):
+    checkpoint = tmp_path / "checkpoint.jsonl.gz"
+    with gzip.open(checkpoint, mode="wt", encoding="utf-8") as stream:
+        stream.write(json.dumps(_checkpoint_record()) + "\n")
+    original = checkpoint.read_bytes()
+
+    with pytest.raises(ValueError, match="replay-only"):
+        checker._load_checkpoint(
+            checkpoint,
+            run_fingerprint="current-run",
+        )
+    with pytest.raises(ValueError, match="replay-only"):
+        checker._append_checkpoint(checkpoint, _checkpoint_record())
+
+    assert checkpoint.read_bytes() == original
+
+
+def test_frozen_gzip_replay_validates_hash_and_record_metadata(tmp_path):
+    artifact = tmp_path / "certificate.jsonl.gz"
+    record = _checkpoint_record()
+    with gzip.open(artifact, mode="wt", encoding="utf-8") as stream:
+        stream.write(json.dumps(record) + "\n")
+    compressed = artifact.read_bytes()
+    uncompressed = gzip.decompress(compressed)
+
+    loaded = checker._load_frozen_replay_certificate(
+        artifact,
+        expected_compressed_sha256=hashlib.sha256(compressed).hexdigest(),
+        expected_uncompressed_sha256=hashlib.sha256(uncompressed).hexdigest(),
+        expected_certificate_id=record["certificate_id"],
+        expected_run_fingerprint="current-run",
+        expected_schema_version=(
+            checker.CHAPTER6_ALL_DEGREE_C34_COVER_CHECKPOINT_SCHEMA_VERSION
+        ),
+        expected_precision_bits=(
+            checker.cell_checker.CHAPTER6_ALL_DEGREE_C34_CELL_PRECISION_BITS
+        ),
+    )
+
+    assert tuple(loaded) == (record["bounds_key"],)
+    assert loaded[record["bounds_key"]]["run_fingerprint"] == "current-run"
+    assert loaded[record["bounds_key"]]["precision_bits"] == (
+        checker.cell_checker.CHAPTER6_ALL_DEGREE_C34_CELL_PRECISION_BITS
+    )
+    assert artifact.read_bytes() == compressed
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    (
+        ("run_fingerprint", "stale-run"),
+        ("checkpoint_schema_version", 999),
+        ("precision_bits", 64),
+    ),
+)
+def test_frozen_gzip_replay_fails_closed_on_metadata_drift(
+    tmp_path,
+    field,
+    value,
+):
+    artifact = tmp_path / "certificate.jsonl.gz"
+    record = {**_checkpoint_record(), field: value}
+    with gzip.open(artifact, mode="wt", encoding="utf-8") as stream:
+        stream.write(json.dumps(record) + "\n")
+    compressed = artifact.read_bytes()
+    uncompressed = gzip.decompress(compressed)
+
+    with pytest.raises(RuntimeError, match="metadata"):
+        checker._load_frozen_replay_certificate(
+            artifact,
+            expected_compressed_sha256=hashlib.sha256(compressed).hexdigest(),
+            expected_uncompressed_sha256=(
+                hashlib.sha256(uncompressed).hexdigest()
+            ),
+            expected_certificate_id=(
+                checker.CHAPTER6_ALL_DEGREE_C34_COVER_CERTIFICATE_ID
+            ),
+            expected_run_fingerprint="current-run",
+            expected_schema_version=(
+                checker.CHAPTER6_ALL_DEGREE_C34_COVER_CHECKPOINT_SCHEMA_VERSION
+            ),
+            expected_precision_bits=(
+                checker.cell_checker.CHAPTER6_ALL_DEGREE_C34_CELL_PRECISION_BITS
+            ),
+        )
+
+
+def test_frozen_gzip_replay_fails_closed_on_uncompressed_hash_drift(tmp_path):
+    artifact = tmp_path / "certificate.jsonl.gz"
+    with gzip.open(artifact, mode="wt", encoding="utf-8") as stream:
+        stream.write(json.dumps(_checkpoint_record()) + "\n")
+    compressed = artifact.read_bytes()
+
+    with pytest.raises(RuntimeError, match="uncompressed SHA-256"):
+        checker._load_frozen_replay_certificate(
+            artifact,
+            expected_compressed_sha256=hashlib.sha256(compressed).hexdigest(),
+            expected_uncompressed_sha256="0" * 64,
+            expected_certificate_id=(
+                checker.CHAPTER6_ALL_DEGREE_C34_COVER_CERTIFICATE_ID
+            ),
+            expected_run_fingerprint="current-run",
+            expected_schema_version=(
+                checker.CHAPTER6_ALL_DEGREE_C34_COVER_CHECKPOINT_SCHEMA_VERSION
+            ),
+            expected_precision_bits=(
+                checker.cell_checker.CHAPTER6_ALL_DEGREE_C34_CELL_PRECISION_BITS
+            ),
+        )
 
 
 def test_all_degree_c34_checkpoint_record_must_match_current_task():

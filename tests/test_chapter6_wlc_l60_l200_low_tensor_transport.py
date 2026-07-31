@@ -1,4 +1,7 @@
 from dataclasses import replace
+import gzip
+import hashlib
+import json
 
 import numpy as np
 import pytest
@@ -12,6 +15,167 @@ from chromonic.chapter6_wlc_l60_l200_low_tensor_transport import (
     evaluate_chapter6_wlc_low_direction_block_envelope,
     evaluate_chapter6_wlc_l60_l200_source_identity,
 )
+
+
+def _frozen_transport_record(bounds, *, run_fingerprint="current-run"):
+    return {
+        "certificate_id": (
+            transport_checker.CHAPTER6_TRANSPORT_COVER_CERTIFICATE_ID
+        ),
+        "run_fingerprint": run_fingerprint,
+        "checkpoint_schema_version": (
+            transport_checker.CHAPTER6_TRANSPORT_COVER_SCHEMA_VERSION
+        ),
+        "source_certificate_id": (
+            transport_checker.CHAPTER6_TRANSPORT_COVER_SOURCE_CERTIFICATE_ID
+        ),
+        "source_compressed_sha256": "source-compressed",
+        "source_uncompressed_sha256": "source-uncompressed",
+        "precision_bits": (
+            transport_checker.cover_checker.cell_checker.CHAPTER6_ALL_DEGREE_C34_CELL_PRECISION_BITS
+        ),
+        "leaf_id": "leaf",
+        "depth": 0,
+        "bounds": bounds,
+        "bounds_key": transport_checker.cover_checker._bounds_key(bounds),
+        "ok": True,
+        "error": "",
+        "high_degrees": [16, 18],
+        "gaunt_selection_limit": 18,
+        "normalized_c3_upper": 1.0,
+        "normalized_c3_target": 10.0,
+        "normalized_c4_upper": 2.0,
+        "normalized_c4_target": 20.0,
+        "spectral_gap_lower": 0.17,
+        "fixed_mass_spectral_gap_lower": 0.16,
+        "mass_susceptibility_lower": 1.5,
+        "generator_displacement_upper": 0.03,
+        "lambda_displacement_upper": 0.01,
+        "c4_multiplier_coefficient_uppers": [0.1, 0.2, 0.3, 0.4],
+        "gaunt_selection_tail_zero": True,
+        "p2468_base_cell_enclosed": True,
+        "fixed_mass_c3_path_enclosed": True,
+        "every_marked_low_response_enclosed": True,
+        "fixed_mass_c4_path_enclosed": True,
+        "finite_all_degree_c34_cell_enclosed": True,
+    }
+
+
+def test_transport_cover_replay_validates_full_metadata_and_exact_key(tmp_path):
+    bounds = ((-1.0, 0.0),) * 4
+    record = _frozen_transport_record(bounds)
+    artifact = tmp_path / "transport-cover.jsonl.gz"
+    with gzip.open(artifact, mode="wt", encoding="utf-8") as stream:
+        stream.write(json.dumps(record) + "\n")
+    compressed = artifact.read_bytes()
+    uncompressed = gzip.decompress(compressed)
+
+    replay = transport_checker._load_transport_cover_replay(
+        artifact,
+        expected_compressed_sha256=hashlib.sha256(compressed).hexdigest(),
+        expected_uncompressed_sha256=hashlib.sha256(uncompressed).hexdigest(),
+        expected_run_fingerprint="current-run",
+        expected_source_compressed_sha256="source-compressed",
+        expected_source_uncompressed_sha256="source-uncompressed",
+        source_tasks=(("leaf", 0, bounds),),
+        high_degrees=(16, 18),
+        gaunt_selection_limit=18,
+        c3_target=10.0,
+        c4_target=20.0,
+    )
+
+    assert replay.replayed_leaf_count == 1
+    assert replay.provenance_verified
+    assert replay.exact_source_keys
+    assert replay.run_fingerprint_verified
+    assert replay.schema_version_verified
+    assert replay.precision_bits_verified
+    assert replay.minimum_spectral_gap_lower == 0.17
+    assert replay.maximum_generator_displacement_upper == 0.03
+    assert artifact.read_bytes() == compressed
+
+
+def test_transport_cover_replay_rejects_missing_current_metadata(tmp_path):
+    bounds = ((-1.0, 0.0),) * 4
+    record = _frozen_transport_record(bounds)
+    record.pop("run_fingerprint")
+    artifact = tmp_path / "transport-cover.jsonl.gz"
+    with gzip.open(artifact, mode="wt", encoding="utf-8") as stream:
+        stream.write(json.dumps(record) + "\n")
+    compressed = artifact.read_bytes()
+    uncompressed = gzip.decompress(compressed)
+
+    with pytest.raises(RuntimeError, match="metadata"):
+        transport_checker._load_transport_cover_replay(
+            artifact,
+            expected_compressed_sha256=hashlib.sha256(compressed).hexdigest(),
+            expected_uncompressed_sha256=(
+                hashlib.sha256(uncompressed).hexdigest()
+            ),
+            expected_run_fingerprint="current-run",
+            expected_source_compressed_sha256="source-compressed",
+            expected_source_uncompressed_sha256="source-uncompressed",
+            source_tasks=(("leaf", 0, bounds),),
+            high_degrees=(16, 18),
+            gaunt_selection_limit=18,
+            c3_target=10.0,
+            c4_target=20.0,
+        )
+
+
+def test_transport_cover_migration_is_deterministic_and_complete(tmp_path):
+    bounds = ((-1.0, 0.0),) * 4
+    legacy = _frozen_transport_record(bounds)
+    legacy["certificate_id"] = (
+        transport_checker.CHAPTER6_TRANSPORT_COVER_SOURCE_CERTIFICATE_ID
+    )
+    for field in (
+        "run_fingerprint",
+        "checkpoint_schema_version",
+        "precision_bits",
+        "source_certificate_id",
+        "source_compressed_sha256",
+        "source_uncompressed_sha256",
+    ):
+        legacy.pop(field)
+    source = tmp_path / "legacy.jsonl.gz"
+    with gzip.open(source, mode="wt", encoding="utf-8") as stream:
+        stream.write(json.dumps(legacy) + "\n")
+    source_compressed = source.read_bytes()
+    source_uncompressed = gzip.decompress(source_compressed)
+    arguments = {
+        "source_path": source,
+        "expected_source_compressed_sha256": hashlib.sha256(
+            source_compressed
+        ).hexdigest(),
+        "expected_source_uncompressed_sha256": hashlib.sha256(
+            source_uncompressed
+        ).hexdigest(),
+        "run_fingerprint": "current-run",
+        "source_tasks": (("leaf", 0, bounds),),
+        "high_degrees": (16, 18),
+        "gaunt_selection_limit": 18,
+        "c3_target": 10.0,
+        "c4_target": 20.0,
+    }
+
+    first = transport_checker._build_transport_cover_replay_payload(**arguments)
+    second = transport_checker._build_transport_cover_replay_payload(**arguments)
+
+    assert first == second
+    records = [
+        json.loads(line)
+        for line in gzip.decompress(first).decode("utf-8").splitlines()
+    ]
+    assert len(records) == 1
+    assert records[0]["run_fingerprint"] == "current-run"
+    assert records[0]["checkpoint_schema_version"] == 1
+    assert records[0]["precision_bits"] == (
+        transport_checker.cover_checker.cell_checker.CHAPTER6_ALL_DEGREE_C34_CELL_PRECISION_BITS
+    )
+    assert records[0]["source_compressed_sha256"] == hashlib.sha256(
+        source_compressed
+    ).hexdigest()
 
 
 def _identity(**overrides):

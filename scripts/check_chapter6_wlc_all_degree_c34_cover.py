@@ -7,6 +7,7 @@ import argparse
 from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
+import gzip
 import hashlib
 import json
 import math
@@ -140,6 +141,8 @@ def _load_checkpoint(
     outcomes: dict[str, dict[str, Any]] = {}
     if not path.exists():
         return outcomes
+    if path.suffix == ".gz":
+        raise ValueError("a compressed certificate is replay-only")
     with path.open(encoding="utf-8") as stream:
         for raw_line in stream:
             if not raw_line.strip():
@@ -151,6 +154,52 @@ def _load_checkpoint(
                 and record.get("run_fingerprint") == run_fingerprint
             ):
                 outcomes[str(record["bounds_key"])] = record
+    return outcomes
+
+
+def _load_frozen_replay_certificate(
+    path: Path,
+    *,
+    expected_compressed_sha256: str,
+    expected_uncompressed_sha256: str,
+    expected_certificate_id: str,
+    expected_run_fingerprint: str,
+    expected_schema_version: int,
+    expected_precision_bits: int,
+) -> dict[str, dict[str, Any]]:
+    """Load one immutable gzip certificate under its complete run contract."""
+
+    compressed = path.read_bytes()
+    if hashlib.sha256(compressed).hexdigest() != expected_compressed_sha256:
+        raise RuntimeError("frozen certificate compressed SHA-256 mismatch")
+    try:
+        uncompressed = gzip.decompress(compressed)
+    except OSError as error:
+        raise RuntimeError("frozen certificate gzip payload is invalid") from error
+    if (
+        hashlib.sha256(uncompressed).hexdigest()
+        != expected_uncompressed_sha256
+    ):
+        raise RuntimeError("frozen certificate uncompressed SHA-256 mismatch")
+    outcomes: dict[str, dict[str, Any]] = {}
+    for raw_line in uncompressed.decode("utf-8").splitlines():
+        if not raw_line.strip():
+            continue
+        record = json.loads(raw_line)
+        if not (
+            record.get("certificate_id") == expected_certificate_id
+            and record.get("run_fingerprint") == expected_run_fingerprint
+            and record.get("checkpoint_schema_version")
+            == expected_schema_version
+            and record.get("precision_bits") == expected_precision_bits
+        ):
+            raise RuntimeError("frozen certificate metadata mismatch")
+        bounds_key = str(record.get("bounds_key", ""))
+        if not bounds_key or bounds_key in outcomes:
+            raise RuntimeError("frozen certificate exact-key mismatch")
+        outcomes[bounds_key] = record
+    if not outcomes:
+        raise RuntimeError("frozen certificate is empty")
     return outcomes
 
 
@@ -276,6 +325,8 @@ def _run_fingerprint(
 
 
 def _append_checkpoint(path: Path, outcome: dict[str, Any]) -> None:
+    if path.suffix == ".gz":
+        raise ValueError("a compressed certificate is replay-only")
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as stream:
         stream.write(json.dumps(outcome, sort_keys=True) + "\n")
