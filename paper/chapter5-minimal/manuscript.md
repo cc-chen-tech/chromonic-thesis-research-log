@@ -316,6 +316,18 @@ slice invariance, nonzero P10/P12+ bases, continuum source/coercivity, and
 phase selection remain open. See the
 [P2468 slice-response record](../../research_log/2026-07-31-chapter6-p2468-slice-response.md).
 
+For the identical `P60` source represented directly at `L200`, an interval
+Newton calculation on a preselected source-localized test box certifies a
+uniform-on-that-box fixed-mass P2468 quadratic-response upper of `0.700920`.
+The resulting conditional scalar Schur estimate is
+`0.00408817<R=0.0045`; componentwise correction localization remains open, so
+this does not prove that the Schur correction lies in the test box or close a
+local angular-transport theorem. The symmetric radius-`0.0045` ball remains
+open because its Cartesian interval susceptibility contains zero. No nonzero
+high-mode base, continuum source or coercivity, full-sphere, or coexistence
+claim follows. See the
+[L60-L200 transport record](../../research_log/2026-07-31-chapter6-l60-l200-low-tensor-transport.md).
+
 ## 6. Claim Boundary and Open Problems
 
 Within the fixed model, we claim the exact isotropic susceptibility and
@@ -331,10 +343,11 @@ full-sphere theorem**, a **specific chromonic material prediction**, or
 first-order binodal continuously emerges from the isotropic spinodal.
 
 The next theoretical questions are a uniform nonlinear-binodal error estimate,
-an L60-to-L200 low-tensor transport bound, continuum angular control in the
-rigid limit, and only then the controlled addition of Chapter 6 finite-diameter
-or mean-field interactions. These are separate extensions, not assumptions
-hidden in the present result.
+a componentwise correction-localization or non-Cartesian ball enclosure that
+upgrades the local L60-to-L200 check, continuum angular control in the rigid
+limit, and only then the controlled addition of Chapter 6 finite-diameter or
+mean-field interactions. These are separate extensions, not assumptions hidden
+in the present result.
 
 ## References
 
