@@ -242,3 +242,19 @@ def test_persistence_high_response_rejects_a_negative_half_width():
             target_density_radius=5e-6,
             log_persistence_half_width=-1e-5,
         )
+
+
+def test_persistence_nonlinear_tensor_evidence_rejects_negative_half_width():
+    with pytest.raises(ValueError, match="log_persistence_half_width"):
+        checker.evaluate_chapter5_wlc_persistence_nonlinear_tensor_evidence(
+            target_density_radius=5e-6,
+            log_persistence_half_width=-1e-5,
+        )
+
+
+def test_persistence_source_rectangle_evidence_rejects_zero_half_width():
+    with pytest.raises(ValueError, match="log_persistence_half_width"):
+        checker.evaluate_chapter5_wlc_persistence_source_rectangle_evidence(
+            target_density_radius=5e-6,
+            log_persistence_half_width=0.0,
+        )
