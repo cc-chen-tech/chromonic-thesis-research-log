@@ -55,6 +55,7 @@ class Chapter6WLCP2468Depth5ArtifactRow:
     enclosed_cell_count: int
     failed_leaf_count: int
     maximum_depth: int
+    maximum_total_frobenius_upper: float
     maximum_mixed_p8_frobenius_upper: float
     mixed_fourth_tensor_target: float
     mixed_target_margin_factor: float
@@ -103,6 +104,8 @@ def _summary_values(log_text: str) -> dict[str, str]:
         if "=" not in line or line.startswith("cell_progress="):
             continue
         key, value = line.split("=", 1)
+        if key in values:
+            raise RuntimeError(f"duplicate summary key: {key}")
         values[key] = value
     return values
 
@@ -170,6 +173,9 @@ def _evaluate_artifact_row() -> Chapter6WLCP2468Depth5ArtifactRow:
         enclosed_cell_count=int(summary["enclosed_cell_count"]),
         failed_leaf_count=int(summary["failed_leaf_count"]),
         maximum_depth=int(summary["maximum_depth"]),
+        maximum_total_frobenius_upper=float(
+            summary["maximum_total_frobenius_upper"]
+        ),
         maximum_mixed_p8_frobenius_upper=float(
             summary["maximum_mixed_p8_frobenius_upper"]
         ),
@@ -218,6 +224,7 @@ def _evaluate_artifact_row() -> Chapter6WLCP2468Depth5ArtifactRow:
 
 def _failed_gate(row: Chapter6WLCP2468Depth5ArtifactRow) -> str | None:
     finite = (
+        row.maximum_total_frobenius_upper,
         row.maximum_mixed_p8_frobenius_upper,
         row.mixed_fourth_tensor_target,
         row.mixed_target_margin_factor,
@@ -279,6 +286,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(f"unique_bounds_count={row.unique_bounds_count}")
     print(f"retained_leaf_count={row.retained_leaf_count}")
     print(f"failed_leaf_count={row.failed_leaf_count}")
+    print(
+        "maximum_total_frobenius_upper="
+        f"{row.maximum_total_frobenius_upper:.15g}"
+    )
     print(
         "checkpoint_sha256_verified="
         f"{int(row.checkpoint_sha256_verified)}"

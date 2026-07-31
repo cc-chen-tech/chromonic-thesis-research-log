@@ -349,6 +349,38 @@ def _evaluate_box_direction_jet(
         residuals.append(residual)
         residual_gates.append(bool(residual.contains(0)))
 
+    aggregate_second = (
+        final_finite.aggregate_coefficient_balls[2]
+        + _symmetric_tail_interval(
+            final_tail.aggregate_coefficient_tail_bounds[2],
+            arb,
+        )
+    )
+    transformed_second = (
+        aggregate_second
+        + target_ball
+        * (
+            multiplier_coefficients[2]
+            + predictor_direction_coefficients[2]
+        )
+    )
+    normalized_second = math.factorial(2) * transformed_second / target_ball
+    aggregate_third = (
+        final_finite.aggregate_coefficient_balls[3]
+        + _symmetric_tail_interval(
+            final_tail.aggregate_coefficient_tail_bounds[3],
+            arb,
+        )
+    )
+    transformed_third = (
+        aggregate_third
+        + target_ball
+        * (
+            multiplier_coefficients[3]
+            + predictor_direction_coefficients[3]
+        )
+    )
+    normalized_third = math.factorial(3) * transformed_third / target_ball
     aggregate_fourth = (
         final_finite.aggregate_coefficient_balls[4]
         + _symmetric_tail_interval(
@@ -375,6 +407,8 @@ def _evaluate_box_direction_jet(
         base_mass_enclosed
         and susceptibility_positive
         and all(residual_gates)
+        and normalized_second.is_finite()
+        and normalized_third.is_finite()
         and normalized_fourth.is_finite()
     )
     maximum_multiplier_radius = max(
@@ -406,6 +440,8 @@ def _evaluate_box_direction_jet(
         base_mass_residual_ball=base_residual,
         substituted_mass_residual_balls=tuple(residuals),
         all_length_susceptibility_ball=susceptibility,
+        normalized_second_derivative_ball=normalized_second,
+        normalized_third_derivative_ball=normalized_third,
         normalized_fourth_derivative_ball=normalized_fourth,
         mass_residuals_enclosed=tuple(residual_gates),
         maximum_multiplier_radius=maximum_multiplier_radius,

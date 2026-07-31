@@ -306,6 +306,16 @@ coordinate. It does not establish nonzero high-mode bases, continuum
 coercivity, full-sphere stability, coexistence chemical potentials, or pressure
 equality. See the [P10/P12 C1 record](../../research_log/2026-07-28-chapter6-p10-p12-complete-c1.md).
 
+On the smaller zero-high-base P2468 slice, exact all-length Arb second and
+third directional jets and the audited 478-leaf fourth-tensor artifact also
+give a finite-angular L60 Taylor upper of `0.350899` on the energy ball
+`R=0.0045`. Combining that number with separately computed L200 residual and
+high-response scalars gives a conditional scalar Schur budget with correction
+`0.00399524<R`. This is not an L60-to-L200 source theorem: operator transport,
+slice invariance, nonzero P10/P12+ bases, continuum source/coercivity, and
+phase selection remain open. See the
+[P2468 slice-response record](../../research_log/2026-07-31-chapter6-p2468-slice-response.md).
+
 ## 6. Claim Boundary and Open Problems
 
 Within the fixed model, we claim the exact isotropic susceptibility and
@@ -321,9 +331,10 @@ full-sphere theorem**, a **specific chromonic material prediction**, or
 first-order binodal continuously emerges from the isotropic spinodal.
 
 The next theoretical questions are a uniform nonlinear-binodal error estimate,
-continuum angular control in the rigid limit, and only then the controlled
-addition of Chapter 6 finite-diameter or mean-field interactions. These are
-separate extensions, not assumptions hidden in the present result.
+an L60-to-L200 low-tensor transport bound, continuum angular control in the
+rigid limit, and only then the controlled addition of Chapter 6 finite-diameter
+or mean-field interactions. These are separate extensions, not assumptions
+hidden in the present result.
 
 ## References
 
