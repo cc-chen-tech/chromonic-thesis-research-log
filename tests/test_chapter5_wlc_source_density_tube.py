@@ -9,8 +9,11 @@ from chromonic.chapter5_wlc_source_density_tube import (
     Chapter5WLCDensityIntervalResponseEvidence,
     certify_chapter5_wlc_density_high_response_transfer,
     certify_chapter5_wlc_density_low_response_transfer,
+    certify_chapter5_wlc_stationary_source_density_derivative,
     certify_chapter5_wlc_source_density_tube,
+    evaluate_chapter5_wlc_mass_target_scaling_identity,
 )
+import numpy as np
 
 
 def _source_completion():
@@ -46,12 +49,40 @@ def _density_response_evidence():
         center_molecular_density=2.365513476625477,
         density_half_width=1e-6,
         evidence_signature="a" * 64,
+        low_mass_multiplier_gradient_upper=1.2,
+        high_mass_multiplier_gradient_upper=0.8,
         density_interval_mass_newton_enclosed=True,
         center_low_response_enclosed=True,
         combined_low_response_uniform=True,
         high_response_uniform=True,
+        mass_target_density_correction_enclosed=True,
         status="chapter5_wlc_density_interval_response_enclosed",
     )
+
+
+def test_mass_target_term_repairs_the_density_scaling_identity():
+    density = 2.0
+    source = np.asarray([-0.9, -0.2])
+    response = np.asarray([[0.4, 0.1], [0.1, 0.2]])
+    multiplier_gradient = np.asarray([-1.0, -0.25])
+    corrected = (
+        (source + response @ source) / (2.0 * density)
+        + (multiplier_gradient - source) / density
+    )
+
+    result = evaluate_chapter5_wlc_mass_target_scaling_identity(
+        molecular_density=density,
+        source_coordinates=source,
+        fixed_mass_response=response,
+        fixed_mass_multiplier_gradient=multiplier_gradient,
+        independently_differentiated_source=corrected,
+        tolerance=1e-14,
+    )
+
+    assert result.mass_target_correction_norm > 0.0
+    assert result.uncorrected_identity_defect > 1e-3
+    assert result.corrected_identity_defect < 1e-14
+    assert result.mass_target_scaling_identity_closed
 
 
 def test_density_tube_algebra_closes_for_the_p20_root_radius():
@@ -67,13 +98,29 @@ def test_density_tube_algebra_closes_for_the_p20_root_radius():
     assert result.closed
     assert result.density_interval[0] < 2.365512476625477
     assert result.density_interval[1] > 2.365514476625477
-    assert result.low_density_image_charge < 1e-6
-    assert result.high_density_image_charge < 1e-7
+    assert result.low_mass_target_correction_upper > 0.9
+    assert result.high_mass_target_correction_upper > 0.3
+    assert result.low_density_image_charge < 4e-6
+    assert result.high_density_image_charge < 5e-7
     assert result.low_invariance_slack_after_density > 3e-4
     assert result.high_invariance_slack_after_density > 3e-4
     assert result.scaled_rectangle_inside_tensor_domain
     assert result.density_parameterized_source_tube
     assert result.status == "chapter5_wlc_source_density_tube_certified"
+
+    derivative = certify_chapter5_wlc_stationary_source_density_derivative(
+        result
+    )
+    assert derivative.closed
+    assert (
+        derivative.low_stationary_derivative_upper
+        > result.low_density_derivative_bound
+    )
+    assert (
+        derivative.high_stationary_derivative_upper
+        > result.high_density_derivative_bound
+    )
+    assert derivative.majorant_determinant_lower > 0.0
 
 
 def test_density_tube_stays_open_without_interval_mass_newton():
@@ -109,6 +156,25 @@ def test_density_tube_stays_open_without_uniform_response():
     )
 
     assert not result.closed
+    assert not result.density_parameterized_source_tube
+
+
+def test_density_tube_stays_open_without_mass_target_correction():
+    evidence = replace(
+        _density_response_evidence(),
+        mass_target_density_correction_enclosed=False,
+    )
+    result = certify_chapter5_wlc_source_density_tube(
+        source_completion=_source_completion(),
+        center_molecular_density=2.365513476625477,
+        density_half_width=1e-6,
+        center_low_energy_norm=0.9999749835472883,
+        center_high_energy_norm=0.002816270796055858,
+        density_response_evidence=evidence,
+    )
+
+    assert not result.closed
+    assert not result.mass_target_density_correction_enclosed
     assert not result.density_parameterized_source_tube
 
 

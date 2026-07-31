@@ -106,10 +106,13 @@ def _source_density_tube():
         center_molecular_density=2.365513476625477,
         density_half_width=9e-7,
         evidence_signature="b" * 64,
+        low_mass_multiplier_gradient_upper=1.2,
+        high_mass_multiplier_gradient_upper=0.8,
         density_interval_mass_newton_enclosed=True,
         center_low_response_enclosed=True,
         combined_low_response_uniform=True,
         high_response_uniform=True,
+        mass_target_density_correction_enclosed=True,
         status="chapter5_wlc_density_interval_response_enclosed",
     )
     return certify_chapter5_wlc_source_density_tube(

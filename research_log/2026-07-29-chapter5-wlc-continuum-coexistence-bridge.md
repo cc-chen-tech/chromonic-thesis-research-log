@@ -98,6 +98,10 @@ closes a high-mode interface, not the fine source-multiplier transfer.
 
 ## Source invariance budget
 
+The formula in this original audit omitted the moving right-hand side of the
+mass constraint.  It is retained here as provenance only and is superseded
+by the mass-target-corrected identity near the end of this record.
+
 In interaction-energy coordinates the source map obeys the componentwise
 estimate
 
@@ -112,7 +116,10 @@ half-width `1e-6`, the resulting low and high image charges are respectively
 below `1e-6` and `1e-7`, while both original invariance slacks exceed
 `3e-4`.
 
-This algebra has ample margin, but it is only conditional until the mass
+This original algebra had ample margin, but it was incomplete even after the
+listed conditional inputs because it omitted the mass-target term.  The
+corrected production calculation is recorded below.  Independently, the
+original calculation was only conditional until the mass
 Newton and response bounds are enclosed uniformly over the same density
 interval.  The production certificate therefore remains fail closed unless
 both independent interval gates are present.
@@ -140,6 +147,11 @@ Phi(rho,x) = s Phi(rho_0,sx),
 s = sqrt(rho/rho_0),
 D Phi(rho,x) = (rho/rho_0) D Phi(rho_0,sx).
 ```
+
+This scaling is valid for the field argument at a fixed mass target.  It
+does not by itself differentiate the physical path whose mass target also
+equals `rho`; the missing target derivative is supplied by equation (2)
+below.
 
 The scaled low/high source radii remain inside the tensor domain, so the
 fixed-density high response transfers with only the outward factor
@@ -365,3 +377,74 @@ The immediate next steps are:
 4. rerun Krawczyk on the joined `(L,T)` residual.
 
 No claim about a continuous-angular coexistence root is made before step 4.
+
+## Moving-mass correction to the density source tube
+
+The first density-tube derivation differentiated the square-root field
+weight but inadvertently held the right-hand side of the mass constraint
+fixed.  That is not the physical coexistence derivative: when the nematic
+density changes from `rho` to `rho+d rho`, the target molecular density in
+the mass equation changes by the same amount.
+
+Let `x` be the interaction-energy source, `B=D_x Phi` the fixed-mass source
+response, and `a=D_x lambda` the fixed-mass multiplier gradient.  Eliminating
+the mass multiplier before differentiating gives the exact identity
+
+```text
+partial_rho Phi
+  = (Phi + B x)/(2 rho) + (a-x)/rho.                 (2)
+```
+
+The first term is the old square-root scaling contribution.  The second is
+the moving-mass-target contribution.  It follows by differentiating
+`M(s x,lambda)=rho`, with `s=sqrt(rho/rho_0)`, and using
+`a=-M_x/M_lambda`.  Equation (2) is also equivalent to the mixed-derivative
+identity
+
+```text
+(partial_lambda Phi)/M_lambda = (a-x)/rho.
+```
+
+At the finite P20 coexistence center, an independent Schur-complement
+derivative gives
+
+```text
+uncorrected map-derivative L2 defect    5.55999580316e-2
+corrected map-derivative L2 defect      2.01e-16
+||d_rho x_(P2...P8)||                   0.887517587
+||d_rho x_(P10...P20)||                 0.0113697762
+lambda_N,eff'                           1.14298308164
+lambda_N,phys'                         -0.427813245157
+lambda_I,phys'                         -1.74094359141
+reduced common-tangent determinant      0.293401956700.
+```
+
+The nonzero determinant is a finite-center diagnostic, not yet the
+continuous-angle root theorem.  The production source-tube constructor now
+fails closed unless uniform low/high multiplier-gradient bounds accompany
+the mass interval Newton and response evidence.  It then charges the
+additional `(a-x)/rho` term through the same directed two-block
+preconditioner.  A second directed solve of `(I-M)u<=q` records a norm
+envelope for the derivative of the stationary source.  Signed thermodynamic
+derivative transfer and the joint Krawczyk step remain separate gates.
+
+The authoritative warnings-as-errors replay gives
+
+```text
+low multiplier-gradient upper              1.14987441983843
+high multiplier-gradient upper             0.707159345330349
+low moving-mass correction upper            0.909335433106974
+high moving-mass correction upper           0.300852603008198
+low stationary-source derivative upper      4.14039014061641
+high stationary-source derivative upper     1.04593673579632
+mass-target density correction enclosed     true
+stationary density derivative enclosed      true
+density-parameterized source tube           true.
+```
+
+The last two derivative bounds deliberately use only block norms and are far
+wider than the signed P20-center values.  They establish differentiability
+and a safe narrow-tube displacement budget, but they do not preserve the
+sign of `lambda_N,phys'`.  The next step must combine the signed retained-low
+matrix with the small P20-relative source displacement and treat the high
+block only as an error term.
