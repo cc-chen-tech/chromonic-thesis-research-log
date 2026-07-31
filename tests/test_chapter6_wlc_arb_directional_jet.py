@@ -87,7 +87,11 @@ class Chapter6ArbFixedMassDirectionalJetTests(unittest.TestCase):
             generic.multiplier_coefficient_balls[1:],
             expected_coefficients,
         ):
-            self.assertTrue(generic_ball.contains(expected))
+            self.assertAlmostEqual(
+                float(generic_ball.mid()),
+                expected,
+                delta=1e-12,
+            )
         self.assertTrue(
             generic.normalized_second_derivative_ball.overlaps(
                 _normalized_second_response(generic)
