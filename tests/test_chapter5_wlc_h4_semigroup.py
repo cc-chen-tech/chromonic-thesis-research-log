@@ -30,10 +30,24 @@ def test_baseline_h4_center_semigroup_closes_below_the_tail_target():
     )
 
     assert result.closed
+    assert len(result.field_signature) == 64
     assert result.exact_gaunt_enclosed
     assert result.leading_spectrum_isolated
     assert result.high_energy_tail_enclosed
+    assert result.semigroup_h2_prefactor_upper < 40.0
+    assert result.semigroup_h2_prefactor_upper < (
+        result.semigroup_h4_prefactor_upper
+    )
     assert result.semigroup_h4_prefactor_upper < 1328.95589227248
+    assert result.semigroup_value_linf_prefactor_upper < 12.0
+    assert result.semigroup_gradient_linf_prefactor_upper < 100.0
+    assert result.semigroup_laplacian_linf_prefactor_upper < 200.0
+    assert (
+        2.0 * result.semigroup_value_linf_prefactor_upper
+        + 2.0 * result.semigroup_gradient_linf_prefactor_upper
+        + result.semigroup_laplacian_linf_prefactor_upper
+        < 410.0
+    )
     assert result.analytic_component_tail_upper < 10.0
     assert result.remainder_spectral_gap_lower > 8.0
     assert 0.0 < result.source_projection_remainder_upper < 1e-12
@@ -41,6 +55,10 @@ def test_baseline_h4_center_semigroup_closes_below_the_tail_target():
         0.0
         <= component.trial_projection_lower
         <= component.trial_projection_upper
+        for component in result.components
+    )
+    assert all(
+        component.h2_component_upper <= component.component_upper
         for component in result.components
     )
     assert not result.source_rectangle_transferred

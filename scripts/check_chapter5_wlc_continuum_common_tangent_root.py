@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 import math
 from pathlib import Path
 
@@ -140,7 +141,8 @@ def _krawczyk_ratio(root, radii: tuple[float, float]) -> tuple[float, float]:
     return ratios[0], ratios[1]
 
 
-def _evaluate_full_row() -> Chapter5WLCContinuumCommonTangentRootRow:
+@lru_cache(maxsize=1)
+def _evaluate_full_evidence():
     density_row = density_checker._evaluate_full_row()
     source_tube = density_row.source_tube_certificate
     if source_tube is None or not source_tube.closed:
@@ -245,7 +247,7 @@ def _evaluate_full_row() -> Chapter5WLCContinuumCommonTangentRootRow:
         root,
         (isotropic_radius, nematic_radius),
     )
-    return Chapter5WLCContinuumCommonTangentRootRow(
+    row = Chapter5WLCContinuumCommonTangentRootRow(
         isotropic_density_center=float(p20_center[0]),
         nematic_density_center=float(source.molecular_density),
         isotropic_density_radius=isotropic_radius,
@@ -277,6 +279,11 @@ def _evaluate_full_row() -> Chapter5WLCContinuumCommonTangentRootRow:
         ),
         status=root.status,
     )
+    return row, root, source_tube.source_completion
+
+
+def _evaluate_full_row() -> Chapter5WLCContinuumCommonTangentRootRow:
+    return _evaluate_full_evidence()[0]
 
 
 def _failed_gate(

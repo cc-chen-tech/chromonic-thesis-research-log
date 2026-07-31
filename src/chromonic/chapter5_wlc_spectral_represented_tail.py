@@ -30,6 +30,7 @@ from chromonic.chapter5_wlc_h4_semigroup import (
     _arb_matrix_center,
     _arb_submatrix,
     _exact_generator,
+    _field_signature,
     _load_flint,
 )
 from chromonic.chapter6_wlc_arb_block_jet import (
@@ -344,6 +345,8 @@ def certify_chapter5_wlc_spectral_represented_tail(
         raise ValueError("semigroup must be closed")
     if semigroup.source_maximum_degree != 2 * len(field):
         raise ValueError("semigroup and field source degrees do not match")
+    if semigroup.field_signature != _field_signature(field):
+        raise ValueError("semigroup and field source do not match")
     if (
         semigroup.persistence_length != persistence
         or semigroup.lambda_effective != multiplier

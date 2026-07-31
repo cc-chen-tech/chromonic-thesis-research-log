@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR, localcontext
 from fractions import Fraction
 from functools import lru_cache
+import hashlib
 import math
 from numbers import Integral, Real
 
@@ -30,6 +31,7 @@ from chromonic.chapter6_wlc_arb_block_jet import (
 )
 from chromonic.chapter5_wlc_p20_relative_tail import (
     Chapter5WLCP20H4TailTarget,
+    evaluate_chapter5_wlc_h4_product_algebra_bound,
 )
 
 
@@ -46,11 +48,24 @@ class Chapter5WLCH4SpectralComponentBound:
     residual_image_norm_upper: float
     trial_projection_lower: float
     trial_projection_upper: float
+    trial_value_linf_upper: float
+    trial_gradient_linf_upper: float
+    trial_laplacian_linf_upper: float
+    trial_h2_graph_norm_upper: float
     trial_h4_graph_norm_upper: float
     eigenvector_l2_error_upper: float
+    eigenvector_h2_graph_error_upper: float
     eigenvector_h4_graph_error_upper: float
     eigen_projection_upper: float
+    eigen_value_linf_upper: float
+    eigen_gradient_linf_upper: float
+    eigen_laplacian_linf_upper: float
+    eigen_h2_graph_norm_upper: float
     eigen_h4_graph_norm_upper: float
+    h2_component_upper: float
+    value_component_upper: float
+    gradient_component_upper: float
+    laplacian_component_upper: float
     component_upper: float
     isolated: bool
 
@@ -65,6 +80,7 @@ class Chapter5WLCH4SemigroupEnvelope:
     first_tail_degree: int
     spectral_component_count: int
     precision_bits: int
+    field_signature: str
     persistence_length: float
     lambda_effective: float
     field_linf_upper: float
@@ -76,10 +92,16 @@ class Chapter5WLCH4SemigroupEnvelope:
     remainder_spectral_gap_lower: float
     source_projection_remainder_upper: float
     components: tuple[Chapter5WLCH4SpectralComponentBound, ...]
+    finite_h2_component_sum_upper: float
     finite_component_sum_upper: float
     generator_fifth_source_norm_upper: float
+    analytic_h2_component_tail_upper: float
     analytic_component_tail_upper: float
+    semigroup_h2_prefactor_upper: float
     semigroup_h4_prefactor_upper: float
+    semigroup_value_linf_prefactor_upper: float
+    semigroup_gradient_linf_prefactor_upper: float
+    semigroup_laplacian_linf_prefactor_upper: float
     required_semigroup_h4_prefactor_upper: float
     exact_gaunt_enclosed: bool
     leading_spectrum_isolated: bool
@@ -104,6 +126,7 @@ class Chapter5WLCH4SemigroupEnvelope:
             )
             and self.first_tail_degree == 2 * self.spectral_component_count
             and self.precision_bits >= 96
+            and len(self.field_signature) == 64
             and self.tail_gap_lower > 0.0
             and self.remainder_spectral_gap_lower > self.tail_gap_lower
             and 0.0 <= self.source_projection_remainder_upper < 1.0
@@ -113,6 +136,11 @@ class Chapter5WLCH4SemigroupEnvelope:
             and self.leading_spectrum_isolated
             and self.high_energy_tail_enclosed
             and self.semigroup_h4_envelope_enclosed
+            and 0.0 < self.semigroup_h2_prefactor_upper
+            <= self.semigroup_h4_prefactor_upper
+            and self.semigroup_value_linf_prefactor_upper > 0.0
+            and self.semigroup_gradient_linf_prefactor_upper > 0.0
+            and self.semigroup_laplacian_linf_prefactor_upper > 0.0
             and self.semigroup_h4_prefactor_upper
             < self.required_semigroup_h4_prefactor_upper
             and not self.source_rectangle_transferred
@@ -168,6 +196,11 @@ def _positive_real(value: object, name: str) -> float:
     if not math.isfinite(scalar) or scalar <= 0.0:
         raise ValueError(f"{name} must be a finite positive real scalar")
     return scalar
+
+
+def _field_signature(field: np.ndarray) -> str:
+    contiguous = np.ascontiguousarray(field, dtype=np.float64)
+    return hashlib.sha256(contiguous.tobytes()).hexdigest()
 
 
 def _even_degree(value: object, name: str, minimum: int) -> int:
@@ -490,6 +523,53 @@ def _analytic_tail_factor_upper(
     return math.nextafter(float(root), math.inf)
 
 
+def _analytic_h2_tail_factor_upper(
+    *,
+    first_tail_degree: int,
+    summation_terminal_degree: int,
+    persistence_length: float,
+    field_linf_upper: float,
+    moment_power: int,
+) -> float:
+    """High-energy ``H2`` spectral-measure factor from ``A^5 1``.
+
+    For an eigenvector of ``A=-d(-Delta)-W`` with unit L2 norm,
+    ``||(1-Delta)u|| <= 1+(|alpha|+||W||inf)/d``.  The fifth
+    generator moment controls its constant-source projection by
+    ``||A^5 1||/|alpha|^5``.  The explicit sum and integral tail below
+    therefore enclose the unisolated H2 contributions.
+    """
+
+    if moment_power != 5:
+        raise ValueError("the current analytic tail theorem uses moment_power=5")
+    diffusion = 1.0 / (2.0 * persistence_length)
+    with localcontext() as context:
+        context.prec = 80
+        context.rounding = ROUND_CEILING
+        d = Decimal.from_float(diffusion)
+        w0 = Decimal.from_float(field_linf_upper)
+        total = Decimal(0)
+        for degree in range(
+            first_tail_degree,
+            summation_terminal_degree + 1,
+            2,
+        ):
+            laplacian = Decimal(degree * (degree + 1))
+            x = d * laplacian - w0
+            if x <= 0:
+                raise ValueError("high-energy eigenvalue lower bound is not positive")
+            graph = Decimal(1) + laplacian + Decimal(2) * w0 / d
+            term = graph / x**moment_power
+            total += term * term
+
+        terminal = Decimal(summation_terminal_degree)
+        graph_coefficient = Decimal(3) + Decimal(2) * w0 / (d * terminal**2)
+        decay_coefficient = graph_coefficient / (d / Decimal(2)) ** 5
+        remainder = decay_coefficient**2 / (Decimal(15) * terminal**15)
+        root = (total + remainder).sqrt()
+    return math.nextafter(float(root), math.inf)
+
+
 def certify_chapter5_wlc_h4_center_semigroup(
     *,
     field_coefficients: object,
@@ -549,6 +629,7 @@ def certify_chapter5_wlc_h4_center_semigroup(
     )
 
     w0, w1, w2 = _field_derivative_bounds(field)
+    embeddings = evaluate_chapter5_wlc_h4_product_algebra_bound()
     arb, arb_mat, ctx = _load_flint()
     previous = ctx.prec
     try:
@@ -715,18 +796,61 @@ def certify_chapter5_wlc_h4_center_semigroup(
                 + laplacian_squared_error,
                 math.inf,
             )
+            h2_error = math.nextafter(
+                l2_error + laplacian_error,
+                math.inf,
+            )
 
-            weights = np.asarray(
+            h2_weights = np.asarray(
+                [
+                    1 + (2 * index) * (2 * index + 1)
+                    for index in range(len(padded_values))
+                ],
+                dtype=float,
+            )
+            h4_weights = np.asarray(
                 [
                     (1 + (2 * index) * (2 * index + 1)) ** 2
                     for index in range(len(padded_values))
                 ],
                 dtype=float,
             )
-            weighted = arb_mat(len(padded_values), 1)
-            for index, weight in enumerate(weights):
-                weighted[index, 0] = trial[index, 0] * arb(int(weight))
-            trial_h4 = _arb_vector_norm_upper(weighted)
+            weighted_h2 = arb_mat(len(padded_values), 1)
+            weighted_h4 = arb_mat(len(padded_values), 1)
+            for index, (h2_weight, h4_weight) in enumerate(
+                zip(h2_weights, h4_weights)
+            ):
+                weighted_h2[index, 0] = trial[index, 0] * arb(int(h2_weight))
+                weighted_h4[index, 0] = trial[index, 0] * arb(int(h4_weight))
+            trial_h2 = _arb_vector_norm_upper(weighted_h2)
+            trial_h4 = _arb_vector_norm_upper(weighted_h4)
+            trial_value = math.nextafter(
+                math.fsum(
+                    _arb_abs_upper(trial[index, 0])
+                    * math.sqrt(4 * index + 1)
+                    for index in range(len(padded_values))
+                ),
+                math.inf,
+            )
+            trial_gradient = math.nextafter(
+                math.fsum(
+                    _arb_abs_upper(trial[index, 0])
+                    * math.sqrt(4 * index + 1)
+                    * (2 * index) * (2 * index + 1)
+                    / 2.0
+                    for index in range(len(padded_values))
+                ),
+                math.inf,
+            )
+            trial_laplacian = math.nextafter(
+                math.fsum(
+                    _arb_abs_upper(trial[index, 0])
+                    * math.sqrt(4 * index + 1)
+                    * (2 * index) * (2 * index + 1)
+                    for index in range(len(padded_values))
+                ),
+                math.inf,
+            )
             trial_projection_lower = max(
                 0.0,
                 math.nextafter(
@@ -739,7 +863,39 @@ def certify_chapter5_wlc_h4_center_semigroup(
                 trial_projection + l2_error,
                 math.inf,
             )
+            eigen_h2 = math.nextafter(trial_h2 + h2_error, math.inf)
             eigen_h4 = math.nextafter(trial_h4 + h4_error, math.inf)
+            eigen_value = math.nextafter(
+                trial_value
+                + embeddings.value_embedding_upper * h4_error,
+                math.inf,
+            )
+            eigen_gradient = math.nextafter(
+                trial_gradient
+                + embeddings.gradient_embedding_upper * h4_error,
+                math.inf,
+            )
+            eigen_laplacian = math.nextafter(
+                trial_laplacian
+                + embeddings.laplacian_embedding_upper * h4_error,
+                math.inf,
+            )
+            h2_component_upper = math.nextafter(
+                eigen_projection * eigen_h2,
+                math.inf,
+            )
+            value_component_upper = math.nextafter(
+                eigen_projection * eigen_value,
+                math.inf,
+            )
+            gradient_component_upper = math.nextafter(
+                eigen_projection * eigen_gradient,
+                math.inf,
+            )
+            laplacian_component_upper = math.nextafter(
+                eigen_projection * eigen_laplacian,
+                math.inf,
+            )
             component_upper = math.nextafter(
                 eigen_projection * eigen_h4,
                 math.inf,
@@ -755,11 +911,24 @@ def certify_chapter5_wlc_h4_center_semigroup(
                     residual_image_norm_upper=residual_image_norm,
                     trial_projection_lower=trial_projection_lower,
                     trial_projection_upper=trial_projection,
+                    trial_value_linf_upper=trial_value,
+                    trial_gradient_linf_upper=trial_gradient,
+                    trial_laplacian_linf_upper=trial_laplacian,
+                    trial_h2_graph_norm_upper=trial_h2,
                     trial_h4_graph_norm_upper=trial_h4,
                     eigenvector_l2_error_upper=l2_error,
+                    eigenvector_h2_graph_error_upper=h2_error,
                     eigenvector_h4_graph_error_upper=h4_error,
                     eigen_projection_upper=eigen_projection,
+                    eigen_value_linf_upper=eigen_value,
+                    eigen_gradient_linf_upper=eigen_gradient,
+                    eigen_laplacian_linf_upper=eigen_laplacian,
+                    eigen_h2_graph_norm_upper=eigen_h2,
                     eigen_h4_graph_norm_upper=eigen_h4,
+                    h2_component_upper=h2_component_upper,
+                    value_component_upper=value_component_upper,
+                    gradient_component_upper=gradient_component_upper,
+                    laplacian_component_upper=laplacian_component_upper,
                     component_upper=component_upper,
                     isolated=isolated,
                 )
@@ -784,15 +953,53 @@ def certify_chapter5_wlc_h4_center_semigroup(
         field_laplacian_linf_upper=w2,
         moment_power=5,
     )
+    analytic_h2_factor = _analytic_h2_tail_factor_upper(
+        first_tail_degree=first_tail_degree,
+        summation_terminal_degree=terminal,
+        persistence_length=persistence,
+        field_linf_upper=w0,
+        moment_power=5,
+    )
+    analytic_h2_tail = math.nextafter(
+        moment_norm * analytic_h2_factor,
+        math.inf,
+    )
     analytic_tail = math.nextafter(
         moment_norm * analytic_factor,
+        math.inf,
+    )
+    finite_h2_sum = math.nextafter(
+        math.fsum(component.h2_component_upper for component in components),
         math.inf,
     )
     finite_sum = math.nextafter(
         math.fsum(component.component_upper for component in components),
         math.inf,
     )
+    h2_prefactor = math.nextafter(
+        finite_h2_sum + analytic_h2_tail,
+        math.inf,
+    )
     prefactor = math.nextafter(finite_sum + analytic_tail, math.inf)
+    value_prefactor = math.nextafter(
+        math.fsum(component.value_component_upper for component in components)
+        + embeddings.value_embedding_upper * analytic_tail,
+        math.inf,
+    )
+    gradient_prefactor = math.nextafter(
+        math.fsum(
+            component.gradient_component_upper for component in components
+        )
+        + embeddings.gradient_embedding_upper * analytic_tail,
+        math.inf,
+    )
+    laplacian_prefactor = math.nextafter(
+        math.fsum(
+            component.laplacian_component_upper for component in components
+        )
+        + embeddings.laplacian_embedding_upper * analytic_tail,
+        math.inf,
+    )
     tail_gap = math.nextafter(
         multiplier - full_uppers[0],
         -math.inf,
@@ -836,6 +1043,7 @@ def certify_chapter5_wlc_h4_center_semigroup(
         first_tail_degree=first_tail_degree,
         spectral_component_count=component_count,
         precision_bits=precision,
+        field_signature=_field_signature(field),
         persistence_length=persistence,
         lambda_effective=multiplier,
         field_linf_upper=w0,
@@ -847,10 +1055,16 @@ def certify_chapter5_wlc_h4_center_semigroup(
         remainder_spectral_gap_lower=remainder_gap,
         source_projection_remainder_upper=projection_remainder,
         components=tuple(components),
+        finite_h2_component_sum_upper=finite_h2_sum,
         finite_component_sum_upper=finite_sum,
         generator_fifth_source_norm_upper=moment_norm,
+        analytic_h2_component_tail_upper=analytic_h2_tail,
         analytic_component_tail_upper=analytic_tail,
+        semigroup_h2_prefactor_upper=h2_prefactor,
         semigroup_h4_prefactor_upper=prefactor,
+        semigroup_value_linf_prefactor_upper=value_prefactor,
+        semigroup_gradient_linf_prefactor_upper=gradient_prefactor,
+        semigroup_laplacian_linf_prefactor_upper=laplacian_prefactor,
         required_semigroup_h4_prefactor_upper=required,
         exact_gaunt_enclosed=True,
         leading_spectrum_isolated=all(

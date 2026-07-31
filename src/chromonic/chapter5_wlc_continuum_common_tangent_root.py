@@ -52,6 +52,55 @@ class Chapter5WLCContinuumCommonTangentRoot:
         )
 
 
+@dataclass(frozen=True)
+class Chapter5WLCContinuumCommonTangentBranchTube:
+    """Uniform local root tube around an affine log-persistence predictor."""
+
+    center_densities: tuple[float, float]
+    log_persistence_tangent: tuple[float, float]
+    log_persistence_half_width: float
+    remainder_radii: tuple[float, float]
+    point_residual_interval: tuple[
+        tuple[float, float],
+        tuple[float, float],
+    ]
+    predictor_residual_interval: tuple[
+        tuple[float, float],
+        tuple[float, float],
+    ]
+    jacobian_lower: np.ndarray
+    jacobian_upper: np.ndarray
+    log_persistence_residual_derivative_interval: tuple[
+        tuple[float, float],
+        tuple[float, float],
+    ]
+    predictor_residual_derivative_interval: tuple[
+        tuple[float, float],
+        tuple[float, float],
+    ]
+    correlated_predictor_derivative_enclosed: bool
+    center_inverse: np.ndarray
+    tail_gap_lower: float
+    continuum_parameter_value_transfer: bool
+    continuum_parameter_derivative_transfer: bool
+    krawczyk: KrawczykRootCertificate
+    certified_uniform_unique: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            self.log_persistence_half_width > 0.0
+            and self.tail_gap_lower > 0.0
+            and self.continuum_parameter_value_transfer
+            and self.continuum_parameter_derivative_transfer
+            and self.krawczyk.certified_unique
+            and self.certified_uniform_unique
+            and self.status
+            == "chapter5_wlc_continuum_branch_tube_certified"
+        )
+
+
 def _finite(value: object, name: str) -> float:
     if isinstance(value, (bool, np.bool_)) or not isinstance(
         value,
@@ -124,6 +173,255 @@ def _readonly(matrix: np.ndarray) -> np.ndarray:
     result = np.asarray(matrix, dtype=float).copy()
     result.setflags(write=False)
     return result
+
+
+def _matrix_2(value: object, name: str) -> np.ndarray:
+    result = np.asarray(value, dtype=float)
+    if result.shape != (2, 2) or np.any(~np.isfinite(result)):
+        raise ValueError(f"{name} must be a finite 2-by-2 matrix")
+    return result
+
+
+def _fixed_interval_matvec(
+    lower: np.ndarray,
+    upper: np.ndarray,
+    vector: tuple[float, float],
+) -> tuple[np.ndarray, np.ndarray]:
+    result_lower = np.empty(2, dtype=float)
+    result_upper = np.empty(2, dtype=float)
+    for row in range(2):
+        entry_lower = 0.0
+        entry_upper = 0.0
+        for column in range(2):
+            product = _mul_interval(
+                (float(lower[row, column]), float(upper[row, column])),
+                (vector[column], vector[column]),
+            )
+            entry_lower = math.nextafter(
+                entry_lower + product[0],
+                -math.inf,
+            )
+            entry_upper = math.nextafter(
+                entry_upper + product[1],
+                math.inf,
+            )
+        result_lower[row] = entry_lower
+        result_upper[row] = entry_upper
+    return result_lower, result_upper
+
+
+def certify_chapter5_wlc_continuum_common_tangent_branch_tube(
+    *,
+    center_densities: tuple[float, float],
+    log_persistence_tangent: tuple[float, float],
+    log_persistence_half_width: float,
+    remainder_radii: tuple[float, float],
+    point_residual_lower: tuple[float, float],
+    point_residual_upper: tuple[float, float],
+    jacobian_lower: object,
+    jacobian_upper: object,
+    log_persistence_residual_derivative_lower: tuple[float, float],
+    log_persistence_residual_derivative_upper: tuple[float, float],
+    center_inverse: object,
+    tail_gap_lower: float,
+    continuum_parameter_value_transfer: bool,
+    continuum_parameter_derivative_transfer: bool,
+    predictor_residual_derivative_lower: tuple[float, float] | None = None,
+    predictor_residual_derivative_upper: tuple[float, float] | None = None,
+) -> Chapter5WLCContinuumCommonTangentBranchTube:
+    """Certify a nonzero log-``l_p`` interval around an affine predictor.
+
+    Write ``s=log(l_p/l_p0)`` and
+    ``rho=rho0+t*s+y``.  On a product enclosure for ``(s,y)``, the residual
+    derivative along the predictor is ``J t + partial_s R``.  Its interval
+    norm is integrated over ``|s|<=h`` before the ordinary Krawczyk image is
+    evaluated in the remainder box for ``y``.
+
+    The two continuum-transfer flags are deliberately independent of the
+    numerical inclusion.  Missing angular-tail control therefore cannot be
+    disguised as a certified persistence tube.
+    """
+
+    densities = _pair(center_densities, "center_densities")
+    if densities[0] <= 0.0 or densities[1] <= densities[0]:
+        raise ValueError("center_densities must be positive and ordered")
+    tangent = _pair(log_persistence_tangent, "log_persistence_tangent")
+    half_width = _positive(
+        log_persistence_half_width,
+        "log_persistence_half_width",
+    )
+    radii = (
+        _positive(remainder_radii[0], "remainder_radii[0]"),
+        _positive(remainder_radii[1], "remainder_radii[1]"),
+    )
+    point_lower = _pair(point_residual_lower, "point_residual_lower")
+    point_upper = _pair(point_residual_upper, "point_residual_upper")
+    parameter_lower = _pair(
+        log_persistence_residual_derivative_lower,
+        "log_persistence_residual_derivative_lower",
+    )
+    parameter_upper = _pair(
+        log_persistence_residual_derivative_upper,
+        "log_persistence_residual_derivative_upper",
+    )
+    correlated_supplied = bool(
+        predictor_residual_derivative_lower is not None
+        or predictor_residual_derivative_upper is not None
+    )
+    if correlated_supplied and (
+        predictor_residual_derivative_lower is None
+        or predictor_residual_derivative_upper is None
+    ):
+        raise ValueError(
+            "both correlated predictor derivative bounds must be supplied"
+        )
+    correlated_lower = (
+        _pair(
+            predictor_residual_derivative_lower,
+            "predictor_residual_derivative_lower",
+        )
+        if predictor_residual_derivative_lower is not None
+        else None
+    )
+    correlated_upper = (
+        _pair(
+            predictor_residual_derivative_upper,
+            "predictor_residual_derivative_upper",
+        )
+        if predictor_residual_derivative_upper is not None
+        else None
+    )
+    if any(
+        point_lower[index] > point_upper[index]
+        or parameter_lower[index] > parameter_upper[index]
+        for index in range(2)
+    ):
+        raise ValueError("residual derivative intervals must be ordered")
+    if (
+        correlated_lower is not None
+        and correlated_upper is not None
+        and any(
+            correlated_lower[index] > correlated_upper[index]
+            for index in range(2)
+        )
+    ):
+        raise ValueError("correlated predictor derivative must be ordered")
+    jacobian_lo = _matrix_2(jacobian_lower, "jacobian_lower")
+    jacobian_hi = _matrix_2(jacobian_upper, "jacobian_upper")
+    if np.any(jacobian_lo > jacobian_hi):
+        raise ValueError("jacobian interval must be ordered")
+    inverse = _matrix_2(center_inverse, "center_inverse")
+    gap = _positive(tail_gap_lower, "tail_gap_lower")
+    value_transfer = _flag(
+        continuum_parameter_value_transfer,
+        "continuum_parameter_value_transfer",
+    )
+    derivative_transfer = _flag(
+        continuum_parameter_derivative_transfer,
+        "continuum_parameter_derivative_transfer",
+    )
+
+    total_radii = (
+        math.nextafter(abs(tangent[0]) * half_width + radii[0], math.inf),
+        math.nextafter(abs(tangent[1]) * half_width + radii[1], math.inf),
+    )
+    if (
+        densities[0] - total_radii[0] <= 0.0
+        or densities[0] + total_radii[0]
+        >= densities[1] - total_radii[1]
+    ):
+        raise ValueError("the predictor tube must keep positive separated endpoints")
+
+    tangent_lower, tangent_upper = _fixed_interval_matvec(
+        jacobian_lo,
+        jacobian_hi,
+        tangent,
+    )
+    derivative_lower = np.empty(2, dtype=float)
+    derivative_upper = np.empty(2, dtype=float)
+    predictor_lower = np.empty(2, dtype=float)
+    predictor_upper = np.empty(2, dtype=float)
+    for index in range(2):
+        if correlated_lower is not None and correlated_upper is not None:
+            derivative_lower[index] = correlated_lower[index]
+            derivative_upper[index] = correlated_upper[index]
+        else:
+            derivative_lower[index] = math.nextafter(
+                tangent_lower[index] + parameter_lower[index],
+                -math.inf,
+            )
+            derivative_upper[index] = math.nextafter(
+                tangent_upper[index] + parameter_upper[index],
+                math.inf,
+            )
+        error = math.nextafter(
+            half_width
+            * max(
+                abs(derivative_lower[index]),
+                abs(derivative_upper[index]),
+            ),
+            math.inf,
+        )
+        predictor_lower[index] = math.nextafter(
+            point_lower[index] - error,
+            -math.inf,
+        )
+        predictor_upper[index] = math.nextafter(
+            point_upper[index] + error,
+            math.inf,
+        )
+
+    krawczyk = certify_krawczyk_root(
+        center_residual=None,
+        center_residual_lower=predictor_lower,
+        center_residual_upper=predictor_upper,
+        center_inverse=inverse,
+        jacobian_lower=jacobian_lo,
+        jacobian_upper=jacobian_hi,
+        box_radii=radii,
+        tail_gap_lower=gap,
+    )
+    certified = bool(
+        value_transfer
+        and derivative_transfer
+        and krawczyk.certified_unique
+    )
+    return Chapter5WLCContinuumCommonTangentBranchTube(
+        center_densities=densities,
+        log_persistence_tangent=tangent,
+        log_persistence_half_width=half_width,
+        remainder_radii=radii,
+        point_residual_interval=(
+            (point_lower[0], point_upper[0]),
+            (point_lower[1], point_upper[1]),
+        ),
+        predictor_residual_interval=(
+            (float(predictor_lower[0]), float(predictor_upper[0])),
+            (float(predictor_lower[1]), float(predictor_upper[1])),
+        ),
+        jacobian_lower=_readonly(jacobian_lo),
+        jacobian_upper=_readonly(jacobian_hi),
+        log_persistence_residual_derivative_interval=(
+            (parameter_lower[0], parameter_upper[0]),
+            (parameter_lower[1], parameter_upper[1]),
+        ),
+        predictor_residual_derivative_interval=(
+            (float(derivative_lower[0]), float(derivative_upper[0])),
+            (float(derivative_lower[1]), float(derivative_upper[1])),
+        ),
+        correlated_predictor_derivative_enclosed=correlated_supplied,
+        center_inverse=_readonly(inverse),
+        tail_gap_lower=gap,
+        continuum_parameter_value_transfer=value_transfer,
+        continuum_parameter_derivative_transfer=derivative_transfer,
+        krawczyk=krawczyk,
+        certified_uniform_unique=certified,
+        status=(
+            "chapter5_wlc_continuum_branch_tube_certified"
+            if certified
+            else "chapter5_wlc_continuum_branch_tube_open"
+        ),
+    )
 
 
 def certify_chapter5_wlc_continuum_common_tangent_root(
