@@ -93,7 +93,7 @@ b_max =
 
 For the current preselected `P2468` box, the narrowest magnitude is
 `s=R/16=0.00028125`.  With the frozen `L200` scalar inputs, this gives
-`b_max=0.02111100795120718`, while the generic PSD cross bound is
+`b_max=0.0211110079512079`, while the generic PSD cross bound is
 `sqrt(a d)=0.05535511829478831`.
 
 ## Harmonic Exterior Split

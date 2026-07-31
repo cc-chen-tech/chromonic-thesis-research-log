@@ -52,7 +52,8 @@ def test_cross_ceiling_is_exact_boundary() -> None:
         rel=2e-14,
     )
     assert result.maximum_componentwise_cross_response == pytest.approx(
-        0.02111100795120718,
+        0.021111007951207902,
+        rel=2e-15,
     )
 ```
 
@@ -113,7 +114,6 @@ git commit -m "theory: derive sharp componentwise Schur target"
 **Files:**
 - Create: `scripts/check_chapter6_wlc_componentwise_schur_localization.py`
 - Create: `tests/test_check_chapter6_wlc_componentwise_schur_localization.py`
-- Modify: `pyproject.toml`
 
 **Interfaces:**
 - Consumes: `evaluate_chapter6_componentwise_schur_target`.
@@ -167,13 +167,7 @@ the one-high principal second derivative at `2*L+2`.  The full row passes only
 when `L100` misses and `L120` meets the sharp target, while every fixed-mass,
 transport, and continuum flag remains false.
 
-- [ ] **Step 4: Register smoke checker**
-
-Add only the structure-only smoke command to the existing Chapter 6 checker
-list in `pyproject.toml`.  The smoke row must carry
-`authoritative_source_evaluated=False`.
-
-- [ ] **Step 5: Run focused tests and both checker modes**
+- [ ] **Step 4: Run focused tests and both checker modes**
 
 Run:
 
@@ -190,12 +184,11 @@ PYTHONPATH=src:. .venv/bin/python \
 Expected: tests and both checkers exit zero; full output reports the negative
 `L100` control, positive conditional `L120` result, and all broad flags zero.
 
-- [ ] **Step 6: Commit the checker**
+- [ ] **Step 5: Commit the checker**
 
 ```bash
 git add scripts/check_chapter6_wlc_componentwise_schur_localization.py \
-  tests/test_check_chapter6_wlc_componentwise_schur_localization.py \
-  pyproject.toml
+  tests/test_check_chapter6_wlc_componentwise_schur_localization.py
 git commit -m "theory: audit conditional P242 Schur localization"
 ```
 
@@ -254,7 +247,7 @@ mismatches separately.
 
 ```bash
 git add research_log/2026-07-31-chapter6-componentwise-schur-localization.md \
-  docs pyproject.toml
+  docs
 git commit -m "docs: record componentwise Schur theorem boundary"
 ```
 

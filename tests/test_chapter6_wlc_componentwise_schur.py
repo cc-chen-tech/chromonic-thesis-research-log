@@ -46,7 +46,8 @@ def test_cross_ceiling_is_the_exact_low_correction_boundary() -> None:
         0.05535511829478831,
     )
     assert result.maximum_magnitude_cross_response == pytest.approx(
-        0.02111100795120718,
+        0.021111007951207902,
+        rel=2e-15,
     )
     assert boundary.low_correction_bound <= result.permitted_low_correction
     assert boundary.low_correction_bound == pytest.approx(
