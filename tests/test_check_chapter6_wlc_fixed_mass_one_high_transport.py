@@ -46,4 +46,3 @@ def test_checker_reports_the_fixed_mass_cross_certificate(capsys):
     assert "continuum_source=0" in output
     assert "continuum_coercivity=0" in output
     assert "full_sphere=0" in output
-

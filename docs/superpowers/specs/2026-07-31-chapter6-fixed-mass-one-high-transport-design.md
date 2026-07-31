@@ -133,4 +133,3 @@ full_sphere
 
 The package is therefore a fixed-mass cross-tensor theorem, not a complete
 continuum source or phase-stability theorem.
-

@@ -17,4 +17,3 @@
 8. Run focused tests, the complete Chapter 6 regression, paper tests,
    deterministic paper audit, `git diff --check`, and repeat the relevant
    checks from a clean detached checkout at the frozen head.
-

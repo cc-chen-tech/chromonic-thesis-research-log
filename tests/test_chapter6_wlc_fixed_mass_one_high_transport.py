@@ -148,4 +148,3 @@ def test_arb_block_majorant_rejects_a_nondecaying_comparison():
             molecular_density=2.3,
             precision_bits=128,
         )
-
