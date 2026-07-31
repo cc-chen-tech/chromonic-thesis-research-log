@@ -22,6 +22,14 @@ from chromonic.chapter5_wlc_persistence_semigroup_derivative import (
 from chromonic.chapter5_wlc_source_completion import (
     Chapter5WLCSourceCompletionCertificate,
 )
+from chromonic.chapter5_wlc_h4_semigroup import _arb_abs_upper
+from chromonic.chapter6_wlc_arb_p2468_box import (
+    Chapter6ArbP2468CorrelatedBoxCell,
+)
+from chromonic.chapter6_wlc_arb_symmetric_quadratic import (
+    chapter6_p2468_anchored_quadratic_frame,
+    evaluate_chapter6_arb_symmetric_quadratic_tensor_nd,
+)
 
 
 @dataclass(frozen=True)
@@ -100,6 +108,39 @@ class Chapter5WLCPersistenceResponseTarget:
             and not self.persistence_response_derivative_enclosed
             and not self.source_rectangle_transferred
             and self.status == "chapter5_wlc_persistence_response_target_positive"
+        )
+
+
+@dataclass(frozen=True)
+class Chapter5WLCPersistenceLowResponseTransfer:
+    """Structured P2468 low-response enclosure on a persistence box."""
+
+    baseline_center_low_response_upper: float
+    uniform_low_response_upper: float
+    persistence_response_variation_upper: float
+    required_response_variation_upper: float
+    response_dimension: int
+    correlated_quadratic_cell_enclosed: bool
+    structured_persistence_low_response_enclosed: bool
+    high_response_transferred: bool
+    source_rectangle_transferred: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            0.0 <= self.baseline_center_low_response_upper < 1.0
+            and self.uniform_low_response_upper
+            >= self.baseline_center_low_response_upper
+            and 0.0 <= self.persistence_response_variation_upper
+            < self.required_response_variation_upper
+            and self.response_dimension == 4
+            and self.correlated_quadratic_cell_enclosed
+            and self.structured_persistence_low_response_enclosed
+            and not self.high_response_transferred
+            and not self.source_rectangle_transferred
+            and self.status
+            == "chapter5_wlc_persistence_low_response_enclosed"
         )
 
 
@@ -285,5 +326,77 @@ def evaluate_chapter5_wlc_persistence_response_target(
             "chapter5_wlc_persistence_response_target_positive"
             if positive
             else "chapter5_wlc_persistence_response_target_open"
+        ),
+    )
+
+
+def certify_chapter5_wlc_persistence_low_response_transfer(
+    *,
+    correlated_response_cell: Chapter6ArbP2468CorrelatedBoxCell,
+    baseline_center_low_response_upper: float,
+    required_response_variation_upper: float,
+) -> Chapter5WLCPersistenceLowResponseTransfer:
+    """Reconstruct and norm the interval P2468 response matrix.
+
+    The quadratic rays retain the actual diagonal diffusion uncertainty.
+    The maximum absolute interval row sum is a directed operator-norm upper
+    bound and does not replace the still-open high-sector transfer.
+    """
+
+    if not isinstance(
+        correlated_response_cell,
+        Chapter6ArbP2468CorrelatedBoxCell,
+    ):
+        raise TypeError("correlated_response_cell must be typed")
+    if (
+        not correlated_response_cell.closed
+        or correlated_response_cell.common_derivative_order != 2
+    ):
+        raise ValueError("a closed quadratic correlated response cell is required")
+    baseline = float(baseline_center_low_response_upper)
+    required = float(required_response_variation_upper)
+    if not math.isfinite(baseline) or baseline < 0.0 or baseline >= 1.0:
+        raise ValueError("baseline_center_low_response_upper must lie in [0,1)")
+    if not math.isfinite(required) or required <= 0.0:
+        raise ValueError("required_response_variation_upper must be positive")
+    frame = chapter6_p2468_anchored_quadratic_frame()
+    tensor = evaluate_chapter6_arb_symmetric_quadratic_tensor_nd(
+        tuple(
+            path.normalized_second_derivative_ball
+            for path in correlated_response_cell.directional_jets
+        ),
+        frame=frame,
+    )
+    if not tensor.closed:
+        raise RuntimeError("quadratic response tensor did not enclose")
+    row_sums = []
+    for row in range(frame.dimension):
+        entries = []
+        for column in range(frame.dimension):
+            multi_index = tuple(
+                2 if index == row == column
+                else 1 if index == row or index == column
+                else 0
+                for index in range(frame.dimension)
+            )
+            entries.append(_arb_abs_upper(tensor.component_balls[multi_index]))
+        row_sums.append(math.nextafter(math.fsum(entries), math.inf))
+    uniform = max(row_sums)
+    variation = math.nextafter(max(0.0, uniform - baseline), math.inf)
+    enclosed = bool(variation < required)
+    return Chapter5WLCPersistenceLowResponseTransfer(
+        baseline_center_low_response_upper=baseline,
+        uniform_low_response_upper=uniform,
+        persistence_response_variation_upper=variation,
+        required_response_variation_upper=required,
+        response_dimension=frame.dimension,
+        correlated_quadratic_cell_enclosed=True,
+        structured_persistence_low_response_enclosed=enclosed,
+        high_response_transferred=False,
+        source_rectangle_transferred=False,
+        status=(
+            "chapter5_wlc_persistence_low_response_enclosed"
+            if enclosed
+            else "chapter5_wlc_persistence_low_response_open"
         ),
     )

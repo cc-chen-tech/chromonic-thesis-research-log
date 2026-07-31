@@ -1,4 +1,5 @@
 import numpy as np
+from types import SimpleNamespace
 
 from chromonic import chapter5_wlc_persistence_source_transfer as transfer_module
 from chromonic.chapter5_wlc_arb_affine_thermodynamic_predictor import (
@@ -12,6 +13,10 @@ from chromonic.chapter5_wlc_persistence_semigroup_derivative import (
 )
 from chromonic.chapter5_wlc_source_completion import (
     certify_chapter5_wlc_source_completion,
+)
+from chromonic.chapter6_wlc_arb_block_jet import _load_flint
+from chromonic.chapter6_wlc_arb_p2468_box import (
+    Chapter6ArbP2468CorrelatedBoxCell,
 )
 
 
@@ -93,6 +98,51 @@ def _remote_derivative():
     )
 
 
+def _quadratic_response_cell(value=0.2):
+    arb, _, _ = _load_flint()
+    jets = tuple(
+        SimpleNamespace(
+            closed=True,
+            normalized_second_derivative_ball=arb(str(value)),
+        )
+        for _ in range(10)
+    )
+    return Chapter6ArbP2468CorrelatedBoxCell(
+        coordinate_bounds=((-1e-6, 1e-6),) * 4,
+        coordinate_balls=(object(),) * 4,
+        affine_multiplier_slopes=(0.0,) * 4,
+        lambda_predictor=1.0,
+        lambda_domain_ball=object(),
+        lambda_newton_image_ball=object(),
+        generator_displacement_upper_bound=0.01,
+        lambda_displacement_upper_bound=0.01,
+        spectral_gap_lower=0.1,
+        infinite_geometric_split_length=0,
+        susceptibility_ball=object(),
+        activity_ball=object(),
+        target_molecular_density_ball=object(),
+        correlated_common_generator_block_families=(
+            (object(), object(), object()),
+        ) * 10,
+        directional_jets=jets,
+        precision_bits=128,
+        common_derivative_order=2,
+        lambda_interval_newton_enclosed=True,
+        susceptibility_positive=True,
+        every_correlated_directional_jet_enclosed=True,
+        aggregate_length_tail_enclosed=True,
+        infinite_length_sum_certified=False,
+        length_cutoff_removed=False,
+        multiplier_taylor_enclosed=True,
+        correlated_common_paths_enclosed=True,
+        p2468_correlated_box_cell_enclosed=True,
+        p2468_full_box_tensor_enclosed=False,
+        p2468_ball_tensor_tube_enclosed=False,
+        finite_low_tensor_certified=False,
+        continuum_source_enclosed=False,
+        continuum_coercivity=False,
+        status="chapter6_arb_p2468_correlated_box_cell_enclosed",
+    )
 def test_persistence_predictor_residual_fits_inside_source_radii_slack():
     evaluator = getattr(
         transfer_module,
@@ -161,3 +211,35 @@ def test_persistence_response_target_converts_slack_to_a_derivative_threshold():
     )
     assert not result.persistence_response_derivative_enclosed
     assert not result.source_rectangle_transferred
+
+
+def test_structured_low_response_cell_closes_the_persistence_variation():
+    evaluator = getattr(
+        transfer_module,
+        "certify_chapter5_wlc_persistence_low_response_transfer",
+        None,
+    )
+    assert callable(evaluator), "the structured low response transfer is missing"
+    result = evaluator(
+        correlated_response_cell=_quadratic_response_cell(),
+        baseline_center_low_response_upper=0.19,
+        required_response_variation_upper=0.02,
+    )
+
+    assert result.closed
+    assert result.uniform_low_response_upper >= 0.2
+    assert 0.0 < result.persistence_response_variation_upper < 0.02
+    assert result.structured_persistence_low_response_enclosed
+    assert not result.high_response_transferred
+    assert not result.source_rectangle_transferred
+
+
+def test_structured_low_response_cell_fails_closed_above_its_budget():
+    result = transfer_module.certify_chapter5_wlc_persistence_low_response_transfer(
+        correlated_response_cell=_quadratic_response_cell(),
+        baseline_center_low_response_upper=0.19,
+        required_response_variation_upper=0.005,
+    )
+
+    assert not result.closed
+    assert not result.structured_persistence_low_response_enclosed
