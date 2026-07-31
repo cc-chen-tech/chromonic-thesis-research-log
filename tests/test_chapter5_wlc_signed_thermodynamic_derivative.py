@@ -32,11 +32,17 @@ def test_signed_derivative_certificate_closes_a_nondegenerate_toy_branch():
         preconditioned_majorant_matrix=np.asarray(
             [[0.01, 0.03], [0.02, 0.02]]
         ),
+        normalized_mass_susceptibility_interval=(4.9, 5.1),
         isotropic_physical_derivative_interval=(-2.1, -1.9),
         constant_field_density_derivative=1.5,
     )
 
     assert result.closed
+    assert (
+        result.nematic_physical_derivative_lower
+        <= result.nematic_physical_derivative_upper
+        < 0.0
+    )
     assert result.nematic_physical_derivative_upper < 0.0
     assert result.isotropic_physical_derivative_upper < 0.0
     assert result.reduced_jacobian_determinant_lower > 0.0
@@ -71,6 +77,7 @@ def test_signed_derivative_fails_closed_when_the_upper_bound_crosses_zero():
         preconditioned_majorant_matrix=np.asarray(
             [[0.1, 0.2], [0.2, 0.1]]
         ),
+        normalized_mass_susceptibility_interval=(4.9, 5.1),
         isotropic_physical_derivative_interval=(-2.1, -1.9),
         constant_field_density_derivative=1.5,
     )
@@ -107,6 +114,7 @@ def test_signed_derivative_rejects_a_noncontractive_majorant():
             preconditioned_majorant_matrix=np.asarray(
                 [[0.9, 0.9], [0.9, 0.9]]
             ),
+            normalized_mass_susceptibility_interval=(4.9, 5.1),
             isotropic_physical_derivative_interval=(-2.1, -1.9),
             constant_field_density_derivative=1.5,
         )

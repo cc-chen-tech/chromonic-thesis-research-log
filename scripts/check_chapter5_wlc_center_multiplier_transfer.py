@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 import math
 
 import numpy as np
@@ -125,6 +126,7 @@ def _smoke_row() -> Chapter5WLCCenterMultiplierTransferRow:
     )
 
 
+@lru_cache(maxsize=1)
 def _full_row() -> Chapter5WLCCenterMultiplierTransferRow:
     _, complete = spectral_checker._full_certificates()
     density_row = density_checker._evaluate_full_row()
@@ -143,9 +145,7 @@ def _full_row() -> Chapter5WLCCenterMultiplierTransferRow:
     lambda_center = float(root_box.center[-1])
     lambda_radius = float(root_box.radii[-1])
     _, _, low_lipschitz = multiplier_checker._low_multiplier_bounds()
-    high_lipschitz = multiplier_checker._high_generator_lipschitz(
-        comparison
-    )
+    high_lipschitz = density_row.high_mass_multiplier_gradient_upper
     budget = evaluate_chapter5_wlc_continuum_multiplier_precision_budget(
         source_lambda=float(comparison.source.lambda_effective),
         finite_lambda_interval=(

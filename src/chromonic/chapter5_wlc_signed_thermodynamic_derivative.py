@@ -24,8 +24,11 @@ class Chapter5WLCSignedThermodynamicDerivative:
     multiplier_source_pairing_upper: float
     center_multiplier_derivative_pairing: float
     multiplier_derivative_pairing_upper: float
+    normalized_mass_susceptibility_interval: tuple[float, float]
+    nematic_effective_derivative_lower: float
     nematic_effective_derivative_upper: float
     constant_field_density_derivative: float
+    nematic_physical_derivative_lower: float
     nematic_physical_derivative_upper: float
     isotropic_physical_derivative_lower: float
     isotropic_physical_derivative_upper: float
@@ -50,7 +53,8 @@ class Chapter5WLCSignedThermodynamicDerivative:
             and self.source_derivative_defect_high_upper >= 0.0
             and self.source_derivative_displacement_low_upper >= 0.0
             and self.source_derivative_displacement_high_upper >= 0.0
-            and self.nematic_physical_derivative_upper < 0.0
+            and self.nematic_physical_derivative_lower
+            <= self.nematic_physical_derivative_upper < 0.0
             and self.isotropic_physical_derivative_upper < 0.0
             and self.endpoint_density_gap_lower > 0.0
             and self.reduced_jacobian_determinant_lower > 0.0
@@ -148,6 +152,7 @@ def certify_chapter5_wlc_signed_thermodynamic_derivative(
     continuum_high_block_upper: float,
     low_inverse_norm_upper: float,
     preconditioned_majorant_matrix: object,
+    normalized_mass_susceptibility_interval: tuple[float, float],
     isotropic_physical_derivative_interval: tuple[float, float],
     constant_field_density_derivative: float,
 ) -> Chapter5WLCSignedThermodynamicDerivative:
@@ -155,13 +160,15 @@ def certify_chapter5_wlc_signed_thermodynamic_derivative(
 
     Along the stationary nematic source,
 
-    ``lambda_eff' = -1/chi + (a,x)/(2 rho) + (a,x')``.
+    ``lambda_eff' = -1/chi_abs + (a,x)/(2 rho) + (a,x')``.
 
-    The negative susceptibility term is dropped when constructing an upper
-    bound.  The remaining source derivative is localized relative to the
-    finite P20 derivative by the same positive two-block majorant used in the
-    continuum source theorem.  The low raw defect is multiplied by the
-    certified low Newton inverse before the two-by-two solve.
+    The supplied susceptibility is the normalized quantity
+    ``chi_abs / rho``, so the first term is
+    ``-1 / (rho * chi_normalized)``.  The remaining source derivative is
+    localized relative to the finite P20 derivative by the same positive
+    two-block majorant used in the continuum source theorem.  The low raw
+    defect is multiplied by the certified low Newton inverse before the
+    two-by-two solve.
     """
 
     density = _positive(center_nematic_density, "center_nematic_density")
@@ -243,6 +250,14 @@ def certify_chapter5_wlc_signed_thermodynamic_derivative(
         isotropic_physical_derivative_interval,
         "isotropic_physical_derivative_interval",
     )
+    susceptibility = _interval(
+        normalized_mass_susceptibility_interval,
+        "normalized_mass_susceptibility_interval",
+    )
+    if susceptibility[0] <= 0.0:
+        raise ValueError(
+            "normalized_mass_susceptibility_interval must be positive"
+        )
     majorant = np.asarray(preconditioned_majorant_matrix, dtype=float)
     if (
         majorant.shape != (2, 2)
@@ -352,7 +367,32 @@ def certify_chapter5_wlc_signed_thermodynamic_derivative(
         ax_upper += a1 * rx1 + dx1 * (x1 + rx1)
         au_upper = center_au + a0 * y0 + dx0 * (u0 + y0)
         au_upper += a1 * y1 + dx1 * (u1 + y1)
-        effective_upper = ax_upper / (Decimal(2) * rho_lower_d) + au_upper
+        ax_deviation = ax_upper - center_ax
+        au_deviation = au_upper - center_au
+        ax_lower = center_ax - ax_deviation
+        au_lower = center_au - au_deviation
+        if ax_lower <= 0:
+            raise ValueError(
+                "multiplier-source pairing must stay positive on the box"
+            )
+        rho_upper_d = Decimal.from_float(rho_n[1])
+        susceptibility_lower_d = Decimal.from_float(susceptibility[0])
+        susceptibility_upper_d = Decimal.from_float(susceptibility[1])
+        context.rounding = ROUND_FLOOR
+        effective_lower = (
+            -one / (rho_lower_d * susceptibility_lower_d)
+            + ax_lower / (Decimal(2) * rho_upper_d)
+            + au_lower
+        )
+        context.rounding = ROUND_CEILING
+        effective_upper = (
+            -one / (rho_upper_d * susceptibility_upper_d)
+            + ax_upper / (Decimal(2) * rho_lower_d)
+            + au_upper
+        )
+        physical_lower = (
+            effective_lower - Decimal.from_float(constant_derivative)
+        )
         physical_upper = (
             effective_upper - Decimal.from_float(constant_derivative)
         )
@@ -362,6 +402,7 @@ def certify_chapter5_wlc_signed_thermodynamic_derivative(
         and _upper(y0) >= 0.0
         and _upper(y1) >= 0.0
     )
+    nematic_lower = _lower(physical_lower)
     nematic_upper = _upper(physical_upper)
     nematic_negative = bool(source_closed and nematic_upper < 0.0)
     isotropic_negative = bool(isotropic_derivative[1] < 0.0)
@@ -400,8 +441,11 @@ def certify_chapter5_wlc_signed_thermodynamic_derivative(
             np.dot(a_low, u_low) + np.dot(a_high, u_high)
         ),
         multiplier_derivative_pairing_upper=_upper(au_upper),
+        normalized_mass_susceptibility_interval=susceptibility,
+        nematic_effective_derivative_lower=_lower(effective_lower),
         nematic_effective_derivative_upper=_upper(effective_upper),
         constant_field_density_derivative=constant_derivative,
+        nematic_physical_derivative_lower=nematic_lower,
         nematic_physical_derivative_upper=nematic_upper,
         isotropic_physical_derivative_lower=isotropic_derivative[0],
         isotropic_physical_derivative_upper=isotropic_derivative[1],

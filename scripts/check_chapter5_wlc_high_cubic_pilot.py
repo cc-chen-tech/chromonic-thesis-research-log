@@ -157,6 +157,8 @@ class Chapter5WLCHighCubicPilotRow:
     source_high_residual_upper: float
     source_low_radius: float
     source_high_radius: float
+    low_cubic_response_upper: float
+    low_quartic_response_upper: float
     source_total_variation_upper: float
     source_low_invariance_slack_lower: float
     source_high_invariance_slack_lower: float
@@ -1256,6 +1258,10 @@ def _evaluate_full_row() -> Chapter5WLCHighCubicPilotRow:
         source_high_residual_upper=high_residual,
         source_low_radius=source_completion.low_radius,
         source_high_radius=source_completion.high_radius,
+        low_cubic_response_upper=low_ball.center_cubic_frobenius_upper,
+        low_quartic_response_upper=(
+            low_ball.maximum_selected_budget_value
+        ),
         source_total_variation_upper=(
             source_completion.total_low_block_variation_bound
         ),
@@ -1367,6 +1373,8 @@ def _evaluate_smoke_row() -> Chapter5WLCHighCubicPilotRow:
         source_high_residual_upper=0.0011068427,
         source_low_radius=source_completion.low_radius,
         source_high_radius=source_completion.high_radius,
+        low_cubic_response_upper=2.15062450208,
+        low_quartic_response_upper=39957.8916935803,
         source_total_variation_upper=(
             source_completion.total_low_block_variation_bound
         ),
@@ -1442,6 +1450,8 @@ def _failed_gate(
         row.source_high_residual_upper,
         row.source_low_radius,
         row.source_high_radius,
+        row.low_cubic_response_upper,
+        row.low_quartic_response_upper,
         row.source_total_variation_upper,
         row.source_weighted_contraction_upper,
         row.allowable_one_high_cubic_upper,

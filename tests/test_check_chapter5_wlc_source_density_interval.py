@@ -7,6 +7,14 @@ from chromonic.chapter5_wlc import even_legendre_wlc_basis
 from scripts import check_chapter5_wlc_source_density_interval as checker
 
 
+def test_density_interval_is_wide_enough_for_the_joint_root_image():
+    assert checker.TARGET_DENSITY_RADIUS >= 3e-6
+    assert (
+        checker.EVIDENCE_DENSITY_RADIUS
+        > checker.TARGET_DENSITY_RADIUS
+    )
+
+
 def test_density_interval_checker_smoke_is_partial_and_fail_closed(capsys):
     assert checker.main(["--mode", "smoke"]) == 0
 

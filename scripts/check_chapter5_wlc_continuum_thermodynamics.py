@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 import math
 
 from chromonic.chapter5_wlc_continuum_thermodynamics import (
@@ -103,6 +104,7 @@ def _evaluate_smoke_row() -> Chapter5WLCContinuumThermodynamicTransferRow:
     )
 
 
+@lru_cache(maxsize=1)
 def _evaluate_full_row() -> Chapter5WLCContinuumThermodynamicTransferRow:
     density_row = density_checker._evaluate_full_row()
     source_tube = density_row.source_tube_certificate

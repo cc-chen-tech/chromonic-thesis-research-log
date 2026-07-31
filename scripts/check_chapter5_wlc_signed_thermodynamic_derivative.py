@@ -6,7 +6,9 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from decimal import Decimal, ROUND_CEILING, localcontext
 from fractions import Fraction
+from functools import lru_cache
 import json
 import math
 
@@ -20,8 +22,10 @@ from chromonic.chapter5_wlc_signed_thermodynamic_derivative import (
     Chapter5WLCSignedThermodynamicDerivative,
     certify_chapter5_wlc_signed_thermodynamic_derivative,
 )
-
 try:
+    from scripts import (
+        check_chapter5_wlc_center_multiplier_transfer as center_checker,
+    )
     from scripts import (
         check_chapter5_wlc_continuum_coexistence_bridge as bridge_checker,
     )
@@ -31,6 +35,7 @@ try:
         check_chapter5_wlc_source_density_interval as density_checker,
     )
 except ModuleNotFoundError:
+    import check_chapter5_wlc_center_multiplier_transfer as center_checker
     import check_chapter5_wlc_continuum_coexistence_bridge as bridge_checker
     import check_chapter5_wlc_high_cubic_pilot as source_checker
     import check_chapter5_wlc_mass_target_scaling as scaling_checker
@@ -49,6 +54,7 @@ class Chapter5WLCSignedThermodynamicDerivativeRow:
     source_derivative_displacement_high_upper: float
     multiplier_source_pairing_upper: float
     multiplier_derivative_pairing_upper: float
+    nematic_physical_derivative_lower: float
     nematic_physical_derivative_upper: float
     isotropic_physical_derivative_lower: float
     isotropic_physical_derivative_upper: float
@@ -98,6 +104,9 @@ def _row_from_certificate(
         multiplier_derivative_pairing_upper=(
             certificate.multiplier_derivative_pairing_upper
         ),
+        nematic_physical_derivative_lower=(
+            certificate.nematic_physical_derivative_lower
+        ),
         nematic_physical_derivative_upper=(
             certificate.nematic_physical_derivative_upper
         ),
@@ -142,6 +151,7 @@ def _evaluate_smoke_row() -> Chapter5WLCSignedThermodynamicDerivativeRow:
         source_derivative_displacement_high_upper=0.25,
         multiplier_source_pairing_upper=0.16,
         multiplier_derivative_pairing_upper=1.2,
+        nematic_physical_derivative_lower=-0.8,
         nematic_physical_derivative_upper=-0.12,
         isotropic_physical_derivative_lower=-1.75,
         isotropic_physical_derivative_upper=-1.73,
@@ -208,19 +218,14 @@ def _density_low_response_intervals(source) -> tuple[tuple[tuple[
     Fraction,
     Fraction,
 ], ...], ...]:
-    checkpoint = (
-        source_checker.low_hessian_runner.DEFAULT_DENSITY_TUBE_CHECKPOINT
-    )
+    checkpoint = source_checker.low_hessian_runner.DEFAULT_CHECKPOINT
     payload = json.loads(checkpoint.read_text(encoding="utf-8"))
     design = (
         source_checker.low_hessian_runner
         .chapter5_wlc_symmetric_hessian_direction_design()
     )
-    signature = (
-        source_checker.low_hessian_runner._low_hessian_source_signature(
-            source,
-            target_density_radius=density_checker.EVIDENCE_DENSITY_RADIUS,
-        )
+    signature = source_checker.low_hessian_runner._low_hessian_source_signature(
+        source
     )
     state = source_checker.load_chapter5_wlc_quartic_runner_state(
         checkpoint_path=checkpoint,
@@ -296,6 +301,7 @@ def _intersect(
     return result
 
 
+@lru_cache(maxsize=1)
 def _evaluate_full_row() -> Chapter5WLCSignedThermodynamicDerivativeRow:
     density_row = density_checker._evaluate_full_row()
     source_tube = density_row.source_tube_certificate
@@ -378,15 +384,79 @@ def _evaluate_full_row() -> Chapter5WLCSignedThermodynamicDerivativeRow:
         response[:4, :4],
         low_intervals,
     )
+    center_row = center_checker._full_row()
+    if not center_row.center_multiplier_precision_sufficient:
+        raise ValueError("P20-relative center source transfer is open")
+    source_evidence = source_checker._evaluate_full_row()
+    density_distance = max(
+        abs(source_tube.density_interval[0] - float(center[1])),
+        abs(source_tube.density_interval[1] - float(center[1])),
+    )
+    local_low_radius = math.nextafter(
+        center_row.low_displacement_upper
+        + float(np.linalg.norm(p20_source_padded[:4] - l400_source[:4]))
+        + density_distance * density_row.low_stationary_source_derivative_upper,
+        math.inf,
+    )
+    local_high_radius = math.nextafter(
+        center_row.high_displacement_upper
+        + float(np.linalg.norm(p20_source_padded[4:] - l400_source[4:]))
+        + density_distance * density_row.high_stationary_source_derivative_upper,
+        math.inf,
+    )
+    if not (
+        local_low_radius < completion.tensor_domain_low_radius
+        and local_high_radius < completion.tensor_domain_high_radius
+    ):
+        raise ValueError("localized derivative source tube leaves tensor domain")
+    with localcontext() as context:
+        context.prec = 80
+        context.rounding = ROUND_CEILING
+        low_radius_d = Decimal.from_float(local_low_radius)
+        high_radius_d = Decimal.from_float(local_high_radius)
+        local_variation = (
+            Decimal.from_float(source_evidence.low_cubic_response_upper)
+            * low_radius_d
+            + Decimal("0.5")
+            * Decimal.from_float(source_evidence.low_quartic_response_upper)
+            * low_radius_d
+            * low_radius_d
+            + Decimal.from_float(
+                source_evidence.complete_one_high_cubic_sector_upper
+            )
+            * high_radius_d
+            + Decimal.from_float(
+                source_evidence.complete_one_high_quartic_sector_upper
+            )
+            * low_radius_d
+            * high_radius_d
+            + Decimal("0.5")
+            * Decimal.from_float(
+                source_evidence.complete_two_high_quartic_sector_upper
+            )
+            * high_radius_d
+            * high_radius_d
+        )
+        rho_lower_d = Decimal.from_float(source_tube.density_interval[0])
+        delta_density_d = Decimal.from_float(
+            density_checker.TARGET_DENSITY_RADIUS
+        )
+        center_response_d = Decimal.from_float(
+            completion.radii_certificate.center_low_response_bound
+        )
+        density_charge = (
+            delta_density_d
+            * (center_response_d + Decimal(3) * local_variation)
+            / (Decimal(2) * rho_lower_d)
+        )
+    low_response_deviation = math.nextafter(
+        low_response_deviation
+        + float(local_variation)
+        + float(density_charge),
+        math.inf,
+    )
 
-    finite_nematic = (
-        math.nextafter(root_box.center[1] - root_box.radii[1], -math.inf),
-        math.nextafter(root_box.center[1] + root_box.radii[1], math.inf),
-    )
-    nematic_interval = _intersect(
-        finite_nematic,
-        source_tube.density_interval,
-    )
+    nematic_interval = source_tube.density_interval
     isotropic_interval = (
         math.nextafter(root_box.center[0] - root_box.radii[0], -math.inf),
         math.nextafter(root_box.center[0] + root_box.radii[0], math.inf),
@@ -396,6 +466,14 @@ def _evaluate_full_row() -> Chapter5WLCSignedThermodynamicDerivativeRow:
         float(root_box.jacobian_upper[11, 0]),
     )
     radii = completion.radii_certificate
+    normalized_susceptibility = (
+        comparison.correlated_cell.susceptibility_ball
+        / comparison.correlated_cell.target_molecular_density_ball
+    )
+    susceptibility_interval = (
+        math.nextafter(float(normalized_susceptibility.lower()), 0.0),
+        math.nextafter(float(normalized_susceptibility.upper()), math.inf),
+    )
     certificate = certify_chapter5_wlc_signed_thermodynamic_derivative(
         center_nematic_density=float(center[1]),
         nematic_density_interval=nematic_interval,
@@ -427,6 +505,7 @@ def _evaluate_full_row() -> Chapter5WLCSignedThermodynamicDerivativeRow:
         continuum_high_block_upper=radii.high_response_on_ball,
         low_inverse_norm_upper=radii.low_inverse_norm_bound,
         preconditioned_majorant_matrix=radii.majorant_matrix,
+        normalized_mass_susceptibility_interval=susceptibility_interval,
         isotropic_physical_derivative_interval=(
             isotropic_derivative_interval
         ),
@@ -454,6 +533,7 @@ def _failed_gate(
         row.source_derivative_displacement_high_upper,
         row.multiplier_source_pairing_upper,
         row.multiplier_derivative_pairing_upper,
+        row.nematic_physical_derivative_lower,
         row.nematic_physical_derivative_upper,
         row.isotropic_physical_derivative_lower,
         row.isotropic_physical_derivative_upper,
@@ -471,7 +551,8 @@ def _failed_gate(
         and row.source_derivative_defect_high_upper >= 0.0
         and row.source_derivative_displacement_low_upper >= 0.0
         and row.source_derivative_displacement_high_upper >= 0.0
-        and row.nematic_physical_derivative_upper < 0.0
+        and row.nematic_physical_derivative_lower
+        <= row.nematic_physical_derivative_upper < 0.0
         and row.isotropic_physical_derivative_lower
         <= row.isotropic_physical_derivative_upper < 0.0
         and row.endpoint_density_gap_lower > 0.0
@@ -531,6 +612,7 @@ def main(
         "source_derivative_displacement_high_upper",
         "multiplier_source_pairing_upper",
         "multiplier_derivative_pairing_upper",
+        "nematic_physical_derivative_lower",
         "nematic_physical_derivative_upper",
         "isotropic_physical_derivative_lower",
         "isotropic_physical_derivative_upper",

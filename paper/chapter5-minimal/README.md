@@ -189,9 +189,15 @@ mass-multiplier trace and the mass-target-corrected source derivative.  On the
 declared overlap box it preserves negative physical multiplier derivatives in
 both phases and gives a strictly positive lower bound for the reduced
 common-tangent Jacobian determinant.  Thus both thermodynamic values and first
-derivatives now transfer.  The joint interval Newton step and
-continuous-angular coexistence root remain open: nondegeneracy is necessary
-for a local root theorem, but is not itself existence or uniqueness.
+derivatives now transfer.  A final directed-rounding Krawczyk calculation
+combines those derivative bounds with an Arb-enclosed L400 thermodynamic seed
+and the P20-to-continuum stationary-source displacement.  For the baseline
+`l_p=10` axisymmetric model it proves that the complete continuous-angular
+common-tangent residual has exactly one root in the local density box centred
+at `(1.97157890061595,2.36551347662548)` with radii `(1e-6,4e-6)`.  This is a
+local existence-and-uniqueness theorem for one coexistence root.  It is not a
+persistence-length continuation, a global branch-uniqueness result, a
+full-sphere theorem, or a competing-phase exclusion.
 
 ## Artifact Ownership
 

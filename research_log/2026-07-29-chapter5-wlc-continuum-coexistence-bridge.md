@@ -513,3 +513,93 @@ PYTHONWARNINGS=error PYTHONPATH=src:. \
   /Users/luicy/AI/thesis/.worktrees/chapter5-analytic-binodal/.venv/bin/python \
   scripts/check_chapter5_wlc_signed_thermodynamic_derivative.py --mode full
 ```
+
+## Follow-up: local continuous common-tangent root at `l_p=10`
+
+The density tube was first enlarged from radius `1e-6` to `4e-6` around the
+nematic endpoint.  Rather than reusing a density-specific low-Hessian
+checkpoint, the low response is transported analytically with density from
+the source-completion cell.  The full replay gives
+
+```text
+retained-low multiplier gradient upper     1.14987551526587
+complete-high multiplier gradient upper    0.0233692254366037
+low moving-mass correction upper            0.909337087874085
+high moving-mass correction upper           0.0117862542966569
+low stationary-source derivative upper      3.98753629894302
+high stationary-source derivative upper     0.719199568840131
+density-parameterized source tube            true.
+```
+
+A first attempt to make the signed derivative uniform charged the entire S24
+source rectangle to the retained low response.  It produced a positive
+nematic derivative upper bound near `0.089` and therefore failed closed.  The
+repair does not shrink that rectangle heuristically.  It uses the already
+certified C3/C4 response coefficients, the actual root-box displacement, the
+P20-to-L400 offset, and the stationary-source density derivative to localize
+the low-response variation to the tube used by the root theorem.  The
+resulting two-sided derivative enclosure is
+
+```text
+mu_N'                              [-0.627949943357313,
+                                    -0.228151365548734]
+mu_I'                              [-1.74094371643407,
+                                    -1.74094346660678]
+rho_N-rho_I                         >= 0.393929576009523
+reduced Jacobian determinant        >= 0.156468287611813.
+```
+
+The residual seed is evaluated independently at degree 400 with Arb.  A
+scalar fixed-mass interval Newton step encloses the mass multiplier and gives
+
+```text
+multiplier residual                [8.16876879825e-9,
+                                    8.16877328177e-9]
+pressure residual                  [-1.76335996310e-8,
+                                    -1.76335790478e-8]
+common-tangent residual            [1.68973304872e-9,
+                                    1.68976423768e-9].
+```
+
+The much smaller last interval is not a pressure-only cancellation.  It is
+the exact triangular thermodynamic residual
+
+```text
+T=(Pi_I-Pi_N)+rho_N(mu_I-mu_N),
+```
+
+which is the reduced-free-energy common tangent.  The center source
+displacement and the density tube enlarge that seed to the complete
+continuous residual image.  A directed two-dimensional Krawczyk calculation
+on the box
+
+```text
+rho_I = 1.97157890061595 +/- 1e-6
+rho_N = 2.36551347662548 +/- 4e-6
+```
+
+then returns
+
+```text
+multiplier correction upper             5.67284645889422e-7
+reduced-free-energy correction upper    1.76581801071675e-12
+Krawczyk isotropic radius ratio          0.00250735678923251
+Krawczyk nematic radius ratio            0.800627813408198
+joint interval Newton                    true
+continuous coexistence root certified   true.
+```
+
+Both Krawczyk ratios are strictly below one.  The result therefore proves
+existence and uniqueness of one axisymmetric continuous-angular I/N
+coexistence root inside this declared local box at `l_p=10`.  It does not
+prove uniqueness outside the box, persistence in `l_p`, full-sphere
+coercivity, finite-wavevector stability, or absence of disconnected
+competing phases.
+
+Reproduce with warnings promoted to errors:
+
+```bash
+PYTHONWARNINGS=error PYTHONPATH=src:. \
+  /Users/luicy/AI/thesis/.worktrees/chapter5-analytic-binodal/.venv/bin/python \
+  scripts/check_chapter5_wlc_continuum_common_tangent_root.py --mode full
+```

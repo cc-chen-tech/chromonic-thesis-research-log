@@ -8,6 +8,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_CEILING, localcontext
 from fractions import Fraction
+from functools import lru_cache
 import hashlib
 import math
 
@@ -31,8 +32,8 @@ except ModuleNotFoundError:
     import check_chapter5_wlc_high_cubic_pilot as source_checker
 
 
-EVIDENCE_DENSITY_RADIUS = 1e-6
-TARGET_DENSITY_RADIUS = 9e-7
+EVIDENCE_DENSITY_RADIUS = 5e-6
+TARGET_DENSITY_RADIUS = 4e-6
 
 
 def _sqrt_fraction_upper(value: Fraction) -> float:
@@ -154,15 +155,12 @@ def _evaluate_smoke_row() -> Chapter5WLCSourceDensityIntervalRow:
     )
 
 
+@lru_cache(maxsize=1)
 def _evaluate_full_row() -> Chapter5WLCSourceDensityIntervalRow:
     comparison = (
         source_checker.evaluate_chapter5_wlc_source_rectangle_comparison_evidence(
             EVIDENCE_DENSITY_RADIUS
         )
-    )
-    low_upper, low_closed = source_checker._certified_center_low_response(
-        comparison.source,
-        target_density_radius=EVIDENCE_DENSITY_RADIUS,
     )
     source_completion_row = source_checker._evaluate_full_row()
     low_transfer = certify_chapter5_wlc_density_low_response_transfer(
@@ -170,6 +168,8 @@ def _evaluate_full_row() -> Chapter5WLCSourceDensityIntervalRow:
         center_molecular_density=comparison.molecular_density,
         density_half_width=TARGET_DENSITY_RADIUS,
     )
+    low_upper = low_transfer.product_low_response_upper
+    low_closed = low_transfer.closed
     low_energy_norm, high_energy_norm = _source_energy_block_norms(comparison)
     high_transfer = certify_chapter5_wlc_density_high_response_transfer(
         source_completion=source_completion_row.source_completion,
