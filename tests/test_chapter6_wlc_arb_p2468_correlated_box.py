@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 from chromonic import chapter6_wlc_arb_p2468_box as box_module
 from chromonic.chapter6_wlc_arb_p2468_box import (
+    Chapter6ArbCorrelatedDirectionPath,
     Chapter6ArbP2468CorrelatedBoxCell,
     evaluate_chapter6_arb_p2468_correlated_box_cell,
     evaluate_chapter6_arb_p2468_correlated_two_high_cell,
@@ -83,6 +85,91 @@ class _ClosedJet:
     spectral_gap_lower = 0.2
     infinite_length_sum_certified = False
     length_cutoff_removed = False
+
+
+class _FiniteBall:
+    def is_finite(self):
+        return True
+
+
+class _NonfiniteBall:
+    def is_finite(self):
+        return False
+
+
+def test_quadratic_correlated_path_requires_finite_normalized_second_response():
+    path = Chapter6ArbCorrelatedDirectionPath(
+        common_derivative_order=2,
+        generator_coefficient_blocks=(object(),) * 3,
+        multiplier_coefficient_balls=(object(),) * 3,
+        substituted_mass_residual_balls=(object(),) * 2,
+        normalized_second_derivative_ball=_FiniteBall(),
+        spectral_gap_lower=0.2,
+        infinite_length_sum_certified=False,
+        length_cutoff_removed=False,
+        base_mass_enclosed=True,
+        susceptibility_positive=True,
+        mass_residuals_enclosed=(True, True),
+        correlated_direction_path_enclosed=True,
+    )
+
+    assert path.closed
+    assert not replace(
+        path,
+        normalized_second_derivative_ball=_NonfiniteBall(),
+    ).closed
+
+
+def test_quadratic_correlated_path_includes_predictor_second_coefficient(
+    monkeypatch,
+):
+    arb, arb_mat, _ = box_module._load_flint()
+    zero_matrix = arb_mat(1, 1)
+    finite = SimpleNamespace(
+        mass_coefficient_balls=(arb(0), arb(0), arb(0)),
+        aggregate_coefficient_balls=(arb(0), arb(0), arb(0)),
+    )
+    tail = SimpleNamespace(
+        mass_coefficient_tail_bounds=(arb(0), arb(0), arb(0)),
+        aggregate_coefficient_tail_bounds=(arb(0), arb(0), arb(0)),
+        spectral_gap_lower=0.2,
+    )
+    monkeypatch.setattr(
+        box_module,
+        "_generator_blocks_with_predictor",
+        lambda _parameter, _known, _coefficients, order, _arb_mat: (
+            zero_matrix,
+        )
+        * (order + 1),
+    )
+    monkeypatch.setattr(
+        box_module,
+        "_mass_from_generator_blocks_with_tail",
+        lambda *_args, **_kwargs: (finite, tail),
+    )
+
+    path = box_module._evaluate_quadratic_correlated_direction_path(
+        direction=(1, 0, 0, 0),
+        parameter_generator=zero_matrix,
+        direction_matrices=(zero_matrix,) * 4,
+        predictor_direction_coefficients=(arb(0), arb(0), arb(3)),
+        lambda_newton=arb(0),
+        activity_ball=arb(1),
+        target_ball=arb(2),
+        base_tail=tail,
+        base_finite=finite,
+        base_residual=arb(0),
+        susceptibility=arb(1),
+        spectral_gap_lower=0.2,
+        length_cutoff=1,
+        precision_bits=128,
+        exact_infinite_length=False,
+        infinite_geometric_split_length=0,
+        arb=arb,
+        arb_mat=arb_mat,
+    )
+
+    assert path.normalized_second_derivative_ball.contains(6)
 
 
 def test_correlated_box_forwards_two_high_tensor_to_checked_common_paths(

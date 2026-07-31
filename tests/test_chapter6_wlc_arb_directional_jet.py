@@ -97,6 +97,16 @@ class Chapter6ArbFixedMassDirectionalJetTests(unittest.TestCase):
                 places=11,
             )
         self.assertTrue(
+            generic.normalized_second_derivative_ball.overlaps(
+                _normalized_second_response(generic)
+            )
+        )
+        self.assertTrue(
+            generic.normalized_third_derivative_ball.overlaps(
+                _normalized_third_response(generic)
+            )
+        )
+        self.assertTrue(
             generic.normalized_fourth_derivative_ball.overlaps(
                 _normalized_fourth_response(legacy)
             )
@@ -133,6 +143,8 @@ class Chapter6ArbFixedMassDirectionalJetTests(unittest.TestCase):
         self.assertTrue(result.multiplier_derivative_balls[1].contains(-3.8))
         for derivative in result.multiplier_derivative_balls[2:]:
             self.assertTrue(derivative.contains(0.0))
+        self.assertTrue(result.normalized_second_derivative_ball.contains(0.0))
+        self.assertTrue(result.normalized_third_derivative_ball.contains(0.0))
         self.assertTrue(result.normalized_fourth_derivative_ball.contains(0.0))
 
     def test_generator_absolute_error_is_propagated_through_mass_elimination(self):
@@ -301,6 +313,54 @@ def _normalized_fourth_response(result):
         * result.multiplier_coefficient_balls[4]
     )
     return math.factorial(4) * transformed / result.target_molecular_density_ball
+
+
+def _normalized_third_response(result):
+    from chromonic.chapter6_wlc_arb_fixed_mass_p2 import _symmetric_tail_interval
+    from chromonic.chapter6_wlc_arb_block_jet import _load_flint
+
+    arb, _, _ = _load_flint()
+    aggregate_third = (
+        result.finite_aggregate_coefficient_balls[3]
+        + _symmetric_tail_interval(
+            result.aggregate_coefficient_tail_bounds[3],
+            arb,
+        )
+    )
+    transformed = (
+        aggregate_third
+        + result.target_molecular_density_ball
+        * result.multiplier_coefficient_balls[3]
+    )
+    return (
+        math.factorial(3)
+        * transformed
+        / result.target_molecular_density_ball
+    )
+
+
+def _normalized_second_response(result):
+    from chromonic.chapter6_wlc_arb_fixed_mass_p2 import _symmetric_tail_interval
+    from chromonic.chapter6_wlc_arb_block_jet import _load_flint
+
+    arb, _, _ = _load_flint()
+    aggregate_second = (
+        result.finite_aggregate_coefficient_balls[2]
+        + _symmetric_tail_interval(
+            result.aggregate_coefficient_tail_bounds[2],
+            arb,
+        )
+    )
+    transformed = (
+        aggregate_second
+        + result.target_molecular_density_ball
+        * result.multiplier_coefficient_balls[2]
+    )
+    return (
+        math.factorial(2)
+        * transformed
+        / result.target_molecular_density_ball
+    )
 
 
 if __name__ == "__main__":
