@@ -1,0 +1,208 @@
+{
+  "design_signature": "eef0790d2c50b34004297b386b242ebe47cdebc0a0f785cc3ac9b5c33cefbc00",
+  "results": {
+    "0": {
+      "direction": [
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "elapsed_seconds": 332.17328666599997,
+      "jet_closed": true,
+      "lower": 4.2323087214299557e-07,
+      "upper": 4.232308721443198e-07
+    },
+    "1": {
+      "direction": [
+        1,
+        0,
+        0,
+        0,
+        1
+      ],
+      "elapsed_seconds": 448.266269083,
+      "jet_closed": true,
+      "lower": 1.6520604912514418,
+      "upper": 1.6520604917277308
+    },
+    "10": {
+      "direction": [
+        1,
+        0,
+        1,
+        0,
+        1
+      ],
+      "elapsed_seconds": 381.935895083,
+      "jet_closed": true,
+      "lower": 1.0627419940531437,
+      "upper": 1.0627419947730072
+    },
+    "11": {
+      "direction": [
+        1,
+        0,
+        0,
+        1,
+        1
+      ],
+      "elapsed_seconds": 610.00169725,
+      "jet_closed": true,
+      "lower": 1.4813434653411037,
+      "upper": 1.481343465877989
+    },
+    "12": {
+      "direction": [
+        0,
+        1,
+        1,
+        0,
+        1
+      ],
+      "elapsed_seconds": 619.020899417,
+      "jet_closed": true,
+      "lower": -0.28275436898454887,
+      "upper": -0.2827543689555359
+    },
+    "13": {
+      "direction": [
+        0,
+        1,
+        0,
+        1,
+        1
+      ],
+      "elapsed_seconds": 516.63738375,
+      "jet_closed": true,
+      "lower": -0.10381987272136911,
+      "upper": -0.10381987270934949
+    },
+    "14": {
+      "direction": [
+        0,
+        0,
+        1,
+        1,
+        1
+      ],
+      "elapsed_seconds": 420.3156954169999,
+      "jet_closed": true,
+      "lower": -0.00414693683552304,
+      "upper": -0.004146936834433882
+    },
+    "2": {
+      "direction": [
+        -1,
+        0,
+        0,
+        0,
+        1
+      ],
+      "elapsed_seconds": 751.6440202079999,
+      "jet_closed": true,
+      "lower": 1.651022557242604,
+      "upper": 1.6510225577183515
+    },
+    "3": {
+      "direction": [
+        0,
+        1,
+        0,
+        0,
+        1
+      ],
+      "elapsed_seconds": 521.482922167,
+      "jet_closed": true,
+      "lower": -0.03994371723179028,
+      "upper": -0.03994371722461075
+    },
+    "4": {
+      "direction": [
+        0,
+        -1,
+        0,
+        0,
+        1
+      ],
+      "elapsed_seconds": 513.038171834,
+      "jet_closed": true,
+      "lower": -0.04244401224474295,
+      "upper": -0.042444012237609796
+    },
+    "5": {
+      "direction": [
+        0,
+        0,
+        1,
+        0,
+        1
+      ],
+      "elapsed_seconds": 330.944495917,
+      "jet_closed": true,
+      "lower": -0.002920024659378515,
+      "upper": -0.0029200246590904
+    },
+    "6": {
+      "direction": [
+        0,
+        0,
+        -1,
+        0,
+        1
+      ],
+      "elapsed_seconds": 483.42973320799996,
+      "jet_closed": true,
+      "lower": -0.004508121827373895,
+      "upper": -0.0045081218270950196
+    },
+    "7": {
+      "direction": [
+        0,
+        0,
+        0,
+        1,
+        1
+      ],
+      "elapsed_seconds": 746.349696875,
+      "jet_closed": true,
+      "lower": 0.0004109466433691769,
+      "upper": 0.0004109466433791777
+    },
+    "8": {
+      "direction": [
+        0,
+        0,
+        0,
+        -1,
+        1
+      ],
+      "elapsed_seconds": 531.3701317919997,
+      "jet_closed": true,
+      "lower": -4.366074588426375e-05,
+      "upper": -4.366074587627411e-05
+    },
+    "9": {
+      "direction": [
+        1,
+        1,
+        0,
+        0,
+        1
+      ],
+      "elapsed_seconds": 501.217801708,
+      "jet_closed": true,
+      "lower": 1.5272181039798078,
+      "upper": 1.5272181053552412
+    }
+  },
+  "runtime_versions": {
+    "numpy": "2.0.2",
+    "python": "3.9.6",
+    "python_flint": "0.6.0"
+  },
+  "schema_version": 1,
+  "source_signature": "db96a22e596295970874fa6776151361c7f0f151abcd515645b15bd8a9d8f773",
+  "total_directions": 15
+}

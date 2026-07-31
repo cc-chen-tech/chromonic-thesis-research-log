@@ -127,11 +127,7 @@ def test_center_low_replay_uses_composite_source_and_direction_signatures(
         ),
         encoding="utf-8",
     )
-    monkeypatch.setattr(
-        checker.low_hessian_runner,
-        "DEFAULT_CHECKPOINT",
-        checkpoint,
-    )
+    monkeypatch.setattr(checker, "DEFAULT_LOW_HESSIAN_CHECKPOINT", checkpoint)
     monkeypatch.setattr(
         checker.low_hessian_runner,
         "_low_hessian_source_signature",
@@ -187,8 +183,8 @@ def test_density_tube_low_replay_uses_distinct_checkpoint_and_signature(
         encoding="utf-8",
     )
     monkeypatch.setattr(
-        checker.low_hessian_runner,
-        "DEFAULT_DENSITY_TUBE_CHECKPOINT",
+        checker,
+        "DEFAULT_DENSITY_TUBE_LOW_HESSIAN_CHECKPOINT",
         checkpoint,
     )
     monkeypatch.setattr(
