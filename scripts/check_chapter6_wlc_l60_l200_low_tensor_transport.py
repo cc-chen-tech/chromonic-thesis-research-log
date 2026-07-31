@@ -6,6 +6,9 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+import gzip
+import hashlib
+import json
 import math
 from pathlib import Path
 import time
@@ -68,13 +71,284 @@ from chromonic.chapter6_wlc_source_tail import _axisymmetric_generator
 
 CHAPTER6_TRANSPORT_WORKING_RADIUS = 0.0045
 CHAPTER6_TRANSPORT_SYMMETRIC_LAMBDA_RADIUS = 0.04
-CHAPTER6_TRANSPORT_COVER_ARTIFACT = (
+CHAPTER6_TRANSPORT_COVER_SOURCE_ARTIFACT = (
     Path(__file__).resolve().parents[1]
     / "data"
     / "processed"
     / "chapter6-all-degree-c34"
     / "chapter6_all_degree_c34_cover_enriched_v3.jsonl.gz"
 )
+CHAPTER6_TRANSPORT_COVER_SOURCE_CERTIFICATE_ID = (
+    "chapter6-all-degree-c34-cover-v3-prefix200-shared4-enriched"
+)
+CHAPTER6_TRANSPORT_COVER_SOURCE_COMPRESSED_SHA256 = (
+    "ce14bccca77ea41f09015a38e38c7e85ee673f6545b1625a70c3e90f8a7c8b98"
+)
+CHAPTER6_TRANSPORT_COVER_SOURCE_UNCOMPRESSED_SHA256 = (
+    "9f2e27f4f74f092249f7b6230d034412a5a4735789499bb94387b8f8021b731e"
+)
+CHAPTER6_TRANSPORT_COVER_ARTIFACT = (
+    CHAPTER6_TRANSPORT_COVER_SOURCE_ARTIFACT.with_name(
+        "chapter6_all_degree_c34_transport_replay_v4.jsonl.gz"
+    )
+)
+CHAPTER6_TRANSPORT_COVER_CERTIFICATE_ID = (
+    "chapter6-all-degree-c34-cover-v4-prefix200-shared4-replay"
+)
+CHAPTER6_TRANSPORT_COVER_SCHEMA_VERSION = 1
+CHAPTER6_TRANSPORT_COVER_COMPRESSED_SHA256 = (
+    "d1a4d42c6749d7205a6aa8f4834900ef763ff73dd58e56a34dbf3af5fbb12df4"
+)
+CHAPTER6_TRANSPORT_COVER_UNCOMPRESSED_SHA256 = (
+    "3c6e732548195e9c5cd48c24b7ccdd6a9dbb1f3fac158bc6ba741c9be2230eec"
+)
+
+
+@dataclass(frozen=True)
+class Chapter6WLCTransportCoverReplay:
+    replayed_leaf_count: int
+    minimum_spectral_gap_lower: float
+    minimum_fixed_mass_spectral_gap_lower: float
+    minimum_mass_susceptibility_lower: float
+    maximum_generator_displacement_upper: float
+    maximum_lambda_displacement_upper: float
+    provenance_verified: bool
+    exact_source_keys: bool
+    run_fingerprint_verified: bool
+    schema_version_verified: bool
+    precision_bits_verified: bool
+
+
+def _load_transport_cover_replay(
+    path: Path,
+    *,
+    expected_compressed_sha256: str,
+    expected_uncompressed_sha256: str,
+    expected_run_fingerprint: str,
+    expected_source_compressed_sha256: str,
+    expected_source_uncompressed_sha256: str,
+    source_tasks,
+    high_degrees,
+    gaunt_selection_limit: int,
+    c3_target: float,
+    c4_target: float,
+) -> Chapter6WLCTransportCoverReplay:
+    precision_bits = (
+        cover_checker.cell_checker.CHAPTER6_ALL_DEGREE_C34_CELL_PRECISION_BITS
+    )
+    records = cover_checker._load_frozen_replay_certificate(
+        path,
+        expected_compressed_sha256=expected_compressed_sha256,
+        expected_uncompressed_sha256=expected_uncompressed_sha256,
+        expected_certificate_id=CHAPTER6_TRANSPORT_COVER_CERTIFICATE_ID,
+        expected_run_fingerprint=expected_run_fingerprint,
+        expected_schema_version=CHAPTER6_TRANSPORT_COVER_SCHEMA_VERSION,
+        expected_precision_bits=precision_bits,
+    )
+    expected_keys = {
+        cover_checker._bounds_key(bounds) for _, _, bounds in source_tasks
+    }
+    if set(records) != expected_keys or len(records) != len(source_tasks):
+        raise RuntimeError("frozen transport cover exact-key mismatch")
+    retained = []
+    for leaf_id, depth, bounds in source_tasks:
+        record = records[cover_checker._bounds_key(bounds)]
+        normalized_bounds = tuple(
+            (float(lower), float(upper))
+            for lower, upper in record.get("bounds", ())
+        )
+        multiplier_uppers = tuple(
+            float(value)
+            for value in record.get("c4_multiplier_coefficient_uppers", ())
+        )
+        enriched_values = (
+            record.get("fixed_mass_spectral_gap_lower"),
+            record.get("mass_susceptibility_lower"),
+            record.get("generator_displacement_upper"),
+            record.get("lambda_displacement_upper"),
+        )
+        if not (
+            record.get("leaf_id") == leaf_id
+            and record.get("depth") == depth
+            and normalized_bounds == bounds
+            and tuple(int(value) for value in record.get("high_degrees", ()))
+            == tuple(int(value) for value in high_degrees)
+            and int(record.get("gaunt_selection_limit", -1))
+            == int(gaunt_selection_limit)
+            and float(record.get("normalized_c3_target", math.nan))
+            == float(c3_target)
+            and float(record.get("normalized_c4_target", math.nan))
+            == float(c4_target)
+            and cover_checker._outcome_passes(record)
+            and len(multiplier_uppers) == 4
+            and all(
+                value is not None
+                and math.isfinite(float(value))
+                and float(value) >= 0.0
+                for value in enriched_values
+            )
+            and float(record["fixed_mass_spectral_gap_lower"]) > 0.0
+            and float(record["mass_susceptibility_lower"]) > 0.0
+            and record.get("source_certificate_id")
+            == CHAPTER6_TRANSPORT_COVER_SOURCE_CERTIFICATE_ID
+            and record.get("source_compressed_sha256")
+            == expected_source_compressed_sha256
+            and record.get("source_uncompressed_sha256")
+            == expected_source_uncompressed_sha256
+        ):
+            raise RuntimeError("frozen transport cover configuration mismatch")
+        retained.append(record)
+    return Chapter6WLCTransportCoverReplay(
+        replayed_leaf_count=len(retained),
+        minimum_spectral_gap_lower=min(
+            float(record["spectral_gap_lower"]) for record in retained
+        ),
+        minimum_fixed_mass_spectral_gap_lower=min(
+            float(record["fixed_mass_spectral_gap_lower"])
+            for record in retained
+        ),
+        minimum_mass_susceptibility_lower=min(
+            float(record["mass_susceptibility_lower"])
+            for record in retained
+        ),
+        maximum_generator_displacement_upper=max(
+            float(record["generator_displacement_upper"])
+            for record in retained
+        ),
+        maximum_lambda_displacement_upper=max(
+            float(record["lambda_displacement_upper"])
+            for record in retained
+        ),
+        provenance_verified=True,
+        exact_source_keys=True,
+        run_fingerprint_verified=True,
+        schema_version_verified=True,
+        precision_bits_verified=True,
+    )
+
+
+def _load_legacy_transport_cover(
+    path: Path,
+    *,
+    expected_compressed_sha256: str,
+    expected_uncompressed_sha256: str,
+) -> dict[str, dict]:
+    compressed = path.read_bytes()
+    if hashlib.sha256(compressed).hexdigest() != expected_compressed_sha256:
+        raise RuntimeError("legacy transport cover compressed SHA-256 mismatch")
+    try:
+        uncompressed = gzip.decompress(compressed)
+    except OSError as error:
+        raise RuntimeError("legacy transport cover gzip payload is invalid") from error
+    if (
+        hashlib.sha256(uncompressed).hexdigest()
+        != expected_uncompressed_sha256
+    ):
+        raise RuntimeError(
+            "legacy transport cover uncompressed SHA-256 mismatch"
+        )
+    records: dict[str, dict] = {}
+    for raw_line in uncompressed.decode("utf-8").splitlines():
+        if not raw_line.strip():
+            continue
+        record = json.loads(raw_line)
+        bounds_key = str(record.get("bounds_key", ""))
+        if (
+            record.get("certificate_id")
+            != CHAPTER6_TRANSPORT_COVER_SOURCE_CERTIFICATE_ID
+            or not bounds_key
+            or bounds_key in records
+        ):
+            raise RuntimeError("legacy transport cover provenance mismatch")
+        records[bounds_key] = record
+    if not records:
+        raise RuntimeError("legacy transport cover is empty")
+    return records
+
+
+def _build_transport_cover_replay_payload(
+    *,
+    source_path: Path,
+    expected_source_compressed_sha256: str,
+    expected_source_uncompressed_sha256: str,
+    run_fingerprint: str,
+    source_tasks,
+    high_degrees,
+    gaunt_selection_limit: int,
+    c3_target: float,
+    c4_target: float,
+) -> bytes:
+    records = _load_legacy_transport_cover(
+        source_path,
+        expected_compressed_sha256=expected_source_compressed_sha256,
+        expected_uncompressed_sha256=expected_source_uncompressed_sha256,
+    )
+    expected_keys = {
+        cover_checker._bounds_key(bounds) for _, _, bounds in source_tasks
+    }
+    if set(records) != expected_keys or len(records) != len(source_tasks):
+        raise RuntimeError("legacy transport cover exact-key mismatch")
+    migrated = []
+    for leaf_id, depth, bounds in source_tasks:
+        record = dict(records[cover_checker._bounds_key(bounds)])
+        normalized_bounds = tuple(
+            (float(lower), float(upper))
+            for lower, upper in record.get("bounds", ())
+        )
+        enriched_values = (
+            record.get("fixed_mass_spectral_gap_lower"),
+            record.get("mass_susceptibility_lower"),
+            record.get("generator_displacement_upper"),
+            record.get("lambda_displacement_upper"),
+        )
+        if not (
+            record.get("leaf_id") == leaf_id
+            and record.get("depth") == depth
+            and normalized_bounds == bounds
+            and tuple(int(value) for value in record.get("high_degrees", ()))
+            == tuple(int(value) for value in high_degrees)
+            and int(record.get("gaunt_selection_limit", -1))
+            == int(gaunt_selection_limit)
+            and float(record.get("normalized_c3_target", math.nan))
+            == float(c3_target)
+            and float(record.get("normalized_c4_target", math.nan))
+            == float(c4_target)
+            and cover_checker._outcome_passes(record)
+            and len(record.get("c4_multiplier_coefficient_uppers", ())) == 4
+            and all(
+                value is not None
+                and math.isfinite(float(value))
+                and float(value) >= 0.0
+                for value in enriched_values
+            )
+            and float(record["fixed_mass_spectral_gap_lower"]) > 0.0
+            and float(record["mass_susceptibility_lower"]) > 0.0
+        ):
+            raise RuntimeError("legacy transport cover configuration mismatch")
+        record.update(
+            certificate_id=CHAPTER6_TRANSPORT_COVER_CERTIFICATE_ID,
+            run_fingerprint=run_fingerprint,
+            checkpoint_schema_version=(
+                CHAPTER6_TRANSPORT_COVER_SCHEMA_VERSION
+            ),
+            precision_bits=(
+                cover_checker.cell_checker.CHAPTER6_ALL_DEGREE_C34_CELL_PRECISION_BITS
+            ),
+            source_certificate_id=(
+                CHAPTER6_TRANSPORT_COVER_SOURCE_CERTIFICATE_ID
+            ),
+            source_compressed_sha256=expected_source_compressed_sha256,
+            source_uncompressed_sha256=expected_source_uncompressed_sha256,
+        )
+        migrated.append(record)
+    uncompressed = b"".join(
+        (
+            json.dumps(record, sort_keys=True, separators=(",", ":"))
+            + "\n"
+        ).encode("utf-8")
+        for record in migrated
+    )
+    return gzip.compress(uncompressed, compresslevel=9, mtime=0)
 
 
 @dataclass(frozen=True)
@@ -88,11 +362,17 @@ class Chapter6WLCL60L200LowTensorTransportRow:
     depth5_unique_bounds_count: int
     depth5_retained_leaf_count: int
     depth5_failed_leaf_count: int
+    cover_replayed_leaf_count: int
     symmetric_ball_first_failed_gate: str
     elapsed_seconds: float
     authoritative_source_evaluated: bool
     depth5_artifact_verified: bool
     cover_artifact_replayed: bool
+    cover_provenance_verified: bool
+    cover_exact_source_keys: bool
+    cover_run_fingerprint_verified: bool
+    cover_schema_version_verified: bool
+    cover_precision_bits_verified: bool
     low_direction_envelope_enclosed: bool
     localized_l200_box_enclosed: bool
     symmetric_l200_ball_enclosed: bool
@@ -118,6 +398,26 @@ def _source_identity(low_root, high_root) -> Chapter6WLCL60L200SourceIdentity:
         low_field_coefficients=low_state.field_coefficients,
         high_field_coefficients=high_state.field_coefficients,
     )
+
+
+def _transport_cover_contract(low_root, low_context):
+    source_tasks, provenance = cover_checker._load_verified_depth5_leaf_tasks(
+        artifact_checker.CHAPTER6_DEPTH5_CHECKPOINT,
+        quadratic_tensor_ceiling=low_context.quadratic_tensor_ceiling,
+    )
+    hull, c3_target, c4_target = cover_checker._hull_targets(
+        low_root,
+        low_context,
+    )
+    run_fingerprint = cover_checker._run_fingerprint(
+        provenance=provenance,
+        high_degrees=hull.high_degrees,
+        c3_target=c3_target,
+        c4_target=c4_target,
+        source_signature=cover_checker._source_signature(low_root, low_context),
+        hull_signature=cover_checker._hull_signature(hull),
+    )
+    return source_tasks, provenance, hull, c3_target, c4_target, run_fingerprint
 
 
 def _high_angular_data(high_root):
@@ -284,14 +584,44 @@ def _evaluate_full_row() -> Chapter6WLCL60L200LowTensorTransportRow:
     identity = _source_identity(low_root, high_root)
     artifact = artifact_checker._evaluate_artifact_row()
     artifact_verified = bool(artifact_checker._failed_gate(artifact) is None)
-    cover = cover_checker._evaluate_full_row(
-        worker_count=1,
-        checkpoint_path=str(CHAPTER6_TRANSPORT_COVER_ARTIFACT),
+    low_context = box_checker._authoritative_context_from_root(low_root)
+    (
+        source_tasks,
+        _,
+        hull,
+        c3_target,
+        c4_target,
+        run_fingerprint,
+    ) = _transport_cover_contract(low_root, low_context)
+    cover = _load_transport_cover_replay(
+        CHAPTER6_TRANSPORT_COVER_ARTIFACT,
+        expected_compressed_sha256=(
+            CHAPTER6_TRANSPORT_COVER_COMPRESSED_SHA256
+        ),
+        expected_uncompressed_sha256=(
+            CHAPTER6_TRANSPORT_COVER_UNCOMPRESSED_SHA256
+        ),
+        expected_run_fingerprint=run_fingerprint,
+        expected_source_compressed_sha256=(
+            CHAPTER6_TRANSPORT_COVER_SOURCE_COMPRESSED_SHA256
+        ),
+        expected_source_uncompressed_sha256=(
+            CHAPTER6_TRANSPORT_COVER_SOURCE_UNCOMPRESSED_SHA256
+        ),
+        source_tasks=source_tasks,
+        high_degrees=hull.high_degrees,
+        gaunt_selection_limit=hull.gaunt_selection_limit,
+        c3_target=c3_target,
+        c4_target=c4_target,
     )
     cover_verified = bool(
-        cover_checker._failed_gate(cover, expected_full=True) is None
+        cover.replayed_leaf_count == 478
+        and cover.provenance_verified
+        and cover.exact_source_keys
+        and cover.run_fingerprint_verified
+        and cover.schema_version_verified
+        and cover.precision_bits_verified
     )
-    low_context = box_checker._authoritative_context_from_root(low_root)
     high_data = _high_angular_data(high_root)
     localized_cell = _evaluate_l200_box(
         coordinate_bounds=box_checker._box_bounds(
@@ -377,11 +707,17 @@ def _evaluate_full_row() -> Chapter6WLCL60L200LowTensorTransportRow:
         depth5_unique_bounds_count=artifact.unique_bounds_count,
         depth5_retained_leaf_count=artifact.retained_leaf_count,
         depth5_failed_leaf_count=artifact.failed_leaf_count,
+        cover_replayed_leaf_count=cover.replayed_leaf_count,
         symmetric_ball_first_failed_gate=symmetric_failure,
         elapsed_seconds=time.perf_counter() - started,
         authoritative_source_evaluated=True,
         depth5_artifact_verified=artifact_verified,
         cover_artifact_replayed=cover_verified,
+        cover_provenance_verified=cover.provenance_verified,
+        cover_exact_source_keys=cover.exact_source_keys,
+        cover_run_fingerprint_verified=cover.run_fingerprint_verified,
+        cover_schema_version_verified=cover.schema_version_verified,
+        cover_precision_bits_verified=cover.precision_bits_verified,
         low_direction_envelope_enclosed=envelope_closed,
         localized_l200_box_enclosed=localized_cell.closed,
         symmetric_l200_ball_enclosed=symmetric_closed,
@@ -422,11 +758,17 @@ def _evaluate_smoke_row() -> Chapter6WLCL60L200LowTensorTransportRow:
         depth5_unique_bounds_count=0,
         depth5_retained_leaf_count=0,
         depth5_failed_leaf_count=0,
+        cover_replayed_leaf_count=0,
         symmetric_ball_first_failed_gate="not_evaluated",
         elapsed_seconds=0.0,
         authoritative_source_evaluated=False,
         depth5_artifact_verified=False,
         cover_artifact_replayed=False,
+        cover_provenance_verified=False,
+        cover_exact_source_keys=False,
+        cover_run_fingerprint_verified=False,
+        cover_schema_version_verified=False,
+        cover_precision_bits_verified=False,
         low_direction_envelope_enclosed=False,
         localized_l200_box_enclosed=False,
         symmetric_l200_ball_enclosed=False,
@@ -449,8 +791,14 @@ def _failed_gate(
             and row.depth5_unique_bounds_count == 0
             and row.depth5_retained_leaf_count == 0
             and row.depth5_failed_leaf_count == 0
+            and row.cover_replayed_leaf_count == 0
             and not row.depth5_artifact_verified
             and not row.cover_artifact_replayed
+            and not row.cover_provenance_verified
+            and not row.cover_exact_source_keys
+            and not row.cover_run_fingerprint_verified
+            and not row.cover_schema_version_verified
+            and not row.cover_precision_bits_verified
             and not row.low_direction_envelope_enclosed
             and not row.localized_l200_box_enclosed
             and not row.symmetric_l200_ball_enclosed
@@ -481,6 +829,12 @@ def _failed_gate(
         and row.depth5_failed_leaf_count == 0
         and row.depth5_artifact_verified
         and row.cover_artifact_replayed
+        and row.cover_replayed_leaf_count == 478
+        and row.cover_provenance_verified
+        and row.cover_exact_source_keys
+        and row.cover_run_fingerprint_verified
+        and row.cover_schema_version_verified
+        and row.cover_precision_bits_verified
     ):
         return "provenance"
     if not row.assessment.audited:
@@ -531,6 +885,24 @@ def _print_row(row: Chapter6WLCL60L200LowTensorTransportRow) -> None:
     print(
         "source_identity_closed="
         f"{int(row.source_identity.closed)}"
+    )
+    print(f"cover_replayed_leaf_count={row.cover_replayed_leaf_count}")
+    print(
+        "cover_provenance_verified="
+        f"{int(row.cover_provenance_verified)}"
+    )
+    print(f"cover_exact_source_keys={int(row.cover_exact_source_keys)}")
+    print(
+        "cover_run_fingerprint_verified="
+        f"{int(row.cover_run_fingerprint_verified)}"
+    )
+    print(
+        "cover_schema_version_verified="
+        f"{int(row.cover_schema_version_verified)}"
+    )
+    print(
+        "cover_precision_bits_verified="
+        f"{int(row.cover_precision_bits_verified)}"
     )
     print(
         "localized_quadratic_frobenius_upper="
