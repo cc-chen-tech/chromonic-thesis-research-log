@@ -16,6 +16,7 @@ def _evaluate(**overrides):
     arguments = {
         "field_coefficients": np.asarray([-0.4, -0.03]),
         "field_log_persistence_tangent": np.asarray([-0.02, -0.003]),
+        "field_remainder_radii": np.asarray([1e-6, 1e-6]),
         "persistence_length": 10.0,
         "lambda_effective": 1.4,
         "lambda_log_persistence_tangent": 0.35,
@@ -40,7 +41,7 @@ def test_affine_semigroup_encloses_the_whole_parameter_interval():
     assert result.persistence_length_interval[1] >= 10.0 * math.exp(1e-5)
     assert result.lambda_effective_interval[0] <= 1.4 - 4.5e-6
     assert result.lambda_effective_interval[1] >= 1.4 + 4.5e-6
-    assert np.all(result.field_coefficient_radii > 0.0)
+    assert np.all(result.field_coefficient_radii > 1e-6)
     assert result.uniform_tail_gap_lower > 0.0
     assert result.uniform_semigroup_h2_prefactor_upper > 0.0
     assert result.uniform_semigroup_h4_prefactor_upper > 0.0
@@ -72,3 +73,8 @@ def test_affine_semigroup_charges_the_parameter_width_against_the_gap():
 def test_affine_semigroup_rejects_a_misaligned_field_tangent():
     with pytest.raises(ValueError, match="matching finite vectors"):
         _evaluate(field_log_persistence_tangent=np.asarray([-0.02]))
+
+
+def test_affine_semigroup_rejects_misaligned_field_remainder_radii():
+    with pytest.raises(ValueError, match="matching finite nonnegative radii"):
+        _evaluate(field_remainder_radii=np.asarray([1e-6]))

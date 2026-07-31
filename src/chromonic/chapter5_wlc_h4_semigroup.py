@@ -750,17 +750,73 @@ def certify_chapter5_wlc_h4_center_semigroup(
             ritz_dimension,
             arb_mat,
         )
-        eigenvalue_balls = tuple(finite.eig())
-        if len(eigenvalue_balls) != ritz_dimension:
-            raise RuntimeError("Arb did not enclose every finite Ritz eigenvalue")
-        ordered_balls = tuple(
-            sorted(
-                eigenvalue_balls,
-                key=_real_midpoint,
-                reverse=True,
-            )
+        interval_operator = bool(
+            persistence_radius > 0.0 or np.any(field_radii > 0.0)
         )
-        finite_center = _arb_matrix_center(finite)
+        if interval_operator:
+            center_generator = _exact_generator(
+                maximum_degree=exact_degree,
+                field_coefficients=field,
+                persistence_length=persistence,
+                arb=arb,
+                arb_mat=arb_mat,
+            )
+            center_finite = _arb_submatrix(
+                center_generator,
+                0,
+                ritz_dimension,
+                0,
+                ritz_dimension,
+                arb_mat,
+            )
+            center_eigenvalue_balls = tuple(center_finite.eig())
+            if len(center_eigenvalue_balls) != ritz_dimension:
+                raise RuntimeError(
+                    "Arb did not enclose every center Ritz eigenvalue"
+                )
+            ordered_center_balls = tuple(
+                sorted(
+                    center_eigenvalue_balls,
+                    key=_real_midpoint,
+                    reverse=True,
+                )
+            )
+            finite_perturbation = finite - center_finite
+            finite_perturbation_upper = _induced_norm_upper(
+                finite_perturbation
+            )
+            ordered_bounds = tuple(
+                (
+                    math.nextafter(
+                        _real_lower(ball) - finite_perturbation_upper,
+                        -math.inf,
+                    ),
+                    math.nextafter(
+                        _real_upper(ball) + finite_perturbation_upper,
+                        math.inf,
+                    ),
+                )
+                for ball in ordered_center_balls
+            )
+            finite_center = _arb_matrix_center(center_finite)
+        else:
+            eigenvalue_balls = tuple(finite.eig())
+            if len(eigenvalue_balls) != ritz_dimension:
+                raise RuntimeError(
+                    "Arb did not enclose every finite Ritz eigenvalue"
+                )
+            ordered_balls = tuple(
+                sorted(
+                    eigenvalue_balls,
+                    key=_real_midpoint,
+                    reverse=True,
+                )
+            )
+            ordered_bounds = tuple(
+                (_real_lower(ball), _real_upper(ball))
+                for ball in ordered_balls
+            )
+            finite_center = _arb_matrix_center(finite)
         finite_values, finite_vectors = np.linalg.eigh(finite_center)
         order = np.argsort(finite_values)[::-1]
 
@@ -782,11 +838,11 @@ def certify_chapter5_wlc_h4_center_semigroup(
         )
         full_uppers = tuple(
             _two_block_upper(
-                _real_upper(ball),
+                upper,
                 high_upper,
                 cross_upper,
             )
-            for ball in ordered_balls[: component_count + 1]
+            for _, upper in ordered_bounds[: component_count + 1]
         )
 
         components = []
@@ -818,7 +874,7 @@ def certify_chapter5_wlc_h4_center_semigroup(
             separations = []
             if rank > 0:
                 separations.append(
-                    _real_lower(ordered_balls[rank - 1])
+                    ordered_bounds[rank - 1][0]
                     - rayleigh_upper
                 )
             separations.append(
@@ -828,12 +884,12 @@ def certify_chapter5_wlc_h4_center_semigroup(
             isolated = bool(
                 separation > 0.0
                 and residual_norm < separation
-                and _real_lower(ordered_balls[rank])
+                and ordered_bounds[rank][0]
                 <= full_uppers[rank]
                 and (
                     rank == component_count - 1
                     or full_uppers[rank + 1]
-                    < _real_lower(ordered_balls[rank])
+                    < ordered_bounds[rank][0]
                 )
             )
             if not isolated:
@@ -846,7 +902,7 @@ def certify_chapter5_wlc_h4_center_semigroup(
                 math.inf,
             )
             eigenvalue_abs = max(
-                abs(_real_lower(ordered_balls[rank])),
+                abs(ordered_bounds[rank][0]),
                 abs(full_uppers[rank]),
             )
             rayleigh_abs = max(
@@ -1004,8 +1060,8 @@ def certify_chapter5_wlc_h4_center_semigroup(
             components.append(
                 Chapter5WLCH4SpectralComponentBound(
                     descending_rank=rank,
-                    ritz_value_lower=_real_lower(ordered_balls[rank]),
-                    ritz_value_upper=_real_upper(ordered_balls[rank]),
+                    ritz_value_lower=ordered_bounds[rank][0],
+                    ritz_value_upper=ordered_bounds[rank][1],
                     infinite_eigenvalue_upper=full_uppers[rank],
                     spectral_separation_lower=separation,
                     residual_norm_upper=residual_norm,
@@ -1190,6 +1246,7 @@ def certify_chapter5_wlc_h4_affine_semigroup(
     *,
     field_coefficients: object,
     field_log_persistence_tangent: object,
+    field_remainder_radii: object,
     persistence_length: float,
     lambda_effective: float,
     lambda_log_persistence_tangent: float,
@@ -1220,6 +1277,15 @@ def certify_chapter5_wlc_h4_affine_semigroup(
     ):
         raise ValueError(
             "field coefficients and tangent must be matching finite vectors"
+        )
+    remainder_radii = np.asarray(field_remainder_radii, dtype=float)
+    if (
+        remainder_radii.shape != field.shape
+        or np.any(~np.isfinite(remainder_radii))
+        or np.any(remainder_radii < 0.0)
+    ):
+        raise ValueError(
+            "field_remainder_radii must be matching finite nonnegative radii"
         )
     persistence = _positive_real(persistence_length, "persistence_length")
     half_width = _positive_real(
@@ -1254,7 +1320,7 @@ def certify_chapter5_wlc_h4_affine_semigroup(
         math.inf,
     )
     field_radii = np.nextafter(
-        np.abs(tangent) * half_width,
+        np.abs(tangent) * half_width + remainder_radii,
         np.full_like(field, math.inf),
     )
     field_radii.setflags(write=False)

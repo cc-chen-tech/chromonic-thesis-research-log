@@ -10,6 +10,7 @@ from typing import Any
 import numpy as np
 
 from chromonic.chapter5_wlc_h4_semigroup import (
+    Chapter5WLCH4AffineSemigroupEnvelope,
     Chapter5WLCH4SemigroupEnvelope,
     _arb_abs_upper,
     _arb_column,
@@ -91,6 +92,57 @@ class Chapter5WLCPersistenceSemigroupDerivative:
             and not self.continuum_branch_tube_certified
             and self.status
             == "chapter5_wlc_center_persistence_derivative_enclosed"
+        )
+
+
+@dataclass(frozen=True)
+class Chapter5WLCAffinePersistenceSemigroupDerivative:
+    """Uniform P402+ derivative bound on one affine operator interval."""
+
+    represented_maximum_degree: int
+    first_remote_degree: int
+    log_persistence_half_width: float
+    molecular_density_interval: tuple[float, float]
+    uniform_tail_gap_lower: float
+    uniform_h2_semigroup_operator_norm_upper: float
+    uniform_direction_h4_to_h2_norm_upper: float
+    uniform_semigroup_derivative_h2_prefactor_upper: float
+    uniform_semigroup_multiplier_h2_prefactor_upper: float
+    uniform_geometric_derivative_moment_upper: float
+    uniform_normalized_population_h2_derivative_upper: float
+    uniform_interaction_h2_ratio_upper: float
+    uniform_remote_energy_derivative_upper: float
+    required_remote_energy_derivative_upper: float
+    affine_remote_derivative_transferred: bool
+    source_rectangle_transferred: bool
+    continuum_branch_tube_certified: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        density_lower, density_upper = self.molecular_density_interval
+        return bool(
+            self.represented_maximum_degree >= 20
+            and self.represented_maximum_degree % 2 == 0
+            and self.first_remote_degree
+            == self.represented_maximum_degree + 2
+            and self.log_persistence_half_width > 0.0
+            and 0.0 < density_lower <= density_upper
+            and self.uniform_tail_gap_lower > 0.0
+            and self.uniform_h2_semigroup_operator_norm_upper > 1.0
+            and self.uniform_direction_h4_to_h2_norm_upper > 0.0
+            and self.uniform_semigroup_derivative_h2_prefactor_upper > 0.0
+            and self.uniform_semigroup_multiplier_h2_prefactor_upper > 0.0
+            and self.uniform_geometric_derivative_moment_upper > 0.0
+            and self.uniform_normalized_population_h2_derivative_upper > 0.0
+            and self.uniform_interaction_h2_ratio_upper > 0.0
+            and 0.0 < self.uniform_remote_energy_derivative_upper
+            < self.required_remote_energy_derivative_upper
+            and self.affine_remote_derivative_transferred
+            and not self.source_rectangle_transferred
+            and not self.continuum_branch_tube_certified
+            and self.status
+            == "chapter5_wlc_affine_remote_derivative_enclosed"
         )
 
 
@@ -546,5 +598,185 @@ def certify_chapter5_wlc_center_persistence_semigroup_derivative(
             "chapter5_wlc_center_persistence_derivative_enclosed"
             if enclosed
             else "chapter5_wlc_center_persistence_derivative_open"
+        ),
+    )
+
+
+def certify_chapter5_wlc_affine_persistence_semigroup_derivative(
+    *,
+    affine_semigroup: Chapter5WLCH4AffineSemigroupEnvelope,
+    field_log_persistence_tangent: object,
+    lambda_log_persistence_tangent: float,
+    molecular_density: float,
+    nematic_density_log_persistence_tangent: float,
+    density_remainder_radius: float,
+    represented_maximum_degree: int,
+    angular_excluded_scale: float,
+    required_remote_energy_derivative_upper: float,
+) -> Chapter5WLCAffinePersistenceSemigroupDerivative:
+    """Enclose the remote derivative over an affine log-``l_p`` segment.
+
+    For ``B=A-lambda`` the Duhamel formula and the uniform spectral gap give
+
+    ``||d_s exp(nB)1||_H2 <= C_op ||B_s||_(H4->H2) C_4
+                               n exp(-tau n)``.
+
+    The left semigroup operator constant follows from elliptic equivalence;
+    the right source constant is the interval H4 certificate.  This is a
+    uniform affine-path tail transfer, not a nonlinear source rectangle.
+    """
+
+    if not isinstance(
+        affine_semigroup,
+        Chapter5WLCH4AffineSemigroupEnvelope,
+    ):
+        raise TypeError("affine_semigroup must be a typed affine envelope")
+    if not affine_semigroup.closed:
+        raise ValueError("affine_semigroup must be closed")
+    tangent = np.asarray(field_log_persistence_tangent, dtype=float)
+    expected_modes = (
+        affine_semigroup.interval_semigroup.source_maximum_degree // 2
+    )
+    if (
+        tangent.shape != (expected_modes,)
+        or np.any(~np.isfinite(tangent))
+    ):
+        raise ValueError("field tangent must match the affine source modes")
+    lambda_tangent = float(lambda_log_persistence_tangent)
+    density_tangent = float(nematic_density_log_persistence_tangent)
+    if not math.isfinite(lambda_tangent) or not math.isfinite(density_tangent):
+        raise ValueError("parameter tangents must be finite")
+    density = _positive(molecular_density, "molecular_density")
+    density_remainder = float(density_remainder_radius)
+    if not math.isfinite(density_remainder) or density_remainder < 0.0:
+        raise ValueError("density_remainder_radius must be finite and nonnegative")
+    represented = int(represented_maximum_degree)
+    if represented < 20 or represented % 2:
+        raise ValueError("represented_maximum_degree must be even and at least 20")
+    angular_scale = _positive(angular_excluded_scale, "angular_excluded_scale")
+    required = _positive(
+        required_remote_energy_derivative_upper,
+        "required_remote_energy_derivative_upper",
+    )
+
+    half_width = affine_semigroup.log_persistence_half_width
+    density_radius = math.nextafter(
+        abs(density_tangent) * half_width + density_remainder,
+        math.inf,
+    )
+    density_interval = (
+        math.nextafter(density - density_radius, -math.inf),
+        math.nextafter(density + density_radius, math.inf),
+    )
+    density_lower, density_upper = density_interval
+    if density_lower <= 0.0:
+        raise ValueError("density interval crosses zero")
+
+    persistence_lower, persistence_upper = (
+        affine_semigroup.persistence_length_interval
+    )
+    diffusion_maximum = math.nextafter(
+        1.0 / (2.0 * persistence_lower),
+        math.inf,
+    )
+    diffusion_minimum = math.nextafter(
+        1.0 / (2.0 * persistence_upper),
+        -math.inf,
+    )
+    value_tangent, gradient_tangent, laplacian_tangent = (
+        _field_derivative_bounds(tangent)
+    )
+    direction_h4_to_h2 = math.nextafter(
+        diffusion_maximum
+        + 2.0 * value_tangent
+        + 2.0 * gradient_tangent
+        + laplacian_tangent
+        + abs(lambda_tangent),
+        math.inf,
+    )
+    interval_source = affine_semigroup.interval_semigroup
+    h2_operator = math.nextafter(
+        2.0
+        + 2.0 * interval_source.field_linf_upper / diffusion_minimum,
+        math.inf,
+    )
+    derivative_prefactor = math.nextafter(
+        h2_operator
+        * direction_h4_to_h2
+        * affine_semigroup.uniform_semigroup_h4_prefactor_upper,
+        math.inf,
+    )
+    multiplier_prefactor = math.nextafter(
+        2.0 * interval_source.semigroup_value_linf_prefactor_upper
+        + 2.0 * interval_source.semigroup_gradient_linf_prefactor_upper
+        + interval_source.semigroup_laplacian_linf_prefactor_upper,
+        math.inf,
+    )
+    gap = affine_semigroup.uniform_tail_gap_lower
+    q = math.nextafter(math.exp(-gap), math.inf)
+    geometric_derivative = math.nextafter(
+        2.0 * q / (1.0 - q) ** 3,
+        math.inf,
+    )
+    geometric_first = math.nextafter(
+        q / (1.0 - q) ** 2,
+        math.inf,
+    )
+    base_population_h2 = math.nextafter(
+        multiplier_prefactor
+        * affine_semigroup.uniform_semigroup_h2_prefactor_upper
+        * geometric_first
+        / density_lower,
+        math.inf,
+    )
+    population_derivative = math.nextafter(
+        multiplier_prefactor
+        * derivative_prefactor
+        * geometric_derivative
+        / density_lower
+        + abs(density_tangent) / density_lower * base_population_h2,
+        math.inf,
+    )
+
+    first_remote = represented + 2
+    laplacian = first_remote * (first_remote + 1)
+    onsager = -chapter6_onsager_even_eigenvalue_closed_form(first_remote)
+    interaction_ratio = math.nextafter(
+        2.0
+        * angular_scale
+        * density_upper
+        * onsager
+        / laplacian**2,
+        math.inf,
+    )
+    remote_energy = math.nextafter(
+        math.sqrt(interaction_ratio) * population_derivative,
+        math.inf,
+    )
+    enclosed = bool(remote_energy < required)
+    return Chapter5WLCAffinePersistenceSemigroupDerivative(
+        represented_maximum_degree=represented,
+        first_remote_degree=first_remote,
+        log_persistence_half_width=half_width,
+        molecular_density_interval=density_interval,
+        uniform_tail_gap_lower=gap,
+        uniform_h2_semigroup_operator_norm_upper=h2_operator,
+        uniform_direction_h4_to_h2_norm_upper=direction_h4_to_h2,
+        uniform_semigroup_derivative_h2_prefactor_upper=derivative_prefactor,
+        uniform_semigroup_multiplier_h2_prefactor_upper=multiplier_prefactor,
+        uniform_geometric_derivative_moment_upper=geometric_derivative,
+        uniform_normalized_population_h2_derivative_upper=(
+            population_derivative
+        ),
+        uniform_interaction_h2_ratio_upper=interaction_ratio,
+        uniform_remote_energy_derivative_upper=remote_energy,
+        required_remote_energy_derivative_upper=required,
+        affine_remote_derivative_transferred=enclosed,
+        source_rectangle_transferred=False,
+        continuum_branch_tube_certified=False,
+        status=(
+            "chapter5_wlc_affine_remote_derivative_enclosed"
+            if enclosed
+            else "chapter5_wlc_affine_remote_derivative_open"
         ),
     )
