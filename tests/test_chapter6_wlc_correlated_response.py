@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from chromonic.chapter6_wlc_correlated_response import (
+    chapter6_one_high_envelope_first_response,
     chapter6_one_high_envelope_third_response,
     evaluate_chapter6_one_high_all_length_response,
 )
@@ -106,6 +107,21 @@ def test_envelope_third_response_matches_polynomial_composition():
     assert math.isclose(sum(result.signed_contributions), expected)
     assert result.high_multiplier_derivatives_required == 0
     assert not result.fixed_mass_tensor_certified
+
+
+def test_envelope_first_response_uses_only_the_low_multiplier_derivative():
+    result = chapter6_one_high_envelope_first_response(
+        h_v=0.7,
+        h_lambda=-0.4,
+        multiplier_v=0.3,
+    )
+
+    assert result.closed
+    assert result.signed_contributions == pytest.approx((0.7, -0.12))
+    assert result.response == pytest.approx(0.58)
+    assert result.high_multiplier_derivatives_required == 0
+    assert not result.fixed_mass_tensor_certified
+    assert not result.continuum_source_enclosed
 
 
 def test_all_length_one_high_identity_rejects_noncontractive_transfer():
