@@ -88,6 +88,16 @@ class Chapter6WLCP2468Depth5ArtifactRow:
     status: str
 
 
+@dataclass(frozen=True)
+class Chapter6WLCP2468Depth5ArtifactProvenance:
+    compressed_sha256: str
+    uncompressed_sha256: str
+    retained_set_sha256: str
+    compressed_sha256_verified: bool
+    uncompressed_sha256_verified: bool
+    exact_retained_set_verified: bool
+
+
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     return parser.parse_args(argv)
@@ -112,6 +122,105 @@ def _summary_values(log_text: str) -> dict[str, str]:
 
 def _float_tuple(value: str) -> tuple[float, ...]:
     return tuple(float(entry) for entry in value.split(","))
+
+
+def _retained_leaf_tasks_from_payload(
+    payload: bytes,
+    *,
+    quadratic_tensor_ceiling: float,
+) -> tuple[tuple[str, int, tuple[tuple[float, float], ...]], ...]:
+    tasks = []
+    for raw_line in payload.decode("utf-8").splitlines():
+        if not raw_line.strip():
+            continue
+        record = json.loads(raw_line)
+        if record.get("certificate_id") != CHAPTER6_DEPTH5_CERTIFICATE_ID:
+            continue
+        if not cover_checker._outcome_passes(
+            record,
+            quadratic_tensor_ceiling,
+        ):
+            continue
+        bounds = tuple(
+            (float(lower), float(upper))
+            for lower, upper in record["bounds"]
+        )
+        tasks.append((str(record["leaf_id"]), 0, bounds))
+    return tuple(tasks)
+
+
+def _retained_set_sha256(
+    tasks: Sequence[tuple[str, int, tuple[tuple[float, float], ...]]],
+) -> str:
+    retained = tuple(
+        sorted(
+            (
+                leaf_id,
+                cover_checker._bounds_key(bounds),
+            )
+            for leaf_id, _, bounds in tasks
+        )
+    )
+    payload = json.dumps(
+        retained,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return _sha256(payload)
+
+
+def load_verified_depth5_leaf_tasks(
+    path: Path,
+    *,
+    quadratic_tensor_ceiling: float,
+) -> tuple[
+    tuple[tuple[str, int, tuple[tuple[float, float], ...]], ...],
+    Chapter6WLCP2468Depth5ArtifactProvenance,
+]:
+    compressed = path.read_bytes()
+    compressed_sha256 = _sha256(compressed)
+    if compressed_sha256 != CHAPTER6_DEPTH5_COMPRESSED_SHA256:
+        raise RuntimeError("depth-5 artifact compressed SHA-256 mismatch")
+    try:
+        uncompressed = gzip.decompress(compressed)
+    except OSError as error:
+        raise RuntimeError("depth-5 artifact gzip payload is invalid") from error
+    uncompressed_sha256 = _sha256(uncompressed)
+    if uncompressed_sha256 != CHAPTER6_DEPTH5_UNCOMPRESSED_SHA256:
+        raise RuntimeError("depth-5 artifact uncompressed SHA-256 mismatch")
+
+    tasks = _retained_leaf_tasks_from_payload(
+        uncompressed,
+        quadratic_tensor_ceiling=quadratic_tensor_ceiling,
+    )
+    leaf_ids = tuple(task[0] for task in tasks)
+    bounds_keys = tuple(cover_checker._bounds_key(task[2]) for task in tasks)
+    authoritative_payload = gzip.decompress(
+        CHAPTER6_DEPTH5_CHECKPOINT.read_bytes()
+    )
+    authoritative_tasks = _retained_leaf_tasks_from_payload(
+        authoritative_payload,
+        quadratic_tensor_ceiling=quadratic_tensor_ceiling,
+    )
+    exact_retained_set = bool(
+        len(tasks) == 478
+        and len(set(leaf_ids)) == len(tasks)
+        and len(set(bounds_keys)) == len(tasks)
+        and _retained_set_sha256(tasks)
+        == _retained_set_sha256(authoritative_tasks)
+    )
+    if not exact_retained_set:
+        raise RuntimeError(
+            "depth-5 artifact retained leaf set is not the verified 478-leaf set"
+        )
+    provenance = Chapter6WLCP2468Depth5ArtifactProvenance(
+        compressed_sha256=compressed_sha256,
+        uncompressed_sha256=uncompressed_sha256,
+        retained_set_sha256=_retained_set_sha256(tasks),
+        compressed_sha256_verified=True,
+        uncompressed_sha256_verified=True,
+        exact_retained_set_verified=True,
+    )
+    return tasks, provenance
 
 
 def _evaluate_artifact_row() -> Chapter6WLCP2468Depth5ArtifactRow:
