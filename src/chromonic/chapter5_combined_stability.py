@@ -128,6 +128,7 @@ class CombinedAtlasRow:
     label: StabilityLabel
     isotropic_spinodal_bracket: CombinedSpinodalBracket
     coexistence: Optional[object]
+    isotropic_reference: Optional[CombinedIsotropicStability] = None
     finite_modal: bool = True
     continuum_full_sphere: bool = False
     finite_wavevector_stability: bool = False

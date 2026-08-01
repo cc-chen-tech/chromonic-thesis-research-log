@@ -1,9 +1,11 @@
 import math
+import json
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
+from scripts import check_chapter5_combined_stability as combined_checker
 from chromonic import chapter5_combined_stability as combined_stability
 from chromonic.chapter5_combined_stability import (
     CombinedAtlasRow,
@@ -94,6 +96,67 @@ def aligned_ordered_source(competition):
         )
         candidates.append((nonaxisymmetric_norm, index))
     return competition.roots[min(candidates)[1]].result
+
+
+def fake_closed_atlas():
+    controls = CombinedInteractionControls(0.7, 0.4)
+    coexistence_result = SimpleNamespace(
+        multiplier_residual=1e-10,
+        pressure_residual=2e-10,
+        nematic_order_parameter=0.7,
+        sampled_preferred=True,
+        isotropic=SimpleNamespace(
+            state=SimpleNamespace(target_molecular_density=1.6)
+        ),
+        nematic=SimpleNamespace(
+            result=SimpleNamespace(
+                state=SimpleNamespace(target_molecular_density=2.7)
+            )
+        ),
+    )
+    coexistence = SimpleNamespace(
+        coexistence_closed=True,
+        root=SimpleNamespace(result=coexistence_result),
+        isotropic_mechanical=SimpleNamespace(fine_derivative=1.2),
+        nematic=SimpleNamespace(
+            fine_angular=SimpleNamespace(minimum_nongoldstone_curvature=0.25),
+            angular_step_difference=1e-7,
+            mechanical=SimpleNamespace(fine_derivative=0.9),
+        ),
+    )
+    return CombinedInteractionAtlas(
+        rows=(
+            CombinedAtlasRow(
+                maximum_degree=4,
+                controls=controls,
+                label=StabilityLabel.CANDIDATE_COEXISTENCE,
+                isotropic_spinodal_bracket=CombinedSpinodalBracket(
+                    controls=controls,
+                    lower_density=1.0,
+                    upper_density=1.5,
+                    lower_curvature=0.1,
+                    upper_curvature=-0.1,
+                    bracket_found=True,
+                ),
+                coexistence=coexistence,
+                isotropic_reference=SimpleNamespace(
+                    molecular_density=0.5,
+                    p2_curvature=0.3,
+                    higher_degree_minimum=0.8,
+                    hessian_step_difference=1e-8,
+                    hessian_step_sign_consistent=True,
+                    locally_stable=True,
+                    softening=SimpleNamespace(
+                        onsager_softening=0.2,
+                        maier_saupe_softening=0.1,
+                        maier_saupe_fraction=1.0 / 3.0,
+                    ),
+                ),
+            ),
+        ),
+        finite_modal=True,
+        cutoff_labels_agree=True,
+    )
 
 
 def fake_phase_source(density, pressure, ordered):
@@ -513,3 +576,46 @@ def test_atlas_assembles_full_control_product_and_fails_closed_on_cutoff_drift()
         if row.controls == CombinedInteractionControls(0.7, 0.4)
     ]
     assert {row.label for row in conflicting} == {StabilityLabel.UNRESOLVED}
+
+
+def test_checker_smoke_is_truthful(capsys):
+    status = combined_checker.main(
+        ["--mode", "smoke"],
+        atlas_evaluator=lambda **kwargs: fake_closed_atlas(),
+    )
+    output = capsys.readouterr().out
+
+    assert status == 0
+    assert "authoritative_atlas=SKIPPED/NOT RUN" in output
+    assert "global_phase_selection=OPEN/NOT PROVED" in output
+    assert output.splitlines()[-1] == "check=passed: smoke validation only"
+
+
+def test_checker_full_writes_stable_json_and_csv_schema(tmp_path):
+    json_path = tmp_path / "atlas.json"
+    csv_path = tmp_path / "atlas.csv"
+
+    status = combined_checker.main(
+        [
+            "--mode",
+            "full",
+            "--json",
+            str(json_path),
+            "--csv",
+            str(csv_path),
+        ],
+        atlas_evaluator=lambda **kwargs: fake_closed_atlas(),
+    )
+    payload = json.loads(json_path.read_text())
+
+    assert status == 0
+    assert payload["schema_version"] == 1
+    assert payload["model"]["beta"] == 1.0
+    assert payload["claims"]["global_phase_selection"] is False
+    assert payload["rows"][0]["label"] == "candidate_coexistence"
+    assert payload["rows"][0]["p2_curvature"] == 0.3
+    assert payload["rows"][0]["maier_saupe_fraction"] == pytest.approx(1.0 / 3.0)
+    assert payload["rows"][0]["coexistence_isotropic_density"] == 1.6
+    assert payload["rows"][0]["coexistence_nematic_density"] == 2.7
+    assert payload["rows"][0]["nematic_minimum_curvature"] == 0.25
+    assert csv_path.read_text().splitlines()[0].startswith("maximum_degree,")
