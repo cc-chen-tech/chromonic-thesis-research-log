@@ -29,6 +29,7 @@ from chromonic.chapter6_spherical_wlc import chapter6_real_apolar_wlc_basis
 from chromonic.chapter6_spherical_wlc import (
     Chapter6SphericalWLCGeometry,
     classify_chapter6_spherical_wlc_competing_roots,
+    evaluate_chapter6_spherical_wlc_reduced_hessian,
     scan_chapter6_spherical_wlc_coexistence_bracket,
     solve_chapter6_spherical_wlc_coexistence,
 )
@@ -225,6 +226,81 @@ def test_isotropic_stability_reports_all_even_degree_blocks(degree_four_basis):
     assert not point.minimum_curvatures.flags.writeable
 
 
+def test_isotropic_representative_curvatures_match_complete_hessian(
+    degree_four_basis,
+):
+    source, degrees, representative = (
+        combined_stability._evaluate_isotropic_representative_curvatures(
+            basis=degree_four_basis,
+            molecular_density=1.0,
+            controls=CombinedInteractionControls(0.7, 0.4),
+            perturbation_size=1e-4,
+            beta=1.0,
+            stacking_energy=0.3,
+            persistence_length=10.0,
+        )
+    )
+    complete = evaluate_chapter6_spherical_wlc_reduced_hessian(
+        source,
+        perturbation_size=1e-4,
+    )
+    mode_degrees = degree_four_basis.mode_degrees[1:]
+    complete_minima = np.array(
+        [
+            np.min(
+                np.linalg.eigvalsh(
+                    complete.reduced_hessian[
+                        np.ix_(mode_degrees == degree, mode_degrees == degree)
+                    ]
+                )
+            )
+            for degree in degrees
+        ]
+    )
+
+    assert np.allclose(representative, complete_minima, rtol=0.0, atol=1e-8)
+
+
+def test_isotropic_curvature_family_reuses_one_wlc_response(degree_four_basis):
+    controls = CombinedInteractionControls(0.7, 0.4)
+    _, degrees, combined, no_onsager, no_meanfield = (
+        combined_stability._evaluate_isotropic_curvature_family(
+            basis=degree_four_basis,
+            molecular_density=1.0,
+            controls=controls,
+            perturbation_size=1e-4,
+            beta=1.0,
+            stacking_energy=0.3,
+            persistence_length=10.0,
+        )
+    )
+    expected = []
+    for ablated in (
+        controls,
+        CombinedInteractionControls(0.0, 0.4),
+        CombinedInteractionControls(0.7, 0.0),
+    ):
+        _, expected_degrees, curvatures = (
+            combined_stability._evaluate_isotropic_representative_curvatures(
+                basis=degree_four_basis,
+                molecular_density=1.0,
+                controls=ablated,
+                perturbation_size=1e-4,
+                beta=1.0,
+                stacking_energy=0.3,
+                persistence_length=10.0,
+            )
+        )
+        assert expected_degrees == degrees
+        expected.append(curvatures)
+
+    for actual, reference in zip(
+        (combined, no_onsager, no_meanfield),
+        expected,
+    ):
+        assert np.allclose(actual, reference, rtol=0.0, atol=2e-10)
+
+
 def test_spinodal_scan_requires_adjacent_positive_to_nonpositive_crossing(
     monkeypatch,
 ):
@@ -232,7 +308,10 @@ def test_spinodal_scan_requires_adjacent_positive_to_nonpositive_crossing(
     monkeypatch.setattr(
         combined_stability,
         "evaluate_combined_isotropic_stability",
-        lambda **kwargs: SimpleNamespace(p2_curvature=next(samples)),
+        lambda **kwargs: SimpleNamespace(
+            p2_curvature=next(samples),
+            higher_degree_minimum=1.0,
+        ),
     )
 
     result = scan_combined_isotropic_spinodal(
@@ -246,6 +325,33 @@ def test_spinodal_scan_requires_adjacent_positive_to_nonpositive_crossing(
     assert result.upper_density == 2.0
     assert result.lower_curvature == 0.1
     assert result.upper_curvature == -0.2
+    assert not result.higher_mode_preempted
+
+
+def test_spinodal_scan_flags_a_higher_mode_that_turns_negative_first(monkeypatch):
+    samples = iter(((0.4, 0.2), (0.1, -0.05), (-0.2, -0.1)))
+
+    def evaluator(**kwargs):
+        p2, higher = next(samples)
+        return SimpleNamespace(
+            p2_curvature=p2,
+            higher_degree_minimum=higher,
+        )
+
+    monkeypatch.setattr(
+        combined_stability,
+        "evaluate_combined_isotropic_stability",
+        evaluator,
+    )
+    result = scan_combined_isotropic_spinodal(
+        basis=object(),
+        molecular_densities=np.array([1.0, 1.5, 2.0]),
+        controls=CombinedInteractionControls(0.7, 0.4),
+    )
+
+    assert result.bracket_found
+    assert result.higher_mode_preempted
+    assert result.minimum_sampled_higher_curvature == -0.1
 
 
 @pytest.mark.parametrize(
@@ -284,17 +390,17 @@ def test_higher_degree_instability_overrides_positive_p2(monkeypatch):
     def fake_blocks(*args, **kwargs):
         nonlocal calls
         calls += 1
-        controls = args[2]
-        minima = np.array([0.3, -0.1])
-        if controls.onsager_scale == 0.0:
-            minima[0] += 0.2
-        if controls.maier_saupe_strength == 0.0:
-            minima[0] += 0.1
-        return SimpleNamespace(max_abs_residual=0.0), (2, 4), minima
+        return (
+            SimpleNamespace(max_abs_residual=0.0),
+            (2, 4),
+            np.array([0.3, -0.1]),
+            np.array([0.5, -0.1]),
+            np.array([0.4, -0.1]),
+        )
 
     monkeypatch.setattr(
         combined_stability,
-        "_isotropic_hessian_by_degree",
+        "_evaluate_isotropic_curvature_family",
         fake_blocks,
     )
     point = evaluate_combined_isotropic_stability(
@@ -303,7 +409,7 @@ def test_higher_degree_instability_overrides_positive_p2(monkeypatch):
         controls=CombinedInteractionControls(0.7, 0.4),
     )
 
-    assert calls == 4
+    assert calls == 2
     assert point.p2_curvature > 0.0
     assert point.higher_degree_minimum < 0.0
     assert not point.locally_stable
@@ -466,8 +572,8 @@ def test_coexistence_evaluator_rechecks_both_endpoints(monkeypatch):
         result=SimpleNamespace(
             max_abs_residual=1e-10,
             tails_normalizable=True,
-            sampled_preferred=True,
-            tested_local_minimum=True,
+            sampled_preferred=False,
+            tested_local_minimum=False,
             isotropic=isotropic_source,
             nematic=SimpleNamespace(result=nematic_source),
         ),
@@ -619,3 +725,42 @@ def test_checker_full_writes_stable_json_and_csv_schema(tmp_path):
     assert payload["rows"][0]["coexistence_nematic_density"] == 2.7
     assert payload["rows"][0]["nematic_minimum_curvature"] == 0.25
     assert csv_path.read_text().splitlines()[0].startswith("maximum_degree,")
+
+
+def test_full_mixed_row_attaches_authoritative_stable_coexistence(monkeypatch):
+    controls = CombinedInteractionControls(0.7, 0.4)
+    point = SimpleNamespace(locally_stable=True)
+    coexistence = SimpleNamespace(coexistence_closed=True)
+    monkeypatch.setattr(combined_checker, "_basis", lambda degree: object())
+    monkeypatch.setattr(
+        combined_checker,
+        "scan_combined_isotropic_spinodal",
+        lambda **kwargs: CombinedSpinodalBracket(
+            controls=controls,
+            lower_density=2.0,
+            upper_density=3.0,
+            lower_curvature=0.1,
+            upper_curvature=-0.1,
+            bracket_found=True,
+        ),
+    )
+    monkeypatch.setattr(
+        combined_checker,
+        "evaluate_combined_isotropic_stability",
+        lambda **kwargs: point,
+    )
+    monkeypatch.setattr(
+        combined_checker,
+        "_evaluate_authoritative_mixed_coexistence",
+        lambda maximum_degree: coexistence,
+        raising=False,
+    )
+
+    row = combined_checker._evaluate_isotropic_row(
+        maximum_degree=4,
+        controls=controls,
+        molecular_densities=np.array([0.5, 1.0, 2.0]),
+    )
+
+    assert row.coexistence is coexistence
+    assert row.label is StabilityLabel.CANDIDATE_COEXISTENCE

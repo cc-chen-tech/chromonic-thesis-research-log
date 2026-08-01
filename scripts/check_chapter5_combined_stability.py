@@ -15,13 +15,22 @@ import numpy as np
 from chromonic.chapter5_combined_stability import (
     CombinedAtlasRow,
     CombinedInteractionAtlas,
+    CombinedInteractionControls,
     StabilityLabel,
+    evaluate_combined_coexistence_stability,
     evaluate_combined_interaction_atlas,
     evaluate_combined_isotropic_stability,
     scan_combined_isotropic_spinodal,
 )
 from chromonic.chapter6_spherical_entropy import chapter6_full_sphere_quadrature
-from chromonic.chapter6_spherical_wlc import chapter6_real_apolar_wlc_basis
+from chromonic.chapter6_spherical_wlc import (
+    Chapter6SphericalWLCCoexistenceRoot,
+    chapter6_real_apolar_wlc_basis,
+)
+from scripts.check_chapter6_spherical_wlc_axisymmetric_stability import (
+    CHAPTER6_WLC_STABILITY_REFINEMENT,
+    _solve_authoritative_source,
+)
 
 
 MODEL = {
@@ -72,13 +81,55 @@ def _evaluate_isotropic_row(
         if low_density.locally_stable
         else StabilityLabel.UNRESOLVED
     )
+    coexistence = None
+    if (
+        len(molecular_densities) > 2
+        and controls.onsager_scale == 0.7
+        and controls.maier_saupe_strength == 0.4
+    ):
+        coexistence = _evaluate_authoritative_mixed_coexistence(maximum_degree)
+        label = (
+            StabilityLabel.CANDIDATE_COEXISTENCE
+            if coexistence.coexistence_closed
+            else StabilityLabel.UNRESOLVED
+        )
     return CombinedAtlasRow(
         maximum_degree=maximum_degree,
         controls=controls,
         label=label,
         isotropic_spinodal_bracket=bracket,
-        coexistence=None,
+        coexistence=coexistence,
         isotropic_reference=low_density,
+    )
+
+
+def _evaluate_authoritative_mixed_coexistence(maximum_degree: int):
+    configs = {
+        config.maximum_degree: config
+        for config in CHAPTER6_WLC_STABILITY_REFINEMENT
+    }
+    if maximum_degree not in configs:
+        raise ValueError("no authoritative mixed coexistence source at this cutoff")
+    axisymmetric, _, residual = _solve_authoritative_source(
+        configs[maximum_degree]
+    )
+    root = Chapter6SphericalWLCCoexistenceRoot(
+        result=residual,
+        pressure_residual_history=(float(residual.pressure_residual),),
+        nematic_density_bracket_history=(),
+        branch_signature_step_history=(),
+        max_branch_signature_step=0.0,
+        iterations=0,
+        converged=bool(
+            axisymmetric.converged
+            and residual.max_abs_residual < 2e-8
+            and residual.tails_normalizable
+        ),
+        status="authoritative_axisymmetric_coexistence_embedded",
+    )
+    return evaluate_combined_coexistence_stability(
+        root=root,
+        controls=CombinedInteractionControls(0.7, 0.4),
     )
 
 
@@ -92,7 +143,7 @@ def evaluate_default_atlas(mode: str) -> CombinedInteractionAtlas:
         degrees = (4, 8, 12)
         onsager = (0.0, 0.35, 0.7)
         meanfield = (0.0, 0.2, 0.4)
-        densities = np.linspace(0.5, 4.0, 8)
+        densities = np.array([0.5, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0])
     else:
         raise ValueError("mode must be smoke or full")
     return evaluate_combined_interaction_atlas(
@@ -124,6 +175,10 @@ def _row_record(row: CombinedAtlasRow) -> dict:
         "spinodal_upper_density": _optional_number(bracket.upper_density),
         "spinodal_lower_curvature": _optional_number(bracket.lower_curvature),
         "spinodal_upper_curvature": _optional_number(bracket.upper_curvature),
+        "higher_mode_preempted": bracket.higher_mode_preempted,
+        "minimum_sampled_higher_curvature": _optional_number(
+            bracket.minimum_sampled_higher_curvature
+        ),
         "reference_density": (
             _optional_number(isotropic.molecular_density)
             if isotropic is not None

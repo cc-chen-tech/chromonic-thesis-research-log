@@ -21,6 +21,9 @@ same rows written to CSV. Each row contains:
 - `label`: fail-closed finite-modal classification;
 - `spinodal_*`: an adjacent sampled isotropic `P2` curvature bracket, or
   `null` values when no bracket was found;
+- `higher_mode_preempted`, `minimum_sampled_higher_curvature`: whether a
+  retained higher even degree became negative while `P2` was still positive,
+  and the lowest higher-sector curvature on the declared density schedule;
 - `p2_curvature`, `higher_degree_minimum`, and `hessian_step_difference`:
   fixed-mass angular diagnostics at the recorded reference density;
 - `onsager_softening`, `maier_saupe_softening`, and

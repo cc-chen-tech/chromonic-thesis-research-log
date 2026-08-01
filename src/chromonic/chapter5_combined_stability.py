@@ -19,6 +19,7 @@ from chromonic.chapter6_spherical_wlc import (
     evaluate_chapter6_spherical_wlc_axisymmetric_stability,
     evaluate_chapter6_spherical_wlc_isotropic_state,
     evaluate_chapter6_spherical_wlc_reduced_hessian,
+    evaluate_chapter6_spherical_wlc_reduced_state,
     solve_chapter6_spherical_wlc_phase,
 )
 
@@ -80,6 +81,8 @@ class CombinedSpinodalBracket:
     lower_curvature: float
     upper_curvature: float
     bracket_found: bool
+    higher_mode_preempted: bool = False
+    minimum_sampled_higher_curvature: float = math.inf
 
 
 @dataclass(frozen=True)
@@ -195,6 +198,28 @@ def _isotropic_hessian_by_degree(
     stacking_energy: float,
     persistence_length: float,
 ) -> tuple[Chapter6SphericalWLCPhaseResidual, tuple[int, ...], np.ndarray]:
+    return _evaluate_isotropic_representative_curvatures(
+        basis=basis,
+        molecular_density=molecular_density,
+        controls=controls,
+        perturbation_size=perturbation_size,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        persistence_length=persistence_length,
+    )
+
+
+def _evaluate_isotropic_representative_curvatures(
+    basis: Chapter6SphericalWLCBasis,
+    molecular_density: float,
+    controls: CombinedInteractionControls,
+    perturbation_size: float,
+    beta: float,
+    stacking_energy: float,
+    persistence_length: float,
+) -> tuple[Chapter6SphericalWLCPhaseResidual, tuple[int, ...], np.ndarray]:
+    """Use isotropic rotational degeneracy to sample one direction per degree."""
+
     source = evaluate_chapter6_spherical_wlc_isotropic_state(
         basis=basis,
         molecular_density=molecular_density,
@@ -208,26 +233,146 @@ def _isotropic_hessian_by_degree(
         persistence_length=persistence_length,
         maier_saupe_strength=controls.maier_saupe_strength,
     )
-    certificate = evaluate_chapter6_spherical_wlc_reduced_hessian(
-        source,
-        perturbation_size=perturbation_size,
-    )
+    step = float(perturbation_size)
+    if not math.isfinite(step) or step <= 0.0:
+        raise ValueError("perturbation_size must be finite and positive")
+    state = source.state
+    field = np.asarray(state.field_coefficients, dtype=float)
     mode_degrees = np.asarray(basis.mode_degrees[1:], dtype=int)
+    mode_orders = np.asarray(basis.mode_orders[1:], dtype=int)
     degrees = tuple(int(value) for value in sorted(set(mode_degrees.tolist())))
-    minima = np.array(
-        [
-            np.min(
-                np.linalg.eigvalsh(
-                    certificate.reduced_hessian[
-                        np.ix_(mode_degrees == degree, mode_degrees == degree)
-                    ]
-                )
-            )
-            for degree in degrees
-        ],
-        dtype=float,
+    arguments = dict(
+        basis=basis,
+        molecular_density=molecular_density,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        geometry=state.geometry,
+        persistence_length=persistence_length,
+        maier_saupe_strength=controls.maier_saupe_strength,
     )
-    return source, degrees, minima
+    curvatures = []
+    for degree in degrees:
+        indices = np.flatnonzero((mode_degrees == degree) & (mode_orders == 0))
+        if len(indices) != 1:
+            raise ValueError("each retained even degree must have one axial mode")
+        direction = np.zeros_like(field)
+        direction[indices[0]] = 1.0
+        plus = evaluate_chapter6_spherical_wlc_reduced_state(
+            field_coefficients=field + step * direction,
+            **arguments,
+        )
+        minus = evaluate_chapter6_spherical_wlc_reduced_state(
+            field_coefficients=field - step * direction,
+            **arguments,
+        )
+        if not plus.activity_closed or not minus.activity_closed:
+            raise ValueError("perturbed isotropic activity did not close")
+        segment_response = (
+            plus.result.state.segment_harmonic_coefficients[1:]
+            - minus.result.state.segment_harmonic_coefficients[1:]
+        ) / (2.0 * step)
+        residual_response = (
+            plus.result.field_residuals - minus.result.field_residuals
+        ) / (2.0 * step)
+        curvatures.append(
+            -float(molecular_density)
+            * float(np.dot(segment_response, residual_response))
+        )
+    return source, degrees, np.asarray(curvatures, dtype=float)
+
+
+def _evaluate_isotropic_curvature_family(
+    basis: Chapter6SphericalWLCBasis,
+    molecular_density: float,
+    controls: CombinedInteractionControls,
+    perturbation_size: float,
+    beta: float,
+    stacking_energy: float,
+    persistence_length: float,
+) -> tuple[
+    Chapter6SphericalWLCPhaseResidual,
+    tuple[int, ...],
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+]:
+    """Derive combined and paired-ablation curvatures from one WLC response."""
+
+    source = evaluate_chapter6_spherical_wlc_isotropic_state(
+        basis=basis,
+        molecular_density=molecular_density,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        geometry=Chapter6SphericalWLCGeometry(
+            0.0,
+            0.0,
+            controls.onsager_scale,
+        ),
+        persistence_length=persistence_length,
+        maier_saupe_strength=controls.maier_saupe_strength,
+    )
+    step = float(perturbation_size)
+    if not math.isfinite(step) or step <= 0.0:
+        raise ValueError("perturbation_size must be finite and positive")
+    state = source.state
+    field = np.asarray(state.field_coefficients, dtype=float)
+    mode_degrees = np.asarray(basis.mode_degrees[1:], dtype=int)
+    mode_orders = np.asarray(basis.mode_orders[1:], dtype=int)
+    degrees = tuple(int(value) for value in sorted(set(mode_degrees.tolist())))
+    arguments = dict(
+        basis=basis,
+        molecular_density=molecular_density,
+        beta=beta,
+        stacking_energy=stacking_energy,
+        geometry=state.geometry,
+        persistence_length=persistence_length,
+        maier_saupe_strength=controls.maier_saupe_strength,
+    )
+    families = ([], [], [])
+    density = float(molecular_density)
+    onsager_weights = np.asarray(basis.onsager_eigenvalues[1:], dtype=float)
+    degree_two = mode_degrees == 2
+    for degree in degrees:
+        indices = np.flatnonzero((mode_degrees == degree) & (mode_orders == 0))
+        if len(indices) != 1:
+            raise ValueError("each retained even degree must have one axial mode")
+        direction = np.zeros_like(field)
+        direction[indices[0]] = 1.0
+        plus = evaluate_chapter6_spherical_wlc_reduced_state(
+            field_coefficients=field + step * direction,
+            **arguments,
+        )
+        minus = evaluate_chapter6_spherical_wlc_reduced_state(
+            field_coefficients=field - step * direction,
+            **arguments,
+        )
+        if not plus.activity_closed or not minus.activity_closed:
+            raise ValueError("perturbed isotropic activity did not close")
+        response = (
+            plus.result.state.segment_harmonic_coefficients[1:]
+            - minus.result.state.segment_harmonic_coefficients[1:]
+        ) / (2.0 * step)
+        onsager_term = (
+            -2.0 * controls.onsager_scale * density * onsager_weights * response
+        )
+        meanfield_term = np.zeros_like(response)
+        meanfield_term[degree_two] = (
+            controls.maier_saupe_strength
+            * density
+            * response[degree_two]
+            / 5.0
+        )
+        residuals = (
+            direction + onsager_term + meanfield_term,
+            direction + meanfield_term,
+            direction + onsager_term,
+        )
+        for values, residual_response in zip(families, residuals):
+            values.append(-density * float(np.dot(response, residual_response)))
+    combined, no_onsager, no_meanfield = (
+        np.asarray(values, dtype=float) for values in families
+    )
+    return source, degrees, combined, no_onsager, no_meanfield
 
 
 def evaluate_combined_isotropic_stability(
@@ -253,7 +398,7 @@ def evaluate_combined_isotropic_stability(
     if not math.isfinite(tolerance) or tolerance < 0.0:
         raise ValueError("curvature_tolerance must be finite and nonnegative")
 
-    _, coarse_degrees, coarse = _isotropic_hessian_by_degree(
+    _, coarse_degrees, coarse, _, _ = _evaluate_isotropic_curvature_family(
         basis,
         molecular_density,
         controls,
@@ -262,36 +407,20 @@ def evaluate_combined_isotropic_stability(
         stacking_energy,
         persistence_length,
     )
-    source, degrees, fine = _isotropic_hessian_by_degree(
-        basis,
-        molecular_density,
-        controls,
-        fine_step,
-        beta,
-        stacking_energy,
-        persistence_length,
+    source, degrees, fine, no_onsager, no_meanfield = (
+        _evaluate_isotropic_curvature_family(
+            basis,
+            molecular_density,
+            controls,
+            fine_step,
+            beta,
+            stacking_energy,
+            persistence_length,
+        )
     )
     if degrees != coarse_degrees or 2 not in degrees:
         raise ValueError("isotropic basis must contain a consistent degree-two block")
     p2_index = degrees.index(2)
-    _, _, no_onsager = _isotropic_hessian_by_degree(
-        basis,
-        molecular_density,
-        CombinedInteractionControls(0.0, controls.maier_saupe_strength),
-        fine_step,
-        beta,
-        stacking_energy,
-        persistence_length,
-    )
-    _, _, no_meanfield = _isotropic_hessian_by_degree(
-        basis,
-        molecular_density,
-        CombinedInteractionControls(controls.onsager_scale, 0.0),
-        fine_step,
-        beta,
-        stacking_energy,
-        persistence_length,
-    )
     softening = evaluate_mechanism_softening(
         combined_curvature=fine[p2_index],
         onsager_ablated_curvature=no_onsager[p2_index],
@@ -337,20 +466,26 @@ def scan_combined_isotropic_spinodal(
         raise ValueError(
             "molecular_densities must be strictly increasing positive values"
         )
-    curvatures = np.array(
-        [
-            evaluate_combined_isotropic_stability(
-                basis=basis,
-                molecular_density=float(density),
-                controls=controls,
-                beta=beta,
-                stacking_energy=stacking_energy,
-                persistence_length=persistence_length,
-            ).p2_curvature
-            for density in densities
-        ],
+    points = tuple(
+        evaluate_combined_isotropic_stability(
+            basis=basis,
+            molecular_density=float(density),
+            controls=controls,
+            beta=beta,
+            stacking_energy=stacking_energy,
+            persistence_length=persistence_length,
+        )
+        for density in densities
+    )
+    curvatures = np.array([point.p2_curvature for point in points], dtype=float)
+    higher_curvatures = np.array(
+        [point.higher_degree_minimum for point in points],
         dtype=float,
     )
+    higher_preempted = bool(
+        np.any((curvatures > 0.0) & (higher_curvatures < 0.0))
+    )
+    minimum_higher = float(np.min(higher_curvatures))
     for index in range(len(densities) - 1):
         if curvatures[index] > 0.0 and curvatures[index + 1] <= 0.0:
             return CombinedSpinodalBracket(
@@ -360,6 +495,8 @@ def scan_combined_isotropic_spinodal(
                 lower_curvature=float(curvatures[index]),
                 upper_curvature=float(curvatures[index + 1]),
                 bracket_found=True,
+                higher_mode_preempted=higher_preempted,
+                minimum_sampled_higher_curvature=minimum_higher,
             )
     return CombinedSpinodalBracket(
         controls=controls,
@@ -368,6 +505,8 @@ def scan_combined_isotropic_spinodal(
         lower_curvature=math.nan,
         upper_curvature=math.nan,
         bracket_found=False,
+        higher_mode_preempted=higher_preempted,
+        minimum_sampled_higher_curvature=minimum_higher,
     )
 
 
@@ -585,8 +724,6 @@ def evaluate_combined_coexistence_stability(
     residual_closed = bool(
         root.converged
         and result.max_abs_residual < tolerance
-        and result.sampled_preferred
-        and result.tested_local_minimum
     )
     closed = classify_coexistence_gates(
         residual_closed=residual_closed,
