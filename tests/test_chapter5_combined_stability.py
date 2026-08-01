@@ -6,7 +6,14 @@ import pytest
 
 from chromonic import chapter5_combined_stability as combined_stability
 from chromonic.chapter5_combined_stability import (
+    CombinedAtlasRow,
+    CombinedInteractionAtlas,
     CombinedInteractionControls,
+    CombinedSpinodalBracket,
+    StabilityLabel,
+    classify_coexistence_gates,
+    evaluate_combined_coexistence_stability,
+    evaluate_combined_interaction_atlas,
     evaluate_combined_mechanical_stability,
     evaluate_combined_ordered_stability,
     evaluate_combined_isotropic_stability,
@@ -20,6 +27,8 @@ from chromonic.chapter6_spherical_wlc import chapter6_real_apolar_wlc_basis
 from chromonic.chapter6_spherical_wlc import (
     Chapter6SphericalWLCGeometry,
     classify_chapter6_spherical_wlc_competing_roots,
+    scan_chapter6_spherical_wlc_coexistence_bracket,
+    solve_chapter6_spherical_wlc_coexistence,
 )
 
 
@@ -49,6 +58,30 @@ def degree_four_mixed_competition(degree_four_basis):
     )
 
 
+@pytest.fixture(scope="module")
+def degree_four_mixed_coexistence(degree_four_basis):
+    scan = scan_chapter6_spherical_wlc_coexistence_bracket(
+        basis=degree_four_basis,
+        nematic_molecular_densities=np.array([2.3, 2.1]),
+        beta=1.0,
+        stacking_energy=0.3,
+        geometry=Chapter6SphericalWLCGeometry(0.0, 0.0, 0.7),
+        persistence_length=10.0,
+        maier_saupe_strength=0.4,
+        seed_concentration=6.0,
+        phase_tolerance=1e-8,
+        phase_max_iterations=100,
+    )
+    assert scan.pressure_bracket_found
+    return solve_chapter6_spherical_wlc_coexistence(
+        scan=scan,
+        coexistence_tolerance=2e-8,
+        phase_tolerance=1e-9,
+        phase_max_iterations=100,
+        coexistence_max_iterations=60,
+    )
+
+
 def aligned_ordered_source(competition):
     orders = competition.preferred_root.result.state.basis.mode_orders[1:]
     candidates = []
@@ -65,6 +98,12 @@ def aligned_ordered_source(competition):
 
 def fake_phase_source(density, pressure, ordered):
     state = SimpleNamespace(
+        basis=object(),
+        beta=1.0,
+        stacking_energy=0.3,
+        geometry=object(),
+        propagator=SimpleNamespace(persistence_length=10.0),
+        maier_saupe_strength=0.4,
         target_molecular_density=float(density),
         virial_osmotic_pressure=float(pressure),
         second_rank_order_norm=0.5 if ordered else 0.0,
@@ -305,3 +344,172 @@ def test_physical_negative_angular_mode_is_not_discarded(monkeypatch):
 
     assert result.angular_step_difference == pytest.approx(1e-4)
     assert not result.angular_stable
+
+
+def test_coexistence_requires_both_stable_endpoints():
+    assert classify_coexistence_gates(
+        residual_closed=True,
+        tails_normalizable=True,
+        isotropic_angular_stable=True,
+        isotropic_mechanical_stable=True,
+        nematic_angular_stable=True,
+        nematic_mechanical_stable=True,
+    )
+    assert not classify_coexistence_gates(
+        residual_closed=True,
+        tails_normalizable=True,
+        isotropic_angular_stable=True,
+        isotropic_mechanical_stable=False,
+        nematic_angular_stable=True,
+        nematic_mechanical_stable=True,
+    )
+
+
+def test_atlas_records_keep_broad_claims_false():
+    controls = CombinedInteractionControls(0.7, 0.4)
+    bracket = CombinedSpinodalBracket(
+        controls=controls,
+        lower_density=1.0,
+        upper_density=1.5,
+        lower_curvature=0.1,
+        upper_curvature=-0.1,
+        bracket_found=True,
+    )
+    row = CombinedAtlasRow(
+        maximum_degree=4,
+        controls=controls,
+        label=StabilityLabel.LOCALLY_STABLE_NEMATIC,
+        isotropic_spinodal_bracket=bracket,
+        coexistence=None,
+    )
+    atlas = CombinedInteractionAtlas(
+        rows=(row,),
+        finite_modal=True,
+        cutoff_labels_agree=True,
+    )
+
+    assert atlas.finite_modal
+    assert not atlas.continuum_full_sphere
+    assert not atlas.finite_wavevector_stability
+    assert not atlas.global_phase_selection
+    assert not row.global_phase_selection
+
+
+def test_coexistence_evaluator_rechecks_both_endpoints(monkeypatch):
+    isotropic_source = fake_phase_source(density=1.6, pressure=1.0, ordered=False)
+    nematic_source = fake_phase_source(density=2.7, pressure=1.0, ordered=True)
+    root = SimpleNamespace(
+        converged=True,
+        result=SimpleNamespace(
+            max_abs_residual=1e-10,
+            tails_normalizable=True,
+            sampled_preferred=True,
+            tested_local_minimum=True,
+            isotropic=isotropic_source,
+            nematic=SimpleNamespace(result=nematic_source),
+        ),
+    )
+    calls = []
+    monkeypatch.setattr(
+        combined_stability,
+        "evaluate_combined_isotropic_stability",
+        lambda **kwargs: calls.append("isotropic-angular")
+        or SimpleNamespace(locally_stable=True),
+    )
+    monkeypatch.setattr(
+        combined_stability,
+        "_canonical_axisymmetric_source",
+        lambda source: source,
+    )
+    mechanical = iter(
+        (
+            SimpleNamespace(mechanically_stable=True),
+            SimpleNamespace(mechanically_stable=True),
+        )
+    )
+    monkeypatch.setattr(
+        combined_stability,
+        "evaluate_combined_mechanical_stability",
+        lambda source: calls.append("mechanical") or next(mechanical),
+    )
+    monkeypatch.setattr(
+        combined_stability,
+        "evaluate_combined_ordered_stability",
+        lambda source: calls.append("nematic-angular")
+        or SimpleNamespace(
+            angular_stable=True,
+            mechanical=SimpleNamespace(mechanically_stable=True),
+        ),
+    )
+
+    result = evaluate_combined_coexistence_stability(
+        root=root,
+        controls=CombinedInteractionControls(0.7, 0.4),
+    )
+
+    assert calls == ["isotropic-angular", "mechanical", "nematic-angular"]
+    assert result.coexistence_closed
+
+
+def test_degree_four_mixed_coexistence_has_two_stable_endpoints(
+    degree_four_mixed_coexistence,
+):
+    result = evaluate_combined_coexistence_stability(
+        root=degree_four_mixed_coexistence,
+        controls=CombinedInteractionControls(0.7, 0.4),
+    )
+
+    assert result.root.result.max_abs_residual < 2e-8
+    assert result.isotropic.locally_stable
+    assert result.isotropic_mechanical.mechanically_stable
+    assert result.nematic.angular_stable
+    assert result.nematic.mechanical.mechanically_stable
+    assert result.coexistence_closed
+
+
+def test_atlas_assembles_full_control_product_and_fails_closed_on_cutoff_drift():
+    calls = []
+
+    def row_evaluator(maximum_degree, controls, molecular_densities):
+        calls.append(
+            (
+                maximum_degree,
+                controls.onsager_scale,
+                controls.maier_saupe_strength,
+            )
+        )
+        label = StabilityLabel.STABLE_ISOTROPIC
+        if maximum_degree == 12 and controls == CombinedInteractionControls(0.7, 0.4):
+            label = StabilityLabel.LOCALLY_STABLE_NEMATIC
+        return CombinedAtlasRow(
+            maximum_degree=maximum_degree,
+            controls=controls,
+            label=label,
+            isotropic_spinodal_bracket=CombinedSpinodalBracket(
+                controls=controls,
+                lower_density=math.nan,
+                upper_density=math.nan,
+                lower_curvature=math.nan,
+                upper_curvature=math.nan,
+                bracket_found=False,
+            ),
+            coexistence=None,
+        )
+
+    atlas = evaluate_combined_interaction_atlas(
+        maximum_degrees=(8, 12),
+        onsager_scales=(0.0, 0.35, 0.7),
+        maier_saupe_strengths=(0.0, 0.2, 0.4),
+        molecular_densities=np.array([0.5, 1.0]),
+        row_evaluator=row_evaluator,
+    )
+
+    assert len(calls) == 18
+    assert len(set(calls)) == 18
+    assert not atlas.cutoff_labels_agree
+    conflicting = [
+        row
+        for row in atlas.rows
+        if row.controls == CombinedInteractionControls(0.7, 0.4)
+    ]
+    assert {row.label for row in conflicting} == {StabilityLabel.UNRESOLVED}

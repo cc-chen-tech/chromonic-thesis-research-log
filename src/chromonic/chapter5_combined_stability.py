@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from enum import Enum
 import math
+from typing import Callable, Optional
 
 import numpy as np
 
@@ -11,6 +13,8 @@ from chromonic.chapter6_spherical_wlc import (
     Chapter6SphericalWLCBasis,
     Chapter6SphericalWLCGeometry,
     Chapter6SphericalWLCPhaseResidual,
+    Chapter6SphericalWLCCoexistenceRoot,
+    classify_chapter6_spherical_wlc_competing_roots,
     Chapter6SphericalWLCAxisymmetricStability,
     evaluate_chapter6_spherical_wlc_axisymmetric_stability,
     evaluate_chapter6_spherical_wlc_isotropic_state,
@@ -101,6 +105,57 @@ class CombinedOrderedStability:
     angular_step_difference: float
     angular_stable: bool
     mechanical: CombinedMechanicalStability
+
+
+class StabilityLabel(str, Enum):
+    """Fail-closed classification of one finite-modal state or tie line."""
+
+    STABLE_ISOTROPIC = "stable_isotropic"
+    METASTABLE_ISOTROPIC = "metastable_isotropic"
+    LOCALLY_STABLE_NEMATIC = "locally_stable_nematic"
+    ANGULAR_SADDLE = "angular_saddle"
+    MECHANICALLY_UNSTABLE = "mechanically_unstable"
+    CANDIDATE_COEXISTENCE = "candidate_coexistence"
+    UNRESOLVED = "unresolved"
+
+
+@dataclass(frozen=True)
+class CombinedAtlasRow:
+    """One finite-modal control-point conclusion with bounded claims."""
+
+    maximum_degree: int
+    controls: CombinedInteractionControls
+    label: StabilityLabel
+    isotropic_spinodal_bracket: CombinedSpinodalBracket
+    coexistence: Optional[object]
+    finite_modal: bool = True
+    continuum_full_sphere: bool = False
+    finite_wavevector_stability: bool = False
+    global_phase_selection: bool = False
+
+
+@dataclass(frozen=True)
+class CombinedInteractionAtlas:
+    """Cutoff-resolved stability rows and explicit open-problem flags."""
+
+    rows: tuple[CombinedAtlasRow, ...]
+    finite_modal: bool
+    cutoff_labels_agree: bool
+    continuum_full_sphere: bool = False
+    finite_wavevector_stability: bool = False
+    global_phase_selection: bool = False
+
+
+@dataclass(frozen=True)
+class CombinedCoexistenceStability:
+    """Thermodynamic closure plus local stability of both tie-line endpoints."""
+
+    controls: CombinedInteractionControls
+    root: Chapter6SphericalWLCCoexistenceRoot
+    isotropic: CombinedIsotropicStability
+    isotropic_mechanical: CombinedMechanicalStability
+    nematic: CombinedOrderedStability
+    coexistence_closed: bool
 
 
 def evaluate_mechanism_softening(
@@ -474,4 +529,203 @@ def evaluate_combined_ordered_stability(
             and difference <= drift_tolerance
         ),
         mechanical=mechanical,
+    )
+
+
+def classify_coexistence_gates(
+    *,
+    residual_closed: bool,
+    tails_normalizable: bool,
+    isotropic_angular_stable: bool,
+    isotropic_mechanical_stable: bool,
+    nematic_angular_stable: bool,
+    nematic_mechanical_stable: bool,
+) -> bool:
+    """Require thermodynamic closure and local stability of both endpoints."""
+
+    return all(
+        (
+            residual_closed,
+            tails_normalizable,
+            isotropic_angular_stable,
+            isotropic_mechanical_stable,
+            nematic_angular_stable,
+            nematic_mechanical_stable,
+        )
+    )
+
+
+def evaluate_combined_coexistence_stability(
+    root: Chapter6SphericalWLCCoexistenceRoot,
+    controls: CombinedInteractionControls,
+    residual_tolerance: float = 2e-8,
+) -> CombinedCoexistenceStability:
+    """Recheck thermodynamic closure and stability at both endpoints."""
+
+    tolerance = float(residual_tolerance)
+    if not math.isfinite(tolerance) or tolerance <= 0.0:
+        raise ValueError("residual_tolerance must be finite and positive")
+    result = root.result
+    isotropic_source = result.isotropic
+    isotropic_state = isotropic_source.state
+    isotropic = evaluate_combined_isotropic_stability(
+        basis=isotropic_state.basis,
+        molecular_density=isotropic_state.target_molecular_density,
+        controls=controls,
+        beta=isotropic_state.beta,
+        stacking_energy=isotropic_state.stacking_energy,
+        persistence_length=isotropic_state.propagator.persistence_length,
+    )
+    isotropic_mechanical = evaluate_combined_mechanical_stability(
+        isotropic_source
+    )
+    nematic_source = _canonical_axisymmetric_source(result.nematic.result)
+    nematic = evaluate_combined_ordered_stability(nematic_source)
+    residual_closed = bool(
+        root.converged
+        and result.max_abs_residual < tolerance
+        and result.sampled_preferred
+        and result.tested_local_minimum
+    )
+    closed = classify_coexistence_gates(
+        residual_closed=residual_closed,
+        tails_normalizable=result.tails_normalizable,
+        isotropic_angular_stable=isotropic.locally_stable,
+        isotropic_mechanical_stable=(
+            isotropic_mechanical.mechanically_stable
+        ),
+        nematic_angular_stable=nematic.angular_stable,
+        nematic_mechanical_stable=nematic.mechanical.mechanically_stable,
+    )
+    return CombinedCoexistenceStability(
+        controls=controls,
+        root=root,
+        isotropic=isotropic,
+        isotropic_mechanical=isotropic_mechanical,
+        nematic=nematic,
+        coexistence_closed=closed,
+    )
+
+
+def _canonical_axisymmetric_source(
+    source: Chapter6SphericalWLCPhaseResidual,
+    axisymmetry_tolerance: float = 1e-7,
+    free_energy_tolerance: float = 1e-7,
+) -> Chapter6SphericalWLCPhaseResidual:
+    """Choose the axial representative of a rotationally equivalent root."""
+
+    state = source.state
+    orders = np.asarray(state.basis.mode_orders[1:], dtype=int)
+    nonaxisymmetric_norm = float(
+        np.linalg.norm(state.field_coefficients[orders != 0])
+    )
+    if nonaxisymmetric_norm <= axisymmetry_tolerance:
+        return source
+    competition = classify_chapter6_spherical_wlc_competing_roots(
+        basis=state.basis,
+        molecular_density=state.target_molecular_density,
+        beta=state.beta,
+        stacking_energy=state.stacking_energy,
+        geometry=state.geometry,
+        persistence_length=state.propagator.persistence_length,
+        maier_saupe_strength=state.maier_saupe_strength,
+        continuation_field=state.field_coefficients,
+        seed_concentration=6.0,
+        phase_tolerance=1e-8,
+        phase_max_iterations=100,
+        perturbation_size=2e-4,
+        curvature_tolerance=2e-4,
+    )
+    candidates = []
+    for index in competition.stationary_indices:
+        candidate = competition.roots[index].result
+        candidate_state = candidate.state
+        if candidate_state.second_rank_order_norm <= 1e-3:
+            continue
+        norm = float(
+            np.linalg.norm(candidate_state.field_coefficients[orders != 0])
+        )
+        energy_error = abs(
+            candidate_state.free_energy_density - state.free_energy_density
+        )
+        if energy_error <= free_energy_tolerance:
+            candidates.append((norm, energy_error, candidate))
+    if not candidates:
+        raise ValueError("no free-energy-equivalent ordered representative was found")
+    norm, _, candidate = min(candidates, key=lambda value: (value[0], value[1]))
+    if norm > axisymmetry_tolerance:
+        raise ValueError("no axisymmetric representative was found")
+    return candidate
+
+
+def evaluate_combined_interaction_atlas(
+    maximum_degrees: tuple[int, ...],
+    onsager_scales: tuple[float, ...],
+    maier_saupe_strengths: tuple[float, ...],
+    molecular_densities: np.ndarray,
+    row_evaluator: Callable[..., CombinedAtlasRow],
+) -> CombinedInteractionAtlas:
+    """Assemble the explicit cutoff/control product and fail on label drift."""
+
+    if not maximum_degrees or any(
+        isinstance(value, bool)
+        or not isinstance(value, (int, np.integer))
+        or value < 2
+        or value % 2
+        for value in maximum_degrees
+    ):
+        raise ValueError("maximum_degrees must contain positive even cutoffs")
+    densities = np.asarray(molecular_densities, dtype=float)
+    if (
+        densities.ndim != 1
+        or len(densities) < 2
+        or np.any(~np.isfinite(densities))
+        or np.any(densities <= 0.0)
+        or np.any(np.diff(densities) <= 0.0)
+    ):
+        raise ValueError("molecular_densities must be strictly increasing")
+    controls = tuple(
+        CombinedInteractionControls(onsager, meanfield)
+        for onsager in onsager_scales
+        for meanfield in maier_saupe_strengths
+    )
+    if not controls:
+        raise ValueError("the raw control product must be nonempty")
+    rows = [
+        row_evaluator(
+            maximum_degree=int(degree),
+            controls=control,
+            molecular_densities=densities.copy(),
+        )
+        for degree in maximum_degrees
+        for control in controls
+    ]
+    if any(
+        row.continuum_full_sphere
+        or row.finite_wavevector_stability
+        or row.global_phase_selection
+        for row in rows
+    ):
+        raise ValueError("finite-modal rows cannot close broader claim flags")
+
+    cutoff_labels_agree = True
+    if 8 in maximum_degrees and 12 in maximum_degrees:
+        for control in controls:
+            selected = [
+                row
+                for row in rows
+                if row.controls == control and row.maximum_degree in (8, 12)
+            ]
+            if len(selected) != 2 or selected[0].label != selected[1].label:
+                cutoff_labels_agree = False
+                rows = [
+                    replace(row, label=StabilityLabel.UNRESOLVED)
+                    if row.controls == control and row.maximum_degree in (8, 12)
+                    else row
+                    for row in rows
+                ]
+    return CombinedInteractionAtlas(
+        rows=tuple(rows),
+        finite_modal=bool(all(row.finite_modal for row in rows)),
+        cutoff_labels_agree=cutoff_labels_agree,
     )
