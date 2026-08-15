@@ -1,0 +1,208 @@
+{
+  "design_signature": "eef0790d2c50b34004297b386b242ebe47cdebc0a0f785cc3ac9b5c33cefbc00",
+  "results": {
+    "0": {
+      "direction": [
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "elapsed_seconds": 303.535850833,
+      "jet_closed": true,
+      "lower": 7.957461720483295e-06,
+      "upper": 7.957461720519833e-06
+    },
+    "1": {
+      "direction": [
+        1,
+        0,
+        0,
+        0,
+        1
+      ],
+      "elapsed_seconds": 305.40545937499996,
+      "jet_closed": true,
+      "lower": 1.6491491220188452,
+      "upper": 1.6491491224993338
+    },
+    "10": {
+      "direction": [
+        1,
+        0,
+        1,
+        0,
+        1
+      ],
+      "elapsed_seconds": 521.5434891250001,
+      "jet_closed": true,
+      "lower": 1.0620139583956305,
+      "upper": 1.0620139591223439
+    },
+    "11": {
+      "direction": [
+        1,
+        0,
+        0,
+        1,
+        1
+      ],
+      "elapsed_seconds": 309.313375083,
+      "jet_closed": true,
+      "lower": 1.4712037116991583,
+      "upper": 1.4712037122414858
+    },
+    "12": {
+      "direction": [
+        0,
+        1,
+        1,
+        0,
+        1
+      ],
+      "elapsed_seconds": 272.76498549999997,
+      "jet_closed": true,
+      "lower": -0.2742241241776786,
+      "upper": -0.2742241241477044
+    },
+    "13": {
+      "direction": [
+        0,
+        1,
+        0,
+        1,
+        1
+      ],
+      "elapsed_seconds": 303.23641054100017,
+      "jet_closed": true,
+      "lower": -0.09731962023622474,
+      "upper": -0.09731962022361158
+    },
+    "14": {
+      "direction": [
+        0,
+        0,
+        1,
+        1,
+        1
+      ],
+      "elapsed_seconds": 304.54423299999985,
+      "jet_closed": true,
+      "lower": 0.0024460003327723403,
+      "upper": 0.0024460003340349918
+    },
+    "2": {
+      "direction": [
+        -1,
+        0,
+        0,
+        0,
+        1
+      ],
+      "elapsed_seconds": 302.214654792,
+      "jet_closed": true,
+      "lower": 1.6492321113012243,
+      "upper": 1.6492321117744961
+    },
+    "3": {
+      "direction": [
+        0,
+        1,
+        0,
+        0,
+        1
+      ],
+      "elapsed_seconds": 303.943358084,
+      "jet_closed": true,
+      "lower": -0.03771965041904016,
+      "upper": -0.03771965041155656
+    },
+    "4": {
+      "direction": [
+        0,
+        -1,
+        0,
+        0,
+        1
+      ],
+      "elapsed_seconds": 303.300700958,
+      "jet_closed": true,
+      "lower": -0.04326819815917938,
+      "upper": -0.04326819815223374
+    },
+    "5": {
+      "direction": [
+        0,
+        0,
+        1,
+        0,
+        1
+      ],
+      "elapsed_seconds": 305.593607791,
+      "jet_closed": true,
+      "lower": -0.001611800672992915,
+      "upper": -0.0016118006726511694
+    },
+    "6": {
+      "direction": [
+        0,
+        0,
+        -1,
+        0,
+        1
+      ],
+      "elapsed_seconds": 305.90950662499984,
+      "jet_closed": true,
+      "lower": -0.004350326235832444,
+      "upper": -0.004350326235580442
+    },
+    "7": {
+      "direction": [
+        0,
+        0,
+        0,
+        1,
+        1
+      ],
+      "elapsed_seconds": 306.08411183300007,
+      "jet_closed": true,
+      "lower": 0.001203851010875437,
+      "upper": 0.0012038510108935273
+    },
+    "8": {
+      "direction": [
+        0,
+        0,
+        0,
+        -1,
+        1
+      ],
+      "elapsed_seconds": 309.34279954199997,
+      "jet_closed": true,
+      "lower": -0.00014987997211401277,
+      "upper": -0.00014987997210924833
+    },
+    "9": {
+      "direction": [
+        1,
+        1,
+        0,
+        0,
+        1
+      ],
+      "elapsed_seconds": 525.590607875,
+      "jet_closed": true,
+      "lower": 1.531718442017976,
+      "upper": 1.5317184434043827
+    }
+  },
+  "runtime_versions": {
+    "numpy": "2.0.2",
+    "python": "3.9.6",
+    "python_flint": "0.6.0"
+  },
+  "schema_version": 1,
+  "source_signature": "11326669f1ff4554456f9fdd18b5011848d0320abee53353fc240e67907ab895",
+  "total_directions": 15
+}

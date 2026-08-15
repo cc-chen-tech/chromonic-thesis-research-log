@@ -1,0 +1,12 @@
+{
+  "design_signature": "6134c4406dd28e4f8e396686fdb14bd5e796d319be4f62db10f16e731171c8cf",
+  "results": {},
+  "runtime_versions": {
+    "numpy": "2.0.2",
+    "python": "3.9.6",
+    "python_flint": "0.6.0"
+  },
+  "schema_version": 1,
+  "source_signature": "29117930dca121996003f70c1820aaafe7d4459eca138b32889936290c6e1ff5",
+  "total_directions": 35
+}

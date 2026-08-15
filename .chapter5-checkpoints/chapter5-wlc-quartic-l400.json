@@ -1,0 +1,25 @@
+{
+  "design_signature": "6134c4406dd28e4f8e396686fdb14bd5e796d319be4f62db10f16e731171c8cf",
+  "results": {
+    "0": {
+      "direction": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "elapsed_seconds": 727.0823454170022,
+      "jet_closed": true,
+      "lower": 0.5276960339397191,
+      "upper": 2.777058789506555
+    }
+  },
+  "runtime_versions": {
+    "numpy": "2.3.5",
+    "python": "3.12.13",
+    "python_flint": "0.9.0"
+  },
+  "schema_version": 1,
+  "source_signature": "29117930dca121996003f70c1820aaafe7d4459eca138b32889936290c6e1ff5",
+  "total_directions": 35
+}

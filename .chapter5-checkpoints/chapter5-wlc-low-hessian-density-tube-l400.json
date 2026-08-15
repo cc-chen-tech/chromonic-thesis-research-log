@@ -1,0 +1,133 @@
+{
+  "design_signature": "bb3393439f3a0410ea534d4fa4674282cd90552b9f89b74b0cad30863bfca43b",
+  "results": {
+    "0": {
+      "direction": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "elapsed_seconds": 136.6856248749973,
+      "jet_closed": true,
+      "lower": 0.4551886809058486,
+      "upper": 0.4552514539100232
+    },
+    "1": {
+      "direction": [
+        0,
+        1,
+        0,
+        0
+      ],
+      "elapsed_seconds": 143.111041791999,
+      "jet_closed": true,
+      "lower": 0.14028054871596388,
+      "upper": 0.14028862630948433
+    },
+    "2": {
+      "direction": [
+        0,
+        0,
+        1,
+        0
+      ],
+      "elapsed_seconds": 129.75773045800452,
+      "jet_closed": true,
+      "lower": 0.04133777262177316,
+      "upper": 0.041339788178447655
+    },
+    "3": {
+      "direction": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "elapsed_seconds": 118.43879450000532,
+      "jet_closed": true,
+      "lower": 0.012017695204121987,
+      "upper": 0.012018563458696015
+    },
+    "4": {
+      "direction": [
+        1,
+        1,
+        0,
+        0
+      ],
+      "elapsed_seconds": 117.08777825000288,
+      "jet_closed": true,
+      "lower": 1.0033081248402589,
+      "upper": 1.0034187305718667
+    },
+    "5": {
+      "direction": [
+        1,
+        0,
+        1,
+        0
+      ],
+      "elapsed_seconds": 123.21419166699343,
+      "jet_closed": true,
+      "lower": 0.6501274202018973,
+      "upper": 0.6502086427062753
+    },
+    "6": {
+      "direction": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "elapsed_seconds": 123.4995941669913,
+      "jet_closed": true,
+      "lower": 0.5145195014774796,
+      "upper": 0.5145905213430527
+    },
+    "7": {
+      "direction": [
+        0,
+        1,
+        1,
+        0
+      ],
+      "elapsed_seconds": 129.12267808300385,
+      "jet_closed": true,
+      "lower": 0.31071870913729055,
+      "upper": 0.31073580728843825
+    },
+    "8": {
+      "direction": [
+        0,
+        1,
+        0,
+        1
+      ],
+      "elapsed_seconds": 127.08672500000102,
+      "jet_closed": true,
+      "lower": 0.19794491259381167,
+      "upper": 0.1979571159463377
+    },
+    "9": {
+      "direction": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "elapsed_seconds": 119.77933225000743,
+      "jet_closed": true,
+      "lower": 0.09021830582059916,
+      "upper": 0.09022313449531798
+    }
+  },
+  "runtime_versions": {
+    "numpy": "2.5.1",
+    "python": "3.12.13",
+    "python_flint": "0.9.0"
+  },
+  "schema_version": 1,
+  "source_signature": "36e7d004e1f8d46df132170a40e7f5462614c8ae5315f25320b1b472af9dd331",
+  "total_directions": 10
+}
