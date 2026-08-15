@@ -207,6 +207,7 @@ class Chapter6ArbCorrelatedDirectionPath:
     generator_coefficient_blocks: tuple[Any, ...]
     multiplier_coefficient_balls: tuple[Any, ...]
     substituted_mass_residual_balls: tuple[Any, ...]
+    normalized_second_derivative_ball: Any
     spectral_gap_lower: float
     infinite_length_sum_certified: bool
     length_cutoff_removed: bool
@@ -222,6 +223,7 @@ class Chapter6ArbCorrelatedDirectionPath:
             and len(self.generator_coefficient_blocks) == 3
             and len(self.multiplier_coefficient_balls) == 3
             and len(self.substituted_mass_residual_balls) == 2
+            and self.normalized_second_derivative_ball.is_finite()
             and self.base_mass_enclosed
             and self.susceptibility_positive
             and all(self.mass_residuals_enclosed)
@@ -289,6 +291,7 @@ def _evaluate_quadratic_correlated_direction_path(
     predictor_direction_coefficients: tuple[Any, ...],
     lambda_newton: Any,
     activity_ball: Any,
+    target_ball: Any,
     base_tail: Any,
     base_finite: Any,
     base_residual: Any,
@@ -384,17 +387,35 @@ def _evaluate_quadratic_correlated_direction_path(
 
     base_enclosed = bool(base_residual.contains(0))
     susceptibility_positive = bool(float(susceptibility.lower()) > 0.0)
+    aggregate_second = (
+        final_finite.aggregate_coefficient_balls[2]
+        + _symmetric_tail_interval(
+            final_tail.aggregate_coefficient_tail_bounds[2],
+            arb,
+        )
+    )
+    transformed_second = (
+        aggregate_second
+        + target_ball
+        * (
+            multiplier_coefficients[2]
+            + predictor_direction_coefficients[2]
+        )
+    )
+    normalized_second = math.factorial(2) * transformed_second / target_ball
     enclosed = bool(
         base_enclosed
         and susceptibility_positive
         and all(residual_gates)
         and len(final_blocks) == 3
+        and normalized_second.is_finite()
     )
     return Chapter6ArbCorrelatedDirectionPath(
         common_derivative_order=2,
         generator_coefficient_blocks=tuple(final_blocks),
         multiplier_coefficient_balls=tuple(multiplier_coefficients),
         substituted_mass_residual_balls=tuple(residuals),
+        normalized_second_derivative_ball=normalized_second,
         spectral_gap_lower=float(final_tail.spectral_gap_lower),
         infinite_length_sum_certified=exact_infinite_length,
         length_cutoff_removed=exact_infinite_length,
@@ -829,6 +850,7 @@ def _evaluate_chapter6_arb_p2468_box_cell(
                     predictor_direction_coefficients=predictor_direction,
                     lambda_newton=lambda_newton,
                     activity_ball=activity_ball,
+                    target_ball=target_ball,
                     base_tail=zero_tail,
                     base_finite=base_mass,
                     base_residual=base_residual,

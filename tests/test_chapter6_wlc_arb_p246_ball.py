@@ -79,6 +79,13 @@ class Chapter6ArbP246BoxCellTests(unittest.TestCase):
         self.assertTrue(all(jet.closed for jet in result.directional_jets))
         self.assertTrue(
             all(
+                jet.normalized_second_derivative_ball.is_finite()
+                and jet.normalized_third_derivative_ball.is_finite()
+                for jet in result.directional_jets
+            )
+        )
+        self.assertTrue(
+            all(
                 residual.contains(0.0)
                 for jet in result.directional_jets
                 for residual in (
@@ -337,6 +344,16 @@ class Chapter6ArbP246BoxCellTests(unittest.TestCase):
                 all(
                     coefficient.contains(0)
                     for coefficient in box_jet.multiplier_coefficient_balls[1:]
+                )
+            )
+            self.assertTrue(
+                box_jet.normalized_second_derivative_ball.overlaps(
+                    center_jet.normalized_second_derivative_ball
+                )
+            )
+            self.assertTrue(
+                box_jet.normalized_third_derivative_ball.overlaps(
+                    center_jet.normalized_third_derivative_ball
                 )
             )
             self.assertTrue(

@@ -341,11 +341,52 @@ def _evaluate_box_direction_jet(
         residuals.append(residual)
         residual_gates.append(bool(residual.contains(0)))
 
+<<<<<<< HEAD
     aggregate_second = final_finite.aggregate_coefficient_balls[
         2
     ] + _symmetric_tail_interval(
         final_tail.aggregate_coefficient_tail_bounds[2],
         arb,
+=======
+    aggregate_second = (
+        final_finite.aggregate_coefficient_balls[2]
+        + _symmetric_tail_interval(
+            final_tail.aggregate_coefficient_tail_bounds[2],
+            arb,
+        )
+    )
+    transformed_second = (
+        aggregate_second
+        + target_ball
+        * (
+            multiplier_coefficients[2]
+            + predictor_direction_coefficients[2]
+        )
+    )
+    normalized_second = math.factorial(2) * transformed_second / target_ball
+    aggregate_third = (
+        final_finite.aggregate_coefficient_balls[3]
+        + _symmetric_tail_interval(
+            final_tail.aggregate_coefficient_tail_bounds[3],
+            arb,
+        )
+    )
+    transformed_third = (
+        aggregate_third
+        + target_ball
+        * (
+            multiplier_coefficients[3]
+            + predictor_direction_coefficients[3]
+        )
+    )
+    normalized_third = math.factorial(3) * transformed_third / target_ball
+    aggregate_fourth = (
+        final_finite.aggregate_coefficient_balls[4]
+        + _symmetric_tail_interval(
+            final_tail.aggregate_coefficient_tail_bounds[4],
+            arb,
+        )
+>>>>>>> ae8ba15b6700e5a5aa81977278bab0f09a3fba67
     )
     transformed_second = aggregate_second + target_ball * (
         multiplier_coefficients[2] + predictor_direction_coefficients[2]

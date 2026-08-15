@@ -174,8 +174,13 @@ class Chapter6ArbFixedMassDirectionJet:
     substituted_mass_residual_balls: tuple[Any, ...]
     all_length_susceptibility_ball: Any
     normalized_second_derivative_ball: Any
+<<<<<<< HEAD
     normalized_third_derivative_ball: Any | None
     normalized_fourth_derivative_ball: Any | None
+=======
+    normalized_third_derivative_ball: Any
+    normalized_fourth_derivative_ball: Any
+>>>>>>> ae8ba15b6700e5a5aa81977278bab0f09a3fba67
     mass_residuals_enclosed: tuple[bool, ...]
     maximum_multiplier_radius: float
     maximum_mass_residual_radius: float
@@ -1199,9 +1204,60 @@ def evaluate_chapter6_arb_fixed_mass_direction_jet(
             and base_mass_enclosed
             and susceptibility_positive
             and all(residual_gates)
+<<<<<<< HEAD
             and normalized_second.is_finite()
             and (normalized_third is None or normalized_third.is_finite())
             and (normalized_fourth is None or normalized_fourth.is_finite())
+=======
+        )
+        aggregate_second = (
+            final_finite.aggregate_coefficient_balls[2]
+            + _symmetric_tail_interval(
+                final_tail.aggregate_coefficient_tail_bounds[2],
+                arb,
+            )
+        )
+        aggregate_fourth = (
+            final_finite.aggregate_coefficient_balls[4]
+            + _symmetric_tail_interval(
+                final_tail.aggregate_coefficient_tail_bounds[4],
+                arb,
+            )
+        )
+        aggregate_third = (
+            final_finite.aggregate_coefficient_balls[3]
+            + _symmetric_tail_interval(
+                final_tail.aggregate_coefficient_tail_bounds[3],
+                arb,
+            )
+        )
+        transformed_second = (
+            aggregate_second
+            + target_ball * multiplier_coefficients[2]
+        )
+        normalized_second = (
+            math.factorial(2) * transformed_second / target_ball
+        )
+        transformed_third = (
+            aggregate_third
+            + target_ball * multiplier_coefficients[3]
+        )
+        normalized_third = (
+            math.factorial(3) * transformed_third / target_ball
+        )
+        transformed_fourth = (
+            aggregate_fourth
+            + target_ball * multiplier_coefficients[4]
+        )
+        normalized_fourth = (
+            math.factorial(4) * transformed_fourth / target_ball
+>>>>>>> ae8ba15b6700e5a5aa81977278bab0f09a3fba67
+        )
+        direction_enclosed = bool(
+            direction_enclosed
+            and normalized_second.is_finite()
+            and normalized_third.is_finite()
+            and normalized_fourth.is_finite()
         )
         maximum_multiplier_radius = max(
             float(value.rad()) for value in multiplier_coefficients

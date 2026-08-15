@@ -501,6 +501,7 @@ def test_minimal_manuscript_contract_and_local_links():
     manuscript = (paper / "manuscript.md").read_text(encoding="utf-8")
     ledger = (paper / "claim-ledger.md").read_text(encoding="utf-8")
     readme = (paper / "README.md").read_text(encoding="utf-8")
+    normalized_manuscript = " ".join(manuscript.split())
 
     central_sentence = (
         "Along the validated binodal where `Delta t>0`, nematic ordering in an "
@@ -527,6 +528,15 @@ def test_minimal_manuscript_contract_and_local_links():
     assert "The spinodal is not the binodal" in manuscript
     assert "partial_w Fbar_N" in manuscript
     assert "Chapter 6" in manuscript
+    assert "conditional scalar Schur budget" in manuscript
+    assert "| S3 |" in ledger
+    assert "| S4 |" in ledger
+    assert "L60-to-L200 operator transport" in ledger
+    assert "preselected source-localized test box" in normalized_manuscript
+    assert "componentwise correction localization remains open" in (
+        normalized_manuscript
+    )
+    assert "symmetric radius-`0.0045` ball remains open" in normalized_manuscript
 
     forbidden = (
         "uniform nonlinear binodal theorem",
