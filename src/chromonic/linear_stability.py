@@ -6,6 +6,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from chromonic.odf import onsager_legendre_eigenvalue
+
 
 @dataclass(frozen=True)
 class Chapter5P2IsotropicBranchDiagnostic:
@@ -53,6 +55,29 @@ class Chapter5P2LinearizedUpdateDiagnostic:
     @property
     def grows(self) -> bool:
         return abs(self.updated_amplitude) > abs(self.initial_amplitude)
+
+
+@dataclass(frozen=True)
+class Chapter5LegendreModeStabilityPoint:
+    """Linearized self-consistency ledger for one Legendre mode."""
+
+    degree: int
+    eigenfunction_family: str
+    kernel_eigenvalue: float
+    update_gain: float
+    residual_jacobian_coefficient: float
+    is_unstable: bool
+
+
+@dataclass(frozen=True)
+class Chapter5LegendreModeStabilityDiagnostic:
+    """Legendre-mode stability ledger for the isotropic Chapter 5 branch."""
+
+    branch: Chapter5P2IsotropicBranchDiagnostic
+    points: tuple[Chapter5LegendreModeStabilityPoint, ...]
+    leading_degree: int | None
+    first_unstable_degree: int | None
+    all_higher_modes_stable: bool
 
 
 def _logsumexp(values: np.ndarray) -> float:
@@ -235,4 +260,62 @@ def diagnose_chapter5_p2_linearized_update(
         initial_amplitude=initial,
         updated_amplitude=updated,
         growth_factor=branch.p2_gain,
+    )
+
+
+def diagnose_chapter5_legendre_mode_stability(
+    beta: float,
+    stacking_energy: float,
+    d_rho: float,
+    lmax: int,
+    degrees: tuple[int, ...] | list[int] = (2, 4, 6, 8),
+    stability_tolerance: float = 1e-12,
+) -> Chapter5LegendreModeStabilityDiagnostic:
+    """Map the Onsager Legendre spectrum to Chapter 5 self-consistency gains."""
+
+    if len(degrees) == 0:
+        raise ValueError("degrees must be nonempty")
+    tolerance = float(stability_tolerance)
+    if not np.isfinite(tolerance) or tolerance < 0.0:
+        raise ValueError("stability_tolerance must be finite and nonnegative")
+    branch = diagnose_chapter5_p2_isotropic_branch(
+        beta=beta,
+        stacking_energy=stacking_energy,
+        d_rho=d_rho,
+        lmax=lmax,
+    )
+
+    points = []
+    for degree in degrees:
+        if not isinstance(degree, (int, np.integer)):
+            raise TypeError("degrees must contain integers")
+        degree = int(degree)
+        if degree < 2 or degree % 2 != 0:
+            raise ValueError("degrees must contain even integers >= 2")
+        eigenvalue = onsager_legendre_eigenvalue(degree)
+        gain = -2.0 * branch.d_rho * eigenvalue * branch.second_length_moment
+        residual = 1.0 - gain
+        points.append(
+            Chapter5LegendreModeStabilityPoint(
+                degree=degree,
+                eigenfunction_family="even Legendre P_l(mu)",
+                kernel_eigenvalue=float(eigenvalue),
+                update_gain=float(gain),
+                residual_jacobian_coefficient=float(residual),
+                is_unstable=bool(gain >= 1.0 - tolerance),
+            )
+        )
+
+    leading = max(points, key=lambda point: point.update_gain)
+    unstable = [point for point in points if point.is_unstable]
+    first_unstable = min(unstable, key=lambda point: point.degree) if unstable else None
+    higher = [point for point in points if point.degree > leading.degree]
+    return Chapter5LegendreModeStabilityDiagnostic(
+        branch=branch,
+        points=tuple(points),
+        leading_degree=leading.degree if points else None,
+        first_unstable_degree=first_unstable.degree if first_unstable else None,
+        all_higher_modes_stable=all(
+            point.update_gain < 1.0 - tolerance for point in higher
+        ),
     )
