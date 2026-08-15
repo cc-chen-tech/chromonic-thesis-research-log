@@ -1,9 +1,11 @@
 {
   "repository": "cc-chen-tech/chromonic-thesis-research-log",
   "captured_at": "2026-08-15 Asia/Shanghai",
+  "metadata_corrected_at": "2026-08-15 Asia/Shanghai",
   "worktree": "/Users/luicy/AI/thesis/chromonic-thesis-research-log/.worktrees/chapter6-pr31-gzip-replay",
   "original_branch": "fix/chapter6-pr31-gzip-replay",
   "base_sha": "089620a1840d8dec2d27928f0f2e557873907f2a",
+  "snapshot_v1_branch": "migration/20260815/chapter6-pr31-gzip-replay",
   "merge_head": "ae8ba15b6700e5a5aa81977278bab0f09a3fba67",
   "original_status": [
     "AM docs/superpowers/plans/2026-07-31-chapter6-l60-l200-low-tensor-transport.md",
@@ -36,19 +38,30 @@
     "?? src/chromonic_thesis_research_log.egg-info/top_level.txt"
   ],
   "conflict_index": [],
-  "included_paths": [
-    "docs/superpowers/plans/2026-07-31-chapter6-l60-l200-low-tensor-transport.md",
-    "docs/superpowers/plans/2026-07-31-chapter6-p2468-slice-response.md",
-    "docs/superpowers/specs/2026-07-31-chapter6-l60-l200-low-tensor-transport-design.md",
-    "research_log/2026-07-31-chapter6-l60-l200-low-tensor-transport.md",
-    "research_log/2026-07-31-chapter6-p2468-slice-response.md",
-    "scripts/check_chapter6_wlc_l60_l200_low_tensor_transport.py",
-    "scripts/check_chapter6_wlc_p2468_slice_response.py",
-    "src/chromonic/chapter6_wlc_l60_l200_low_tensor_transport.py",
-    "src/chromonic/chapter6_wlc_p2468_slice_response.py",
-    "tests/test_chapter6_wlc_l60_l200_low_tensor_transport.py",
-    "tests/test_chapter6_wlc_p2468_slice_response.py",
-    "tests/test_check_chapter6_wlc_p2468_slice_response.py"
+  "snapshot_path_changes": [
+    "A\tdocs/superpowers/plans/2026-07-31-chapter6-l60-l200-low-tensor-transport.md",
+    "A\tdocs/superpowers/plans/2026-07-31-chapter6-p2468-slice-response.md",
+    "A\tdocs/superpowers/specs/2026-07-31-chapter6-l60-l200-low-tensor-transport-design.md",
+    "M\tpaper/chapter5-minimal/claim-ledger.md",
+    "M\tpaper/chapter5-minimal/manuscript.md",
+    "A\tresearch_log/2026-07-31-chapter6-l60-l200-low-tensor-transport.md",
+    "A\tresearch_log/2026-07-31-chapter6-p2468-slice-response.md",
+    "M\tscripts/check_chapter6_wlc_all_degree_c34_cover.py",
+    "A\tscripts/check_chapter6_wlc_l60_l200_low_tensor_transport.py",
+    "M\tscripts/check_chapter6_wlc_p2468_depth5_artifact.py",
+    "A\tscripts/check_chapter6_wlc_p2468_slice_response.py",
+    "M\tsrc/chromonic/chapter6_wlc_arb_p2468_box.py",
+    "A\tsrc/chromonic/chapter6_wlc_l60_l200_low_tensor_transport.py",
+    "A\tsrc/chromonic/chapter6_wlc_p2468_slice_response.py",
+    "M\ttests/test_chapter5_minimal_paper.py",
+    "M\ttests/test_chapter6_wlc_arb_directional_jet.py",
+    "M\ttests/test_chapter6_wlc_arb_p2468_correlated_box.py",
+    "M\ttests/test_chapter6_wlc_arb_p246_ball.py",
+    "A\ttests/test_chapter6_wlc_l60_l200_low_tensor_transport.py",
+    "A\ttests/test_chapter6_wlc_p2468_slice_response.py",
+    "M\ttests/test_check_chapter6_wlc_all_degree_c34_cover.py",
+    "M\ttests/test_check_chapter6_wlc_p2468_depth5_artifact.py",
+    "A\ttests/test_check_chapter6_wlc_p2468_slice_response.py"
   ],
   "excluded_untracked_paths": [
     "src/chromonic_thesis_research_log.egg-info/PKG-INFO",
@@ -58,7 +71,8 @@
     "src/chromonic_thesis_research_log.egg-info/top_level.txt"
   ],
   "notes": [
-    "Snapshot created with a temporary index; original worktree and index were not changed.",
-    "Caches, virtual environments, egg-info, lock and pid files, pure logs, PDFs, and PNG page renders are excluded."
+    "This commit corrects the empty metadata file in the v1 snapshot.",
+    "The parent commit already contains the captured worktree payload.",
+    "The original worktree and index were not changed."
   ]
 }
