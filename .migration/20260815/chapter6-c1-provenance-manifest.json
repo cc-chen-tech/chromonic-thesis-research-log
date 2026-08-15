@@ -1,0 +1,31 @@
+{
+  "repository": "cc-chen-tech/chromonic-thesis-research-log",
+  "captured_at": "2026-08-15 Asia/Shanghai",
+  "metadata_corrected_at": "2026-08-15 Asia/Shanghai",
+  "worktree": "/Users/luicy/AI/thesis/chromonic-thesis-research-log/.worktrees/chapter6-c1-provenance-manifest",
+  "original_branch": "DETACHED",
+  "base_sha": "e25ae6d452d59cce290ddd3ed07b4a822a002ee6",
+  "snapshot_v1_branch": "migration/20260815/chapter6-c1-provenance-manifest",
+  "merge_head": null,
+  "original_status": [
+    " M scripts/check_chapter6_wlc_p10_p12_complete_c1.py",
+    " M tests/test_check_chapter6_wlc_p10_p12_complete_c1.py",
+    "?? data/processed/chapter6-c1-provenance/chapter6_c1_provenance_manifest_v1.json",
+    "?? src/chromonic/chapter6_wlc_source_contract.py",
+    "?? tests/test_chapter6_wlc_source_contract.py"
+  ],
+  "conflict_index": [],
+  "snapshot_path_changes": [
+    "A\tdata/processed/chapter6-c1-provenance/chapter6_c1_provenance_manifest_v1.json",
+    "M\tscripts/check_chapter6_wlc_p10_p12_complete_c1.py",
+    "A\tsrc/chromonic/chapter6_wlc_source_contract.py",
+    "A\ttests/test_chapter6_wlc_source_contract.py",
+    "M\ttests/test_check_chapter6_wlc_p10_p12_complete_c1.py"
+  ],
+  "excluded_untracked_paths": [],
+  "notes": [
+    "This commit corrects the empty metadata file in the v1 snapshot.",
+    "The parent commit already contains the captured worktree payload.",
+    "The original worktree and index were not changed."
+  ]
+}
