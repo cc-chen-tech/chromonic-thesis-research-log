@@ -1,0 +1,19 @@
+{
+  "repository": "cc-chen-tech/chromonic-thesis-research-log",
+  "captured_at": "2026-08-15 Asia/Shanghai",
+  "worktree": "/Users/luicy/AI/thesis/chromonic-thesis-research-log/.worktrees/chapter6-schur-source-slaving",
+  "original_branch": "research/chapter6-schur-source-slaving",
+  "base_sha": "038a50c506af18b0589cc2ddcfa8afccc1ad6a59",
+  "original_status": [
+    "?? uv.lock"
+  ],
+  "conflict_index": [],
+  "included_paths": [
+    "uv.lock"
+  ],
+  "excluded_untracked_paths": [],
+  "notes": [
+    "Corrected snapshot: uv.lock is intentionally included.",
+    "Snapshot created with a temporary index; original worktree and index were not changed."
+  ]
+}
