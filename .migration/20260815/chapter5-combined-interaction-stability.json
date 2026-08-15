@@ -1,0 +1,25 @@
+{
+  "repository": "cc-chen-tech/chromonic-thesis-research-log",
+  "captured_at": "2026-08-15 Asia/Shanghai",
+  "metadata_corrected_at": "2026-08-15 Asia/Shanghai",
+  "worktree": "/Users/luicy/AI/thesis/chromonic-thesis-research-log/.worktrees/chapter5-combined-interaction-stability",
+  "original_branch": "research/chapter5-combined-interaction-stability",
+  "base_sha": "1c69f66a64176345985af9ef18e6a3cb8918c435",
+  "snapshot_v1_branch": "migration/20260815/chapter5-combined-interaction-stability",
+  "merge_head": null,
+  "original_status": [
+    "?? data/processed/chapter5-combined-stability/atlas.csv",
+    "?? data/processed/chapter5-combined-stability/atlas.json"
+  ],
+  "conflict_index": [],
+  "snapshot_path_changes": [
+    "A\tdata/processed/chapter5-combined-stability/atlas.csv",
+    "A\tdata/processed/chapter5-combined-stability/atlas.json"
+  ],
+  "excluded_untracked_paths": [],
+  "notes": [
+    "This commit corrects the empty metadata file in the v1 snapshot.",
+    "The parent commit already contains the captured worktree payload.",
+    "The original worktree and index were not changed."
+  ]
+}
