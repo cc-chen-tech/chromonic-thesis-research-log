@@ -1,0 +1,52 @@
+{
+  "repository": "cc-chen-tech/chromonic-thesis-research-log",
+  "captured_at": "2026-08-15 Asia/Shanghai",
+  "metadata_corrected_at": "2026-08-15 Asia/Shanghai",
+  "worktree": "/Users/luicy/AI/thesis/chromonic-thesis-research-log/.worktrees/chapter6-p10-one-high-sharp-hull",
+  "original_branch": "feat/chapter6-p10-one-high-sharp-hull",
+  "base_sha": "6043f7ca40022158d7ea0b0c7227380080c62788",
+  "snapshot_v1_branch": "migration/20260815/chapter6-p10-one-high-sharp-hull",
+  "merge_head": null,
+  "original_status": [
+    "?? tmp/chapter6_p10_support_hull_leaf_4.0.0.0_v1.log",
+    "?? tmp/chapter6_p10_support_hull_shard0_v1.jsonl",
+    "?? tmp/chapter6_p10_support_hull_shard0_v1.log",
+    "?? tmp/chapter6_p10_support_hull_shard15_index14_v1.jsonl",
+    "?? tmp/chapter6_p10_support_hull_shard15_index4_local_accel_v1.jsonl",
+    "?? tmp/chapter6_p10_support_hull_shard15_index4_remote_snapshot_20260730T093200_v1.jsonl",
+    "?? tmp/chapter6_p10_support_hull_shard15_index9_local_accel_v1.jsonl",
+    "?? tmp/chapter6_p10_support_hull_shard15_index9_remote_snapshot_20260730T093200_v1.jsonl",
+    "?? tmp/chapter6_p10_support_hull_shard1_v1.jsonl",
+    "?? tmp/chapter6_p10_support_hull_shard1_v1.log",
+    "?? tmp/chapter6_p10_support_hull_shard2_v1.jsonl",
+    "?? tmp/chapter6_p10_support_hull_shard2_v1.log",
+    "?? tmp/chapter6_p10_support_hull_shard3_v1.jsonl",
+    "?? tmp/chapter6_p10_support_hull_shard3_v1.log",
+    "?? tmp/chapter6_p12_plus_one_high_support_fallback_leaf_4.3.0.1_v1.log"
+  ],
+  "conflict_index": [],
+  "snapshot_path_changes": [
+    "A\ttmp/chapter6_p10_support_hull_shard0_v1.jsonl",
+    "A\ttmp/chapter6_p10_support_hull_shard15_index14_v1.jsonl",
+    "A\ttmp/chapter6_p10_support_hull_shard15_index4_local_accel_v1.jsonl",
+    "A\ttmp/chapter6_p10_support_hull_shard15_index4_remote_snapshot_20260730T093200_v1.jsonl",
+    "A\ttmp/chapter6_p10_support_hull_shard15_index9_local_accel_v1.jsonl",
+    "A\ttmp/chapter6_p10_support_hull_shard15_index9_remote_snapshot_20260730T093200_v1.jsonl",
+    "A\ttmp/chapter6_p10_support_hull_shard1_v1.jsonl",
+    "A\ttmp/chapter6_p10_support_hull_shard2_v1.jsonl",
+    "A\ttmp/chapter6_p10_support_hull_shard3_v1.jsonl"
+  ],
+  "excluded_untracked_paths": [
+    "tmp/chapter6_p10_support_hull_leaf_4.0.0.0_v1.log",
+    "tmp/chapter6_p10_support_hull_shard0_v1.log",
+    "tmp/chapter6_p10_support_hull_shard1_v1.log",
+    "tmp/chapter6_p10_support_hull_shard2_v1.log",
+    "tmp/chapter6_p10_support_hull_shard3_v1.log",
+    "tmp/chapter6_p12_plus_one_high_support_fallback_leaf_4.3.0.1_v1.log"
+  ],
+  "notes": [
+    "This commit corrects the empty metadata file in the v1 snapshot.",
+    "The parent commit already contains the captured worktree payload.",
+    "The original worktree and index were not changed."
+  ]
+}
