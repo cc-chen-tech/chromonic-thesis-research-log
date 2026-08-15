@@ -7,6 +7,7 @@ import argparse
 from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
+import gzip
 import hashlib
 import json
 import math
@@ -140,7 +141,8 @@ def _load_checkpoint(
     outcomes: dict[str, dict[str, Any]] = {}
     if not path.exists():
         return outcomes
-    with path.open(encoding="utf-8") as stream:
+    opener = gzip.open if path.suffix == ".gz" else Path.open
+    with opener(path, mode="rt", encoding="utf-8") as stream:
         for raw_line in stream:
             if not raw_line.strip():
                 continue
@@ -151,6 +153,30 @@ def _load_checkpoint(
                 and record.get("run_fingerprint") == run_fingerprint
             ):
                 outcomes[str(record["bounds_key"])] = record
+    return outcomes
+
+
+def _load_frozen_replay_certificate(
+    path: Path,
+    *,
+    expected_compressed_sha256: str,
+    expected_certificate_id: str,
+) -> dict[str, dict[str, Any]]:
+    compressed = path.read_bytes()
+    if hashlib.sha256(compressed).hexdigest() != expected_compressed_sha256:
+        raise RuntimeError("frozen certificate compressed SHA-256 mismatch")
+    outcomes: dict[str, dict[str, Any]] = {}
+    with gzip.open(path, mode="rt", encoding="utf-8") as stream:
+        for raw_line in stream:
+            if not raw_line.strip():
+                continue
+            record = json.loads(raw_line)
+            if record.get("certificate_id") != expected_certificate_id:
+                raise RuntimeError("frozen certificate id mismatch")
+            bounds_key = str(record["bounds_key"])
+            if bounds_key in outcomes:
+                raise RuntimeError("frozen certificate has duplicate bounds_key")
+            outcomes[bounds_key] = record
     return outcomes
 
 
@@ -277,7 +303,8 @@ def _run_fingerprint(
 
 def _append_checkpoint(path: Path, outcome: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as stream:
+    opener = gzip.open if path.suffix == ".gz" else Path.open
+    with opener(path, mode="at", encoding="utf-8") as stream:
         stream.write(json.dumps(outcome, sort_keys=True) + "\n")
         stream.flush()
 

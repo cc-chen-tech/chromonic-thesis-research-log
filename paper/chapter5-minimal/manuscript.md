@@ -806,6 +806,28 @@ degree-dependent diffusion smoothing or construct sharper signed-order
 comparisons. See the
 [full-sphere high-tail audit](../../research_log/2026-07-28-chapter5-wlc-full-sphere-high-tail-no-go.md).
 
+On the smaller zero-high-base P2468 slice, exact all-length Arb second and
+third directional jets and the audited 478-leaf fourth-tensor artifact also
+give a finite-angular L60 Taylor upper of `0.350899` on the energy ball
+`R=0.0045`. Combining that number with separately computed L200 residual and
+high-response scalars gives a conditional scalar Schur budget with correction
+`0.00399524<R`. This is not an L60-to-L200 source theorem: operator transport,
+slice invariance, nonzero P10/P12+ bases, continuum source/coercivity, and
+phase selection remain open. See the
+[P2468 slice-response record](../../research_log/2026-07-31-chapter6-p2468-slice-response.md).
+
+For the identical `P60` source represented directly at `L200`, an interval
+Newton calculation on a preselected source-localized test box certifies a
+uniform-on-that-box fixed-mass P2468 quadratic-response upper of `0.700920`.
+The resulting conditional scalar Schur estimate is
+`0.00408817<R=0.0045`; componentwise correction localization remains open, so
+this does not prove that the Schur correction lies in the test box or close a
+local angular-transport theorem. The symmetric radius-`0.0045` ball remains
+open because its Cartesian interval susceptibility contains zero. No nonzero
+high-mode base, continuum source or coercivity, full-sphere, or coexistence
+claim follows. See the
+[L60-L200 transport record](../../research_log/2026-07-31-chapter6-l60-l200-low-tensor-transport.md).
+
 ## 6. Claim Boundary and Open Problems
 
 Within the fixed model, we claim the exact isotropic susceptibility and
@@ -827,9 +849,12 @@ first-order binodal continuously emerges from the isotropic spinodal.
 The attempted uniform local atlas and bounded-domain branch enumeration have
 instead produced a reproducible no-go boundary: geometric overlap and
 multistart are not substitutes for quantitative IFT radii and rigorous
-spectral interval extensions.  The next theoretical questions are continuum
-angular control in the rigid limit and the controlled addition of spatially
-modulated competitors. These are separate extensions, not assumptions hidden
+spectral interval extensions.  The next theoretical questions are a uniform
+nonlinear-binodal error estimate, a componentwise correction-localization or
+non-Cartesian ball enclosure that upgrades the local L60-to-L200 check,
+continuum angular control in the rigid limit, and only then the controlled
+addition of spatially modulated competitors or Chapter 6 finite-diameter and
+mean-field interactions. These are separate extensions, not assumptions hidden
 in the present result.
 
 ## References

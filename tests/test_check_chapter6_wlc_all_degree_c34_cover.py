@@ -2,11 +2,30 @@ from __future__ import annotations
 
 from dataclasses import replace
 import gzip
+import hashlib
 import json
 
 import pytest
 
 from scripts import check_chapter6_wlc_all_degree_c34_cover as checker
+
+
+def _current_checkpoint_record(*, run_fingerprint: str, leaf_id: str):
+    bounds = ((-1.0, 0.0),) * 4
+    return {
+        "certificate_id": checker.CHAPTER6_ALL_DEGREE_C34_COVER_CERTIFICATE_ID,
+        "run_fingerprint": run_fingerprint,
+        "leaf_id": leaf_id,
+        "depth": 0,
+        "bounds": bounds,
+        "bounds_key": checker._bounds_key(bounds),
+        "precision_bits": (
+            checker.cell_checker.CHAPTER6_ALL_DEGREE_C34_CELL_PRECISION_BITS
+        ),
+        "checkpoint_schema_version": (
+            checker.CHAPTER6_ALL_DEGREE_C34_COVER_CHECKPOINT_SCHEMA_VERSION
+        ),
+    }
 
 
 def test_all_degree_c34_checkpoint_rejects_stale_run_fingerprint(tmp_path):
@@ -32,6 +51,80 @@ def test_all_degree_c34_checkpoint_rejects_stale_run_fingerprint(tmp_path):
         checkpoint,
         run_fingerprint="current-run",
     ) == {}
+
+
+def test_all_degree_c34_checkpoint_loads_real_gzip_stream(tmp_path):
+    checkpoint = tmp_path / "all-degree-c34-current.jsonl.gz"
+    record = _current_checkpoint_record(
+        run_fingerprint="current-run",
+        leaf_id="leaf",
+    )
+    with gzip.open(checkpoint, mode="wt", encoding="utf-8") as stream:
+        stream.write(json.dumps(record) + "\n")
+
+    loaded = checker._load_checkpoint(
+        checkpoint,
+        run_fingerprint="current-run",
+    )
+
+    assert tuple(loaded) == (record["bounds_key"],)
+    assert loaded[record["bounds_key"]]["leaf_id"] == "leaf"
+
+
+def test_all_degree_c34_checkpoint_appends_without_corrupting_gzip(tmp_path):
+    checkpoint = tmp_path / "all-degree-c34-current.jsonl.gz"
+    first = _current_checkpoint_record(
+        run_fingerprint="current-run",
+        leaf_id="first",
+    )
+    second = {**first, "leaf_id": "second"}
+    with gzip.open(checkpoint, mode="wt", encoding="utf-8") as stream:
+        stream.write(json.dumps(first) + "\n")
+
+    checker._append_checkpoint(checkpoint, second)
+
+    with gzip.open(checkpoint, mode="rt", encoding="utf-8") as stream:
+        records = tuple(json.loads(line) for line in stream if line.strip())
+    assert tuple(record["leaf_id"] for record in records) == (
+        "first",
+        "second",
+    )
+    assert all(
+        record["certificate_id"]
+        == checker.CHAPTER6_ALL_DEGREE_C34_COVER_CERTIFICATE_ID
+        for record in records
+    )
+
+
+def test_all_degree_c34_frozen_replay_is_hash_bound_and_read_only(tmp_path):
+    replay = tmp_path / "frozen-certificate.jsonl.gz"
+    record = {
+        "certificate_id": "frozen-v3",
+        "bounds_key": "frozen-bounds",
+        "leaf_id": "leaf",
+    }
+    with gzip.open(replay, mode="wt", encoding="utf-8") as stream:
+        stream.write(json.dumps(record) + "\n")
+    original = replay.read_bytes()
+    digest = hashlib.sha256(original).hexdigest()
+    loader = getattr(checker, "_load_frozen_replay_certificate", None)
+
+    assert loader is not None
+    loaded = loader(
+        replay,
+        expected_compressed_sha256=digest,
+        expected_certificate_id="frozen-v3",
+    )
+
+    assert loaded == {"frozen-bounds": record}
+    assert replay.read_bytes() == original
+    with pytest.raises(RuntimeError, match="compressed SHA-256"):
+        loader(
+            replay,
+            expected_compressed_sha256="0" * 64,
+            expected_certificate_id="frozen-v3",
+        )
+    assert replay.read_bytes() == original
 
 
 def test_all_degree_c34_checkpoint_record_must_match_current_task():
