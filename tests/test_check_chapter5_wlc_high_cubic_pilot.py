@@ -236,6 +236,136 @@ def test_persistence_generator_radii_reject_a_negative_half_width():
         )
 
 
+def test_log_persistence_generator_direction_keeps_one_shared_tangent():
+    gaunts = (
+        np.asarray([[1.0, 0.5], [0.5, -0.25]]),
+        np.asarray([[0.0, -0.2], [-0.2, 0.75]]),
+    )
+    tangent = np.asarray([-0.3, 0.1])
+    direction = checker._chapter5_log_persistence_generator_direction(
+        dimension=2,
+        persistence_length=10.0,
+        gaunt_matrices=gaunts,
+        field_log_persistence_tangent=tangent,
+    )
+    expected = np.diag([0.0, 2 * 3 / 20])
+    expected -= tangent[0] * gaunts[0] + tangent[1] * gaunts[1]
+
+    assert np.array_equal(direction, direction.T)
+    assert np.allclose(direction, expected, rtol=0.0, atol=1e-16)
+
+
+def test_arb_log_persistence_direction_encloses_the_exact_shared_tangent():
+    direction = checker._chapter5_arb_log_persistence_generator_direction(
+        maximum_degree=6,
+        persistence_length=10.0,
+        field_log_persistence_tangent=(-0.3, 0.1),
+        precision_bits=128,
+    )
+    midpoint = np.asarray(
+        [
+            [float(direction[row, column].mid()) for column in range(4)]
+            for row in range(4)
+        ]
+    )
+    gaunts = tuple(
+        checker.even_legendre_gaunt_slice(6, degree, 64)
+        for degree in (2, 4)
+    )
+    expected = checker._chapter5_log_persistence_generator_direction(
+        dimension=4,
+        persistence_length=10.0,
+        gaunt_matrices=gaunts,
+        field_log_persistence_tangent=(-0.3, 0.1),
+    )
+
+    assert direction.nrows() == direction.ncols() == 4
+    assert np.allclose(midpoint, expected, rtol=0.0, atol=2e-14)
+    assert all(
+        direction[row, column].is_finite()
+        for row in range(4)
+        for column in range(4)
+    )
+
+
+def test_low_response_transport_uses_center_cell_and_one_shared_direction(
+    monkeypatch,
+):
+    context = SimpleNamespace(
+        generator=np.diag([0.0, -0.3]),
+        gaunt_matrices=(np.eye(2),) * 4,
+        interaction_weights=(1.0,) * 4,
+        activity_prefactor=1.0,
+        target_molecular_density=2.3,
+        source_lambda=1.2,
+        reference_spectral_gap=0.5,
+        affine_multiplier_slopes=(0.0,) * 4,
+        multiplier_taylor=object(),
+        frame=object(),
+    )
+    cell_calls = []
+    interval_cell = SimpleNamespace(
+        correlated_common_generator_block_families=(object(),) * 10,
+        activity_ball=object(),
+        target_molecular_density_ball=object(),
+        spectral_gap_lower=0.4,
+    )
+
+    def fake_cell(**kwargs):
+        cell_calls.append(kwargs)
+        return interval_cell
+
+    final_transfer = object()
+    captured = {}
+    high_direction = object()
+    monkeypatch.setattr(
+        checker,
+        "evaluate_chapter6_arb_p2468_correlated_box_cell",
+        fake_cell,
+    )
+    monkeypatch.setattr(
+        checker,
+        "_chapter5_arb_log_persistence_generator_direction",
+        lambda **kwargs: high_direction,
+    )
+    monkeypatch.setattr(
+        checker,
+        "evaluate_chapter6_arb_correlated_one_high_quadratic_tensor",
+        lambda **kwargs: SimpleNamespace(
+            closed=True,
+            tensor=SimpleNamespace(frobenius_norm_upper_bound=7.0),
+        ),
+    )
+
+    def fake_transfer(**kwargs):
+        captured.update(kwargs)
+        return final_transfer
+
+    monkeypatch.setattr(
+        checker,
+        "certify_chapter5_wlc_correlated_persistence_low_response_transfer",
+        fake_transfer,
+    )
+    result = checker._evaluate_chapter5_wlc_correlated_persistence_low_response(
+        context=context,
+        source_tail_linf_upper=1e-9,
+        target_density_radius=5e-6,
+        log_persistence_half_width=1e-5,
+        field_log_persistence_tangent=np.zeros(10),
+        baseline_center_low_response_upper=0.57,
+        base_uniform_low_response_upper=0.58,
+        required_response_variation_upper=0.01,
+    )
+
+    assert result is final_transfer
+    assert len(cell_calls) == 1
+    assert np.any(cell_calls[0]["generator_entrywise_radius"] > 0.0)
+    assert captured["baseline_center_low_response_upper"] == 0.57
+    assert captured["base_uniform_low_response_upper"] == 0.58
+    assert captured["base_response_cell_enclosed"]
+    assert captured["directional_response_frobenius_upper"] == 7.0
+
+
 def test_persistence_high_response_rejects_a_negative_half_width():
     with pytest.raises(ValueError, match="log_persistence_half_width"):
         checker.evaluate_chapter5_wlc_persistence_high_response_trace_evidence(

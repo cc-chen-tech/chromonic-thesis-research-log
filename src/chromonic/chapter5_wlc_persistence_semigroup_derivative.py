@@ -147,6 +147,77 @@ class Chapter5WLCAffinePersistenceSemigroupDerivative:
         )
 
 
+@dataclass(frozen=True)
+class Chapter5WLCAffinePersistenceL2Derivative:
+    """Uniform remote derivative using only a bounded full-field potential.
+
+    This certificate deliberately avoids a Sobolev operator-semigroup norm.
+    The fixed high-degree field tail enters by the self-adjoint bounded-
+    perturbation theorem in ``L2``.  The complete source gains two angular
+    derivatives from ``B exp(tB)1 = exp(tB) B1``; the differentiated source is
+    needed only in ``L2``.  The first omitted Onsager eigenvalue then converts
+    the population bound to the remote interaction-energy norm.
+    """
+
+    represented_maximum_degree: int
+    first_remote_degree: int
+    log_persistence_half_width: float
+    molecular_density_interval: tuple[float, float]
+    uniform_tail_gap_lower: float
+    full_field_linf_upper: float
+    full_potential_magnitude_upper: float
+    uniform_source_h2_graph_prefactor_upper: float
+    h2_to_linf_embedding_upper: float
+    uniform_source_linf_prefactor_upper: float
+    uniform_direction_source_l2_prefactor_upper: float
+    uniform_geometric_first_moment_upper: float
+    uniform_geometric_derivative_moment_upper: float
+    uniform_normalized_population_l2_upper: float
+    uniform_normalized_population_l2_derivative_upper: float
+    uniform_interaction_l2_ratio_upper: float
+    uniform_remote_energy_derivative_upper: float
+    required_remote_energy_derivative_upper: float
+    fixed_tail_l2_bounded_perturbation: bool
+    full_field_h2_source_enclosed: bool
+    affine_remote_derivative_transferred: bool
+    source_rectangle_transferred: bool
+    continuum_branch_tube_certified: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        density_lower, density_upper = self.molecular_density_interval
+        return bool(
+            self.represented_maximum_degree >= 20
+            and self.represented_maximum_degree % 2 == 0
+            and self.first_remote_degree
+            == self.represented_maximum_degree + 2
+            and self.log_persistence_half_width > 0.0
+            and 0.0 < density_lower <= density_upper
+            and self.uniform_tail_gap_lower > 0.0
+            and self.full_field_linf_upper > 0.0
+            and self.full_potential_magnitude_upper > 0.0
+            and self.uniform_source_h2_graph_prefactor_upper > 1.0
+            and self.h2_to_linf_embedding_upper >= math.sqrt(2.0)
+            and self.uniform_source_linf_prefactor_upper > 1.0
+            and self.uniform_direction_source_l2_prefactor_upper > 0.0
+            and self.uniform_geometric_first_moment_upper > 0.0
+            and self.uniform_geometric_derivative_moment_upper > 0.0
+            and self.uniform_normalized_population_l2_upper > 0.0
+            and self.uniform_normalized_population_l2_derivative_upper > 0.0
+            and self.uniform_interaction_l2_ratio_upper > 0.0
+            and 0.0 < self.uniform_remote_energy_derivative_upper
+            < self.required_remote_energy_derivative_upper
+            and self.fixed_tail_l2_bounded_perturbation
+            and self.full_field_h2_source_enclosed
+            and self.affine_remote_derivative_transferred
+            and not self.source_rectangle_transferred
+            and not self.continuum_branch_tube_certified
+            and self.status
+            == "chapter5_wlc_affine_l2_remote_derivative_enclosed"
+        )
+
+
 def _positive(value: object, name: str) -> float:
     if isinstance(value, (bool, np.bool_)) or not isinstance(
         value,
@@ -157,6 +228,183 @@ def _positive(value: object, name: str) -> float:
     if not math.isfinite(result) or result <= 0.0:
         raise ValueError(f"{name} must be a finite positive real")
     return result
+
+
+def certify_chapter5_wlc_affine_persistence_l2_derivative(
+    *,
+    affine_semigroup: Chapter5WLCH4AffineSemigroupEnvelope,
+    fixed_field_tail: Chapter5WLCH4AffineSemigroupFieldTail,
+    field_log_persistence_tangent: object,
+    lambda_log_persistence_tangent: float,
+    molecular_density: float,
+    nematic_density_log_persistence_tangent: float,
+    density_remainder_radius: float,
+    represented_maximum_degree: int,
+    angular_excluded_scale: float,
+    activity_prefactor: float,
+    required_remote_energy_derivative_upper: float,
+) -> Chapter5WLCAffinePersistenceL2Derivative:
+    """Enclose the P402+ derivative without an H2/H4 operator bound.
+
+    Let ``B=-D L-W-lambda`` on the normalized axisymmetric sphere.  The
+    complete fixed field tail is a bounded self-adjoint multiplication
+    operator, so Weyl's inequality lowers the P20 affine spectral gap by at
+    most ``||W_tail||inf``.  For the full operator,
+
+    ``||L exp(tB)1||2 <= 2 ||W+lambda||inf exp(-tau t) / D``.
+
+    Thus the source has a uniform H2 graph bound.  Differentiating in
+    ``s=log(lp/10)`` gives an L2 Duhamel source bounded by
+    ``C_dir t exp(-tau t)``.  The segment population is a sum of products of
+    two contour propagators; H2-to-Linf on the even axisymmetric sphere and
+    the exact geometric first/second moments close its L2 derivative.  No
+    source-specific Sobolev prefactor is used as an operator norm.
+    """
+
+    if not isinstance(affine_semigroup, Chapter5WLCH4AffineSemigroupEnvelope):
+        raise TypeError("affine_semigroup must be a typed affine envelope")
+    if not affine_semigroup.closed:
+        raise ValueError("affine_semigroup must be closed")
+    if not isinstance(fixed_field_tail, Chapter5WLCH4AffineSemigroupFieldTail):
+        raise TypeError("fixed_field_tail must be a typed field-tail diagnostic")
+    if fixed_field_tail.affine_semigroup is not affine_semigroup:
+        raise ValueError("fixed_field_tail must extend the supplied affine envelope")
+
+    tangent = np.asarray(field_log_persistence_tangent, dtype=float)
+    expected_modes = affine_semigroup.interval_semigroup.source_maximum_degree // 2
+    if tangent.shape != (expected_modes,) or np.any(~np.isfinite(tangent)):
+        raise ValueError("field tangent must match the affine source modes")
+    lambda_tangent = float(lambda_log_persistence_tangent)
+    density_tangent = float(nematic_density_log_persistence_tangent)
+    if not math.isfinite(lambda_tangent) or not math.isfinite(density_tangent):
+        raise ValueError("parameter tangents must be finite")
+    density = _positive(molecular_density, "molecular_density")
+    density_remainder = float(density_remainder_radius)
+    if not math.isfinite(density_remainder) or density_remainder < 0.0:
+        raise ValueError("density_remainder_radius must be finite and nonnegative")
+    represented = int(represented_maximum_degree)
+    if represented < 20 or represented % 2:
+        raise ValueError("represented_maximum_degree must be even and at least 20")
+    angular_scale = _positive(angular_excluded_scale, "angular_excluded_scale")
+    activity = _positive(activity_prefactor, "activity_prefactor")
+    required = _positive(
+        required_remote_energy_derivative_upper,
+        "required_remote_energy_derivative_upper",
+    )
+
+    half_width = affine_semigroup.log_persistence_half_width
+    density_radius = math.nextafter(
+        abs(density_tangent) * half_width + density_remainder,
+        math.inf,
+    )
+    density_interval = (
+        math.nextafter(density - density_radius, -math.inf),
+        math.nextafter(density + density_radius, math.inf),
+    )
+    density_lower, density_upper = density_interval
+    if density_lower <= 0.0:
+        raise ValueError("density interval crosses zero")
+
+    tail_linf = fixed_field_tail.tail_field_value_linf_upper
+    gap = math.nextafter(
+        affine_semigroup.uniform_tail_gap_lower - tail_linf,
+        -math.inf,
+    )
+    if gap <= 0.0:
+        raise ValueError("fixed field tail closes the spectral gap")
+    interval_source = affine_semigroup.interval_semigroup
+    full_field_linf = math.nextafter(
+        interval_source.field_linf_upper + tail_linf,
+        math.inf,
+    )
+    lambda_magnitude = max(
+        abs(affine_semigroup.lambda_effective_interval[0]),
+        abs(affine_semigroup.lambda_effective_interval[1]),
+    )
+    potential = math.nextafter(full_field_linf + lambda_magnitude, math.inf)
+    persistence_upper = affine_semigroup.persistence_length_interval[1]
+
+    # ||u||_H2 <= ||u||_2 + ||L u||_2 and
+    # D ||L u|| <= ||B u|| + ||(W+lambda)u||.
+    source_h2 = math.nextafter(
+        1.0 + 4.0 * persistence_upper * potential,
+        math.inf,
+    )
+    # For normalized even Legendre coefficients, Cauchy--Schwarz and the
+    # integral test give sum_l (2l+1)/(1+l(l+1))^2 <= 2.
+    h2_embedding = math.nextafter(math.sqrt(2.0), math.inf)
+    source_linf = math.nextafter(h2_embedding * source_h2, math.inf)
+    tangent_linf = _field_derivative_bounds(tangent)[0]
+    direction_source = math.nextafter(
+        2.0 * potential + tangent_linf + abs(lambda_tangent),
+        math.inf,
+    )
+
+    q = math.nextafter(math.exp(-gap), math.inf)
+    if not 0.0 < q < 1.0:
+        raise ValueError("uniform annealed geometric ratio is not normalizable")
+    geometric_first = math.nextafter(1.0 / (1.0 - q) ** 2, math.inf)
+    geometric_derivative = math.nextafter(
+        2.0 / (1.0 - q) ** 3,
+        math.inf,
+    )
+    base_population = math.nextafter(
+        activity * source_linf * geometric_first / density_lower,
+        math.inf,
+    )
+    population_derivative = math.nextafter(
+        activity
+        * direction_source
+        * source_linf
+        * geometric_derivative
+        / density_lower
+        + abs(density_tangent) / density_lower * base_population,
+        math.inf,
+    )
+
+    first_remote = represented + 2
+    onsager = -chapter6_onsager_even_eigenvalue_closed_form(first_remote)
+    interaction_ratio = math.nextafter(
+        2.0 * angular_scale * density_upper * onsager,
+        math.inf,
+    )
+    remote_energy = math.nextafter(
+        math.sqrt(interaction_ratio) * population_derivative,
+        math.inf,
+    )
+    enclosed = bool(remote_energy < required)
+    return Chapter5WLCAffinePersistenceL2Derivative(
+        represented_maximum_degree=represented,
+        first_remote_degree=first_remote,
+        log_persistence_half_width=half_width,
+        molecular_density_interval=density_interval,
+        uniform_tail_gap_lower=gap,
+        full_field_linf_upper=full_field_linf,
+        full_potential_magnitude_upper=potential,
+        uniform_source_h2_graph_prefactor_upper=source_h2,
+        h2_to_linf_embedding_upper=h2_embedding,
+        uniform_source_linf_prefactor_upper=source_linf,
+        uniform_direction_source_l2_prefactor_upper=direction_source,
+        uniform_geometric_first_moment_upper=geometric_first,
+        uniform_geometric_derivative_moment_upper=geometric_derivative,
+        uniform_normalized_population_l2_upper=base_population,
+        uniform_normalized_population_l2_derivative_upper=(
+            population_derivative
+        ),
+        uniform_interaction_l2_ratio_upper=interaction_ratio,
+        uniform_remote_energy_derivative_upper=remote_energy,
+        required_remote_energy_derivative_upper=required,
+        fixed_tail_l2_bounded_perturbation=True,
+        full_field_h2_source_enclosed=True,
+        affine_remote_derivative_transferred=enclosed,
+        source_rectangle_transferred=False,
+        continuum_branch_tube_certified=False,
+        status=(
+            "chapter5_wlc_affine_l2_remote_derivative_enclosed"
+            if enclosed
+            else "chapter5_wlc_affine_l2_remote_derivative_open"
+        ),
+    )
 
 
 def _direction_generator(

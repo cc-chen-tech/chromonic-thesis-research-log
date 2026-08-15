@@ -72,7 +72,10 @@ DEFAULT_DENSITY_TUBE_LOW_HESSIAN_CHECKPOINT = (
 )
 
 import numpy as np
-from chromonic.chapter5_wlc import even_legendre_wlc_basis
+from chromonic.chapter5_wlc import (
+    even_legendre_gaunt_slice,
+    even_legendre_wlc_basis,
+)
 from chromonic.chapter5_wlc_infinite import (
     Chapter5WLCInfinitePhaseRoot,
     evaluate_chapter5_wlc_infinite_phase_residual,
@@ -89,6 +92,7 @@ from chromonic.chapter5_wlc_high_multiplier_gradient import (
     certify_chapter5_wlc_high_multiplier_gradient_trace,
 )
 from chromonic.chapter5_wlc_arb_affine_thermodynamic_predictor import (
+    _selected_gaunt_matrix,
     evaluate_chapter5_wlc_arb_affine_source_predictor,
 )
 from chromonic.chapter5_wlc_h4_semigroup import (
@@ -100,13 +104,14 @@ from chromonic.chapter5_wlc_low_hessian_reconstruction import (
     reconstruct_chapter5_wlc_symmetric_hessian_intervals,
 )
 from chromonic.chapter5_wlc_persistence_source_transfer import (
+    certify_chapter5_wlc_correlated_persistence_low_response_transfer,
     certify_chapter5_wlc_persistence_low_response_transfer,
     certify_chapter5_wlc_persistence_nonlinear_tensor_transfer,
     certify_chapter5_wlc_persistence_source_predictor_budget,
     certify_chapter5_wlc_persistence_source_rectangle,
 )
 from chromonic.chapter5_wlc_persistence_semigroup_derivative import (
-    certify_chapter5_wlc_affine_persistence_semigroup_derivative,
+    certify_chapter5_wlc_affine_persistence_l2_derivative,
 )
 from chromonic.chapter5_wlc_source_completion import (
     certify_chapter5_wlc_source_completion,
@@ -117,6 +122,7 @@ from chromonic.chapter6_wlc_continuum_occupation import (
 from chromonic.chapter6_wlc_arb_block_jet import (
     _load_flint,
     chapter6_arb_backend_available,
+    chapter6_enclose_binary64,
 )
 from chromonic.chapter6_wlc_arb_p2468_box import (
     evaluate_chapter6_arb_p2468_box_cell,
@@ -426,6 +432,98 @@ def _chapter5_persistence_generator_entrywise_radii(
             math.inf,
         ) if degree else 0.0
     return result
+
+
+def _chapter5_log_persistence_generator_direction(
+    *,
+    dimension: int,
+    persistence_length: float,
+    gaunt_matrices: object,
+    field_log_persistence_tangent: object,
+) -> np.ndarray:
+    """Return the single physical generator tangent at the baseline source."""
+
+    if isinstance(dimension, bool) or int(dimension) != dimension or dimension <= 0:
+        raise ValueError("dimension must be a positive integer")
+    persistence = float(persistence_length)
+    if not math.isfinite(persistence) or persistence <= 0.0:
+        raise ValueError("persistence_length must be positive")
+    gaunts = tuple(np.asarray(matrix, dtype=float) for matrix in gaunt_matrices)
+    tangent = np.asarray(field_log_persistence_tangent, dtype=float)
+    size = int(dimension)
+    if len(gaunts) != tangent.size:
+        raise ValueError("field tangent and Gaunt matrices must have one length")
+    if tangent.ndim != 1 or np.any(~np.isfinite(tangent)):
+        raise ValueError("field_log_persistence_tangent must be finite")
+    if any(
+        matrix.shape != (size, size) or np.any(~np.isfinite(matrix))
+        for matrix in gaunts
+    ):
+        raise ValueError("every Gaunt matrix must match the generator dimension")
+
+    result = np.zeros((size, size), dtype=float)
+    for index in range(size):
+        degree = 2 * index
+        result[index, index] = degree * (degree + 1) / (2.0 * persistence)
+    for coefficient, gaunt in zip(tangent, gaunts):
+        result -= coefficient * gaunt
+    return np.asarray(0.5 * (result + result.T), dtype=float)
+
+
+def _chapter5_arb_log_persistence_generator_direction(
+    *,
+    maximum_degree: int,
+    persistence_length: float,
+    field_log_persistence_tangent: object,
+    precision_bits: int,
+):
+    """Enclose the physical log-persistence tangent as one Arb matrix."""
+
+    if (
+        isinstance(maximum_degree, bool)
+        or not isinstance(maximum_degree, int)
+        or maximum_degree < 0
+        or maximum_degree % 2
+    ):
+        raise ValueError("maximum_degree must be a nonnegative even integer")
+    persistence = float(persistence_length)
+    if not math.isfinite(persistence) or persistence <= 0.0:
+        raise ValueError("persistence_length must be positive")
+    tangent = np.asarray(field_log_persistence_tangent, dtype=float)
+    if tangent.ndim != 1 or np.any(~np.isfinite(tangent)):
+        raise ValueError("field_log_persistence_tangent must be finite")
+    if 2 * tangent.size > maximum_degree:
+        raise ValueError("field tangent exceeds the retained angular degree")
+    if (
+        isinstance(precision_bits, bool)
+        or not isinstance(precision_bits, int)
+        or precision_bits < 64
+    ):
+        raise ValueError("precision_bits must be an integer of at least 64")
+
+    arb, arb_mat, ctx = _load_flint()
+    previous = ctx.prec
+    try:
+        ctx.prec = precision_bits
+        dimension = maximum_degree // 2 + 1
+        direction = arb_mat(dimension, dimension)
+        persistence_ball = chapter6_enclose_binary64(persistence)
+        for index in range(dimension):
+            degree = 2 * index
+            direction[index, index] = arb(degree * (degree + 1)) / (
+                2 * persistence_ball
+            )
+        for index, coefficient in enumerate(tangent):
+            gaunt = _selected_gaunt_matrix(
+                insertion_degree=2 * (index + 1),
+                maximum_degree=maximum_degree,
+                arb=arb,
+                arb_mat=arb_mat,
+            )
+            direction -= gaunt * chapter6_enclose_binary64(float(coefficient))
+        return direction
+    finally:
+        ctx.prec = previous
 
 
 @lru_cache(maxsize=8)
@@ -1187,6 +1285,85 @@ def evaluate_chapter5_wlc_persistence_nonlinear_tensor_evidence(
     )
 
 
+def _evaluate_chapter5_wlc_correlated_persistence_low_response(
+    *,
+    context: object,
+    source_tail_linf_upper: float,
+    target_density_radius: float,
+    log_persistence_half_width: float,
+    field_log_persistence_tangent: object,
+    baseline_center_low_response_upper: float,
+    base_uniform_low_response_upper: float,
+    required_response_variation_upper: float,
+):
+    """Transport the low Hessian along one physical persistence tangent."""
+
+    half_width = float(log_persistence_half_width)
+    persistence_radii = _chapter5_persistence_generator_entrywise_radii(
+        dimension=context.generator.shape[0],
+        persistence_length=10.0,
+        log_persistence_half_width=half_width,
+    )
+    common_arguments = dict(
+        generator=context.generator,
+        gaunt_matrices=context.gaunt_matrices,
+        interaction_weights=context.interaction_weights,
+        activity_prefactor=context.activity_prefactor,
+        target_molecular_density=context.target_molecular_density,
+        coordinate_bounds=((-1e-12, 1e-12),) * 4,
+        lambda_predictor=context.source_lambda,
+        lambda_domain_radius=0.006,
+        reference_spectral_gap=context.reference_spectral_gap,
+        source_lambda=context.source_lambda,
+        affine_multiplier_slopes=context.affine_multiplier_slopes,
+        multiplier_taylor=context.multiplier_taylor,
+        frame=context.frame,
+        length_cutoff=CHAPTER5_HIGH_CUBIC_LENGTH_PREFIX,
+        exact_infinite_length=False,
+        precision_bits=CHAPTER5_HIGH_CUBIC_PRECISION_BITS,
+        common_derivative_order=2,
+        additional_generator_norm_uncertainty=source_tail_linf_upper,
+        target_molecular_density_radius=target_density_radius,
+    )
+    interval_cell = evaluate_chapter6_arb_p2468_correlated_box_cell(
+        **common_arguments,
+        generator_entrywise_radius=persistence_radii,
+    )
+    high_direction = _chapter5_arb_log_persistence_generator_direction(
+        maximum_degree=2 * (context.generator.shape[0] - 1),
+        persistence_length=10.0,
+        field_log_persistence_tangent=field_log_persistence_tangent,
+        precision_bits=CHAPTER5_HIGH_CUBIC_PRECISION_BITS,
+    )
+    directional = evaluate_chapter6_arb_correlated_one_high_quadratic_tensor(
+        common_generator_block_families=(
+            interval_cell.correlated_common_generator_block_families
+        ),
+        high_direction_ball=high_direction,
+        activity_ball=interval_cell.activity_ball,
+        molecular_density_ball=interval_cell.target_molecular_density_ball,
+        spectral_gap_lower=interval_cell.spectral_gap_lower,
+        frame=chapter6_p2468_anchored_quadratic_frame(),
+        precision_bits=CHAPTER5_HIGH_CUBIC_PRECISION_BITS,
+    )
+    if not directional.closed:
+        raise ValueError("correlated persistence response must be enclosed")
+    return certify_chapter5_wlc_correlated_persistence_low_response_transfer(
+        baseline_center_low_response_upper=(
+            baseline_center_low_response_upper
+        ),
+        base_uniform_low_response_upper=base_uniform_low_response_upper,
+        base_response_cell_enclosed=True,
+        log_persistence_half_width=half_width,
+        directional_response_frobenius_upper=(
+            directional.tensor.frobenius_norm_upper_bound
+        ),
+        required_response_variation_upper=(
+            required_response_variation_upper
+        ),
+    )
+
+
 @lru_cache(maxsize=2)
 def evaluate_chapter5_wlc_persistence_source_rectangle_evidence(
     *,
@@ -1259,8 +1436,9 @@ def evaluate_chapter5_wlc_persistence_source_rectangle_evidence(
         tail_field_coefficients=source_field[10:],
     )
     remote_derivative = (
-        certify_chapter5_wlc_affine_persistence_semigroup_derivative(
-            affine_semigroup=affine_semigroup,
+        certify_chapter5_wlc_affine_persistence_l2_derivative(
+            affine_semigroup=affine_semigroup_base,
+            fixed_field_tail=affine_semigroup,
             field_log_persistence_tangent=tangent[:10],
             lambda_log_persistence_tangent=float(baseline_tangent[-1]),
             molecular_density=source.molecular_density,
@@ -1270,6 +1448,7 @@ def evaluate_chapter5_wlc_persistence_source_rectangle_evidence(
             density_remainder_radius=1e-6,
             represented_maximum_degree=400,
             angular_excluded_scale=1.0,
+            activity_prefactor=1.0,
             required_remote_energy_derivative_upper=12.0,
         )
     )
@@ -1279,43 +1458,27 @@ def evaluate_chapter5_wlc_persistence_source_rectangle_evidence(
         remote_derivative=remote_derivative,
     )
 
-    persistence_radii = _chapter5_persistence_generator_entrywise_radii(
-        dimension=context.generator.shape[0],
-        persistence_length=10.0,
-        log_persistence_half_width=half_width,
-    )
-    low_response_cell = evaluate_chapter6_arb_p2468_correlated_box_cell(
-        generator=context.generator,
-        gaunt_matrices=context.gaunt_matrices,
-        interaction_weights=context.interaction_weights,
-        activity_prefactor=context.activity_prefactor,
-        target_molecular_density=context.target_molecular_density,
-        coordinate_bounds=((-1e-12, 1e-12),) * 4,
-        lambda_predictor=context.source_lambda,
-        lambda_domain_radius=0.006,
-        reference_spectral_gap=context.reference_spectral_gap,
-        source_lambda=context.source_lambda,
-        affine_multiplier_slopes=context.affine_multiplier_slopes,
-        multiplier_taylor=context.multiplier_taylor,
-        frame=context.frame,
-        length_cutoff=CHAPTER5_HIGH_CUBIC_LENGTH_PREFIX,
-        exact_infinite_length=False,
-        precision_bits=CHAPTER5_HIGH_CUBIC_PRECISION_BITS,
-        common_derivative_order=2,
-        generator_entrywise_radius=persistence_radii,
-        additional_generator_norm_uncertainty=(
-            evidence.source_tail_linf_upper
-        ),
-        target_molecular_density_radius=radius,
-    )
     baseline_low_response, baseline_low_closed = (
         _certified_center_low_response(source)
     )
     if not baseline_low_closed:
         raise ValueError("baseline low response must be certified")
-    low_response = certify_chapter5_wlc_persistence_low_response_transfer(
-        correlated_response_cell=low_response_cell,
+    density_tube_low_response, density_tube_low_closed = (
+        _certified_center_low_response(
+            source,
+            target_density_radius=radius,
+        )
+    )
+    if not density_tube_low_closed:
+        raise ValueError("density-tube low response must be certified")
+    low_response = _evaluate_chapter5_wlc_correlated_persistence_low_response(
+        context=context,
+        source_tail_linf_upper=evidence.source_tail_linf_upper,
+        target_density_radius=radius,
+        log_persistence_half_width=half_width,
+        field_log_persistence_tangent=tangent[:10],
         baseline_center_low_response_upper=baseline_low_response,
+        base_uniform_low_response_upper=density_tube_low_response,
         required_response_variation_upper=0.01,
     )
     high_response = evaluate_chapter5_wlc_persistence_high_response_trace_evidence(

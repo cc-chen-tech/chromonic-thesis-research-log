@@ -7,9 +7,11 @@ from chromonic.chapter5_wlc_arb_affine_thermodynamic_predictor import (
 )
 from chromonic.chapter5_wlc_h4_semigroup import (
     certify_chapter5_wlc_h4_affine_semigroup,
+    certify_chapter5_wlc_h4_affine_semigroup_field_tail,
 )
 from chromonic.chapter5_wlc_persistence_semigroup_derivative import (
     certify_chapter5_wlc_affine_persistence_semigroup_derivative,
+    certify_chapter5_wlc_affine_persistence_l2_derivative,
 )
 from chromonic.chapter5_wlc_source_completion import (
     certify_chapter5_wlc_source_completion,
@@ -101,6 +103,43 @@ def _remote_derivative():
     )
 
 
+def _remote_l2_derivative():
+    affine = certify_chapter5_wlc_h4_affine_semigroup(
+        field_coefficients=np.asarray([-0.4, -0.03]),
+        field_log_persistence_tangent=np.asarray([-0.02, -0.003]),
+        field_remainder_radii=np.asarray([1e-6, 1e-6]),
+        persistence_length=10.0,
+        lambda_effective=1.4,
+        lambda_log_persistence_tangent=0.35,
+        log_persistence_half_width=1e-5,
+        lambda_remainder_radius=1e-6,
+        required_semigroup_h4_prefactor_upper=1e6,
+        ritz_maximum_degree=12,
+        spectral_component_count=3,
+        exact_generator_maximum_degree=24,
+        summation_terminal_degree=120,
+        precision_bits=128,
+    )
+    tail = certify_chapter5_wlc_h4_affine_semigroup_field_tail(
+        affine_semigroup=affine,
+        first_tail_degree=6,
+        tail_field_coefficients=np.asarray([1e-10, -1e-11]),
+    )
+    return certify_chapter5_wlc_affine_persistence_l2_derivative(
+        affine_semigroup=affine,
+        fixed_field_tail=tail,
+        field_log_persistence_tangent=np.asarray([-0.02, -0.003]),
+        lambda_log_persistence_tangent=0.35,
+        molecular_density=2.3,
+        nematic_density_log_persistence_tangent=-0.1,
+        density_remainder_radius=1e-6,
+        represented_maximum_degree=20,
+        angular_excluded_scale=1.0,
+        activity_prefactor=1.0,
+        required_remote_energy_derivative_upper=1e12,
+    )
+
+
 def _quadratic_response_cell(value=0.2):
     arb, _, _ = _load_flint()
     jets = tuple(
@@ -166,6 +205,18 @@ def test_persistence_predictor_residual_fits_inside_source_radii_slack():
     assert not result.persistence_response_uniform
     assert not result.source_rectangle_transferred
     assert not result.continuum_branch_tube_certified
+
+
+def test_persistence_predictor_accepts_the_closed_l2_remote_transfer():
+    result = transfer_module.certify_chapter5_wlc_persistence_source_predictor_budget(
+        source_completion=_source_completion(),
+        represented_source_predictor=_source_predictor(),
+        remote_derivative=_remote_l2_derivative(),
+    )
+
+    assert result.closed
+    assert result.remote_affine_derivative_transferred
+    assert result.predictor_residual_invariance_enclosed
 
 
 def test_persistence_predictor_budget_fails_closed_if_remote_charge_wins():
@@ -246,6 +297,75 @@ def test_structured_low_response_cell_fails_closed_above_its_budget():
 
     assert not result.closed
     assert not result.structured_persistence_low_response_enclosed
+
+
+def test_correlated_persistence_direction_adds_only_one_scalar_variation():
+    base = transfer_module.certify_chapter5_wlc_persistence_low_response_transfer(
+        correlated_response_cell=_quadratic_response_cell(),
+        baseline_center_low_response_upper=0.19,
+        required_response_variation_upper=0.02,
+    )
+    evaluator = getattr(
+        transfer_module,
+        "certify_chapter5_wlc_correlated_persistence_low_response_transfer",
+        None,
+    )
+    assert callable(evaluator), "the correlated persistence transfer is missing"
+    result = evaluator(
+        base_response_transfer=base,
+        log_persistence_half_width=1e-5,
+        directional_response_frobenius_upper=100.0,
+        required_response_variation_upper=0.02,
+    )
+
+    assert result.closed
+    assert result.correlated_persistence_direction_enclosed
+    assert result.directional_response_variation_upper <= 0.002000000000001
+    assert result.persistence_response_variation_upper >= (
+        result.base_response_variation_upper
+        + result.directional_response_variation_upper
+    )
+    assert result.persistence_response_variation_upper < 0.02
+    assert not result.source_rectangle_transferred
+
+
+def test_correlated_persistence_direction_fails_closed_above_budget():
+    base = transfer_module.certify_chapter5_wlc_persistence_low_response_transfer(
+        correlated_response_cell=_quadratic_response_cell(),
+        baseline_center_low_response_upper=0.19,
+        required_response_variation_upper=0.02,
+    )
+    result = (
+        transfer_module
+        .certify_chapter5_wlc_correlated_persistence_low_response_transfer(
+            base_response_transfer=base,
+            log_persistence_half_width=1e-5,
+            directional_response_frobenius_upper=1000.0,
+            required_response_variation_upper=0.02,
+        )
+    )
+
+    assert not result.closed
+    assert not result.structured_persistence_low_response_enclosed
+
+
+def test_correlated_persistence_direction_accepts_sharp_l400_base_evidence():
+    result = (
+        transfer_module
+        .certify_chapter5_wlc_correlated_persistence_low_response_transfer(
+            baseline_center_low_response_upper=0.19,
+            base_uniform_low_response_upper=0.2,
+            base_response_cell_enclosed=True,
+            log_persistence_half_width=1e-5,
+            directional_response_frobenius_upper=100.0,
+            required_response_variation_upper=0.02,
+        )
+    )
+
+    assert result.closed
+    assert result.base_uniform_low_response_upper == 0.2
+    assert result.base_response_variation_upper >= 0.01
+    assert result.correlated_persistence_direction_enclosed
 
 
 def test_persistence_nonlinear_tensor_transfer_preserves_every_enclosure():

@@ -17,6 +17,7 @@ from chromonic.chapter5_wlc_arb_affine_thermodynamic_predictor import (
     Chapter5WLCArbAffineSourcePredictor,
 )
 from chromonic.chapter5_wlc_persistence_semigroup_derivative import (
+    Chapter5WLCAffinePersistenceL2Derivative,
     Chapter5WLCAffinePersistenceSemigroupDerivative,
 )
 from chromonic.chapter5_wlc_source_completion import (
@@ -148,6 +149,55 @@ class Chapter5WLCPersistenceLowResponseTransfer:
 
 
 @dataclass(frozen=True)
+class Chapter5WLCCorrelatedPersistenceLowResponseTransfer:
+    """Low response transported along one shared persistence direction."""
+
+    baseline_center_low_response_upper: float
+    base_uniform_low_response_upper: float
+    uniform_low_response_upper: float
+    base_response_variation_upper: float
+    directional_response_frobenius_upper: float
+    directional_response_variation_upper: float
+    persistence_response_variation_upper: float
+    required_response_variation_upper: float
+    log_persistence_half_width: float
+    response_dimension: int
+    base_response_cell_enclosed: bool
+    correlated_persistence_direction_enclosed: bool
+    structured_persistence_low_response_enclosed: bool
+    high_response_transferred: bool
+    source_rectangle_transferred: bool
+    status: str
+
+    @property
+    def closed(self) -> bool:
+        return bool(
+            0.0 <= self.baseline_center_low_response_upper < 1.0
+            and self.base_uniform_low_response_upper
+            >= self.baseline_center_low_response_upper
+            and self.uniform_low_response_upper
+            >= self.base_uniform_low_response_upper
+            and self.base_response_variation_upper >= 0.0
+            and self.directional_response_frobenius_upper >= 0.0
+            and self.directional_response_variation_upper >= 0.0
+            and self.persistence_response_variation_upper
+            >= self.base_response_variation_upper
+            + self.directional_response_variation_upper
+            and self.persistence_response_variation_upper
+            < self.required_response_variation_upper
+            and self.log_persistence_half_width > 0.0
+            and self.response_dimension == 4
+            and self.base_response_cell_enclosed
+            and self.correlated_persistence_direction_enclosed
+            and self.structured_persistence_low_response_enclosed
+            and not self.high_response_transferred
+            and not self.source_rectangle_transferred
+            and self.status
+            == "chapter5_wlc_correlated_persistence_low_response_enclosed"
+        )
+
+
+@dataclass(frozen=True)
 class Chapter5WLCPersistenceNonlinearTensorTransfer:
     """Uniform nonlinear source-tensor bounds on a persistence box."""
 
@@ -234,7 +284,10 @@ def certify_chapter5_wlc_persistence_source_predictor_budget(
     *,
     source_completion: Chapter5WLCSourceCompletionCertificate,
     represented_source_predictor: Chapter5WLCArbAffineSourcePredictor,
-    remote_derivative: Chapter5WLCAffinePersistenceSemigroupDerivative,
+    remote_derivative: (
+        Chapter5WLCAffinePersistenceSemigroupDerivative
+        | Chapter5WLCAffinePersistenceL2Derivative
+    ),
 ) -> Chapter5WLCPersistenceSourcePredictorBudget:
     """Charge the affine residual motion against the center invariance slack.
 
@@ -257,7 +310,10 @@ def certify_chapter5_wlc_persistence_source_predictor_budget(
         raise ValueError("represented_source_predictor must be closed")
     if not isinstance(
         remote_derivative,
-        Chapter5WLCAffinePersistenceSemigroupDerivative,
+        (
+            Chapter5WLCAffinePersistenceSemigroupDerivative,
+            Chapter5WLCAffinePersistenceL2Derivative,
+        ),
     ):
         raise TypeError("remote_derivative must be typed")
     if not remote_derivative.closed:
@@ -480,6 +536,132 @@ def certify_chapter5_wlc_persistence_low_response_transfer(
     )
 
 
+def certify_chapter5_wlc_correlated_persistence_low_response_transfer(
+    *,
+    base_response_transfer: Chapter5WLCPersistenceLowResponseTransfer | None = None,
+    baseline_center_low_response_upper: float | None = None,
+    base_uniform_low_response_upper: float | None = None,
+    base_response_cell_enclosed: bool | None = None,
+    log_persistence_half_width: float,
+    directional_response_frobenius_upper: float,
+    required_response_variation_upper: float,
+) -> Chapter5WLCCorrelatedPersistenceLowResponseTransfer:
+    """Transport a low Hessian along one common log-persistence variable.
+
+    If ``H(s)`` is the four-mode low response, the mean-value theorem and
+    ``||M||_infinity <= sqrt(4) ||M||_F`` give
+
+    ``||H(s)-H(0)||_infinity <= 2 h sup ||dH/ds||_F``.
+
+    The derivative bound must therefore come from one correlated generator
+    direction.  It must not be reconstructed from independent entrywise
+    generator radii.
+    """
+
+    direct_base_supplied = any(
+        value is not None
+        for value in (
+            baseline_center_low_response_upper,
+            base_uniform_low_response_upper,
+            base_response_cell_enclosed,
+        )
+    )
+    if base_response_transfer is not None and direct_base_supplied:
+        raise ValueError("provide exactly one source of base-response evidence")
+    if base_response_transfer is not None:
+        if not isinstance(
+            base_response_transfer,
+            Chapter5WLCPersistenceLowResponseTransfer,
+        ):
+            raise TypeError("base_response_transfer must be typed")
+        if not base_response_transfer.closed:
+            raise ValueError("base_response_transfer must be closed")
+        baseline = base_response_transfer.baseline_center_low_response_upper
+        base_uniform = base_response_transfer.uniform_low_response_upper
+        base_variation = (
+            base_response_transfer.persistence_response_variation_upper
+        )
+        base_enclosed = True
+    else:
+        if not direct_base_supplied or any(
+            value is None
+            for value in (
+                baseline_center_low_response_upper,
+                base_uniform_low_response_upper,
+                base_response_cell_enclosed,
+            )
+        ):
+            raise ValueError("complete base-response evidence is required")
+        if not isinstance(base_response_cell_enclosed, bool):
+            raise TypeError("base_response_cell_enclosed must be boolean")
+        baseline = float(baseline_center_low_response_upper)
+        base_uniform = float(base_uniform_low_response_upper)
+        if (
+            not math.isfinite(baseline)
+            or not math.isfinite(base_uniform)
+            or baseline < 0.0
+            or baseline >= 1.0
+            or base_uniform < baseline
+        ):
+            raise ValueError("base response bounds must be finite and ordered")
+        base_variation = math.nextafter(
+            base_uniform - baseline,
+            math.inf,
+        )
+        base_enclosed = base_response_cell_enclosed
+    half_width = float(log_persistence_half_width)
+    derivative = float(directional_response_frobenius_upper)
+    required = float(required_response_variation_upper)
+    if not math.isfinite(half_width) or half_width <= 0.0:
+        raise ValueError("log_persistence_half_width must be positive")
+    if not math.isfinite(derivative) or derivative < 0.0:
+        raise ValueError(
+            "directional_response_frobenius_upper must be nonnegative"
+        )
+    if not math.isfinite(required) or required <= 0.0:
+        raise ValueError("required_response_variation_upper must be positive")
+
+    directional_variation = math.nextafter(
+        2.0 * derivative * half_width,
+        math.inf,
+    )
+    total_variation = math.nextafter(
+        base_variation + directional_variation,
+        math.inf,
+    )
+    uniform = math.nextafter(
+        baseline + total_variation,
+        math.inf,
+    )
+    enclosed = bool(total_variation < required)
+    return Chapter5WLCCorrelatedPersistenceLowResponseTransfer(
+        baseline_center_low_response_upper=(
+            baseline
+        ),
+        base_uniform_low_response_upper=base_uniform,
+        uniform_low_response_upper=uniform,
+        base_response_variation_upper=base_variation,
+        directional_response_frobenius_upper=derivative,
+        directional_response_variation_upper=directional_variation,
+        persistence_response_variation_upper=total_variation,
+        required_response_variation_upper=required,
+        log_persistence_half_width=half_width,
+        response_dimension=4,
+        base_response_cell_enclosed=base_enclosed,
+        correlated_persistence_direction_enclosed=True,
+        structured_persistence_low_response_enclosed=bool(
+            enclosed and base_enclosed
+        ),
+        high_response_transferred=False,
+        source_rectangle_transferred=False,
+        status=(
+            "chapter5_wlc_correlated_persistence_low_response_enclosed"
+            if enclosed and base_enclosed
+            else "chapter5_wlc_correlated_persistence_low_response_open"
+        ),
+    )
+
+
 def certify_chapter5_wlc_persistence_nonlinear_tensor_transfer(
     *,
     log_persistence_half_width: float,
@@ -555,7 +737,10 @@ def certify_chapter5_wlc_persistence_source_rectangle(
     baseline_persistence_length: float,
     source_completion: Chapter5WLCSourceCompletionCertificate,
     predictor_budget: Chapter5WLCPersistenceSourcePredictorBudget,
-    low_response_transfer: Chapter5WLCPersistenceLowResponseTransfer,
+    low_response_transfer: (
+        Chapter5WLCPersistenceLowResponseTransfer
+        | Chapter5WLCCorrelatedPersistenceLowResponseTransfer
+    ),
     high_response_transfer: Chapter5WLCHighBlockTraceCertificate,
     nonlinear_tensor_transfer: Chapter5WLCPersistenceNonlinearTensorTransfer,
 ) -> Chapter5WLCPersistenceSourceRectangle:
@@ -573,7 +758,10 @@ def certify_chapter5_wlc_persistence_source_rectangle(
         raise TypeError("predictor_budget must be typed")
     if not isinstance(
         low_response_transfer,
-        Chapter5WLCPersistenceLowResponseTransfer,
+        (
+            Chapter5WLCPersistenceLowResponseTransfer,
+            Chapter5WLCCorrelatedPersistenceLowResponseTransfer,
+        ),
     ):
         raise TypeError("low_response_transfer must be typed")
     if not isinstance(

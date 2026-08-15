@@ -91,3 +91,67 @@ def test_affine_persistence_tail_rejects_source_specific_field_tail_charge():
 
     with pytest.raises(ValueError, match="affine_semigroup must be closed"):
         _evaluate(affine_semigroup=tail)
+
+
+def test_l2_remote_transfer_uses_the_fixed_tail_only_as_a_bounded_potential():
+    base = _affine_semigroup()
+    tail = certify_chapter5_wlc_h4_affine_semigroup_field_tail(
+        affine_semigroup=base,
+        first_tail_degree=6,
+        tail_field_coefficients=np.asarray([1e-10, -1e-11]),
+    )
+    evaluator = getattr(
+        derivative_module,
+        "certify_chapter5_wlc_affine_persistence_l2_derivative",
+        None,
+    )
+    assert callable(evaluator), "the bounded-potential L2 transfer is missing"
+
+    result = evaluator(
+        affine_semigroup=base,
+        fixed_field_tail=tail,
+        field_log_persistence_tangent=np.asarray([-0.02, -0.003]),
+        lambda_log_persistence_tangent=0.35,
+        molecular_density=2.3,
+        nematic_density_log_persistence_tangent=-0.1,
+        density_remainder_radius=1e-6,
+        represented_maximum_degree=400,
+        angular_excluded_scale=1.0,
+        activity_prefactor=1.0,
+        required_remote_energy_derivative_upper=1e12,
+    )
+
+    assert not tail.closed
+    assert result.closed
+    assert result.fixed_tail_l2_bounded_perturbation
+    assert result.uniform_tail_gap_lower < base.uniform_tail_gap_lower
+    assert result.uniform_source_h2_graph_prefactor_upper > 1.0
+    assert result.uniform_normalized_population_l2_derivative_upper > 0.0
+    assert result.uniform_interaction_l2_ratio_upper > 0.0
+    assert result.affine_remote_derivative_transferred
+    assert not result.source_rectangle_transferred
+    assert not result.continuum_branch_tube_certified
+
+
+def test_l2_remote_transfer_fails_closed_if_the_fixed_tail_closes_the_gap():
+    base = _affine_semigroup()
+    tail = certify_chapter5_wlc_h4_affine_semigroup_field_tail(
+        affine_semigroup=base,
+        first_tail_degree=6,
+        tail_field_coefficients=np.asarray([10.0]),
+    )
+
+    with pytest.raises(ValueError, match="fixed field tail closes the spectral gap"):
+        derivative_module.certify_chapter5_wlc_affine_persistence_l2_derivative(
+            affine_semigroup=base,
+            fixed_field_tail=tail,
+            field_log_persistence_tangent=np.asarray([-0.02, -0.003]),
+            lambda_log_persistence_tangent=0.35,
+            molecular_density=2.3,
+            nematic_density_log_persistence_tangent=-0.1,
+            density_remainder_radius=1e-6,
+            represented_maximum_degree=400,
+            angular_excluded_scale=1.0,
+            activity_prefactor=1.0,
+            required_remote_energy_derivative_upper=1e12,
+        )
