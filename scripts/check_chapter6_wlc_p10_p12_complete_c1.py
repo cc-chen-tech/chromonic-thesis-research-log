@@ -12,6 +12,11 @@ import math
 from pathlib import Path
 from typing import Any
 
+from chromonic.chapter6_wlc_source_contract import (
+    CHAPTER6_C1_PROVENANCE_MANIFEST,
+    load_chapter6_c1_source_contract,
+)
+
 try:
     from scripts import check_chapter6_wlc_p10_support_hull_cover as p10_checker
     from scripts import (
@@ -51,6 +56,9 @@ class Chapter6WLCP10P12CompleteC1Row:
     mixed_fourth_target: float
     minimum_target_margin_factor: float
     minimum_projected_spectral_gap_lower: float
+    source_contract_fingerprint: str
+    provenance_manifest_verified: bool
+    source_artifacts_verified: bool
     authoritative_source_evaluated: bool
     source_keys_exactly_once: bool
     every_zero_high_base_c1_leaf_enclosed: bool
@@ -114,6 +122,9 @@ def _combine_records(
     p10_records: Iterable[dict[str, Any]],
     p12_records: Iterable[dict[str, Any]],
     authoritative: bool,
+    source_contract_fingerprint: str,
+    provenance_manifest_verified: bool,
+    source_artifacts_verified: bool,
 ) -> Chapter6WLCP10P12CompleteC1Row:
     if not source_tasks:
         raise ValueError("source tasks must be nonempty")
@@ -163,8 +174,18 @@ def _combine_records(
     maximum = max(diagnostics, key=lambda item: item["complete"])
     enclosed_count = sum(bool(item["enclosed"]) for item in diagnostics)
     every_leaf = enclosed_count == len(source_tasks)
+    fingerprint_valid = bool(
+        len(source_contract_fingerprint) == 64
+        and all(
+            character in "0123456789abcdef"
+            for character in source_contract_fingerprint
+        )
+    )
     full_ball = bool(
         authoritative
+        and fingerprint_valid
+        and provenance_manifest_verified
+        and source_artifacts_verified
         and len(source_tasks) == 478
         and every_leaf
     )
@@ -189,6 +210,9 @@ def _combine_records(
         minimum_projected_spectral_gap_lower=min(
             float(item["gap"]) for item in diagnostics
         ),
+        source_contract_fingerprint=source_contract_fingerprint,
+        provenance_manifest_verified=provenance_manifest_verified,
+        source_artifacts_verified=source_artifacts_verified,
         authoritative_source_evaluated=authoritative,
         source_keys_exactly_once=True,
         every_zero_high_base_c1_leaf_enclosed=every_leaf,
@@ -214,11 +238,23 @@ def _read_records(path: Path) -> tuple[dict[str, Any], ...]:
 
 def _evaluate_full_row(
     *,
+    source_artifact_path: str = (
+        p10_checker.CHAPTER6_P10_SUPPORT_HULL_COVER_DEFAULT_ARTIFACT
+    ),
     p10_artifact_path: str = CHAPTER6_P10_SUPPORT_HULL_ARTIFACT,
     p12_artifact_path: str = CHAPTER6_P12_PLUS_ONE_HIGH_ARTIFACT,
+    provenance_manifest_path: str = str(CHAPTER6_C1_PROVENANCE_MANIFEST),
 ) -> Chapter6WLCP10P12CompleteC1Row:
+    contract = load_chapter6_c1_source_contract(
+        Path(provenance_manifest_path),
+        artifact_paths={
+            "p2468_source": Path(source_artifact_path),
+            "p10_c1": Path(p10_artifact_path),
+            "p12_plus_c1": Path(p12_artifact_path),
+        },
+    )
     source_tasks, source_closed = p10_checker._verified_source_tasks(
-        p10_checker.CHAPTER6_P10_SUPPORT_HULL_COVER_DEFAULT_ARTIFACT
+        source_artifact_path
     )
     if not source_closed:
         raise RuntimeError("the authoritative depth-5 source is not closed")
@@ -227,10 +263,23 @@ def _evaluate_full_row(
         p10_records=_read_records(Path(p10_artifact_path)),
         p12_records=_read_records(Path(p12_artifact_path)),
         authoritative=True,
+        source_contract_fingerprint=contract.source_contract_fingerprint,
+        provenance_manifest_verified=contract.manifest_verified,
+        source_artifacts_verified=contract.artifacts_verified,
     )
 
 
 def _failed_gate(row: Chapter6WLCP10P12CompleteC1Row) -> str | None:
+    if not (
+        len(row.source_contract_fingerprint) == 64
+        and all(
+            character in "0123456789abcdef"
+            for character in row.source_contract_fingerprint
+        )
+        and row.provenance_manifest_verified
+        and row.source_artifacts_verified
+    ):
+        return "provenance"
     if not (
         row.authoritative_source_evaluated
         and row.source_leaf_count == 478
@@ -272,12 +321,20 @@ def _failed_gate(row: Chapter6WLCP10P12CompleteC1Row) -> str | None:
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument(
+        "--source-artifact",
+        default=p10_checker.CHAPTER6_P10_SUPPORT_HULL_COVER_DEFAULT_ARTIFACT,
+    )
+    parser.add_argument(
         "--p10-artifact",
         default=CHAPTER6_P10_SUPPORT_HULL_ARTIFACT,
     )
     parser.add_argument(
         "--p12-artifact",
         default=CHAPTER6_P12_PLUS_ONE_HIGH_ARTIFACT,
+    )
+    parser.add_argument(
+        "--provenance-manifest",
+        default=str(CHAPTER6_C1_PROVENANCE_MANIFEST),
     )
     return parser.parse_args(argv)
 
@@ -292,8 +349,10 @@ def main(
         evaluator()
         if evaluator is not None
         else _evaluate_full_row(
+            source_artifact_path=arguments.source_artifact,
             p10_artifact_path=arguments.p10_artifact,
             p12_artifact_path=arguments.p12_artifact,
+            provenance_manifest_path=arguments.provenance_manifest,
         )
     )
     failure = _failed_gate(row)
@@ -315,6 +374,15 @@ def main(
     print(
         "minimum_projected_spectral_gap_lower="
         f"{row.minimum_projected_spectral_gap_lower:.15g}"
+    )
+    print(f"source_contract_fingerprint={row.source_contract_fingerprint}")
+    print(
+        "provenance_manifest_verified="
+        f"{int(row.provenance_manifest_verified)}"
+    )
+    print(
+        "source_artifacts_verified="
+        f"{int(row.source_artifacts_verified)}"
     )
     print(
         "full_p2468_ball_zero_high_base_c1_enclosed="

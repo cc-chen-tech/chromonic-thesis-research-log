@@ -1,15 +1,27 @@
 from __future__ import annotations
 
-import gzip
-import json
 import math
 from dataclasses import replace
 
 import pytest
 
+from chromonic.chapter6_wlc_source_contract import (
+    load_chapter6_c1_source_contract,
+)
 from scripts import check_chapter6_wlc_p10_p12_complete_c1 as checker
 from scripts import check_chapter6_wlc_p10_support_hull_cover as p10
 from scripts import check_chapter6_wlc_p12_plus_one_high_cover as p12
+
+
+SOURCE_FINGERPRINT = "a" * 64
+
+
+def _provenance():
+    return {
+        "source_contract_fingerprint": SOURCE_FINGERPRINT,
+        "provenance_manifest_verified": True,
+        "source_artifacts_verified": True,
+    }
 
 
 def _task(
@@ -101,6 +113,7 @@ def test_exact_source_key_combination_closes_only_zero_high_base_c1():
         p10_records=(_p10_record(task),),
         p12_records=(_p12_record(task),),
         authoritative=True,
+        **_provenance(),
     )
 
     assert row.source_leaf_count == row.enclosed_leaf_count == 1
@@ -130,6 +143,7 @@ def test_combination_requires_one_exact_record_from_each_artifact():
             p10_records=(p10_record, p10_record),
             p12_records=(p12_record,),
             authoritative=True,
+            **_provenance(),
         )
     with pytest.raises(ValueError, match="missing"):
         checker._combine_records(
@@ -137,6 +151,7 @@ def test_combination_requires_one_exact_record_from_each_artifact():
             p10_records=(),
             p12_records=(p12_record,),
             authoritative=True,
+            **_provenance(),
         )
     with pytest.raises(ValueError, match="extra"):
         checker._combine_records(
@@ -144,6 +159,7 @@ def test_combination_requires_one_exact_record_from_each_artifact():
             p10_records=(p10_record, _p10_record(extra)),
             p12_records=(p12_record,),
             authoritative=True,
+            **_provenance(),
         )
     with pytest.raises(ValueError, match="invalid"):
         checker._combine_records(
@@ -151,40 +167,23 @@ def test_combination_requires_one_exact_record_from_each_artifact():
             p10_records=({**p10_record, "precision_bits": 127},),
             p12_records=(p12_record,),
             authoritative=True,
+            **_provenance(),
         )
 
 
 def test_full_evaluation_replays_both_artifacts_without_recomputation(
-    monkeypatch,
-    tmp_path,
 ):
-    task = _task()
-    p10_artifact = tmp_path / "p10.jsonl.gz"
-    p12_artifact = tmp_path / "p12.jsonl.gz"
-    for path, record in (
-        (p10_artifact, _p10_record(task)),
-        (p12_artifact, _p12_record(task)),
-    ):
-        path.write_bytes(
-            gzip.compress(
-                (json.dumps(record) + "\n").encode(),
-                mtime=0,
-            )
-        )
-    monkeypatch.setattr(
-        checker.p10_checker,
-        "_verified_source_tasks",
-        lambda _path: ((task,), True),
-    )
-
-    row = checker._evaluate_full_row(
-        p10_artifact_path=str(p10_artifact),
-        p12_artifact_path=str(p12_artifact),
-    )
+    contract = load_chapter6_c1_source_contract()
+    row = checker._evaluate_full_row()
 
     assert row.authoritative_source_evaluated
     assert row.source_keys_exactly_once
-    assert row.enclosed_leaf_count == 1
+    assert row.enclosed_leaf_count == 478
+    assert row.source_contract_fingerprint == (
+        contract.source_contract_fingerprint
+    )
+    assert row.provenance_manifest_verified
+    assert row.source_artifacts_verified
 
 
 def test_full_gate_requires_478_exact_keys_and_rejects_broad_claims():
@@ -197,10 +196,20 @@ def test_full_gate_requires_478_exact_keys_and_rejects_broad_claims():
         p10_records=tuple(_p10_record(task) for task in tasks),
         p12_records=tuple(_p12_record(task) for task in tasks),
         authoritative=True,
+        **_provenance(),
     )
 
     assert checker._failed_gate(row) is None
     assert row.full_p2468_ball_zero_high_base_c1_enclosed
+    assert checker._failed_gate(
+        replace(row, source_contract_fingerprint="not-a-hash")
+    ) == "provenance"
+    assert checker._failed_gate(
+        replace(row, provenance_manifest_verified=False)
+    ) == "provenance"
+    assert checker._failed_gate(
+        replace(row, source_artifacts_verified=False)
+    ) == "provenance"
     for field in (
         "nonzero_p10_base_enclosed",
         "nonzero_p12_plus_base_enclosed",
@@ -223,6 +232,7 @@ def test_cli_labels_the_narrow_claim_and_open_boundaries(capsys):
         p10_records=tuple(_p10_record(task) for task in tasks),
         p12_records=tuple(_p12_record(task) for task in tasks),
         authoritative=True,
+        **_provenance(),
     )
 
     assert checker.main([], evaluator=lambda: row) == 0

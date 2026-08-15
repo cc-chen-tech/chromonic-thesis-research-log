@@ -1,0 +1,97 @@
+{
+  "artifacts": {
+    "p10_c1": {
+      "certificate_id": "chapter6-p10-support-hull-cover-l120-p122-v1",
+      "gzip_sha256": "452a2a41f80edf58c11c039bab8caf04cca9af5a0f15355098150e571213e93b",
+      "path": "data/processed/chapter6-p10-support-hull/chapter6_p10_support_hull_cover_v1.jsonl.gz",
+      "raw_sha256": "4b3e3e9a108a7ee83bc173dcfc44642c13fb28376bf3c47462b58debed630147",
+      "record_count": 478
+    },
+    "p12_plus_c1": {
+      "certificate_id": "chapter6-p12-plus-one-high-cover-l120-p122-v2",
+      "gzip_sha256": "2a770379c0ffd1e34b2bcc5e98cbbc1c96436ce5d7e6e085c0c5964ae7190c33",
+      "path": "data/processed/chapter6-p12-plus-one-high/chapter6_p12_plus_one_high_cover_v2.jsonl.gz",
+      "raw_sha256": "624f3bf915b50bd761ed4b5df8f441b09df8385449f20db0654f8f33dbe89b04",
+      "record_count": 478
+    },
+    "p2468_source": {
+      "certificate_id": "chapter6-p2468-cell-v2-prefix120-multiplier",
+      "gzip_sha256": "2229027821602c2ef265b705ad143ea334455451f1e22300241957d64be9d42b",
+      "path": "data/processed/chapter6-p2468-depth5/chapter6_p2468_ball_multiplier_v2_checkpoint.jsonl.gz",
+      "raw_sha256": "716623da8c9c136e720820eb3adb72686b057094221ec2aeca07222c91395f19",
+      "record_count": 547,
+      "retained_leaf_count": 478
+    }
+  },
+  "interaction_weight_contract": {
+    "maier_saupe_p2_shift": "w_2+=maier_saupe_strength*molecular_density/5",
+    "onsager_weight_formula": "w_l=-2*angular_excluded_scale*molecular_density*onsager_eigenvalue_l",
+    "positivity_requirement": "w_l>0 for every retained field degree",
+    "whitened_generator_direction": "delta_h=-sum_l x_l*sqrt(w_l)*P_l"
+  },
+  "manifest_id": "chapter6-c1-provenance-v1",
+  "p2468_coordinates": {
+    "basis": "axisymmetric Legendre P_l(cos(theta))",
+    "coordinate_degrees": [
+      2,
+      4,
+      6,
+      8
+    ],
+    "coordinate_metric": "interaction-energy-whitened Euclidean l2",
+    "coordinate_order": "P2,P4,P6,P8",
+    "coverage_radius_hex": "0x1.93b358b939b54p-7",
+    "coverage_shape": "closed_l2_ball",
+    "generator_map": "delta_h=-sum_l x_l*sqrt(w_l)*P_l",
+    "legendre_normalization": "P_l(1)=1"
+  },
+  "physical_parameters": {
+    "angular_excluded_scale_hex": "0x1.6666666666666p-1",
+    "beta_hex": "0x1.0000000000000p+0",
+    "maier_saupe_strength_hex": "0x1.999999999999ap-2",
+    "molecular_density_hex": "0x1.5f7c6a149b82dp+1",
+    "persistence_length_hex": "0x1.4000000000000p+3",
+    "require_ordered": true,
+    "stacking_energy_hex": "0x1.3333333333333p-2"
+  },
+  "schema_version": 1,
+  "source": {
+    "field_coefficients_encoding": "ascii-lines:P<degree>=<binary64-hex>\\n",
+    "field_coefficients_sha256": "07b34f3c8db64e2bdf400bd6c60251d43ed1ba259eba6d6d8aa13f5515577859",
+    "field_degrees": [
+      2,
+      4,
+      6,
+      8,
+      10,
+      12,
+      14,
+      16,
+      18,
+      20,
+      22,
+      24,
+      26,
+      28,
+      30,
+      32,
+      34,
+      36,
+      38,
+      40,
+      42,
+      44,
+      46,
+      48,
+      50,
+      52,
+      54,
+      56,
+      58,
+      60
+    ],
+    "lambda_effective_hex": "0x1.e51d4af33ffd9p+0",
+    "maximum_degree": 60
+  },
+  "source_contract_fingerprint": "6e73056687dd39f8a20c830e5c390e5bc984adc01601304278562beb1fae4432"
+}
