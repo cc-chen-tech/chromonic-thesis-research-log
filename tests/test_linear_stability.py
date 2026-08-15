@@ -111,3 +111,42 @@ def test_chapter5_p2_linearized_update_rejects_invalid_amplitude():
             lmax=12,
             initial_amplitude=np.nan,
         )
+
+
+def test_chapter5_legendre_mode_stability_identifies_p2_as_first_unstable_mode():
+    from chromonic.linear_stability import (
+        diagnose_chapter5_legendre_mode_stability,
+        solve_chapter5_critical_p2_d_rho,
+    )
+    from chromonic.odf import onsager_legendre_eigenvalue
+
+    critical = solve_chapter5_critical_p2_d_rho(
+        beta=1.0,
+        stacking_energy=1.4,
+        lmax=12,
+    )
+    ledger = diagnose_chapter5_legendre_mode_stability(
+        beta=1.0,
+        stacking_energy=1.4,
+        d_rho=critical.d_rho,
+        lmax=12,
+        degrees=(2, 4, 6, 8),
+    )
+
+    by_degree = {point.degree: point for point in ledger.points}
+
+    assert ledger.leading_degree == 2
+    assert ledger.first_unstable_degree == 2
+    assert ledger.all_higher_modes_stable
+    assert np.isclose(by_degree[2].kernel_eigenvalue, -np.pi / 32.0)
+    assert np.isclose(by_degree[4].kernel_eigenvalue, -np.pi / 256.0)
+    assert np.isclose(
+        by_degree[6].kernel_eigenvalue,
+        onsager_legendre_eigenvalue(6),
+    )
+    assert np.isclose(by_degree[2].update_gain, 1.0)
+    assert by_degree[2].residual_jacobian_coefficient == pytest.approx(0.0, abs=1e-10)
+    assert 0.0 < by_degree[8].update_gain < by_degree[6].update_gain
+    assert 0.0 < by_degree[6].update_gain < by_degree[4].update_gain
+    assert 0.0 < by_degree[4].update_gain < by_degree[2].update_gain
+    assert all(point.eigenfunction_family == "even Legendre P_l(mu)" for point in ledger.points)

@@ -2,7 +2,9 @@
 
 from chromonic.chapter5_residual import (
     compare_chapter5_branch_free_energy,
+    diagnose_chapter5_molecular_excess_density_fraction_family,
     evaluate_chapter5_low_order_density_fraction_residual,
+    solve_chapter5_molecular_quadratic_density_fraction_root,
     solve_chapter5_low_order_coexistence_root,
     solve_chapter5_single_phase_branch,
 )
@@ -21,6 +23,8 @@ def main() -> None:
     aggregate_density = 2.0
     nematic_fractions = (0.25, 0.5, 0.75)
     pressure_quadratic_coefficient = 0.25
+    packing_length_scale = 0.02
+    molecular_quadratic_coefficient = 0.004
     initial_p2 = 0.04
 
     grid = axisymmetric_grid(num_points=24)
@@ -161,6 +165,167 @@ def main() -> None:
             f"{residual.chemical_potential_linear_residual:.12g}\t"
             f"{residual.max_abs_residual:.12g}"
         )
+
+    print()
+    print(
+        "structured_hook\taggregate_density\tnematic_linear_shift\t"
+        "orientation_excess_quadratic_coefficient\t"
+        "kernel_excess_quadratic_coefficient\tlength_resolved_kernel_excess_coefficient\t"
+        "parsons_lee_excluded_volume_coefficient\tparsons_lee_packing_length_scale\t"
+        "parsons_lee_packing_fraction_isotropic\tparsons_lee_packing_fraction_nematic\t"
+        "nematic_molecular_excess_coefficient\t"
+        "nematic_molecular_excess_quadratic_coefficient\t"
+        "nematic_osmotic_offset_free_energy_density\t"
+        "pressure_residual\tconstant_residual\tlinear_residual\tmax_abs_residual"
+    )
+    nematic_molecule_density = aggregate_density * comparison.entries[0].nematic.mean_length
+    for (
+        label,
+        legacy_linear_shift,
+        orientation_coefficient,
+        kernel_coefficient,
+        length_resolved_coefficient,
+        parsons_lee_coefficient,
+        molecular_coefficient,
+        molecular_quadratic_coefficient_for_row,
+        osmotic_offset,
+    ) in (
+        ("unshifted_equal_density", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+        ("legacy_linear_shift_equal_density", root.nematic_linear_shift, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+        ("orientation_excess_equal_density", 0.0, pressure_quadratic_coefficient, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+        ("kernel_scalar_excess_equal_density", 0.0, 0.0, pressure_quadratic_coefficient, 0.0, 0.0, 0.0, 0.0, 0.0),
+        (
+            "kernel_length_resolved_excess_equal_density",
+            0.0,
+            0.0,
+            0.0,
+            pressure_quadratic_coefficient,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+        ),
+        ("parsons_lee_kernel_excess_equal_density", 0.0, 0.0, 0.0, 0.0, pressure_quadratic_coefficient, 0.0, 0.0, 0.0),
+        ("nematic_molecular_excess_equal_density", 0.0, 0.0, 0.0, 0.0, 0.0, root.nematic_linear_shift, 0.0, 0.0),
+        (
+            "nematic_molecular_quadratic_pressure_signal",
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            root.nematic_linear_shift
+            - molecular_quadratic_coefficient * nematic_molecule_density,
+            molecular_quadratic_coefficient,
+            0.0,
+        ),
+        (
+            "nematic_molecular_quadratic_with_osmotic_offset",
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            root.nematic_linear_shift
+            - molecular_quadratic_coefficient * nematic_molecule_density,
+            molecular_quadratic_coefficient,
+            0.5 * molecular_quadratic_coefficient * nematic_molecule_density**2,
+        ),
+    ):
+        residual = evaluate_chapter5_low_order_density_fraction_residual(
+            isotropic=comparison.entries[0].isotropic,
+            nematic=comparison.entries[0].nematic,
+            isotropic_aggregate_density=aggregate_density,
+            nematic_aggregate_density=aggregate_density,
+            nematic_fraction=0.5,
+            total_molecule_density=midpoint_total_density,
+            nematic_linear_shift=legacy_linear_shift,
+            orientation_excess_quadratic_coefficient=orientation_coefficient,
+            kernel_excess_quadratic_coefficient=kernel_coefficient,
+            length_resolved_kernel_excess_coefficient=length_resolved_coefficient,
+            parsons_lee_excluded_volume_coefficient=parsons_lee_coefficient,
+            parsons_lee_packing_length_scale=packing_length_scale,
+            nematic_molecular_excess_coefficient=molecular_coefficient,
+            nematic_molecular_excess_quadratic_coefficient=(
+                molecular_quadratic_coefficient_for_row
+            ),
+            nematic_osmotic_offset_free_energy_density=osmotic_offset,
+        )
+        print(
+            f"{label}\t"
+            f"{aggregate_density:.12g}\t"
+            f"{residual.nematic_linear_shift:.12g}\t"
+            f"{residual.orientation_excess_quadratic_coefficient:.12g}\t"
+            f"{residual.kernel_excess_quadratic_coefficient:.12g}\t"
+            f"{residual.length_resolved_kernel_excess_coefficient:.12g}\t"
+            f"{residual.parsons_lee_excluded_volume_coefficient:.12g}\t"
+            f"{residual.parsons_lee_packing_length_scale:.12g}\t"
+            f"{residual.parsons_lee_packing_fraction_isotropic:.12g}\t"
+            f"{residual.parsons_lee_packing_fraction_nematic:.12g}\t"
+            f"{residual.nematic_molecular_excess_coefficient:.12g}\t"
+            f"{residual.nematic_molecular_excess_quadratic_coefficient:.12g}\t"
+            f"{residual.nematic_osmotic_offset_free_energy_density:.12g}\t"
+            f"{residual.pressure_residual:.12g}\t"
+            f"{residual.chemical_potential_constant_residual:.12g}\t"
+            f"{residual.chemical_potential_linear_residual:.12g}\t"
+            f"{residual.max_abs_residual:.12g}"
+        )
+
+    molecular_family = diagnose_chapter5_molecular_excess_density_fraction_family(
+        isotropic=comparison.entries[0].isotropic,
+        nematic=comparison.entries[0].nematic,
+        aggregate_density=aggregate_density,
+        nematic_fractions=nematic_fractions,
+    )
+    print()
+    print("molecular_excess_density_fraction_family")
+    print(
+        "nematic_fraction\ttotal_molecule_density\tpressure_residual\t"
+        "target_molecular_excess\tmax_full_chemical_potential_residual\t"
+        "low_order_converged"
+    )
+    for point in molecular_family.points:
+        print(
+            f"{point.nematic_fraction:.12g}\t"
+            f"{point.total_molecule_density:.12g}\t"
+            f"{point.pressure_residual:.12g}\t"
+            f"{point.target_linear_shift:.12g}\t"
+            f"{point.max_corrected_chemical_potential_residual:.12g}\t"
+            f"{point.low_order_converged}"
+        )
+
+    quadratic_root = solve_chapter5_molecular_quadratic_density_fraction_root(
+        isotropic=comparison.entries[0].isotropic,
+        nematic=comparison.entries[0].nematic,
+        total_molecule_density=midpoint_total_density,
+        nematic_molecular_excess_quadratic_coefficient=molecular_quadratic_coefficient,
+        initial_isotropic_aggregate_density=aggregate_density,
+        initial_nematic_aggregate_density=aggregate_density,
+        initial_nematic_fraction=0.5,
+    )
+    print()
+    print("molecular_quadratic_density_fraction_root_attempt")
+    print(f"converged={quadratic_root.converged}")
+    print(f"boundary_hit={quadratic_root.boundary_hit}")
+    print(f"iterations={quadratic_root.iterations}")
+    print(f"isotropic_aggregate_density={quadratic_root.isotropic_aggregate_density:.12g}")
+    print(f"nematic_aggregate_density={quadratic_root.nematic_aggregate_density:.12g}")
+    print(f"nematic_fraction={quadratic_root.nematic_fraction:.12g}")
+    print(
+        "nematic_molecular_excess_coefficient="
+        f"{quadratic_root.nematic_molecular_excess_coefficient:.12g}"
+    )
+    print(f"max_abs_residual={quadratic_root.residual.max_abs_residual:.12g}")
+    print(f"pressure_residual={quadratic_root.residual.pressure_residual:.12g}")
+    print(f"global_molecule_residual={quadratic_root.residual.global_molecule_residual:.12g}")
+    print(
+        "chemical_potential_constant_residual="
+        f"{quadratic_root.residual.chemical_potential_constant_residual:.12g}"
+    )
+    print(
+        "chemical_potential_linear_residual="
+        f"{quadratic_root.residual.chemical_potential_linear_residual:.12g}"
+    )
 
 
 if __name__ == "__main__":
